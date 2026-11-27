@@ -122,9 +122,10 @@ theorem physImgB_cellBody
       have hd : slotArr D = none :=
         slotArr_of_slotWriteB (by rw [← hi]; exact hm) (by rw [← hi]; exact (physImgB_getElem h hb).2)
       exact domOn_step_single hd hi rfl (fun x hx => by rw [hm] at hx; cases hx) hD
+        (faLoadInto?_of_none (faLoad?_of_qsave hq _))
     · obtain ⟨m, n, hi, -, -⟩ := cellA_st hc
       have hm := slotMov?_of_cellA hc (fun _ _ _ => CellOp.noConfusion)
-      refine domOn_step_transparent hm hi (fun x hx g' => ?_) hD
+      refine domOn_step_transparent hm hi (fun x hx g' => ?_) hD (faLoad?_of_qsave hq _)
       refine scanStepF_single_ne (hmem A off) rfl ?_ g'
       rintro rfl
       rw [(memName_prefix A off).1] at hx

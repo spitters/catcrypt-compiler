@@ -122,7 +122,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
-open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (reloadOf accArr dstHitB)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (reloadOf accArr dstHitB
+  faLoadInto?_congr)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotRen slotArrOf
   slotArrOf_some)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCells (cellBody cellMove
@@ -144,7 +145,7 @@ theorem reloadOf_slotRen (sl : String → Option (String × Nat)) (ren : String 
   induction k generalizing b with
   | zero => rfl
   | succ k ih =>
-    simp only [reloadOf, hn, hd, ih]
+    simp only [reloadOf, hn, hd, ih, faLoadInto?_congr hs]
 
 /-- The array of an access at a slot map with renamed arrays is the renamed array. -/
 theorem accArr_slotRen (sl : String → Option (String × Nat)) (ren : String → String)

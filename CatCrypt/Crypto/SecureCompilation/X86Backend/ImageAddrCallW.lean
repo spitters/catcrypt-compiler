@@ -638,7 +638,11 @@ theorem cellLd_of_gateAtW {frame : String → Option (BitVec 64)}
     rcases hu with hu | hu <;>
       simp (config := { decide := true }) [hu, hs, JasminLsemAddrRun.normA, slotCmp?,
         JasminLsemAddrRun.castTagW]
-  simp only [gateAtW, carryI?, hic, Bool.and_eq_true] at hg
+  have hfl : faLoad? slotArr (.Lopn [.reg d] o [.reg n]) = none := by
+    cases hl : faLoad? slotArr (.Lopn [.reg d] o [.reg n]) with
+    | none => rfl
+    | some p => rw [cellA?_faLoad hl] at hc; cases hc
+  simp only [gateAtW, carryI?, hic, hfl, Bool.and_eq_true] at hg
   have h2 := hg.2
   have hnorm : cellA? (JasminLsemAddrRun.normA (.Lopn [.reg d] o [.reg n]))
       = some (.ld D B off) := by
@@ -2135,7 +2139,8 @@ theorem gateAtW_of_instrGateB {frame : String → Option (BitVec 64)}
     simp [readOkB]
   unfold gateAtW
   rw [hci, hr]
-  simp only [Bool.true_or, Bool.and_true, Bool.and_eq_true, List.all_eq_true]
+  simp only [faNamesB, faLoad?_of_names hfa, Option.isSome_none, Bool.false_or, Bool.true_or,
+    Bool.and_true, Bool.and_eq_true, List.all_eq_true]
   refine ⟨fun q hq => by simp [hfa q hq], ?_⟩
   unfold instrGateB at hg
   cases hic : icase frame x with

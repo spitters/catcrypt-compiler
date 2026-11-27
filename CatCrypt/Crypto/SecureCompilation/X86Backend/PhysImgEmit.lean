@@ -110,7 +110,7 @@ theorem reloadOf_append_right (slotArr : String → Option (String × Nat)) (a b
       | none =>
         rw [hs] at h
         simp only at h ⊢
-        split at h <;> (try split_ifs at h ⊢) <;> first | exact ih _ _ h | cases h
+        split at h <;> (try split_ifs at h ⊢) <;> first | exact ih _ _ h | exact h | cases h
 
 /-- **The array of a reloaded base register.** Let instruction `j` of `body` be a move
     (`slotMov?`) of the slot `q` of an array into `b`, and let every instruction strictly
@@ -1341,6 +1341,22 @@ theorem slotArr_none_of_prefix {slotArr : String → Option (String × Nat)}
   cases hq : slotArr q with
   | none => rfl
   | some _ => have := hslot q (by simp [hq]); rw [h] at this; cases this
+
+/-- A frame-array name has no prefix `qsave.`. -/
+theorem hasPrefix_qsave_of_faB {q : String} (h : faB q = true) :
+    hasPrefix q "qsave." = false := by
+  have hp : hasPrefix q "fa." = true := by
+    grind [faB, faParts?]
+  unfold hasPrefix at hp ⊢
+  cases hq : q.toList <;> simp_all [List.isPrefixOf]
+  grind
+
+/-- At a slot map whose array slots have the prefix `qsave.` no instruction is a pointer load
+    of a frame array. -/
+theorem faLoad?_of_qsave {slotArr : String → Option (String × Nat)}
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) (i : LinstrR) :
+    faLoad? slotArr i = none :=
+  faLoad?_of_slots_not_fa (fun q A n h => by grind [hasPrefix_qsave_of_faB]) i
 
 /-! ## 9. The prologue -/
 

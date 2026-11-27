@@ -928,9 +928,10 @@ open X86Backend.ImageAddrSimW (oneBitAt readOkB gateReadSet castReadB carryOkB c
   readNames movlNames castDsts sImmB sCmovB regGateBW cmovCondOkB castGateB copyInB) in
 open X86Backend.ImageAddrSim (ICase icase regOkB) in
 open VIR.JasminLsemAddrRun (condPol labelAt bitMovB normA) in
-open VIR.JasminLsemAddrImage (accArr bitStore?) in
+open VIR.JasminLsemAddrImage (accArr bitStore? faLoad?) in
 /-- The first conjunct of `gateAtW frame slotArr body k W x` that is `false`, in the order of
-    its definition, with the values it compares: the frame-array operand names, the names
+    its definition, with the values it compares: the frame-array operand names of an
+    instruction that is no pointer load of a frame array (`faNamesB`), the names
     read that lie in the read set `gateReadSet` (with `castReadB` and `copyInB` false), the
     kinds of the
     names of a carry-chain instruction that `carryOkB` refuses, and in the arm of `icase`
@@ -940,7 +941,8 @@ def gateAtWWhy (frame : String → Option (BitVec 64)) (slotArr : String → Opt
   let kd := nameKindStr frame slotArr
   let fa := (JasminLsemExportRewrites.instrNames x).filter JasminLprogExport.faB
   let RS := gateReadSet frame W x
-  if !fa.isEmpty then s!"frame-array operand names [{boundedStr 4 "," fa}]"
+  if !X86Backend.ImageAddrSimW.faNamesB slotArr x then
+    s!"frame-array operand names [{boundedStr 4 "," fa}]"
   else if !(readOkB RS x || castReadB body k x || copyInB frame body W x) then
     let bad := (readNames x).filter fun r =>
       !(X86Backend.DecodePrintedAddrW.carryIns x).contains r && RS.contains r
@@ -981,17 +983,22 @@ def gateAtWWhy (frame : String → Option (BitVec 64)) (slotArr : String → Opt
               cell name {JasminLprogExport.hasPrefix q "mem."}"
         | .scmp _ y _ => s!"frame-word compare: operand {kd y}"
         | .reg =>
-            match VIR.JasminLsemCast.movImmStruct? x with
-            | some (d, _) =>
-                s!"immediate move: bitMovB {bitMovB body k x}, dst {kd d}"
+            match faLoad? slotArr x with
+            | some (d, q) =>
+                s!"pointer load of {q}: dst {kd d}, frame address of {q} {(frame q).isSome}"
             | none =>
-                match bitStore? body k x with
-                | some (d, _) => s!"stored carry constant into {d}: sImmB false, dst {kd d}"
+                match VIR.JasminLsemCast.movImmStruct? x with
+                | some (d, _) =>
+                    s!"immediate move: bitMovB {bitMovB body k x}, dst {kd d}"
                 | none =>
-                    s!"register instruction: sImmB {sImmB frame slotArr x}, sCmovB \
-                      {sCmovB frame slotArr x}, regOkB {regOkB frame (normA x)}, regGateBW \
-                      {regGateBW frame W (normA x)}, cmovCondOkB {cmovCondOkB W x}, copyInB \
-                      {copyInB frame body W x}"
+                    match bitStore? body k x with
+                    | some (d, _) =>
+                        s!"stored carry constant into {d}: sImmB false, dst {kd d}"
+                    | none =>
+                        s!"register instruction: sImmB {sImmB frame slotArr x}, sCmovB \
+                          {sCmovB frame slotArr x}, regOkB {regOkB frame (normA x)}, regGateBW \
+                          {regGateBW frame W (normA x)}, cmovCondOkB {cmovCondOkB W x}, copyInB \
+                          {copyInB frame body W x}"
         | .zarr .. => "ZEROARR is outside the gate with carry chains"
         | .simm .. => "STOREIMM is outside the gate with carry chains"
         | .other => s!"castGateB {castGateB frame x}: no width-carrying cast between \

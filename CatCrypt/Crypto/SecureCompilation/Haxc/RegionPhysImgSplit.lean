@@ -635,7 +635,8 @@ def reloadStep (slotArr : String → Option (String × Nat)) (j : Linstr)
       else if (slotArr d).isNone then f b else none
   | none =>
       match j.li_i with
-      | .Lopn ds _ _ => if ds.any (dstHitB slotArr b) then none else f b
+      | .Lopn ds _ _ =>
+          if ds.any (dstHitB slotArr b) then faLoadInto? slotArr b j.li_i else f b
       | _ => none
 
 /-- The scan at the end of a body with a last instruction `j` is the step at `j`. -/
@@ -644,7 +645,7 @@ theorem reloadOf_snoc (slotArr : String → Option (String × Nat)) (L : Lcmd) (
     reloadOf slotArr (L ++ [j]) (L.length + 1) b =
       reloadStep slotArr j (fun x => reloadOf slotArr L L.length x) b := by
   have h := fun x => reloadOf_append_left slotArr L [j] L.length x le_rfl
-  simp only [reloadOf, List.getElem?_concat_length, reloadStep, h]
+  simp only [reloadOf, List.getElem?_concat_length, h]
   rfl
 
 /-- **A step is monotone in the scan before it** at a register outside `Bad`, when no
@@ -670,7 +671,8 @@ theorem reloadStep_mono {slotArr : String → Option (String × Nat)} (Bad : Str
     simp only at h ⊢
     split at h
     · split_ifs at h ⊢
-      exact hfg b q hb h hq
+      · exact h
+      · exact hfg b q hb h hq
     · cases h
 
 /-- **A removed step is transparent**: at a move into a name of `Bad`, or out of a name that is
