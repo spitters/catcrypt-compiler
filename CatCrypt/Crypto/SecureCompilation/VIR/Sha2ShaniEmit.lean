@@ -103,10 +103,10 @@ theorem owned_sha256rnds2_is_round_pair (abef cdgh mk : BitVec 128) :
 theorem owned_sha256msg1_is_sigma0 (src1 src2 : BitVec 128) :
     sha256msg1_lane src1 src2 =
       packLanes
-        (laneOf128 src1 0 + sha256RoundFunc.smallSigma0 (laneOf128 src2 0))
-        (laneOf128 src1 1 + sha256RoundFunc.smallSigma0 (laneOf128 src2 1))
-        (laneOf128 src1 2 + sha256RoundFunc.smallSigma0 (laneOf128 src2 2))
-        (laneOf128 src1 3 + sha256RoundFunc.smallSigma0 (laneOf128 src2 3)) :=
+        (laneOf128 src1 0 + sha256RoundFunc.smallSigma0 (laneOf128 src1 1))
+        (laneOf128 src1 1 + sha256RoundFunc.smallSigma0 (laneOf128 src1 2))
+        (laneOf128 src1 2 + sha256RoundFunc.smallSigma0 (laneOf128 src1 3))
+        (laneOf128 src1 3 + sha256RoundFunc.smallSigma0 (laneOf128 src2 0)) :=
   sha256msg1_eq_sigma0_partial src1 src2
 
 /-! ## 2. The AT&T renderer for the SHA-NI schedule

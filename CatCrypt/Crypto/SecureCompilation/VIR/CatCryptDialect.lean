@@ -383,14 +383,15 @@ def vsha256rnds2W (abef cdgh mk : BitVec 128) : BitVec 128 :=
   let (a', b', _c', _d', e', f', _g', _h') := shaStep s1 (shaLane mk 1)
   shaPack f' e' b' a'
 
-/-- **`SHA256MSG1` data effect.** Partial message schedule: lane `j` ↦
-    `src1[j] + σ0(src2[j])`. Intel SDM Vol. 2, "SHA256MSG1". -/
+/-- **`SHA256MSG1` data effect** (Intel SDM Vol. 2, "SHA256MSG1"). With `W0` to `W3` the
+    lanes of `src1` (lane 0 lowest) and `W4` lane 0 of `src2`, lane `j` of the result is
+    `Wj + σ0(W(j+1))`. -/
 def vsha256msg1W (src1 src2 : BitVec 128) : BitVec 128 :=
   shaPack
-    (shaLane src1 0 + shaSmallSigma0 (shaLane src2 0))
-    (shaLane src1 1 + shaSmallSigma0 (shaLane src2 1))
-    (shaLane src1 2 + shaSmallSigma0 (shaLane src2 2))
-    (shaLane src1 3 + shaSmallSigma0 (shaLane src2 3))
+    (shaLane src1 0 + shaSmallSigma0 (shaLane src1 1))
+    (shaLane src1 1 + shaSmallSigma0 (shaLane src1 2))
+    (shaLane src1 2 + shaSmallSigma0 (shaLane src1 3))
+    (shaLane src1 3 + shaSmallSigma0 (shaLane src2 0))
 
 /-- **`SHA256MSG2` data effect.** Final message schedule: fold `σ1` of the two
     high previous-schedule words back into the partial schedule. Intel SDM
