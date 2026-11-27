@@ -113,7 +113,11 @@ theorem cellSt_of_gateAtW {k : Nat} {W : List String} {x : LinstrR}
     rcases hu with hu | hu <;>
       simp (config := { decide := true }) [hu, hs, JasminLsemAddrRun.normA, slotCmp?,
         JasminLsemAddrRun.castTagW]
-  simp only [gateAtW, carryI?, hic, Bool.and_eq_true] at hg
+  have hfl : JasminLsemAddrImage.faLoad? slotArr (.Lopn [.reg d] o [.reg n]) = none := by
+    cases hl : JasminLsemAddrImage.faLoad? slotArr (.Lopn [.reg d] o [.reg n]) with
+    | none => rfl
+    | some p => rw [ImageAddrSimW.cellA?_faLoad hl] at hc; cases hc
+  simp only [gateAtW, carryI?, hic, hfl, Bool.and_eq_true] at hg
   have h2 := hg.2
   have hnorm : cellA? (JasminLsemAddrRun.normA (.Lopn [.reg d] o [.reg n]))
       = some (.st B off S) := by

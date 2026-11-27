@@ -74,20 +74,33 @@ theorem provF_pass {x : String} : ∀ (L : Lcmd) (g : String → Option String),
     obtain ⟨e, o, ss, hr, hne, hs⟩ := h r List.mem_cons_self
     exact scanStepF_single_ne hs hr (Ne.symm hne) g
 
-/-- The step of the scan at an operation that is no move ends the scan or passes it. -/
+/-- The step of the scan at an operation that is no move and loads no frame array into `x`
+    ends the scan or passes it. -/
 theorem scanStepF_nonmove {i : Linstr} {ds : List LOperand} {o : String} {ss : List LOperand}
     (hm : slotMov? i.li_i = none) (hi : i.li_i = .Lopn ds o ss) (f : String → Option String)
-    (x : String) : scanStepF slotArr i f x = none ∨ scanStepF slotArr i f x = f x := by
+    (x : String)
+    (hl : faLoadInto? slotArr x i.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
+    scanStepF slotArr i f x = none ∨ scanStepF slotArr i f x = f x := by
   unfold scanStepF
-  rw [hm, hi]
+  rw [hm, hl, hi]
   simp only
   split_ifs <;> simp
 
-/-- The step of the scan at an instruction that is no move into `x` keeps the scan of `x`
-    without a result. -/
+/-- The step of the scan at an instruction that is no move into `x` and loads no frame array
+    into it keeps the scan of `x` without a result. -/
 theorem scanStepF_none_of_not_movInto {j : Linstr} {x : String}
     (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ x) {f : String → Option String}
-    (hf : f x = none) : scanStepF slotArr j f x = none := by
+    (hf : f x = none)
+    (hl : faLoadInto? slotArr x j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
+    scanStepF slotArr j f x = none := by
   unfold scanStepF
   cases hm : slotMov? j.li_i with
   | some p =>
@@ -96,32 +109,39 @@ theorem scanStepF_none_of_not_movInto {j : Linstr} {x : String}
     simp only [ite_eq_right hd]
     split_ifs <;> simp [hf]
   | none =>
-    simp only
+    simp only [hl]
     cases j.li_i with
     | Lopn ds o ss => simp only; split_ifs <;> simp [hf]
     | _ => rfl
 
-/-- The scan of `x` after a list of instructions none of which is a move into `x` has no
-    result. -/
+/-- The scan of `x` after a list of instructions none of which is a move into `x` or loads a
+    frame array into `x` has no result. -/
 theorem provF_none_of_not_movInto {x : String} :
     ∀ (A : Lcmd), (∀ j ∈ A, ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ x) →
+      (∀ j ∈ A, faLoadInto? slotArr x j.li_i = none) →
       ∀ {f : String → Option String}, f x = none → provF slotArr A f x = none
-  | [], _, _, hf => hf
-  | j :: A, h, _, hf => by
+  | [], _, _, _, hf => hf
+  | j :: A, h, hl, _, hf => by
     rw [provF_cons]
     exact provF_none_of_not_movInto A (fun j' hj' => h j' (List.mem_cons_of_mem _ hj'))
-      (scanStepF_none_of_not_movInto (h j List.mem_cons_self) hf)
+      (fun j' hj' => hl j' (List.mem_cons_of_mem _ hj'))
+      (scanStepF_none_of_not_movInto (h j List.mem_cons_self) hf (hl j List.mem_cons_self))
 
-/-- **An operation replaced by a block.** Let `i` be an operation that is no move, and let every
-    name `x` of `S` either have no result after `i`, or be passed by the block `L`, or hold the
-    pointer of no array in front of `i`. Then the scan after `L` dominates the scan after
-    `i`. -/
+/-- **An operation replaced by a block.** Let `i` be an operation that is no move and loads no
+    frame array, and let every name `x` of `S` either have no result after `i`, or be passed by
+    the block `L`, or hold the pointer of no array in front of `i`. Then the scan after `L`
+    dominates the scan after `i`. -/
 theorem domOn_nonmove_block {S : String → Prop} {i : Linstr} {ds : List LOperand} {o : String}
     {ss : List LOperand} {L : Lcmd} {f g : String → Option String}
     (hm : slotMov? i.li_i = none) (hi : i.li_i = .Lopn ds o ss)
     (hL : ∀ x, S x → scanStepF slotArr i f x = none ∨ provF slotArr L g x = g x ∨
       ∀ q, f x = some q → (slotArr q).isSome = false)
-    (h : DomOn slotArr S f g) : DomOn slotArr S (scanStepF slotArr i f) (provF slotArr L g) := by
+    (h : DomOn slotArr S f g)
+    (hnl : faLoad? slotArr i.li_i = none := by
+      first
+        | assumption
+        | simp [faLoad?, *]) :
+    DomOn slotArr S (scanStepF slotArr i f) (provF slotArr L g) := by
   intro x hx q hf hq
   rcases hL x hx with h0 | h1 | h2
   · rw [h0] at hf; cases hf
@@ -422,12 +442,13 @@ theorem physImgB_twoAddrBody
         subst hxd
         unfold scanStepF
         rw [hm, hi]
-        simp [dstHitB]
+        simp [dstHitB, faLoadInto?, faLoad?]
       · by_cases hsx : bodyAvoids b = true ∧ (x = x86Data.tieScratch ∨ x = scratchSave)
         · right; right
-          intro q hq
-          rw [provF_none_of_not_movInto A ?_ rfl] at hq
-          · cases hq
+          intro q hfq
+          rw [provF_none_of_not_movInto A ?_
+            (fun _ _ => faLoadInto?_of_none (faLoad?_of_qsave hq _)) rfl] at hfq
+          · cases hfq
           intro j hj d' s hs
           have hjb : j ∈ b := by rw [hb]; simp [hj]
           have hav := List.all_eq_true.mp hsx.1 j hjb
@@ -548,7 +569,7 @@ theorem reloadOf_cmpReload (hR : slotArr reloadScratch = none) (A : Lcmd) :
         by_cases hd : (d == x || (slotArr d).isSome) = true
         · exfalso
           have : reloadOf slotArr [j] 1 x = none := by
-            simp [reloadOf, hj, slotMov?, dstHitB, hd]
+            simp [reloadOf, hj, slotMov?, dstHitB, hd, faLoadInto?, faLoad?]
           have hs' : scanExit slotArr [j] 1 x = none := by
             simp [scanExit, hj, slotMov?, dstHitB, hd]
           rw [hs', this] at h; cases h

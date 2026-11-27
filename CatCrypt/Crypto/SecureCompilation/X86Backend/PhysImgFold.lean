@@ -60,8 +60,8 @@ variable {slotArr : String → Option (String × Nat)}
 
 /-! ## 1. The reload scan as a forward fold -/
 
-/-- One step of the reload scan at the instruction `j`: the frame slot whose word the name `b`
-    holds after `j`, from the frame slot `f y` whose word each name `y` holds before `j`. -/
+/-- One step of the reload scan at the instruction `j`: the frame name whose value the name `b`
+    holds after `j`, from the frame name `f y` whose value each name `y` holds before `j`. -/
 def scanStepF (slotArr : String → Option (String × Nat)) (j : Linstr)
     (f : String → Option String) (b : String) : Option String :=
   match slotMov? j.li_i with
@@ -70,7 +70,8 @@ def scanStepF (slotArr : String → Option (String × Nat)) (j : Linstr)
       else if (slotArr d).isNone then f b else none
   | none =>
       match j.li_i with
-      | .Lopn ds _ _ => if ds.any (dstHitB slotArr b) then none else f b
+      | .Lopn ds _ _ =>
+          if ds.any (dstHitB slotArr b) then faLoadInto? slotArr b j.li_i else f b
       | _ => none
 
 /-- The reload scan before instruction `k + 1` is one step of the scan before instruction
@@ -116,7 +117,8 @@ theorem domOn_step {S : String → Prop} (hS : ∀ q, gpNameB q = true → S q)
       rw [hj] at hf
       simp only at hf ⊢
       split_ifs at hf ⊢
-      exact h x hx q hf hq
+      · exact hf
+      · exact h x hx q hf hq
     | _ => rw [hj] at hf; cases hf
 
 /-- A move of `slotMov?` on an operation with the single destination `d` moves into `d`. -/
@@ -151,12 +153,18 @@ theorem scanStepF_single_ne {d : String} (hd : slotArr d = none) {j : Linstr} {o
 
 /-- **Rewriting an operation with a single destination.** Let `i` and `i'` both have the single
     destination `d`, which is no array slot, and let `i` be no move into `d` from an array slot
-    or a general-purpose name. Then the step at `i'` dominates the step at `i`. -/
+    or a general-purpose name and no pointer load of a frame array into `d`. Then the step at
+    `i'` dominates the step at `i`. -/
 theorem domOn_step_single {S : String → Prop} {d : String} (hd : slotArr d = none)
     {i i' : Linstr} {o o' : String} {ss ss' : List LOperand}
     (hi : i.li_i = .Lopn [.reg d] o ss) (hi' : i'.li_i = .Lopn [.reg d] o' ss')
     (hnr : ∀ x, slotMov? i.li_i = some (d, x) → slotArr x = none ∧ gpNameB x = false)
-    {f g : String → Option String} (h : DomOn slotArr S f g) :
+    {f g : String → Option String} (h : DomOn slotArr S f g)
+    (hl : faLoadInto? slotArr d i.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     DomOn slotArr S (scanStepF slotArr i f) (scanStepF slotArr i' g) := by
   intro x hx q hf hq
   by_cases hxd : x = d
@@ -174,24 +182,29 @@ theorem domOn_step_single {S : String → Prop} {d : String} (hd : slotArr d = n
       subst hf
       simp [h1] at hq
     | none =>
-      rw [hm] at hf
+      rw [hm, hl] at hf
       simp only [hi, List.any_cons, List.any_nil, Bool.or_false, dstHitB] at hf
       simp at hf
   · rw [scanStepF_single_ne hd hi hxd] at hf
     rw [scanStepF_single_ne hd hi' hxd]
     exact h x hx q hf hq
 
-/-- **A non-move operation replaced by an instruction transparent on `S`.** -/
+/-- **A non-move operation that loads no frame array, replaced by an instruction transparent
+    on `S`.** -/
 theorem domOn_step_transparent {S : String → Prop} {i i' : Linstr} {ds : List LOperand}
     {o : String} {ss : List LOperand} (hm : slotMov? i.li_i = none)
     (hi : i.li_i = .Lopn ds o ss)
     (hi' : ∀ b, S b → ∀ g : String → Option String, scanStepF slotArr i' g b = g b)
-    {f g : String → Option String} (h : DomOn slotArr S f g) :
+    {f g : String → Option String} (h : DomOn slotArr S f g)
+    (hnl : faLoad? slotArr i.li_i = none := by
+      first
+        | assumption
+        | simp [faLoad?, *]) :
     DomOn slotArr S (scanStepF slotArr i f) (scanStepF slotArr i' g) := by
   intro x hx q hf hq
   rw [hi' x hx]
   unfold scanStepF at hf
-  rw [hm, hi] at hf
+  rw [hm, faLoadInto?_of_none hnl, hi] at hf
   simp only at hf
   split_ifs at hf
   exact h x hx q hf hq
@@ -721,13 +734,37 @@ theorem dropDeadCore_filter_move (p : Nat × Nat × Nat) :
       · simp only [List.filter_cons, ih]
     · simp only [List.filter_cons, ih]
 
+/-- The pointer load of a frame array is no dead immediate move. -/
+theorem deadImmReg?_of_faLoad (p : Nat × Nat × Nat) {i : Linstr}
+    (h : (faLoad? slotArr i.li_i).isSome = true) : deadImmReg? p i = none := by
+  obtain ⟨⟨d, q⟩, hl⟩ := Option.isSome_iff_exists.mp h
+  have hx := (faLoad?_eq_some.1 hl).1
+  cases hc : deadImmReg? p i with
+  | none => rfl
+  | some r =>
+    obtain ⟨k, hk⟩ := deadImmReg?_spec hc
+    have hn : lowerPrinted p.1 p.2.1 p.2.2 (.Lopn [.reg d] "LEA:64" [.reg q]) = none := rfl
+    rw [hx, hn] at hk
+    cases hk
+
+/-- The removal of dead immediate moves keeps the pointer loads of frame arrays. -/
+theorem dropDeadCore_filter_load (p : Nat × Nat × Nat) :
+    ∀ b : Lcmd, (dropDeadCore p b).filter (fun j => (faLoad? slotArr j.li_i).isSome) =
+      b.filter (fun j => (faLoad? slotArr j.li_i).isSome)
+  | [] => rfl
+  | i :: is => by
+    have ih := dropDeadCore_filter_load p is
+    simp only [dropDeadCore]
+    grind [deadImmReg?_of_faLoad]
+
 /-- **The removal of dead immediate moves keeps the class.** -/
 theorem physImgB_dropDeadImmBody {body : Lcmd} (h : physImgB slotArr body = true) :
     physImgB slotArr (dropDeadImmBody body) = true := by
   unfold dropDeadImmBody
   dsimp only
   split
-  · exact physImgB_sublist_of (dropDeadCore_sublist _ body) (dropDeadCore_filter_move _ body) h
+  · exact physImgB_sublist_of (dropDeadCore_sublist _ body) (dropDeadCore_filter_move _ body)
+      (dropDeadCore_filter_load _ body) h
   · exact h
 
 /-- `spellMemInstr` keeps the instruction, or spells a direct load as a move from the cell
@@ -997,7 +1034,7 @@ theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." 
       (scanStepF slotArr (FI.toL ⟨i.ii, c, i.opn, i.srcs.map (fun o => renOp m o)⟩) g) y := by
   intro q hf hqs
   have hmv := slotMov?_ren (ss := i.srcs) (o := i.opn) hm hc
-  simp only [scanStepF, FI.toL, FI.toR] at hf ⊢
+  simp only [scanStepF, FI.toL, FI.toR, faLoadInto?_of_none (faLoad?_of_qsave hq _)] at hf ⊢
   rw [hmv]
   cases hmi : slotMov? (LinstrR.Lopn [.reg i.d] i.opn i.srcs) with
   | some p =>

@@ -366,7 +366,7 @@ theorem reloadOf_slotArrC (R : Slots) (sl : String → Option (String × Nat)) (
                     congr 1
                     funext x
                     cases x <;> simp only [JasminLsemAddrImage.dstHitB, hs]
-                  rw [e]
+                  rw [e, JasminLsemAddrImage.faLoadInto?_congr hs]
               | _ =>
                   rw [JasminLsemAddrImage.reloadOf_succ_other hb hm
                       (by intro ds o ss he; rw [hx] at he; cases he),

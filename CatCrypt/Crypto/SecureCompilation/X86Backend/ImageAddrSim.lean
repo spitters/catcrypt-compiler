@@ -45,8 +45,10 @@ frame words, array words and the red-zone word. `imgGateB` is the decided condit
 body: each instruction is a label, a branch on a condition code, an indexed access through a
 reloaded array pointer, a frame-word move or compare, or a register instruction whose
 symbolic description reads and writes no frame word and no array (`regGateB`); and every
-reload of an array pointer follows its save or reads an entry-held slot (`reloadSavedB`,
-`heldReg?`). `ImgGate` is the positionwise
+reload of an array pointer from a frame word follows its save or reads an entry-held slot
+(`reloadSavedB`, `heldReg?`). The gate refuses the pointer load of a frame array
+(`regGateB_faLoad`); a pointer reloaded by one needs no save, as the frame address of the
+name is the base of the array (`ImgSep.faBase`). `ImgGate` is the positionwise
 form the step lemmas take: `instrGateB` at each position before the last that holds no call,
 the closing return, and `reloadSavedB`; `ImgGate.of_imgGateB` gives it from `imgGateB`.
 
@@ -57,6 +59,8 @@ the closing return, and `reloadSavedB`; `ImgGate.of_imgGateB` gives it from `img
 * `reg_step`: a register instruction on the two machines.
 * `heldReg?_spec`, `reloadSavedB_spec`: a reload of an array pointer reads a slot saved
   before it or the entry-held slot of a stack-argument name.
+* `regGateB_faLoad`, `ptr_of_reload`: the register gate refuses the pointer load of a frame
+  array, and a pointer reloaded by one is the base of the array.
 * `rel_reg`, `rel_sload`, `rel_sstore`, `rel_scmp`, `rel_ldx`, `rel_stx`, `rel_label`,
   `rel_jump`: each kind of instruction keeps the relation.
 * `rel_zarr`, `rel_simm`: an array zeroing `ZEROARR` and a constant-index store `STOREIMM`
@@ -894,6 +898,50 @@ theorem icase_cond {frame : String → Option (BitVec 64)} {x : LinstrR} {cc : S
     | (simp only [ICase.cond.injEq] at h; obtain ⟨rfl, rfl⟩ := h; rfl)
     | cases h
 
+/-- The pointer load of a frame array has the kind of a register instruction at every
+    frame. -/
+theorem icase_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) (frame : String → Option (BitVec 64)) :
+    icase frame i = .reg := by
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  have hu : LprogAsmPrinter.untagCaret "LEA:64" = "LEA:64" :=
+    LprogAsmPrinter.untagCaret_of_caret_free (by decide)
+  simp [icase, hu, castTagW, slotMov?, slotCmp?, normA]
+
+/-- An instruction of another kind is no pointer load of a frame array. -/
+theorem faLoad?_of_icase {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {x : LinstrR} (h : icase frame x ≠ .reg) :
+    faLoad? slotArr x = none := by
+  cases hl : faLoad? slotArr x with
+  | none => rfl
+  | some p => exact absurd (icase_faLoad hl frame) h
+
+/-- The symbolic step fails on the pointer load of a frame array. -/
+theorem symStep_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) : symStep (i, .reg none) SSt.start = .fail := by
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  have h1 : stripWidthTag "LEA:64" = "LEA" := by decide +kernel
+  have h2 : JasminImmShiftMnem.immShiftMnem? "LEA:64" = none := by decide +kernel
+  simp [h1, h2, symStep, cmpArgs?, movRegArgs?, flagCondCC?, carryArgs?, wideArgs?, symMem,
+    symCast, JasminLsemCast.castStruct?, JasminLsemCast.movImmStruct?, symMC, symSh, symN,
+    JasminLsemMulCarry.mulhiStruct?, JasminLsemMulCarry.adcxStruct?,
+    JasminLsemMulCarry.adcxhiStruct?, JasminLsemMulCarry.sbbStruct?,
+    JasminLsemMulCarry.sbbhiStruct?, VIR.JasminLsemShift.sarStruct?, liftR, aluFl]
+
+/-- **The register gate refuses the pointer load of a frame array.** -/
+theorem regGateB_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) (frame : String → Option (BitVec 64)) :
+    regGateB frame i = false := by
+  simp [regGateB, symStep_faLoad h]
+
+/-- An instruction that passes the register gate is no pointer load of a frame array. -/
+theorem faLoad?_of_regGateB {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {x : LinstrR}
+    (h : regGateB frame (normA x) = true) : faLoad? slotArr x = none := by
+  cases hl : faLoad? slotArr x with
+  | none => rfl
+  | some p => simp [normA_faLoad hl, regGateB_faLoad hl] at h
+
 /-- **The gate of instruction `k` of a printed body**: a label; a branch on a condition code
     to a label of the body; an indexed load or store through a reloaded array pointer, with
     index, base, value and destination names without a frame word and a general-purpose
@@ -1129,7 +1177,7 @@ theorem arrSlot_not_mem_dstNames {slotArr : String → Option (String × Nat)} {
     `hmem`); an instruction that is no move keeps every name without a frame word outside its
     destinations and the frame words of the array slots outside its destinations (`hregL`,
     `hmemL`). The general-purpose names have no frame word (`hgp`) and the array slots have
-    one (`hsf`). -/
+    one (`hsf`). The instruction is no pointer load of a frame array (`hnl`). -/
 theorem reload_succ {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {body : Lcmd} {sa sa' : LstateA} {bi : Linstr}
     (hrl : ∀ b q a A n, reloadOf slotArr body sa.reg.lpc b = some q →
@@ -1149,7 +1197,12 @@ theorem reload_succ {frame : String → Option (BitVec 64)}
     (hregL : slotMov? bi.li_i = none → ∀ b, frame b = none → b ∉ dstNames bi.li_i →
       sa'.reg.lvm b = sa.reg.lvm b)
     (hmemL : slotMov? bi.li_i = none → ∀ q a A n, slotArr q = some (A, n) → frame q = some a →
-      q ∉ dstNames bi.li_i → read64 sa'.mem a = read64 sa.mem a) :
+      q ∉ dstNames bi.li_i → read64 sa'.mem a = read64 sa.mem a)
+    (hnl : faLoad? slotArr bi.li_i = none := by
+      first
+        | assumption
+        | exact faLoad?_of_slotMov (by assumption)
+        | simp [faLoad?, *]) :
     ∀ b q a A n, reloadOf slotArr body sa'.reg.lpc b = some q →
       slotArr q = some (A, n) → frame q = some a → frame b = none →
         sa'.reg.lvm b = ⟨64, frameVal sa'.mem q a⟩ := by
@@ -1230,7 +1283,8 @@ theorem physImgB_slotStore {slotArr : String → Option (String × Nat)} {body :
 theorem accArr_spec {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
     {b A : String} {n : Nat} (h : accArr slotArr body k b = some (A, n)) :
     ∃ q, reloadOf slotArr body k b = some q ∧ slotArr q = some (A, n)
-      ∧ ∃ j i b', j < k ∧ body[j]? = some i ∧ slotMov? i.li_i = some (b', q) := by
+      ∧ ∃ j i b', j < k ∧ body[j]? = some i
+        ∧ (slotMov? i.li_i = some (b', q) ∨ faLoad? slotArr i.li_i = some (b', q)) := by
   unfold accArr at h
   obtain ⟨q, hr, hq⟩ := Option.bind_eq_some_iff.mp h
   exact ⟨q, hr, hq, reloadOf_spec hr⟩
@@ -1444,6 +1498,7 @@ theorem rel_reg {frame : String → Option (BitVec 64)} {slotArr : String → Op
     ∃ sa', fstepA frame (normA bi.li_i, .reg none) sa zf = some (sa', t.zf)
       ∧ ImgRel frame slotArr base body t sa' t.zf := by
   obtain ⟨ds, o, ss, hx, -, -⟩ := icase_reg hc
+  have hnl : faLoad? slotArr bi.li_i = none := faLoad?_of_regGateB hg
   have hl : IsLopn (normA bi.li_i, MemTag.reg none) := by
     rw [hx]; exact ⟨ds, _, ss, rfl⟩
   obtain ⟨sa', hst, hmem, hregs', hkeepF, hcf, hof, hlpcA, hlpcI, hlarr, hwid'⟩ :=
@@ -1687,9 +1742,9 @@ theorem rel_sstore {frame : String → Option (BitVec 64)}
       rw [read64_write64_of_disjoint _ _ _ _ (hsep.frames q _ a a' ha ha' (Ne.symm hqR))]
       exact hrel.held R A n a' hR hA ha'
 
-/-- A step at an instruction that is no move, keeping every frame word and every name without
-    a frame word outside the instruction's destinations, keeps the save and reload components
-    of the relation. -/
+/-- A step at an instruction that is neither a move nor the pointer load of a frame array,
+    keeping every frame word and every name without a frame word outside the instruction's
+    destinations, keeps the save and reload components of the relation. -/
 theorem saved_reload_next {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {body : Lcmd}
     (hphys : physImgB slotArr body = true) {s : LstateMF} {sa sa' : LstateA} {zf : Bool}
@@ -1697,7 +1752,8 @@ theorem saved_reload_next {frame : String → Option (BitVec 64)}
     (hb : body[sa.reg.lpc]? = some bi) (hnm : slotMov? bi.li_i = none)
     (hpc : sa'.reg.lpc = sa.reg.lpc + 1)
     (hmem : ∀ q a, frame q = some a → faB q = false → read64 sa'.mem a = read64 sa.mem a)
-    (hreg : ∀ b, frame b = none → b ∉ dstNames bi.li_i → sa'.reg.lvm b = sa.reg.lvm b) :
+    (hreg : ∀ b, frame b = none → b ∉ dstNames bi.li_i → sa'.reg.lvm b = sa.reg.lvm b)
+    (hnl : faLoad? slotArr bi.li_i = none := by first | assumption | simp [faLoad?, *]) :
     (∀ k R A n a, SaveAt body k R → slotArr (slotOfReg R) = some (A, n) →
       frame (slotOfReg R) = some a →
         (k < sa'.reg.lpc → read64 sa'.mem a = base A)
@@ -1741,6 +1797,7 @@ theorem rel_scmp {frame : String → Option (BitVec 64)} {slotArr : String → O
       ∧ ImgRel frame slotArr base body t sa' t.zf := by
   obtain ⟨hk, hq⟩ := icase_scmp hc
   obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hq
+  have hnl : faLoad? slotArr bi.li_i = none := faLoad?_of_icase (frame := frame) (by simp [hc])
   have hx := slotCmp?_eq hk
   have hnm : slotMov? bi.li_i = none := by
     cases h : bi.li_i with
@@ -1769,7 +1826,8 @@ theorem rel_scmp {frame : String → Option (BitVec 64)} {slotArr : String → O
       fun q' A n hq' => by simpa using hrel.cells q' A n hq', hsv, hrl, hrel.held⟩⟩
 
 /-- At an indexed access whose pointer register was reloaded from the frame word of an
-    array, the pointer register holds the base of the array. -/
+    array or by the pointer load of a frame array, the pointer register holds the base of
+    the array. -/
 theorem ptr_of_reload {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
     {body : Lcmd} (hsep : ImgSep frame slotArr base rsp)
@@ -1782,13 +1840,17 @@ theorem ptr_of_reload {frame : String → Option (BitVec 64)}
   have hrl := hrel.reload b q a A n hr hq ha hbf
   have hrs : reloadSavedB slotArr body = true := hgate.saved
   have hp : frameVal sa.mem q a = base A := by
-    rcases reloadSavedB_spec hrs hi hm (by rw [hq]; rfl) with ⟨j, R, hj, hS, hqR⟩ | ⟨R, hqR, hR⟩
-    · subst hqR
-      rw [frameVal_of_not_fa (faB_slotOfReg R)]
-      exact (hrel.saved j R A n a hS hq ha).1 (by omega)
-    · subst hqR
-      rw [frameVal_of_not_fa (faB_slotOfReg R)]
-      exact hrel.held R A n a hR hq ha
+    rcases hm with hm | hl
+    · rcases reloadSavedB_spec hrs hi hm (by rw [hq]; rfl) with
+        ⟨j, R, hj, hS, hqR⟩ | ⟨R, hqR, hR⟩
+      · subst hqR
+        rw [frameVal_of_not_fa (faB_slotOfReg R)]
+        exact (hrel.saved j R A n a hS hq ha).1 (by omega)
+      · subst hqR
+        rw [frameVal_of_not_fa (faB_slotOfReg R)]
+        exact hrel.held R A n a hR hq ha
+    · obtain ⟨-, hfa, -⟩ := faLoad?_eq_some.1 hl
+      rw [frameVal_of_fa hfa, hsep.faBase q A n a hq hfa ha]
   refine ⟨q, hq, ?_⟩
   rw [getW_eq, hrl]
   simp [castW, hp]
@@ -2187,12 +2249,14 @@ theorem rel_pc {frame : String → Option (BitVec 64)} {slotArr : String → Opt
   · obtain ⟨arr, h1, h2⟩ := hrel.cells q A n hq
     exact ⟨arr, by rw [getArr_congr hlarr]; exact h1, fun j hj => by rw [hmem]; exact h2 j hj⟩
 
-/-- **A label keeps the relation.** -/
+/-- **A label keeps the relation**, as does every step that only advances the counter at an
+    instruction that is neither a move nor the pointer load of a frame array. -/
 theorem rel_label {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {body : Lcmd}
     (hphys : physImgB slotArr body = true) {s : LstateMF} {sa : LstateA} {zf : Bool}
     (hrel : ImgRel frame slotArr base body s sa zf) {bi : Linstr}
-    (hb : body[sa.reg.lpc]? = some bi) (hnm : slotMov? bi.li_i = none) :
+    (hb : body[sa.reg.lpc]? = some bi) (hnm : slotMov? bi.li_i = none)
+    (hnl : faLoad? slotArr bi.li_i = none := by first | assumption | simp [faLoad?, *]) :
     ImgRel frame slotArr base body
       { s with prog := { s.prog with base := s.prog.base.nextPc } }
       (sa.setLpc (sa.reg.lpc + 1)) zf := by
@@ -2334,7 +2398,7 @@ theorem baseReload?_of_frame_none {frame : String → Option (BitVec 64)}
       simp [h] at ha
 
 /-- A register instruction that passes `regGateB` is no reload of a base: the gate reads no
-    name with a frame word. -/
+    name with a frame word and refuses the pointer load of a frame array. -/
 theorem baseReload?_of_regGateB {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
     (hsep : ImgSep frame slotArr base rsp) {body : Lcmd} {k : Nat} {i : LinstrR}
@@ -2346,7 +2410,7 @@ theorem baseReload?_of_regGateB {frame : String → Option (BitVec 64)}
       obtain ⟨hi, hq⟩ := baseReload?_spec hr
       obtain ⟨⟨A, n⟩, hA⟩ := Option.isSome_iff_exists.mp hq
       obtain ⟨a, ha⟩ := hsep.slotFrame q A n hA
-      rcases hi with rfl | rfl
+      rcases hi with rfl | rfl | ⟨rfl, hfa⟩
       · simp [regGateB, regOkB, normA, slotMov?, ha] at h
       · have hs : symStep (.Lopn [.reg b] "MOV:64" [.reg q], .reg none) SSt.start
             = .ok (SSt.start.setR b (.reg q)) [] := by
@@ -2361,6 +2425,8 @@ theorem baseReload?_of_regGateB {frame : String → Option (BitVec 64)}
           simpa [descReads, SSt.setR] using Or.inl hv
         have h3 := List.all_eq_true.mp h.1.2.1.2 q hmem
         simp [ha] at h3
+      · have hl := faLoad?_of_regGateB (slotArr := slotArr) h
+        simp [faLoad?, hfa, hq] at hl
 
 /-- The tag of an `Lopn` whose `untagCaret` is no indexed access, no width-carrying cast, no
     array zeroing and no constant-index store is the register tag without a descriptor. -/
@@ -2512,7 +2578,7 @@ theorem evalInstrPMemFk_imgInstr_slotMov (slotArr : String → Option (String ×
         eval_slotMov P hm]
       obtain ⟨hi, -⟩ := baseReload?_spec hr
       have hbq : b = d ∧ q' = q := by
-        rcases hi with rfl | rfl <;> grind [slotMov?]
+        rcases hi with rfl | rfl | ⟨rfl, -⟩ <;> grind [slotMov?]
       obtain ⟨rfl, rfl⟩ := hbq
       generalize s.prog.base.reg.lvm q' = c at hw
       obtain ⟨w, v⟩ := c

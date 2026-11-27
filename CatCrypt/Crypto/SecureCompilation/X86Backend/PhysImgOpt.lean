@@ -147,7 +147,9 @@ theorem reloadOf_succ_single {W : Lcmd} {k : Nat} {j : Linstr} {d o : String}
     subst hd'
     rw [reloadOf_succ_some hW hm, ite_eq_right (Ne.symm hx)]
   | none =>
-    rw [reloadOf_succ_lopn hW hm hj]
+    have hl : faLoadInto? slotArr x j.li_i = none :=
+      Option.eq_none_iff_forall_ne_some.2 (by grind [faLoadInto?_eq_some, faLoad?_eq_some])
+    rw [reloadOf_succ_lopn hW hm hj, hl]
     simp only [List.any_cons, List.any_nil, Bool.or_false, dstHitB]
     by_cases hs : (slotArr d).isNone = true
     · simp [hs, Ne.symm hx]
@@ -161,13 +163,30 @@ theorem reloadOf_succ_mov {W : Lcmd} {k : Nat} {j : Linstr} {d s : String}
     reloadOf slotArr W (k + 1) d = movScan slotArr W k s := by
   rw [reloadOf_succ_some hW hm, ite_eq_left rfl]; rfl
 
-/-- The scan behind an operation with the single destination `d` that is no move `slotMov?`,
-    for the name `d`. -/
+/-- The scan behind an operation with the single destination `d` that is no move `slotMov?`
+    and loads no frame array into `d`, for the name `d`. -/
 theorem reloadOf_succ_noMov {W : Lcmd} {k : Nat} {j : Linstr} {d o : String}
     {ss : List LOperand} (hW : W[k]? = some j) (hj : j.li_i = .Lopn [.reg d] o ss)
-    (hm : slotMov? j.li_i = none) : reloadOf slotArr W (k + 1) d = none := by
-  rw [reloadOf_succ_lopn hW hm hj]
+    (hm : slotMov? j.li_i = none)
+    (hl : faLoadInto? slotArr d j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
+    reloadOf slotArr W (k + 1) d = none := by
+  rw [reloadOf_succ_lopn hW hm hj, hl]
   simp [dstHitB]
+
+/-- A reload of `asReload` is no pointer load of a frame array. -/
+theorem faLoad?_of_asReload {r : LinstrR} {p : String × String} (h : asReload r = some p) :
+    faLoad? slotArr r = none := by
+  cases hl : faLoad? slotArr r with
+  | none => rfl
+  | some p' =>
+    obtain ⟨d, q⟩ := p'
+    rw [(faLoad?_eq_some.1 hl).1] at h
+    have hn : isMovMnem "LEA:64" = false := by decide +kernel
+    simp [asReload, hn] at h
 
 /-- A move of `slotMov?` is a reload of `asReload`. -/
 theorem asReload_of_slotMov {r : LinstrR} {p : String × String} (h : slotMov? r = some p) :
@@ -427,7 +446,7 @@ theorem elim_transp (hW : W[N]? = some i) (hj : i.li_i = .Lopn [.reg d] o ss)
       rw [reloadOf_succ_mov hW hm] at hy
       exact himp hm hy
     | none =>
-      rw [reloadOf_succ_noMov hW hj hm] at hy
+      rw [reloadOf_succ_noMov hW hj hm (faLoadInto?_of_none (faLoad?_of_asReload hr))] at hy
       simp at hy
   · rw [reloadOf_succ_single hW hj hyd] at hy
     split_ifs at hy
@@ -540,7 +559,8 @@ theorem elimInv_step {P : Lcmd} {h : Held} (hW : W[N]? = some i)
               rw [reloadOf_succ_mov hW hm'] at hV
               exact (hall K s _ hmem).2 (by rw [← hi]; exact hm') hV
             | none =>
-              rw [reloadOf_succ_noMov hW hj hm'] at hV
+              rw [reloadOf_succ_noMov hW hj hm'
+                (faLoadInto?_of_none (faLoad?_of_asReload har))] at hV
               simp at hV
           · exact hV
         · exact surv R K m hm hR hK
@@ -1160,7 +1180,8 @@ theorem loadInv_step {b P : Lcmd} {env : LoadEnv} (hW : W[N]? = some i)
       · simp only at hf ⊢
         by_cases hx : x = d'
         · subst hx
-          rw [reloadOf_succ_noMov hW hj hsm0] at hf
+          have hne : mn ≠ "LEA:64" := by rintro rfl; simp [isMov64Mnem] at hmn
+          rw [reloadOf_succ_noMov hW hj hsm0 (by simp [faLoadInto?, faLoad?, hi, hne])] at hf
           cases hf
         · exact dom_succ_ne hW hW' hj hj' hdom hx hf hq
       · simp only [LoadEnv.set, LoadEnv.killReg, LoadEnv.killSlot, List.mem_append,
@@ -1463,10 +1484,16 @@ theorem physImgB_kept_of_passThru {M : List (Linstr × Bool)}
     (by rw [List.getElem?_append_left hlt]; exact hp) y ?_
   rw [hs, List.take_left' hl1]; exact hy
 
-/-- A deleted instruction that is no move into `y` is passed by the scan for `y`. -/
+/-- A deleted instruction that is no move into `y` and loads no frame array into it is passed
+    by the scan for `y`. -/
 theorem passThru_of_not_movInto {j : Linstr} {y : String}
-    (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) : PassThru slotArr j y :=
-  scanStep_of_not_movInto hj
+    (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y)
+    (hl : faLoadInto? slotArr y j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) : PassThru slotArr j y :=
+  scanStep_of_not_movInto hj hl
 
 /-- The carried name of a scan of a concatenation: the scan of the front part for the name the
     scan of the back part carries. -/
@@ -1920,9 +1947,12 @@ theorem physImgB_deadElimBody_ctx
           | none =>
             refine ⟨Or.inr ?_, ?_⟩
             · simp only [scanExit, List.getElem?_cons_zero]; rw [hm, hj']; simp [dstHitB]
-            · simp only [reloadOf, List.getElem?_cons_zero]; rw [hm, hj']; simp [dstHitB]
+            · simp only [reloadOf, List.getElem?_cons_zero,
+                faLoadInto?_of_none (faLoad?_of_qsave hq _)]
+              rw [hm, hj']; simp [dstHitB]
         · rw [hlive hd] at hnl; cases hnl
-      · refine passThru_of_not_movInto fun d' s hm => ?_
+      · refine passThru_of_not_movInto (fun d' s hm => ?_)
+          (faLoadInto?_of_none (faLoad?_of_qsave hq _))
         rw [hj'] at hm
         rw [slotMov?_single hm]
         exact Ne.symm hyd
@@ -2132,7 +2162,9 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
         reloadOf slotArr W' (N + 1) d = some q := by
       intro q hf hq'
       cases hm : slotMov? i.li_i with
-      | none => rw [reloadOf_succ_noMov hW hj hm] at hf; cases hf
+      | none =>
+        rw [reloadOf_succ_noMov hW hj hm (faLoadInto?_of_none (faLoad?_of_qsave hq _))] at hf
+        cases hf
       | some p =>
         obtain ⟨d', u0⟩ := p
         have hd' : d' = d := by rw [hj] at hm; exact slotMov?_single hm
@@ -2223,7 +2255,10 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
                 rw [hs0] at hmf
                 exact hmonoI _ hmf himm
             · cases hm : slotMov? i.li_i with
-              | none => rw [reloadOf_succ_noMov hW hj hm] at hF; cases hF
+              | none =>
+                rw [reloadOf_succ_noMov hW hj hm
+                  (faLoadInto?_of_none (faLoad?_of_qsave hq _))] at hF
+                cases hF
               | some p =>
                 obtain ⟨d'', u0⟩ := p
                 have hd'' : d'' = d := by rw [hj] at hm; exact slotMov?_single hm
