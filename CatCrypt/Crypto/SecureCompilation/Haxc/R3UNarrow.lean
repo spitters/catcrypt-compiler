@@ -222,9 +222,8 @@ theorem compileA_narrowStage (m : HaxModule) (σ : AbiLayout) (fname : String) :
 
 /-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions, with or
     without narrow parameters.** Let `compileA` return `(P, bytes)` on a module `m` without
-    linked functions, and let the module and the layout of the narrow stage have no pair tail
-    and satisfy the condition of the front on the source program of the entry (no argument of
-    type `int`); let the bodies of the calls of the functions of `m` satisfy `GoodCall m`. Then
+    linked functions, and let the module and the layout of the narrow stage have no pair tail;
+    let the bodies of the calls of the functions of `m` satisfy `GoodCall m`. Then
     the bytes decode to a program without `call`, and from every entry state the source call
     tree of the entry of `m` from an environment that `σ` reads off the entry state
     `narrowEntry m σ sa` is related by `RuttFA (SkipAns TypedAns m)` at `contractREG m`,
@@ -233,13 +232,6 @@ theorem compileA_narrowStage (m : HaxModule) (σ : AbiLayout) (fname : String) :
 theorem r3FA_callFree_narrow {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hl : m.linked = []) (hpt : pairTailOf (narrowStage m σ).1 (narrowStage m σ).2 = none)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry (narrowStage m σ).2)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry (narrowStage m σ).2)) [q.1]),
-      haxToNF (narrowStage m σ).2 (narrowStage m σ).1 = some q →
-      nfSrcProgC ((narrowStage m σ).1.prepared nfBody ++ (narrowStage m σ).1.linkedFns)
-        (narrowStage m σ).2
-        (bindConsts (narrowStage m σ).2.consts (narrowStage m σ).1.entry) = some ⟨q.1, p⟩ →
-      ∀ o, p.HasOp o → NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -253,8 +245,8 @@ theorem r3FA_callFree_narrow {m : HaxModule} {σ : AbiLayout} {fname : String} {
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) := by
   cases hok : narrowOk m σ
   · have hs : narrowStage m σ = (m, σ) := by simp [narrowStage, hok]
-    rw [hs] at hpt hint
-    exact R3UCallFree.r3FA_callFree hc hl hok hpt hint hgood
+    rw [hs] at hpt
+    exact R3UCallFree.r3FA_callFree hc hl hok hpt hgood
   · have hs : narrowStage m σ
         = ({ m with entry := maskArgs σ σ.args m.entry }, { σ with widths := [] }) :=
         ite_eq_left hok
@@ -263,9 +255,9 @@ theorem r3FA_callFree_narrow {m : HaxModule} {σ : AbiLayout} {fname : String} {
       have h := compileA_narrowStage m σ fname
       rw [hs] at h
       exact h.trans hc
-    rw [hs] at hpt hint
+    rw [hs] at hpt
     obtain ⟨pc, Q, sym, hd, hR⟩ := R3UCallFree.r3FA_callFree hc' hl (by simp [narrowOk]) hpt
-      hint hgood
+      hgood
     refine ⟨pc, Q, sym, hd, fun sa hreg env henv fuelC fuel => ?_⟩
     rw [narrowEntry, ite_eq_left hok] at henv
     obtain ⟨env₀, henv₀, hrel⟩ := exists_envOf_maskRel hok henv

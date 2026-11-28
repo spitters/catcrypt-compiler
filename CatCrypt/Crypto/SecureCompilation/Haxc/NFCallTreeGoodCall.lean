@@ -22,6 +22,7 @@ without an argument of type `int` the two agree, since the parameters of a linke
 ## Main definitions
 
 * `IntArgFree`: a call without an argument of type `int`.
+* `LinkedIntArgFree`: a call of a linked function without an argument of type `int`.
 
 ## Main results
 
@@ -29,7 +30,9 @@ without an argument of type `int` the two agree, since the parameters of a linke
 * `argTysFit_eq`: argument types that fit parameter types other than `int`, none of them `int`,
   are the parameter types.
 * `goodCallE`: `GoodCall` at every operation of the source program of the entry, from the
-  translation of the module and calls without an argument of type `int`.
+  translation of the module and calls of linked functions without an argument of type `int`.
+* `goodCallE_of_linked_nil`: the same at a module without linked functions, from the
+  translation alone.
 * `r3FG_of_shape_int`: the conclusion of `R3StatementFG` at a module, from its shape, with
   `GoodCall` of the entry replaced by calls without an argument of type `int`.
 -/
@@ -52,6 +55,33 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeFrontModule (OpOk GoodCall
 
 /-- A call without an argument of type `int`. -/
 def IntArgFree (_ : String) (as : List NfTy) (_ : NfTy) : Prop := NfTy.int ∉ as
+
+/-- A call whose head is the name of a linked function of `m` (`HaxModule.linkedFns`) has no
+    argument of type `int`; a call of another head satisfies it with any arguments. -/
+def LinkedIntArgFree (m : HaxModule) (f : String) (as : List NfTy) (_ : NfTy) : Prop :=
+  f ∈ m.linkedFns.map (·.name) → NfTy.int ∉ as
+
+/-- An operation whose leaf call has no argument of type `int` satisfies
+    `OpOk (LinkedIntArgFree m)`. -/
+theorem opOk_linkedIntArgFree_of_intArgFree (m : HaxModule) :
+    ∀ o : NfOp, OpOk IntArgFree o → OpOk (LinkedIntArgFree m) o := by
+  intro o
+  induction o with
+  | named n o ih => exact ih
+  | call f as r => exact fun h _ => h
+  | _ => exact fun _ => trivial
+
+/-- At a module without linked functions every operation satisfies
+    `OpOk (LinkedIntArgFree m)`. -/
+theorem opOk_linkedIntArgFree_of_linked_nil {m : HaxModule} (h : m.linked = []) :
+    ∀ o : NfOp, OpOk (LinkedIntArgFree m) o := by
+  intro o
+  induction o with
+  | named n o ih => exact ih
+  | call f as r =>
+    intro hf
+    simp [HaxModule.linkedFns, h] at hf
+  | _ => trivial
 
 /-- **An operation of a program of `opsNB P` satisfies `P`.** -/
 theorem opsNB_hasOp {d : Dialect.{0, 0}} [DialectSignature d] [TyDenote d.Ty] [HasWord64 d]
@@ -133,20 +163,21 @@ theorem find?_linkedFns (m : HaxModule) (g : String) :
 
 /-- **`GoodCall` at an operation the front types and the inlining checks.** An operation typed
     by the call typing of the entry, whose call of a function of `m` has a body in the library of
-    the prepared callees, and whose call has no argument of type `int`, satisfies `GoodCall m`,
+    the prepared callees, and whose call of a linked function has no argument of type `int`
+    (`LinkedIntArgFree`), satisfies `GoodCall m`,
     when the linked functions pass `linkSigOk`. -/
 theorem goodCall_of_op {m : HaxModule} (hsig : ∀ l ∈ m.linked, linkSigOk l = true) :
     ∀ o : NfOp, frontOp (crateSigOf (m.prepared nfBody ++ m.linkedFns) hax64SigOf) o = true →
       (crateCallOp (m.prepared nfBody) o = true →
         ((crateLib (m.prepared nfBody) m.linkSig).op o).isSome = true) →
-      OpOk IntArgFree o → OpOk (GoodCall m) o := by
+      OpOk (LinkedIntArgFree m) o → OpOk (GoodCall m) o := by
   intro o
   induction o with
   | named n o ih => exact ih
   | call f as r =>
     intro hS hC hI
     simp only [frontOp, decide_eq_true_eq] at hS
-    simp only [OpOk, IntArgFree] at hI
+    simp only [OpOk, LinkedIntArgFree] at hI
     simp only [OpOk, GoodCall]
     unfold crateSigOf at hS
     rw [List.find?_append, HaxModule.prepared, find?_prep, find?_linkedFns] at hS
@@ -172,7 +203,12 @@ theorem goodCall_of_op {m : HaxModule} (hsig : ∀ l ∈ m.linked, linkSigOk l =
         split at hS
         · rename_i hfit
           have hmem := List.mem_of_find?_eq_some hl
-          exact ⟨argTysFit_eq hfit (param_ne_int (hsig l hmem)) hI,
+          have hname : f ∈ m.linkedFns.map (·.name) := by
+            have hn := List.find?_some hl
+            simp only [beq_iff_eq] at hn
+            simp only [HaxModule.linkedFns, List.map_map, List.mem_map]
+            exact ⟨l, hmem, hn⟩
+          exact ⟨argTysFit_eq hfit (param_ne_int (hsig l hmem)) (hI hname),
             (Option.some.inj hS).symm⟩
         · cases hS
       | none =>
@@ -181,8 +217,9 @@ theorem goodCall_of_op {m : HaxModule} (hsig : ∀ l ∈ m.linked, linkSigOk l =
   | _ => intro _ _ _; trivial
 
 /-- **`GoodCall` at every operation of the source program of the entry.** When `haxToNF`
-    returns `q` on `m` with the source program `p` of the entry, and no call of `p` has an
-    argument of type `int`, every operation of `p` satisfies `GoodCall m`: the call typing of
+    returns `q` on `m` with the source program `p` of the entry, and no call of `p` of a linked
+    function has an argument of type `int` (`LinkedIntArgFree`), every operation of `p`
+    satisfies `GoodCall m`: the call typing of
     the front gives the result type of a function of `m`, the parameter types of a linked
     function and the typing `hax64SigOf` of every other call, and the inlining rounds give a body
     in the library to every call of a function of `m`. -/
@@ -191,7 +228,7 @@ theorem goodCallE {m : HaxModule} {σ : AbiLayout}
     {p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]} (hq : haxToNF σ m = some q)
     (hp : nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
       = some ⟨q.1, p⟩)
-    (hint : ∀ o, p.HasOp o → OpOk IntArgFree o) :
+    (hint : ∀ o, p.HasOp o → OpOk (LinkedIntArgFree m) o) :
     ∀ o, p.HasOp o → OpOk (GoodCall m) o := by
   obtain ⟨-, -, -, p', hp', hinl⟩ := haxToNF_eq_some hq
   have hpp : p' = p := by
@@ -234,6 +271,17 @@ theorem goodCallE {m : HaxModule} {σ : AbiLayout}
     rcases ha with ha | ha
     · exact ha
     · rw [hc] at ha; cases ha
+
+/-- **`GoodCall` at every operation of the source program of the entry of a module without
+    linked functions**, from the translation `haxToNF` alone (`goodCallE` at the vacuous
+    `LinkedIntArgFree`). -/
+theorem goodCallE_of_linked_nil {m : HaxModule} {σ : AbiLayout} (hl : m.linked = [])
+    {q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t]}
+    {p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]} (hq : haxToNF σ m = some q)
+    (hp : nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
+      = some ⟨q.1, p⟩) :
+    ∀ o, p.HasOp o → OpOk (GoodCall m) o :=
+  goodCallE hq hp fun o _ => opOk_linkedIntArgFree_of_linked_nil hl o
 
 section Statement
 
@@ -352,7 +400,9 @@ theorem r3FG_of_shape_int {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
               m.entry.erase env)
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) :=
   NFCallTreeR3Shape.r3FG_of_shape hc hnd hk hn hpt hcf tE htE h₂ h₃ hh₂ hh₃ hinner hhC hpar hword
-    hin d tr₀ hev hspine hfs (fun q p hq hp => goodCallE hq hp (hint q p hq hp)) hgood
+    hin d tr₀ hev hspine hfs
+    (fun q p hq hp => goodCallE hq hp fun o ho =>
+      opOk_linkedIntArgFree_of_intArgFree m o (hint q p hq hp o ho)) hgood
 
 end Statement
 

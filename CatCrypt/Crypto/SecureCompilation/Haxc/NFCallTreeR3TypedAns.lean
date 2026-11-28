@@ -157,7 +157,9 @@ theorem r3FA_of_shape_int {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
   NFProgCallTreeModuleAns.r3FA_typed hc hnd hk hn hpt hcf tE htE h₂ h₃ hh₂ hh₃ hinner hhC hpar
     hword hin hev
     (fun q hq => NFCallTreeFrontModule.front_relTA tE htE hspine hfs
-      (fun q p hq hp => NFCallTreeGoodCall.goodCallE hq hp (hint q p hq hp)) hgood _
+      (fun q p hq hp => NFCallTreeGoodCall.goodCallE hq hp fun o ho =>
+        NFCallTreeGoodCall.opOk_linkedIntArgFree_of_intArgFree m o (hint q p hq hp o ho))
+      hgood _
       (repeatCallsA_retsA_linkTreeTable_of_linkNameOk (haxToNF_eq_some hq).2.2.1 _) q hq)
     TypedAns
 

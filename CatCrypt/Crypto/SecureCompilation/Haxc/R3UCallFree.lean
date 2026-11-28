@@ -78,9 +78,8 @@ open Ctxt (Valuation)
 
 /-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions.** Let
     `compileA` return `(P, bytes)` on a module `m` without linked functions, without narrow
-    parameters read at their widths and without a pair tail, and let the calls of the source
-    program of the entry and of the bodies of the calls of the functions of `m` satisfy the
-    conditions of the front (no argument of type `int`; `GoodCall m` in the bodies). Then the
+    parameters read at their widths and without a pair tail, and let the calls of the bodies of
+    the calls of the functions of `m` satisfy `GoodCall m`. Then the
     bytes decode to a program without `call`, and from every entry state the source call tree of
     the entry is related by `RuttFA (SkipAns TypedAns m)` at `contractREG m`,
     `contractRACA TypedAns m`, `resRel σ sa` and `srcFail` to the target trees of the decoded
@@ -88,11 +87,6 @@ open Ctxt (Valuation)
 theorem r3FA_callFree {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hl : m.linked = []) (hn : narrowOk m σ = false) (hpt : pairTailOf m σ = none)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o →
-          NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -129,7 +123,7 @@ theorem r3FA_callFree {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lpr
   obtain ⟨V, tf, hV, hfr⟩ := NFCallTreeFrontModule.front_relTA tE htE
     (NFCallTreeInlineSpine.spineArgsOk_eq_true _)
     (fun _ _ => NFCallTreeInlineSpine.spineArgsOk_eq_true _)
-    (fun q p hq hp => NFCallTreeGoodCall.goodCallE hq hp (hint q p hq hp)) hgood _
+    (fun _ _ hq hp => NFCallTreeGoodCall.goodCallE_of_linked_nil hl hq hp) hgood _
     (NFCallTreeR3TypedAns.repeatCallsA_retsA_linkTreeTable_of_linkNameOk (by simp [hl]) _)
     q hq sa hreg env henv fuelC fuel
   -- The chain.

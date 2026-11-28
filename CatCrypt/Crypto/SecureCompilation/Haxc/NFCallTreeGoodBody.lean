@@ -124,6 +124,6 @@ theorem goodCallB {m : HaxModule} (hsig : ∀ l ∈ m.linked, linkSigOk l = true
     rwa [← HaxModule.sigOf_eq_linkSig, HaxModule.sigOf] at h
   exact goodCall_of_op hsig o (opsNB_hasOp b hops o ho)
     (crateOp_isSome_of_op hpar hbody o (opsNB_hasOp b hops o ho) (hintB g as r b hb o ho))
-    (hintB g as r b hb o ho)
+    (NFCallTreeGoodCall.opOk_linkedIntArgFree_of_intArgFree m o (hintB g as r b hb o ho))
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodBody

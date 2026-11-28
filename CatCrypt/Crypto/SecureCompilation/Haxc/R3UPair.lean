@@ -262,21 +262,13 @@ theorem ruttFA_pairTail {m : HaxModule} {σ : AbiLayout} {sa : AState} {r i : St
 /-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions, without
     narrow parameters and with a pair tail.** Let `compileA` return `(P, bytes)` on a module `m`
     without linked functions, without narrow parameters read at their widths, with a pair tail
-    (`pairTailOf`), and let the module and the layout of the pair tail stage satisfy the condition
-    of the front on the source program of the entry; let the bodies of the calls of the functions
-    of `m` satisfy `GoodCall m`. Then the conclusion of `R3UCallFree.r3FA_callFree` holds at `m`
+    (`pairTailOf`), and let the bodies of the calls of the functions of `m` satisfy
+    `GoodCall m`. Then the conclusion of `R3UCallFree.r3FA_callFree` holds at `m`
     and `σ`. -/
 theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hl : m.linked = []) (hn : narrowOk m σ = false) {d : String × String}
     (hpt : pairTailOf m σ = some d)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ.arrPart)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ.arrPart)) [q.1]),
-      haxToNF σ.arrPart { m with entry := stripArrTailT m.entry } = some q →
-      nfSrcProgC ({ m with entry := stripArrTailT m.entry }.prepared nfBody
-          ++ { m with entry := stripArrTailT m.entry }.linkedFns) σ.arrPart
-        (bindConsts σ.arrPart.consts (stripArrTailT m.entry)) = some ⟨q.1, p⟩ →
-      ∀ o, p.HasOp o → NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -299,7 +291,7 @@ theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String}
       = some (P, bytes) := by
     rw [pairTailOf_none_compileA_eq hpt₂ fname hn₂, ← pairTailOf_some_compileA_eq hpt fname hn]
     exact hc
-  obtain ⟨pc, Q, sym, hd, hR⟩ := R3UCallFree.r3FA_callFree hc₂ hl hn₂ hpt₂ hint hgood
+  obtain ⟨pc, Q, sym, hd, hR⟩ := R3UCallFree.r3FA_callFree hc₂ hl hn₂ hpt₂ hgood
   refine ⟨pc, Q, sym, hd, fun sa hreg env henv fuelC fuel => ?_⟩
   have hne : narrowEntry m σ sa = sa := by simp [narrowEntry, hn]
   rw [hne] at henv
@@ -314,10 +306,8 @@ theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String}
   exact ruttFA_pairTail hσ hs h
 
 /-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions.** Let
-    `compileA` return `(P, bytes)` on a module `m` without linked functions, let the module and
-    the layout of the stages before the front (`pairStage`: the narrow stage, then the pair tail
-    stage) satisfy the condition of the front on the source program of the entry (no argument of
-    type `int`), and let the bodies of the calls of the functions of `m` satisfy `GoodCall m`.
+    `compileA` return `(P, bytes)` on a module `m` without linked functions, and let the bodies
+    of the calls of the functions of `m` satisfy `GoodCall m`.
     Then the bytes decode to a program without `call`, and from every entry state the source call
     tree of the entry of `m` from an environment that `σ` reads off the entry state
     `narrowEntry m σ sa` is related by `RuttFA (SkipAns TypedAns m)` at `contractREG m`,
@@ -326,13 +316,6 @@ theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String}
 theorem r3FA_callFree_all {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hl : m.linked = [])
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry (pairStage m σ).2)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry (pairStage m σ).2)) [q.1]),
-      haxToNF (pairStage m σ).2 (pairStage m σ).1 = some q →
-      nfSrcProgC ((pairStage m σ).1.prepared nfBody ++ (pairStage m σ).1.linkedFns)
-        (pairStage m σ).2
-        (bindConsts (pairStage m σ).2.consts (pairStage m σ).1.entry) = some ⟨q.1, p⟩ →
-      ∀ o, p.HasOp o → NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -345,19 +328,12 @@ theorem r3FA_callFree_all {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
               m.entry.erase env)
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) := by
   cases hpt : pairTailOf (narrowStage m σ).1 (narrowStage m σ).2 with
-  | none =>
-      have hps : pairStage m σ = narrowStage m σ := by
-        simp only [pairStage, pairTailStage, hpt]
-      rw [hps] at hint
-      exact R3UNarrow.r3FA_callFree_narrow hc hl hpt hint hgood
+  | none => exact R3UNarrow.r3FA_callFree_narrow hc hl hpt hgood
   | some d =>
       cases hok : narrowOk m σ
       · have hs : narrowStage m σ = (m, σ) := by simp [narrowStage, hok]
         rw [hs] at hpt
-        have hps : pairStage m σ = ({ m with entry := stripArrTailT m.entry }, σ.arrPart) := by
-          simp only [pairStage, pairTailStage, hs, hpt]
-        rw [hps] at hint
-        exact r3FA_callFree_pairTail hc hl hok hpt hint hgood
+        exact r3FA_callFree_pairTail hc hl hok hpt hgood
       · have hs : narrowStage m σ
             = ({ m with entry := maskArgs σ σ.args m.entry }, { σ with widths := [] }) :=
           ite_eq_left hok
@@ -367,12 +343,8 @@ theorem r3FA_callFree_all {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
           rw [hs] at h
           exact h.trans hc
         rw [hs] at hpt
-        have hps : pairStage m σ = ({ m with entry := stripArrTailT (maskArgs σ σ.args m.entry) },
-            ({ σ with widths := [] } : AbiLayout).arrPart) := by
-          simp only [pairStage, pairTailStage, hs, hpt]
-        rw [hps] at hint
         obtain ⟨pc, Q, sym, hd, hR⟩ := r3FA_callFree_pairTail hc' hl (by simp [narrowOk]) hpt
-          hint hgood
+          hgood
         refine ⟨pc, Q, sym, hd, fun sa hreg env henv fuelC fuel => ?_⟩
         rw [narrowEntry, ite_eq_left hok] at henv
         obtain ⟨env₀, henv₀, hrel⟩ := R3UNarrow.exists_envOf_maskRel hok henv
