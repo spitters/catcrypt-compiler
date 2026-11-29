@@ -1243,6 +1243,84 @@ theorem entryResOk_iff_outTyB {t : NfTy} : entryResOk t = true ↔ outTyB t = tr
 /-- A result type the chain accepts (`outTyB`) is an entry result type of the front. -/
 theorem entryResOk_of_outTyB {t : NfTy} (h : outTyB t = true) : entryResOk t = true := h
 
+/-- The head and the argument types of the leaf call of an operation, under any number of
+    names, when the head is one of the names `ls` and one of its arguments has type `int`. -/
+def linkedIntArgOp? (ls : List String) : NfOp → Option (String × List NfTy)
+  | .named _ o => linkedIntArgOp? ls o
+  | .call f as _ => if f ∈ ls ∧ NfTy.int ∈ as then some (f, as) else none
+  | _ => none
+
+/-- **The first call of one of the names `ls` with an argument of type `int`**: the head and
+    the argument types of the first operation of the program, in its regions and
+    continuations, whose leaf call has a head in `ls` and an argument of type `int`
+    (`linkedIntArgOp?`). -/
+def linkedIntArgCall? (ls : List String) : {Γ : Ctxt nfDialect} → {ts : List NfTy} →
+    NFProg nfDialect Γ ts → Option (String × List NfTy)
+  | _, _, .ret _ => none
+  | _, _, .var e k => (linkedIntArgOp? ls e.op).or (linkedIntArgCall? ls k)
+  | _, _, .forLoop _ _ body k => (linkedIntArgCall? ls body).or (linkedIntArgCall? ls k)
+  | _, _, .ifThenElse _ thn els k =>
+    ((linkedIntArgCall? ls thn).or (linkedIntArgCall? ls els)).or (linkedIntArgCall? ls k)
+  | _, _, .whileLoop _ body k => (linkedIntArgCall? ls body).or (linkedIntArgCall? ls k)
+  | _, _, .call _ _ k => linkedIntArgCall? ls k
+
+/-- A leaf call that `linkedIntArgOp?` does not report has no argument of type `int` when its
+    head is one of the names `ls`. -/
+theorem linkedIntArgOp?_eq_none_call {ls : List String} {f : String} {as : List NfTy}
+    {r : NfTy} (h : linkedIntArgOp? ls (.call f as r) = none) (hf : f ∈ ls) :
+    NfTy.int ∉ as := by
+  intro ha
+  simp [linkedIntArgOp?, hf, ha] at h
+
+
+/-- At no names `linkedIntArgOp?` reports no operation. -/
+theorem linkedIntArgOp?_nil (o : NfOp) : linkedIntArgOp? [] o = none := by
+  induction o with
+  | named n o ih => exact ih
+  | call f as r => simp [linkedIntArgOp?]
+  | _ => rfl
+
+/-- At no names `linkedIntArgCall?` reports no call. -/
+theorem linkedIntArgCall?_nil {Γ : Ctxt nfDialect} {ts : List NfTy}
+    (p : NFProg nfDialect Γ ts) : linkedIntArgCall? [] p = none := by
+  induction p with
+  | ret vs => rfl
+  | var e k ih => simp [linkedIntArgCall?, linkedIntArgOp?_nil, ih]
+  | forLoop count inits body k ihb ihk => simp [linkedIntArgCall?, ihb, ihk]
+  | ifThenElse cond thn els k iht ihe ihk => simp [linkedIntArgCall?, iht, ihe, ihk]
+  | whileLoop inits body k ihb ihk => simp [linkedIntArgCall?, ihb, ihk]
+  | call f args k ih => exact ih
+
+/-- **Soundness of `linkedIntArgCall?`**: when it reports no call of the program, no
+    operation of the program is reported by `linkedIntArgOp?`. -/
+theorem linkedIntArgOp?_of_linkedIntArgCall? {ls : List String} {Γ : Ctxt nfDialect}
+    {ts : List NfTy} (p : NFProg nfDialect Γ ts) (h : linkedIntArgCall? ls p = none) :
+    ∀ o, p.HasOp o → linkedIntArgOp? ls o = none := by
+  induction p with
+  | ret vs => intro o ho; cases ho
+  | var e k ih =>
+    simp only [linkedIntArgCall?, Option.or_eq_none_iff] at h
+    rintro o (rfl | ho)
+    · exact h.1
+    · exact ih h.2 o ho
+  | forLoop count inits body k ihb ihk =>
+    simp only [linkedIntArgCall?, Option.or_eq_none_iff] at h
+    rintro o (ho | ho)
+    · exact ihb h.1 o ho
+    · exact ihk h.2 o ho
+  | ifThenElse cond thn els k iht ihe ihk =>
+    simp only [linkedIntArgCall?, Option.or_eq_none_iff] at h
+    rintro o (ho | ho | ho)
+    · exact iht h.1.1 o ho
+    · exact ihe h.1.2 o ho
+    · exact ihk h.2 o ho
+  | whileLoop inits body k ihb ihk =>
+    simp only [linkedIntArgCall?, Option.or_eq_none_iff] at h
+    rintro o (ho | ho)
+    · exact ihb h.1 o ho
+    · exact ihk h.2 o ho
+  | call f args k ih => exact ih h
+
 /-- **The translation of the hax front** on a module: when no function of the module has the
     name of an array operation (`crateArrOk` on the callees prepared by `nfBody`), the
     extraction of each function passes the side conditions `haxFrontShapeOk` of the front,
@@ -1251,11 +1329,13 @@ theorem entryResOk_of_outTyB {t : NfTy} (h : outTyB t = true) : entryResOk t = t
     (`modFnIntSlice`), the source program `nfSrcProgC`
     of the entry with the constants of the layout bound (`bindConsts`), at the call typing of
     the prepared callees followed by the linked functions, at a result type passing
-    `entryResOk` (a word, an integer or an array of words), followed by the inlining
+    `entryResOk` (a word, an integer or an array of words) and without a call of a linked
+    function with an argument of type `int` (`linkedIntArgCall?`), followed by the inlining
     `HaxModule.inline?` of the calls of the prepared callees. A call of a linked function is
     typed from the parameter and result types of the function and stays a leaf call of the
     result. On a module without linked functions the call typing is that of the prepared
-    callees (`haxToNF_of_linked_nil`). -/
+    callees and the check of the calls of linked functions is vacuous
+    (`haxToNF_of_linked_nil`). -/
 def haxToNF (σ : AbiLayout) (m : HaxModule) :
     Option (Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t]) :=
   if crateArrOk (m.prepared nfBody) = true ∧
@@ -1265,7 +1345,9 @@ def haxToNF (σ : AbiLayout) (m : HaxModule) :
       (m.fns.all fun f => !modFnIntSlice f) = true then
     (nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ
         (bindConsts σ.consts m.entry)).bind fun q =>
-      if entryResOk q.1 then (m.inline? nfBody q.2).map fun p => ⟨q.1, p⟩ else none
+      if entryResOk q.1 && (linkedIntArgCall? (m.linkedFns.map (·.name)) q.2).isNone then
+        (m.inline? nfBody q.2).map fun p => ⟨q.1, p⟩
+      else none
   else none
 
 /-- **On a module without linked functions the translation reads the prepared callees
@@ -1283,7 +1365,8 @@ theorem haxToNF_of_linked_nil (σ : AbiLayout) {m : HaxModule} (h : m.linked = [
       else none := by
   unfold haxToNF
   rw [HaxModule.linkedFns_of_linked_nil h, h]
-  simp only [List.all_nil, List.append_nil, true_and]
+  simp only [List.all_nil, List.append_nil, true_and, List.map_nil, linkedIntArgCall?_nil,
+    Option.isNone_none, Bool.and_true]
 
 /-- A result of `haxToNF` is the inlining of a result of `nfSrcProgC` at the prepared callees
     of the module followed by its linked functions; no prepared callee has the name of an
@@ -1318,8 +1401,31 @@ theorem haxToNF_eq_some_res {σ : AbiLayout} {m : HaxModule}
   split at h
   · obtain ⟨q', -, h⟩ := Option.bind_eq_some_iff.mp h
     split at h
-    · obtain ⟨p, -, rfl⟩ := Option.map_eq_some_iff.mp h
-      assumption
+    · rename_i hr
+      obtain ⟨p, -, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact (Bool.and_eq_true_iff.mp hr).1
+    · cases h
+  · cases h
+
+/-- **The source program of a result of `haxToNF` has no call of a linked function with an
+    argument of type `int`**: no operation of the source program `nfSrcProgC` of the entry is
+    reported by `linkedIntArgOp?` at the names of the linked functions. -/
+theorem haxToNF_eq_some_linkedIntArg {σ : AbiLayout} {m : HaxModule}
+    {q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t]}
+    {p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]} (h : haxToNF σ m = some q)
+    (hp : nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
+      = some ⟨q.1, p⟩) :
+    ∀ o, p.HasOp o → linkedIntArgOp? (m.linkedFns.map (·.name)) o = none := by
+  unfold haxToNF at h
+  split at h
+  · obtain ⟨⟨t, p'⟩, hq', h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · rename_i hr
+      obtain ⟨p'', -, rfl⟩ := Option.map_eq_some_iff.mp h
+      rw [hp] at hq'
+      cases hq'
+      exact linkedIntArgOp?_of_linkedIntArgCall? p'
+        (Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp hr).2)
     · cases h
   · cases h
 
@@ -1358,6 +1464,8 @@ theorem haxToNF_single (σ : AbiLayout) (te : TExpr) :
   rw [ite_eq_left hA]
   change (nfSrcProgC [] σ (bindConsts σ.consts te)).bind _ = _
   rw [hC]
+  have hL : (HaxModule.single te).linkedFns = [] := rfl
+  simp only [hL, List.map_nil, linkedIntArgCall?_nil, Option.isNone_none, Bool.and_true]
   rcases nfSrcProg σ (bindConsts σ.consts te) with _ | q
   · rfl
   · rw [Option.bind_some, Option.filter_some]
@@ -1386,8 +1494,10 @@ def shapeCond (te : TExpr) : String :=
     callee with an integer-slice type (`modFnIntSlice`), the entry failing
     `haxFrontShapeOk`, the first construct of the entry that `impToNF` does not accept at the
     call typing of the module (`FrontDomain.frontOut`), the result type of the entry failing
-    `entryResOk` (a type other than a word, an integer and an array of words), and the
-    inlining `HaxModule.inline?` refusing;
+    `entryResOk` (a type other than a word, an integer and an array of words), the first call
+    of a linked function with an argument of type `int` in the source program
+    (`linkedIntArgCall?`, reported as the call `Refusal.call` with its head and argument
+    types), and the inlining `HaxModule.inline?` refusing;
     `none` when there is none. -/
 def _root_.CatCrypt.Crypto.Hax.HaxModule.refusal? (σ : AbiLayout) (m : HaxModule) :
     Option ModuleRefusal :=
@@ -1402,7 +1512,10 @@ def _root_.CatCrypt.Crypto.Hax.HaxModule.refusal? (σ : AbiLayout) (m : HaxModul
               | .error r => some (.entry r)
               | .ok o =>
                   if entryResOk o.t then
-                    if (m.inline? nfBody o.prog).isSome then none else some (.inline m.depth)
+                    match linkedIntArgCall? (m.linkedFns.map (·.name)) o.prog with
+                    | some (f, as) => some (.entry (.call f as))
+                    | none =>
+                      if (m.inline? nfBody o.prog).isSome then none else some (.inline m.depth)
                   else some (.entryResult (CatCrypt.Crypto.Hax.FrontDomain.tyName o.t))
             else some (.entryShape (shapeCond (bindConsts σ.consts m.entry)))
           else some (.intSlice (((m.fns.find? modFnIntSlice).map (·.name)).getD ""))
@@ -1440,7 +1553,9 @@ theorem _root_.CatCrypt.Crypto.Hax.HaxModule.refusal?_eq_none_iff (σ : AbiLayou
           simp only [Except.toOption, Option.map_some, Option.bind_some]
           by_cases hr : entryResOk o.t = true
           · simp only [ite_eq_left hr]
-            cases m.inline? nfBody o.prog <;> simp
+            cases hi : linkedIntArgCall? (m.linkedFns.map (·.name)) o.prog with
+            | some fa => simp [hr]
+            | none => cases m.inline? nfBody o.prog <;> simp [hr]
           · simp [hr]
     · simp only [ite_eq_left hABC.1, ite_eq_left hABC.2.1, ite_eq_left hABC.2.2.1, ite_eq_left hABC.2.2.2.1,
         ite_eq_left hABC.2.2.2.2, ite_eq_left hABC, ite_eq_right hS]

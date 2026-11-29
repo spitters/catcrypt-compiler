@@ -171,8 +171,7 @@ theorem sameCallees_compileARegion_eq {m₁ m₂ : HaxModule} (he : m₁.entry =
     unfold haxToNF
     split_ifs with h1 h2 h2
     · simp only [HaxModule.linkedFns, HaxModule.prepared] at hl ⊢
-      rw [hl]
-      simp only [hinl]
+      simp [hl, hinl]
     · exact absurd (by simpa [hN, hS, HaxModule.prepared] using h1) h2
     · exact absurd (by simpa [hN, hS, HaxModule.prepared] using h2) h1
     · rfl

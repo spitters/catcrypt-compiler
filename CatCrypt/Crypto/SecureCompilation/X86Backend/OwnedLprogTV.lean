@@ -5373,7 +5373,8 @@ def viewC (K : Array STerm) : STerm → STerm
     `ADD`, `ADC`, `ADCX` and the overflow flag of `ADOX` are `carryF .adcx false x y c`; the
     carry and overflow flags of `AND`, `OR`, `XOR` at width `64` are the zero bit. The
     differences and borrows are normalised alike to `carryW .sbb` and `carryF .sbb false`.
-    The sources of an addition are in canonical order (`swapC`). -/
+    The sources of an addition are in canonical order (`swapC`). A shift `SHL` or `SHR` of
+    `x` by the immediate `0` is `x`. -/
 def STerm.normC (K : Array STerm) (W : Array (Option Nat)) (F : List (String × Nat))
     (n : STerm) : STerm :=
   match n with
@@ -5408,6 +5409,10 @@ def STerm.normC (K : Array STerm) (W : Array (Option Nat)) (F : List (String × 
           | .carryW .sbb a b c0 => if c0 == .immW 1 0 then .carryW .sbb a b y else n
           | _ => n
         else n
+      else if m = "SHL" ∨ m = "SHR" then
+        match y with
+        | .immW _ 0 => x
+        | _ => n
       else n
   | _ => n
 
@@ -5594,6 +5599,13 @@ theorem STerm.normC_ev {K : Array STerm} {W : Array (Option Nat)} {F : List (Str
               · rfl
             · rfl
         · simp only [hS, ↓reduceIte]
+          by_cases hSh : m = "SHL" ∨ m = "SHR"
+          · simp only [hSh, ↓reduceIte]
+            split
+            · rcases hSh with rfl | rfl <;>
+                simp [STerm.subst, STerm.ev, binW, applyOpnN, extW, shiftMask]
+            · rfl
+          · simp only [hSh, ↓reduceIte]
   | _ => rfl
 
 end NormSound
@@ -6033,11 +6045,13 @@ def guardVarsIn (E : Array TEnt) (gs : List SG) (g : SG) : Bool :=
     keys of `E` under the facts of the source block's guards `gs` decide it (`SG.impT`) and
     the start registers it reads are read by guards of the source block (`guardVarsIn`). -/
 def guardsT (E : Array TEnt) (n : List String × Bool) (gs gs' : List SG) : Bool :=
+  let ng := normGT E gs
+  let facts := guardFacts ng
   (gs ++ gs').all (SG.refsLt E.size) &&
     (normGT E gs').all (fun g =>
-      ((normGT E gs).contains g ||
-        (guardVarsIn E (normGT E gs) g &&
-          g.impT (CanonT.build (guardFacts (normGT E gs)) E) (guardFacts (normGT E gs)))) &&
+      (ng.contains g ||
+        (guardVarsIn E ng g &&
+          g.impT (CanonT.build facts E) facts)) &&
       okInGT E n g)
 
 theorem guardsT_spec {σ : Nat → STerm} {E : Array TEnt} (h : TblOK σ E)
@@ -6301,7 +6315,8 @@ def exitAgreeT (E : Array TEnt) (outs : List String) (L : Nat → List String ×
           ss.cf == ss'.cf && okInT E n ss.cf &&
           ss.of == ss'.of && okInT E n ss.of))) &&
     (!T.halts || outs.all (fun r => regAgreeT E n gs (ss.regs r) (ss'.regs r))) &&
-    (ss.awr ++ ss'.awr).all (fun q => arrAgreeT E n gs gs' (ss.arrs q) (ss'.arrs q))
+    (ss.awr ++ ss'.awr).eraseDups.all
+      (fun q => arrAgreeT E n gs gs' (ss.arrs q) (ss'.arrs q))
 
 theorem exitAgreeT_spec {σ : Nat → STerm} {E : Array TEnt} (h : TblOK σ E)
     {outs : List String} {L : Nat → List String × Bool} {n : List String × Bool} {T : Term}
@@ -6326,7 +6341,7 @@ theorem exitAgreeT_spec {σ : Nat → STerm} {E : Array TEnt} (h : TblOK σ E)
     · refine Or.inr fun r hr => ?_
       rw [SSt.subst_regs_apply, SSt.subst_regs_apply]
       exact regAgreeT_spec h (ho r hr)
-  · have hq' : q ∈ ss.awr ++ ss'.awr := hq
+  · have hq' : q ∈ (ss.awr ++ ss'.awr).eraseDups := List.mem_eraseDups.mpr hq
     exact arrAgreeT_spec h (ha q hq')
 
 /-- The shared runs of block `b` of `B` and block `b'` of `B'` with terminator `T`: the
@@ -6481,16 +6496,18 @@ def blockNeed (outs : List String) (L : Nat → List String × Bool) (T : Term)
             match T, B[b.stop - 1]? with
             | .cond _ _, some (.Lcond c _, _) => some (dec ss c)
             | _, _ => none
-          ((normGT E gs').flatMap (SG.varsT E) ++ (d.map (SDec.varsT E)).getD [] ++
+          let ng' := normGT E gs'
+          let aw := (ss.awr ++ ss'.awr).eraseDups
+          (ng'.flatMap (SG.varsT E) ++ (d.map (SDec.varsT E)).getD [] ++
               T.succs.flatMap (fun j => (L j).1.flatMap (fun r => (ss.regs r).varsT E) ++
                 (if (L j).2 then ss.zf.varsT E ++ ss.cf.varsT E ++ ss.of.varsT E else [])) ++
               (if T.halts then outs.flatMap (fun r => (ss.regs r).varsT E) else []) ++
-              (ss.awr ++ ss'.awr).flatMap (fun q => (ss.arrs q).varsT E),
-            (d.map (SDec.readsInitT E)).getD false || (normGT E gs').any (SG.readsFT E) ||
+              aw.flatMap (fun q => (ss.arrs q).varsT E),
+            (d.map (SDec.readsInitT E)).getD false || ng'.any (SG.readsFT E) ||
               T.succs.any (fun j => (L j).1.any (fun r => (ss.regs r).readsFT E) ||
                 ((L j).2 && (ss.zf.readsInitT E || ss.cf.readsFT E || ss.of.readsFT E))) ||
               (T.halts && outs.any (fun r => (ss.regs r).readsFT E)) ||
-              (ss.awr ++ ss'.awr).any (fun q => (ss.arrs q).readsFT E))
+              aw.any (fun q => (ss.arrs q).readsFT E))
       | _, _ => ([], false)
 
 /-- `n` extended by the names and flag of `m`. -/

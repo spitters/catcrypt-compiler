@@ -31,8 +31,9 @@ condition of an arm, and `Arm.pieces` its bytes with their decoded instructions.
 the register moves `MOV:64` and `MOVQ`, the immediate move of a sign-extended `imm32`, the
 store and the load of a frame word, the two-address `ADD`, `SUB`, `AND`, `OR`, `XOR` with a
 register or a sign-extended `imm8` source, the count-in-mnemonic shifts `SHR:k:64` and
-`SHL:k:64` by a nonzero count, the count-`0` shift `SHL:0:64`, a register copy, and the load-effective-address `LEA:64` over the
-SIB form `[B + X · sc]`.
+`SHL:k:64` by a nonzero count, the count-`0` shift `SHL:0:64`, a register copy, the
+two-address shifts `SHL:64` and `SHR:64` by an immediate count below `64`, and the
+load-effective-address `LEA:64` over the SIB form `[B + X · sc]`.
 
 ## Main results
 
@@ -394,8 +395,8 @@ theorem encodeLopn_shI (F W : Nat) (m D : String) (k qB : Nat) (hm : isShI m = t
       adxPrefix, hasSuffix, LprogBytes.rexW]
     simp (config := { decide := true }) [encImmOp, fD.notSlot, shiftImmExt, shIBytes, shIExt]
 
-/-- The immediate-count shift of a general-purpose name by `0 < k < 64` decodes to the
-    machine shift of its register. -/
+/-- The immediate-count shift of a general-purpose name by `k < 64` decodes to the machine
+    shift of its register. -/
 theorem pieceDec_shI (m D : String) (k : Nat) (hm : isShI m = true) (hk : k < 64) :
     PieceDec (shIBytes m (gpNumU D) k, shIMk m (phys D) (.imm k)) := by
   intro rest
@@ -709,8 +710,8 @@ def Arm.js (P : Params) (a : Arm) : List (JInstr 64) := (a.pieces P).map Prod.sn
     range; a frame word with an offset in `rel32` range, not a general-purpose name, whose
     word is disjoint from every other written frame word (store) or written before (load);
     an arithmetic or logic mnemonic of `aluArm`; a shift by a count `0 < k < 64` spelled
-    `SHR:k:64` or `SHL:k:64`; an immediate-count shift `SHR:64` by `0 < k < 64` or `SHL:64`
-    by `k < 64`, the count `0` being a copy. -/
+    `SHR:k:64` or `SHL:k:64`; an immediate-count shift `SHL:64` or `SHR:64` by `k < 64`, the
+    count `0` leaving the register unchanged. -/
 def Arm.ok (P : Params) (Q : List (String × Int)) : Arm → Bool
   | .movRR m D S => isMovM m && gpOk D && gpOk S
   | .movRI D v => gpOk D && decide (v < 2 ^ 64) && ScalarEncoder.fitsImm32S v
@@ -738,7 +739,7 @@ def Arm.ok (P : Params) (Q : List (String × Int)) : Arm → Bool
         && (adxPrefix (stripWidthTag m)).isNone && tagShiftExt (stripWidthTag m) == some 4
         && LprogBytes.rexW (mnemWidth m) == 1 && tagShiftCount (stripWidthTag m) == 0
         && m == withWidthTag 64 ("SHL" ++ ":" ++ toString 0)
-  | .shI m D k => isShI m && gpOk D && (decide (0 < k) || m == "SHL:64") && decide (k < 64)
+  | .shI m D k => isShI m && gpOk D && decide (k < 64)
   | .lea D B X sc => gpOk D && gpOk B && gpOk X && gpNumU X != 4 && ScalarEncoder.scaleOk sc
   | .andn D A S => gpOk D && gpOk A && gpOk S
 
@@ -828,7 +829,7 @@ theorem Arm.bytes (P : Params) (Q : List (String × Int)) (a : Arm) (h : a.ok P 
         exact decodeLinstr_aluImm32 dig mk _ _ rest hdig (gpNumU_lt_16 D) hlt h32 hmk'
   | shI m D k =>
     simp only [Arm.ok, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨⟨hm, hD⟩, -⟩, hk⟩ := h
+    obtain ⟨⟨hm, hD⟩, hk⟩ := h
     refine ⟨?_, ?_⟩
     · simp [Arm.instr, Arm.pieces, encodeLopn_shI P.frame P.spillW m D k P.qsaveB hm hD]
     · simp only [Arm.pieces, List.mem_singleton]
@@ -1126,7 +1127,7 @@ theorem Arm.sim (P : Params) (Q : List (String × Int)) (rsp : BitVec 64) (a : A
     simp [fstepF, cmpArgs?, movRegArgs?, Arm.instr, hcmp, stepMemF_of_lsemStepMem hl]
   | shI m D k =>
     simp only [Arm.ok, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨⟨hm, hD⟩, hk0⟩, hk⟩ := h
+    obtain ⟨⟨hm, hD⟩, hk⟩ := h
     have hjs : Arm.js P (.shI m D k) = [shIMk m (phys D) (.imm k)] := by
       simp [Arm.js, Arm.pieces]
     rw [hjs]
@@ -1145,7 +1146,7 @@ theorem Arm.sim (P : Params) (Q : List (String × Int)) (rsp : BitVec 64) (a : A
         ⟨_, zf, (DecodeGenSim.fstepF_shiftImmS (Or.inr rfl) D D k b zf).trans
           (DecodeGenSim.fstepF_shlImmI D D k hk b zf _ (hc.regs D hD)),
           hc.write hD _ (fun r => by
-              show (if r = phys D then (x86_SHL (sa.regs (phys D)) (BitVec.ofNat 64 k)).word
+              change (if r = phys D then (x86_SHL (sa.regs (phys D)) (BitVec.ofNat 64 k)).word
                 else sa.regs r) = _
               rw [hw]) rfl
             (fun r hr => by rw [getW_setReg_nextPc, ite_eq_right hr])
@@ -1154,14 +1155,18 @@ theorem Arm.sim (P : Params) (Q : List (String × Int)) (rsp : BitVec 64) (a : A
           = DecodeGenSim.shiftImmS "SHR" D D k := by
         simp [Arm.instr, DecodeGenSim.shiftImmS, withWidthTag]
       rw [hi]
-      have hk0 : 0 < k := by simpa using hk0
+      have hw : ∀ v : BitVec 64, (x86_SHR v (BitVec.ofNat 64 k)).word = v >>> k := by
+        intro v
+        rcases Nat.eq_zero_or_pos k with rfl | hkp
+        · simp [x86_SHR, shiftCount, rflags_None]
+        · exact x86_SHR_word_imm v k (by omega) hk
       exact DecSim.single fun sa b zf hc =>
         ⟨_, zf, (DecodeGenSim.fstepF_shiftImmS (Or.inl rfl) D D k b zf).trans
           (fstepF_shrImmI D D k hk b zf _ (hc.regs D hD)),
           hc.write hD _ (fun r => by
-              show (if r = phys D then (x86_SHR (sa.regs (phys D)) (BitVec.ofNat 64 k)).word
+              change (if r = phys D then (x86_SHR (sa.regs (phys D)) (BitVec.ofNat 64 k)).word
                 else sa.regs r) = _
-              rw [x86_SHR_word_imm _ k (by omega) hk]) rfl
+              rw [hw]) rfl
             (fun r hr => by rw [getW_setReg_nextPc, ite_eq_right hr])
             (by rw [getW_setReg_nextPc, ite_eq_left rfl])⟩
   | lea D B X sc =>

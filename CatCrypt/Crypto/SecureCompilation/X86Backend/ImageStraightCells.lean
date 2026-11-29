@@ -710,17 +710,22 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem (LinstrRM)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagNestJoin (isLopnB isLopnB_isLopn)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightRoute (lsemFuelMemF_of_runStraightF)
 
-/-- The frame marks of a body with the cells: a mark at every cell name, and the frame
-    marks of the body elsewhere. -/
-def frameMarkC (R : Slots) (body : Lcmd) (q : String) : Option (BitVec 64) :=
+/-- The frame marks of the cells and of a frame-name table `tbl`: a mark at every cell name,
+    and the marks of `tbl` elsewhere. -/
+def frameMarkCT (R : Slots) (tbl : List String) (q : String) : Option (BitVec 64) :=
   match cellIdx R q with
   | some _ => some 0
-  | none => frameMark (frameNames body) q
+  | none => frameMark tbl q
+
+/-- The frame marks of a body with the cells: a mark at every cell name, and the frame
+    marks of the body elsewhere. -/
+def frameMarkC (R : Slots) (body : Lcmd) : String → Option (BitVec 64) :=
+  frameMarkCT R (frameNames body)
 
 theorem frameC_isSome (base : String → BitVec 64) (R : Slots) (body : Lcmd) (sa : AState)
     (q : String) :
     (frameC base R (frameE body sa) q).isSome = (frameMarkC R body q).isSome := by
-  unfold frameC frameMarkC
+  unfold frameC frameMarkC frameMarkCT
   cases cellIdx R q with
   | some _ => rfl
   | none => exact (ImageAddrFrame.frameMark_isSome body (frameRsp body sa) q).symm
@@ -753,11 +758,12 @@ def cellRouteB (σ : AbiLayout) (nm : String → String) (body : Lcmd) (outs : L
   let B := cellVirt σ nm C2 fuse
   let sl := slotArrC R (slotRen (slotArrOf σ nm) fun x => x)
   let body' := cellBody sl body
+  let tbl := frameNames body
   ownedCheckMC outs B (virtImg sl body')
     && idxInvCheckB (boundFacts σ nm) (idxAnnot (boundFacts σ nm) B) B
     && printedAddrWB body && physImgB sl body'
-    && (imgGateB (frameMarkC R body) sl body'
-      || (imgGateBW (frameMarkC R body) sl body' && retOutsB (frameMarkC R body) body' outs))
+    && (imgGateB (frameMarkCT R tbl) sl body'
+      || (imgGateBW (frameMarkCT R tbl) sl body' && retOutsB (frameMarkCT R tbl) body' outs))
     && frameOkB σ body && entryB σ nm body
     && cellAccB sl R body && noCondB body && cellNoSlotB sl body && C2.all isLopnB
     && (!fuse || (fuseOKL (fuseRegs σ nm ++ cellNames R) (fuseLoPre (argBind σ nm) C2)

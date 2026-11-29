@@ -41,7 +41,7 @@ them in its one-instruction body:
 * the three-register arithmetic right shift `SAR:64 D, [A, B]`, the count-in-mnemonic `SAR:k:64`
   and the negation `NEG:64`;
 * `MUL:64` by an immediate, `CMP:64` against an immediate outside the sign-extended `imm8`
-  range, a shift by an immediate of at least `64`, and `SHR:64` by `0`;
+  range, and a shift by an immediate of at least `64`;
 * an indexed load at a stride other than `8` or at the tag `LOADIDX:64`, and an indexed store
   whose array operand is no register name;
 * a carry-chain add whose carry-in is one of its word sources, the overflow-chain binding
@@ -142,9 +142,9 @@ inductive GateForm (body : Lcmd) : LinstrR → Prop
   /-- The 64-bit compare against an immediate that sign-extends from 8 bits. -/
   | cmpImm (d : String) (v : Nat) : gpOk d = true → fitsImm8S 1 v = true →
       GateForm body (.Lopn [.reg d] "CMP:64" [.reg d, .imm v])
-  /-- A 64-bit two-address shift by an immediate below `64`, nonzero for `SHR:64`. -/
+  /-- A 64-bit two-address shift by an immediate below `64`. -/
   | shiftImm (m d : String) (k : Nat) : m ∈ ["SHL:64", "SHR:64"] → gpOk d = true → k < 64 →
-      (0 < k ∨ m = "SHL:64") → GateForm body (.Lopn [.reg d] m [.reg d, .imm k])
+      GateForm body (.Lopn [.reg d] m [.reg d, .imm k])
   /-- A 64-bit two-address arithmetic right shift by an immediate `0 < k < 64`. -/
   | sarImm (d : String) (k : Nat) : gpOk d = true → 0 < k → k < 64 →
       GateForm body (.Lopn [.reg d] "SAR:64" [.reg d, .imm k])
@@ -497,9 +497,8 @@ theorem instrOKWB_of_gateForm {body : Lcmd} {i : LinstrR} (h : GateForm body i) 
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl | rfl | rfl | rfl <;> gate_simp
   | cmpImm d v hd hv => gate_simp
-  | shiftImm m d k hm hd hk h0 =>
+  | shiftImm m d k hm hd hk =>
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
-    revert h0
     rcases hm with rfl | rfl <;> gate_simp
   | sarImm d k hd hk0 hk => exact instrOKWB_sarImm body _ hd hk0 hk
   | shiftReg m d a b hm hd ha hb =>
@@ -631,7 +630,7 @@ theorem legalForm_of_gateForm {body : Lcmd} {i : LinstrR} (h : GateForm body i) 
     simp only [fitsImm8S, ite_true, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hv
     simp (config := { decide := true }) [x86AluImm, x86Alu, imm32Fits, LprogBytes.rexW]
     omega
-  | shiftImm m d k hm hd hk h0 =>
+  | shiftImm m d k hm hd hk =>
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     have := isGp_of_gpOk hd
     rcases hm with rfl | rfl <;> legal_simp

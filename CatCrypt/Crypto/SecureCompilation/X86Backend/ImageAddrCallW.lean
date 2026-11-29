@@ -1449,7 +1449,7 @@ theorem noWideArm_of_ok {P : Params} {a : AArm} (h : a.ok P = true) : NoWideArm 
       exact noWideArm_shift hp.2 hok.1.1.1.2
     | shI m D k =>
       simp only [Arm.ok, Bool.and_eq_true, isShI, Bool.or_eq_true, beq_iff_eq] at hok
-      rcases hok.1.1.1 with rfl | rfl <;> exact noWideArm_twoI (by decide) (by decide)
+      rcases hok.1.1 with rfl | rfl <;> exact noWideArm_twoI (by decide) (by decide)
     | lea D B X sc => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | andn D A S => exact noWideArm_two (by decide) (by decide)
   | st m q S =>
@@ -1672,7 +1672,7 @@ theorem regOut_nil_of_ok {P : Params} {a : AArm} (h : a.ok P = true) :
     | shl0 m D S => exact hone _ _ _
     | shI m D k =>
       simp only [Arm.ok, Bool.and_eq_true, isShI, Bool.or_eq_true, beq_iff_eq] at hok
-      rcases hok.1.1.1 with rfl | rfl <;>
+      rcases hok.1.1 with rfl | rfl <;>
         simp (config := { decide := true }) only [AArm.instr, Arm.instr,
           JasminLsemAddrRun.normA, LprogAsmPrinter.untagCaret, ↓reduceIte] <;> regout_arm
     | lea D B X sc =>

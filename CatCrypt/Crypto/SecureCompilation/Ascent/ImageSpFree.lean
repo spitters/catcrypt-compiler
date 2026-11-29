@@ -458,7 +458,7 @@ theorem rspFree_of_armOk {P : X86Backend.LprogBytesDecode.Params} {x : LinstrR} 
       | shI m D k =>
           simp only [Arm.ok, Bool.and_eq_true] at hok
           simp [rspFreeB, operandNames, srcNames, AArm.instr, Arm.instr,
-            rspFreeNameB_gp hok.1.1.2]
+            rspFreeNameB_gp hok.1.2]
       | lea D B X sc =>
           simp only [Arm.ok, Bool.and_eq_true] at hok
           simp [rspFreeB, operandNames, srcNames, AArm.instr, Arm.instr,

@@ -187,7 +187,7 @@ theorem gateForm_renameR {ρ : String → String} (h : GpRenaming ρ) {b : Lcmd}
   | alu m d s hm hd hs => exact .alu m _ _ hm (h.gp d hd) (h.gp s hs)
   | aluImm m d v hm hd hv hf => exact .aluImm m _ v hm (h.gp d hd) hv hf
   | cmpImm d v hd hf => exact .cmpImm _ v (h.gp d hd) hf
-  | shiftImm m d k hm hd hk h0 => exact .shiftImm m _ k hm (h.gp d hd) hk h0
+  | shiftImm m d k hm hd hk => exact .shiftImm m _ k hm (h.gp d hd) hk
   | sarImm d k hd h0 hk => exact .sarImm _ k (h.gp d hd) h0 hk
   | shiftReg m d a x hm hd ha hx => exact .shiftReg m _ _ _ hm (h.gp d hd) (h.gp a ha) (h.gp x hx)
   | cast o d a ho hd ha => exact .cast o _ _ ho (h.gp d hd) (h.gp a ha)
