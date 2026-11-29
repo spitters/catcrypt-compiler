@@ -223,7 +223,6 @@ CatCrypt.Crypto.SecureCompilation.Ascent.ArrStoreEmit
 CatCrypt.Crypto.SecureCompilation.Ascent.AscendMeta
 CatCrypt.Crypto.SecureCompilation.Ascent.AsmSquareDemo
 CatCrypt.Crypto.SecureCompilation.Ascent.BitwiseOrNot
-CatCrypt.Crypto.SecureCompilation.Ascent.BytesOfCorres
 CatCrypt.Crypto.SecureCompilation.Ascent.Capstone
 CatCrypt.Crypto.SecureCompilation.Ascent.CarryChainInterleave
 CatCrypt.Crypto.SecureCompilation.Ascent.CondKernelCapstone
@@ -532,6 +531,7 @@ CatCrypt.Crypto.SecureCompilation.RelationalFrontPallasEmit
 CatCrypt.Crypto.SecureCompilation.RelationalFrontSecp256k1EC
 CatCrypt.Crypto.SecureCompilation.RelationalFrontSecp256k1Emit
 CatCrypt.Crypto.SecureCompilation.RelationalFrontVestaEC
+CatCrypt.Crypto.SecureCompilation.RelationalWRP
 CatCrypt.Crypto.SecureCompilation.ReprTransferAsym
 CatCrypt.Crypto.SecureCompilation.RupicolaFieldExt
 CatCrypt.Crypto.SecureCompilation.Secp256k1FeMulFrontMain
