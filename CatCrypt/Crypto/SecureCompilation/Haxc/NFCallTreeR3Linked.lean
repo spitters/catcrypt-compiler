@@ -120,10 +120,6 @@ theorem r3FA_of_shape_linked {m : HaxModule} {σ : AbiLayout} {fname : String}
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o → OpOk IntArgFree o)
     (hfp : ∀ f ∈ m.fns, ∀ p ∈ f.params, p.2 ≠ .int)
     (hbody : ∀ f ∈ m.fns, (crateBody (m.prepared nfBody) (f.prep nfBody) (entryCtx f.params)
       f.res m.linkSig).isSome = true)
@@ -139,7 +135,7 @@ theorem r3FA_of_shape_linked {m : HaxModule} {σ : AbiLayout} {fname : String}
               m.entry.erase env)
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) :=
   NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers hc hnd hk hn hpt hcf tE htE hpar hword hin
-    (NFCallTreeR3Ev.allEv_evOK_of_linkedWords hpar hword) hspine hfs hint
+    (NFCallTreeR3Ev.allEv_evOK_of_linkedWords hpar hword) hspine hfs
     (goodCall_of_bodies hc hn hpt hfp hbody hintB)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Linked

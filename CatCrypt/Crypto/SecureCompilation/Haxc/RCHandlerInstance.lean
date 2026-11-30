@@ -163,10 +163,6 @@ theorem haxc_rcH (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLayout} {fn
           (mfTree tf q' (NarrowWords.mapVal (ctMapValD (mapVal V)))))
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o → NFCallTreeFrontModule.OpOk IntArgFree o)
     (hfp : ∀ f ∈ m.fns, ∀ p ∈ f.params, p.2 ≠ .int)
     (hbody : ∀ f ∈ m.fns, (crateBody (m.prepared nfBody) (f.prep nfBody) (entryCtx f.params)
       f.res m.linkSig).isSome = true)
@@ -197,7 +193,7 @@ theorem haxc_rcH (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLayout} {fn
     (fun _ e₁ e₂ _ _ hm => linkedHandler_mapRA m e₁ e₂ hm)
     (fun f as rs x hf => linkedHandlerJ_inner m f as rs x hf)
     (fun e₁ e₂ h hX => linkedHandler_chainRA hin e₁ e₂ h hX)
-    hpar hword hin d tr₀ hev hspine hfs hint
+    hpar hword hin d tr₀ hev hspine hfs
     (NFCallTreeR3Linked.goodCall_of_bodies hc hn hpt hfp hbody hintB)
   refine ⟨pc, Q, sym, hd, haxc_rc_proved_all s m σ fname P bytes hc hck F fuelC hterm hL hnds hd
     hnd hk, ?_⟩

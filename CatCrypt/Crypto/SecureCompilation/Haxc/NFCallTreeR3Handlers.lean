@@ -308,11 +308,6 @@ theorem r3FA_of_shape_linkedHandlers {m : HaxModule} {σ : AbiLayout} {fname : S
         AllEv (EvOK T) (mfTree tf q' (NarrowWords.mapVal (ctMapValD (mapVal V)))))
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o →
-          NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -330,6 +325,6 @@ theorem r3FA_of_shape_linkedHandlers {m : HaxModule} {σ : AbiLayout} {fname : S
     (fun _ e₁ e₂ _ _ hm => linkedHandler_mapRA m e₁ e₂ hm)
     (fun f as rs x hf => linkedHandlerJ_inner m f as rs x hf)
     (fun e₁ e₂ h hX => linkedHandler_chainRA hin e₁ e₂ h hX)
-    hpar hword hin hev hspine hfs hint hgood
+    hpar hword hin hev hspine hfs hgood
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Handlers
