@@ -416,7 +416,7 @@ CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinked
-CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128
+CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedAbi
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
