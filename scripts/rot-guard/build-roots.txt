@@ -531,7 +531,7 @@ CatCrypt.Crypto.SecureCompilation.RelationalFrontPallasEmit
 CatCrypt.Crypto.SecureCompilation.RelationalFrontSecp256k1EC
 CatCrypt.Crypto.SecureCompilation.RelationalFrontSecp256k1Emit
 CatCrypt.Crypto.SecureCompilation.RelationalFrontVestaEC
-CatCrypt.Crypto.SecureCompilation.RelationalWRP
+CatCrypt.Crypto.SecureCompilation.RelationalWRPCalls
 CatCrypt.Crypto.SecureCompilation.ReprTransferAsym
 CatCrypt.Crypto.SecureCompilation.RupicolaFieldExt
 CatCrypt.Crypto.SecureCompilation.Secp256k1FeMulFrontMain
