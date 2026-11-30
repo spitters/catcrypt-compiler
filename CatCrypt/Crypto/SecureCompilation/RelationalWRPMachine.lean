@@ -55,41 +55,6 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
 open CatCrypt.Crypto.SecureCompilation.RelationalFront
 open CatCrypt.Refinement.WRPParam
 
-/-! ## Composite relations through the identity -/
-
-section RelComp
-
-universe v w
-
-variable {Pred : Type w} [Assertion Pred]
-
-/-- The identity concretization preserves suprema. -/
-theorem id_supPreserving : (Concretization.id (APred := Pred)).SupPreserving.{_, v} :=
-  fun _ => PartialOrder.rel_refl
-
-/-- Through the identity concretization, the graph of `f` composed with a relation `R₁` is
-    `R₁` at `f`. -/
-theorem id_relComp_ofProp_graph {CVal BVal AVal : Type v} (f : CVal → BVal)
-    (R₁ : BVal → AVal → Prop) :
-    (Concretization.id (APred := Pred)).relComp
-        (fun c b => CompleteLattice.ofProp (f c = b))
-        (fun b a => CompleteLattice.ofProp (R₁ b a)) =
-      fun c a => CompleteLattice.ofProp (R₁ (f c) a) := by
-  funext cv av
-  apply PartialOrder.rel_antisymm
-  · apply Lean.Order.iSup_le
-    intro bv
-    change meet (CompleteLattice.ofProp (f cv = bv)) (CompleteLattice.ofProp (R₁ bv av)) ⊑ _
-    rw [CompleteLattice.ofProp_meet_le_eq_imp]
-    rintro rfl
-    exact PartialOrder.rel_refl
-  · refine PartialOrder.rel_trans ?_ (Lean.Order.le_iSup _ (f cv))
-    exact le_meet _ _ _
-      (PartialOrder.rel_trans (le_top _) (CompleteLattice.top_le_ofProp _ rfl))
-      PartialOrder.rel_refl
-
-end RelComp
-
 /-! ## The three squares -/
 
 section Squares
@@ -153,7 +118,7 @@ theorem realizedKernel_machine_square_gen (R : RealizedKernel op)
     RefinementWP.Refines top (γ₂.comp (Concretization.id.comp γ₁)) (fun e => eps₂ (eps₁ e))
       c (pure (op a b) : ma A)
       (γ₂.relComp Qm (fun c v => CompleteLattice.ofProp (encRelC R.realization.enc c v))) := by
-  have h₁₂ := Refines.vcomp_top id_supPreserving
+  have h₁₂ := Refines.vcomp_top Concretization.id_supPreserving
     (realization_square (mb := mb) (ma := ma) R γ₁ eps₁ (rfl : R.realization.enc a = _)
       (rfl : R.realization.enc b = _))
     (seam_square (mb := mb) (BE := BE) R (R.realization.enc a) (R.realization.enc b))
@@ -173,9 +138,9 @@ theorem realizedKernel_machine_square (R : RealizedKernel op)
       (fun e => eps₁ e) (pure m : mb M) (pure (op a b) : ma A)
       (fun c v => CompleteLattice.ofProp (encRelC R.realization.enc (reg c) v)) := by
   have := realizedKernel_machine_square_gen (mc := mb) (ma := ma) R γ₁ eps₁ Concretization.id
-    (fun e : BE => e) id_supPreserving a b
+    (fun e : BE => e) Concretization.id_supPreserving a b
     (backend_square (mc := mb) (mb := mb) R reg m _ h Concretization.id (fun e : BE => e))
-  rwa [id_relComp_ofProp_graph] at this
+  rwa [Concretization.id_relComp_ofProp_graph] at this
 
 end Squares
 
