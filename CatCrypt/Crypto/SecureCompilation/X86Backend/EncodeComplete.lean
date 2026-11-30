@@ -918,9 +918,12 @@ theorem encodableLinstrR_carry3 {F W Q : Nat} {opn dn an sn kn : String}
   have h2 := notSlotMem_of_isGpName ha
   have h3 := notSlotMem_of_isGpName hs
   have h4 := notSlotMem_of_isGpName hk
+  have hkc : kn ≠ cfCarrySentinel := by
+    rintro rfl
+    exact absurd hk (by decide +kernel)
   by_cases han : an = dn <;>
     simp [encodeLopn, isCarryOutBinding, isMulHiBinding, ho, adxPrefix, h1.1, h1.2, h2.1, h2.2,
-      h3.1, h3.2, h4.1, h4.2, encBtImm, han]
+      h3.1, h3.2, h4.1, h4.2, encBtImm, han, hkc]
 
 /-- **A flag materialisation of `x86FlagOut` into a general-purpose register is
     encodable.** -/

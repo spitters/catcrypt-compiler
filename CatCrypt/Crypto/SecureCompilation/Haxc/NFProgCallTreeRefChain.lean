@@ -328,8 +328,8 @@ theorem tsim_regionRef {σ : AbiLayout} {nm : String → String} {fn : String}
     rcases renOf_cases d.ps y with he | ⟨p, hp, rfl, he⟩
     · rw [he]
     · rw [he]
-      show (X86Backend.ExportCertEntry.abiEntryM σ sa).larr (unren d.ps p.2)
-        = (X86Backend.ExportCertEntry.abiEntryM σ sa).larr (unren d.ps p.1)
+      change entryArr σ (frameE body sa) sa (unren d.ps p.2)
+        = entryArr σ (frameE body sa) sa (unren d.ps p.1)
       rw [unren_target RF.nd hp, unren_of_not_target fun q hq => RF.ts p hp q hq]
   have hRel : JasminLsemExportRewrites.RelF (renOf d.ps)
       (· ∈ loopNames (regionCoBody σ nm (.stackArr w m) codeC r.res (some T)))

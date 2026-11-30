@@ -4298,8 +4298,7 @@ theorem regionRef_run_calls {I : LprogIsa.Isa} {aa : String → Nat → Option N
     rcases renOf_cases ps r with he | ⟨p, hp, rfl, he⟩
     · rw [he]
     · rw [he]
-      show (X86Backend.ExportCertEntry.abiEntryM σ sa).larr (unren ps p.2)
-        = (X86Backend.ExportCertEntry.abiEntryM σ sa).larr (unren ps p.1)
+      change entryArr σ fr sa (unren ps p.2) = entryArr σ fr sa (unren ps p.1)
       rw [unren_target R.nd hp, unren_of_not_target fun q hq => R.ts p hp q hq]
   obtain ⟨t', ht', tl2, tl', h2, rfl, hR⟩ :=
     X86Backend.ImageAddrSrcFuel.renameLoop_sim_fuel_calls hle hcl fn
@@ -9551,8 +9550,7 @@ theorem renStart_entryV {σ : AbiLayout} {nm : String → String} (fn : String)
   rcases renOf_cases ps r with he | ⟨p, hp, rfl, he⟩
   · rw [he]
   · rw [he]
-    show (X86Backend.ExportCertEntry.abiEntryM σ sa).larr (unren ps p.2)
-      = (X86Backend.ExportCertEntry.abiEntryM σ sa).larr (unren ps p.1)
+    change entryArr σ fr sa (unren ps p.2) = entryArr σ fr sa (unren ps p.1)
     rw [unren_target R.nd hp, unren_of_not_target fun q hq => R.ts p hp q hq]
 
 /-- The copy of a register onto itself emits no event. -/

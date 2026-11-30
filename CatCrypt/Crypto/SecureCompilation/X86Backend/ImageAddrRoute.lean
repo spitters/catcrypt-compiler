@@ -40,6 +40,8 @@ words at the frame names.
   the arrays.
 * `movesState_same`: copies that write the value their target holds change only the program
   counter.
+* `faCell?`, `entryArr`, `entryBase`: the frame array of a name, the entry array and the
+  entry base of a name.
 * `entryA`, `entryV`: the entry states.
 * `slotRen`, `unren`: the slot map with renamed array names, and the inverse of a renaming
   on its targets.
@@ -52,6 +54,8 @@ words at the frame names.
   related by the relation of the image simulation.
 * `frameE_stack`, `EntryFacts.argSrc`: the caller slot of a stack word is `off` bytes above
   the entry stack pointer, and under `AbiLayout.StackIn` the entry check gives `ArgSrc`.
+* `imgRel_entryV_slots`: the entry pair is related at slots of word-array parameters and of
+  frame arrays.
 * `entryB_save`, `imgRel_entryS`: no save reads a stack-argument name, and the entry pair is
   related under the entry check.
 * `imgSep_slotRen`: the separation carries over to the renamed slot map.
@@ -258,7 +262,7 @@ theorem movesState_same : ∀ (ps : List (String × String)) (b : LstateM),
 
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrMem (LstateA)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (AbiEntryM abiEntryM
-  abiEntryM_spec abiEntryM_lookup)
+  abiEntryM_spec abiEntryM_lookup wordsFn)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrinted (gpOk phys)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiBase abiReg abiArgOf)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState read64)
@@ -275,11 +279,58 @@ def entryA (σ : AbiLayout) (sa : AState) : LstateA where
       lpc := 0 }
   mem := sa.mem
 
+/-- **The frame array of a name**: the frame address and the word count of a frame-array name
+    `fa.<o>.<n>` that has a frame address; `none` for every other name. -/
+def faCell? (fr : String → Option (BitVec 64)) (y : String) : Option (BitVec 64 × Nat) :=
+  (faParts? y).bind fun p => (fr y).map fun a => (a, p.2)
+
+/-- A frame array of a name is a frame-array name at its frame address. -/
+theorem faCell?_spec {fr : String → Option (BitVec 64)} {y : String} {a : BitVec 64} {n : Nat}
+    (h : faCell? fr y = some (a, n)) : faB y = true ∧ fr y = some a := by
+  unfold faCell? at h
+  grind [faB, Option.bind_eq_some_iff, Option.map_eq_some_iff]
+
+/-- A parameter name is no frame-array name. -/
+theorem faParts?_argName (j : Nat) : faParts? (argName j) = none := by
+  simp [faParts?, argName, hasPrefix]
+
+/-- A parameter name names no frame array. -/
+theorem faCell?_argName (fr : String → Option (BitVec 64)) (j : Nat) :
+    faCell? fr (argName j) = none := by
+  simp [faCell?, faParts?_argName]
+
+/-- **The entry array of a name**: the `n` words at the frame address of a frame-array name
+    `fa.<o>.<n>` (`faCell?`), the array of `abiEntryM` of every other name. -/
+def entryArr (σ : AbiLayout) (fr : String → Option (BitVec 64)) (sa : AState) (y : String) :
+    ArrCell :=
+  match faCell? fr y with
+  | some (a, n) => ⟨64, n, wordsFn sa a n⟩
+  | none => (abiEntryM σ sa).larr y
+
+/-- **The entry base of a name**: the frame address of a frame-array name (`faCell?`), the
+    parameter base `abiBase` of every other name. -/
+def entryBase (σ : AbiLayout) (fr : String → Option (BitVec 64)) (sa : AState) (y : String) :
+    BitVec 64 :=
+  match faCell? fr y with
+  | some (a, _) => a
+  | none => abiBase (abiReg σ) sa y
+
+/-- The entry array of a parameter name is the array of `abiEntryM`. -/
+theorem entryArr_argName (σ : AbiLayout) (fr : String → Option (BitVec 64)) (sa : AState)
+    (j : Nat) : entryArr σ fr sa (argName j) = (abiEntryM σ sa).larr (argName j) := by
+  simp [entryArr, faCell?_argName]
+
+/-- The entry base of a parameter name is its parameter base. -/
+theorem entryBase_argName (σ : AbiLayout) (fr : String → Option (BitVec 64)) (sa : AState)
+    (j : Nat) : entryBase σ fr sa (argName j) = abiBase (abiReg σ) sa (argName j) := by
+  simp [entryBase, faCell?_argName]
+
 /-- **The name-keyed state at entry** of the machine state `sa` under the frame map `fr` and
     the name map `un`: a name with a frame address holds its value there (`frameVal`: the
     address of a frame-array name, the word at it of any other), every other name its
-    value in `entryA`; the name `x` holds the array of `abiEntryM` at `un x`; program counter
-    `0`. -/
+    value in `entryA`; the name `x` holds the entry array of `un x` (`entryArr`: the words at
+    the frame address of a frame-array name, the array of `abiEntryM` of any other); program
+    counter `0`. -/
 def entryV (σ : AbiLayout) (fr : String → Option (BitVec 64)) (sa : AState)
     (un : String → String) : LstateM where
   reg :=
@@ -287,7 +338,7 @@ def entryV (σ : AbiLayout) (fr : String → Option (BitVec 64)) (sa : AState)
         | some a => ⟨64, ImageAddrSim.frameVal sa.mem r a⟩
         | none => (entryA σ sa).reg.lvm r
       lpc := 0 }
-  larr := fun x => (abiEntryM σ sa).larr (un x)
+  larr := fun x => entryArr σ fr sa (un x)
 
 theorem abiArgOf_argName {σ : AbiLayout} {j : Nat} {a : AbiArg} (h : σ.args[j]? = some a) :
     abiArgOf σ (argName j) = some a :=
@@ -324,8 +375,8 @@ theorem entryV_abiEntry {σ : AbiLayout} {fr : String → Option (BitVec 64)} {s
     have hj := (List.getElem?_eq_some_iff.mp h).1
     have he : (entryV σ fr sa un).getArr (argName j) 64 n
         = (abiEntryM σ sa).getArr (argName j) 64 n :=
-      JasminLsemExportCanon.getArr_congr_cell (show (abiEntryM σ sa).larr (un (argName j)) = _
-        by rw [hU j hj]) 64 n
+      JasminLsemExportCanon.getArr_congr_cell (show entryArr σ fr sa (un (argName j)) = _
+        by rw [hU j hj, entryArr_argName]) 64 n
     rw [he]
     exact (abiEntryM_spec σ sa).arr j a n h hk
 
@@ -482,6 +533,82 @@ theorem imgSep_slotRen {fr : String → Option (BitVec 64)} {sl : String → Opt
     rw [hun q A n hA]
     exact h.faBase q A n a hA hfa ha
 
+/-- **The entry pair is related at parameter and frame arrays.** `entryV` and `entryA` are
+    related at a slot map `sl`, with its array names renamed by `ren`, each slot of which is
+    the slot of a word-array parameter (`slotArrOf σ nm`) or a frame-array name that is its
+    own array (`faCell?`), and at bases `base` that give each renamed array its entry base
+    (`entryBase`). -/
+theorem imgRel_entryV_slots {σ : AbiLayout} {nm : String → String}
+    {fr : String → Option (BitVec 64)} {sa : AState} {body : Lcmd} {fn : String}
+    {ren un : String → String} {sl : String → Option (String × Nat)}
+    {base : String → BitVec 64}
+    (hS : ArgSrc σ nm fr sa)
+    (hsv : ∀ k R, ImageAddrSim.SaveAt body k R → abiStackOff? R = none)
+    (hUR : ∀ j, j < σ.args.length → un (ren (argName j)) = argName j)
+    (hsl : ∀ q A n, sl q = some (A, n) → slotArrOf σ nm q = some (A, n)
+      ∨ (A = q ∧ un (ren q) = q ∧ ∃ a, faCell? fr q = some (a, n)))
+    (hbase : ∀ q A n, sl q = some (A, n) → base (ren A) = entryBase σ fr sa (un (ren A))) :
+    ImgRel fr (slotRen sl ren) base body
+      { prog := { base := entryV σ fr sa un, lfn := fn }, zf := false } (entryA σ sa)
+      false := by
+  have hpar : ∀ q A n, sl q = some (A, n) → faB q = false → ∃ j a, σ.args[j]? = some a
+      ∧ a.kind = .words n ∧ A = argName j ∧ slotOfReg (nm a.reg) = q
+      ∧ base (ren A) = sa.regs a.reg := by
+    intro q A n h hfa
+    rcases hsl q A n h with h0 | ⟨-, -, a, hc⟩
+    · obtain ⟨j, a, hj, hk, rfl, hq⟩ := slotArrOf_some h0
+      refine ⟨j, a, hj, hk, rfl, hq, ?_⟩
+      rw [hbase q _ n h, hUR j (List.getElem?_eq_some_iff.mp hj).1, entryBase_argName,
+        abiBase_argName hj]
+    · simp [(faCell?_spec hc).1] at hfa
+  refine ImageAddrFrame.imgRel_entry rfl rfl (fun r h => ?_) (fun q a h => ?_) rfl rfl rfl
+    (fun r h => ?_) (fun q A n h => ?_) (fun k R A n hs h => ?_) (fun R A n w hR h hw => ?_)
+  · simp [entryV, h]
+  · simp [entryV, entryA, h]
+  · simp [entryA, h]
+  · obtain ⟨A0, h0, rfl⟩ := slotRen_some h
+    rcases hsl q A0 n h0 with hp | ⟨rfl, hu, a, hc⟩
+    · obtain ⟨j, a, hj, hk, rfl, hb⟩ := hpar q A0 n h0 (slotArrOf_not_fa q A0 n hp)
+      have hu := hUR j (List.getElem?_eq_some_iff.mp hj).1
+      have he : (entryV σ fr sa un).getArr (ren (argName j)) 64 n
+          = (abiEntryM σ sa).getArr (argName j) 64 n :=
+        JasminLsemExportCanon.getArr_congr_cell
+          (show entryArr σ fr sa (un (ren (argName j))) = _ by rw [hu, entryArr_argName]) 64 n
+      change (entryV σ fr sa un).getArr (ren (argName j)) 64 n = _
+      rw [he, hb.2]
+      exact (abiEntryM_spec σ sa).arr j a n hj hk
+    · have hl : (entryV σ fr sa un).larr (ren A0) = ⟨64, n, wordsFn sa a n⟩ := by
+        simp [entryV, entryArr, hu, hc]
+      have hb : base (ren A0) = a := by
+        simp [hbase A0 A0 n h0, entryBase, hu, hc]
+      change (entryV σ fr sa un).getArr (ren A0) 64 n = _
+      rw [hb]
+      unfold LstateM.getArr
+      rw [hl]
+      simp
+      rfl
+  · obtain ⟨A0, h0, rfl⟩ := slotRen_some h
+    obtain ⟨j, a, hj, -, rfl, hq, hb⟩ := hpar _ A0 n h0 (ImageAddrSim.faB_slotOfReg R)
+    have hR : nm a.reg = R := ImageAddrSim.slotOfReg_inj hq
+    rcases hS a (List.mem_of_getElem? hj) with ⟨h1, h2, -⟩ | ⟨h1, -⟩
+    · have hl : (entryA σ sa).reg.lvm (nm a.reg) = ⟨64, sa.regs a.reg⟩ := by
+        simp only [entryA, h1, ite_true, h2]
+      rw [hb, ← hR]
+      unfold LstateN.getW
+      rw [hl]
+      simp
+    · rw [hR, hsv k R hs] at h1
+      cases h1
+  · obtain ⟨A0, h0, rfl⟩ := slotRen_some h
+    obtain ⟨j, a, hj, -, rfl, hq, hb⟩ := hpar _ A0 n h0 (ImageAddrSim.faB_slotOfReg R)
+    have hR' : nm a.reg = R := ImageAddrSim.slotOfReg_inj hq
+    rcases hS a (List.mem_of_getElem? hj) with ⟨h1, -, -⟩ | ⟨-, w', hw', hv⟩
+    · rw [← hR', ImageAddrSim.abiStackOff?_of_gpOk h1] at hR
+      cases hR
+    · rw [hR', hw] at hw'
+      cases hw'
+      exact hv.trans hb.symm
+
 /-- **The entry pair is related.** `entryV` at the name map `un` and `entryA` are related by
     the relation of the image simulation at the frame map `fr`, the slots of `slotArrOf σ nm`
     with their array names renamed by `ren`, and the entry bases of the parameters at the
@@ -497,48 +624,9 @@ theorem imgRel_entryV {σ : AbiLayout} {nm : String → String}
     ImgRel fr (slotRen (slotArrOf σ nm) ren) (fun A => abiBase (abiReg σ) sa (un A)) body
       { prog := { base := entryV σ fr sa un, lfn := fn }, zf := false } (entryA σ sa)
       false := by
-  refine ImageAddrFrame.imgRel_entry rfl rfl (fun r h => ?_) (fun q a h => ?_) rfl rfl rfl
-    (fun r h => ?_) (fun q A n h => ?_) (fun k R A n hs h => ?_) (fun R A n w hR h hw => ?_)
-  · simp [entryV, h]
-  · simp [entryV, entryA, h]
-  · simp [entryA, h]
-  · obtain ⟨A0, h0, rfl⟩ := slotRen_some h
-    obtain ⟨j, a, hj, hk, rfl, -⟩ := slotArrOf_some h0
-    have hu := hUR j (List.getElem?_eq_some_iff.mp hj).1
-    have he : (entryV σ fr sa un).getArr (ren (argName j)) 64 n
-        = (abiEntryM σ sa).getArr (argName j) 64 n :=
-      JasminLsemExportCanon.getArr_congr_cell
-        (show (abiEntryM σ sa).larr (un (ren (argName j))) = _ by rw [hu]) 64 n
-    show (entryV σ fr sa un).getArr (ren (argName j)) 64 n = _
-    rw [he, hu, abiBase_argName hj]
-    exact (abiEntryM_spec σ sa).arr j a n hj hk
-  · have hgR := hsv k R hs
-    obtain ⟨A0, h0, rfl⟩ := slotRen_some h
-    obtain ⟨j, a, hj, -, rfl, hq⟩ := slotArrOf_some h0
-    have hu := hUR j (List.getElem?_eq_some_iff.mp hj).1
-    have hR : nm a.reg = R := by simpa [slotOfReg] using hq
-    rcases hS a (List.mem_of_getElem? hj) with ⟨h1, h2, -⟩ | ⟨h1, -⟩
-    · have hl : (entryA σ sa).reg.lvm (nm a.reg) = ⟨64, sa.regs a.reg⟩ := by
-        simp only [entryA, h1, ite_true, h2]
-      show _ = some (abiBase (abiReg σ) sa (un (ren (argName j))))
-      rw [hu, abiBase_argName hj, ← hR]
-      unfold LstateN.getW
-      rw [hl]
-      simp
-    · rw [hR, hgR] at h1
-      cases h1
-  · obtain ⟨A0, h0, rfl⟩ := slotRen_some h
-    obtain ⟨j, a, hj, -, rfl, hq⟩ := slotArrOf_some h0
-    have hu := hUR j (List.getElem?_eq_some_iff.mp hj).1
-    have hR' : nm a.reg = R := by simpa [slotOfReg] using hq
-    rcases hS a (List.mem_of_getElem? hj) with ⟨h1, -, -⟩ | ⟨-, w', hw', hv⟩
-    · rw [← hR', ImageAddrSim.abiStackOff?_of_gpOk h1] at hR
-      cases hR
-    · rw [hR', hw] at hw'
-      cases hw'
-      show read64 sa.mem w = abiBase (abiReg σ) sa (un (ren (argName j)))
-      rw [hu, abiBase_argName hj]
-      exact hv
+  refine imgRel_entryV_slots hS hsv hUR (fun _ _ _ h => Or.inl h) fun q A n h => ?_
+  obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some h
+  rw [hUR j (List.getElem?_eq_some_iff.mp hj).1, entryBase_argName]
 
 /-! ## 5. The checks of the route -/
 
@@ -1033,7 +1121,7 @@ theorem image_route_bytes {σ : AbiLayout} {nm : String → String} {body : Lcmd
     rcases renOf_cases ps r with he | ⟨p, hp, rfl, he⟩
     · rw [he]
     · rw [he]
-      show (abiEntryM σ sa).larr (unren ps p.2) = (abiEntryM σ sa).larr (unren ps p.1)
+      change entryArr σ fr sa (unren ps p.2) = entryArr σ fr sa (unren ps p.1)
       rw [unren_target R.nd hp, unren_of_not_target fun q hq => R.ts p hp q hq]
   have hun : ∀ q A n, slotArrOf σ nm q = some (A, n) → unren ps (renOf ps A) = A := by
     intro q A n h

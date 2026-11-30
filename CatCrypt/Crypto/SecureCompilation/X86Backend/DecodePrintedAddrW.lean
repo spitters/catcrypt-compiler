@@ -342,6 +342,12 @@ theorem AArm.simW_st1 (P : Params) (rsp : BitVec 64) (m q S : String)
 
 /-! ## 3. The bytes of the carry chain -/
 
+/-- A general-purpose name is not the fused carry-in sentinel. -/
+theorem ne_cfCarrySentinel_of_gpOk {C : String} (hC : gpOk C = true) :
+    C ≠ LprogAsmPrinter.cfCarrySentinel := by
+  rintro rfl
+  exact absurd hC (by decide +kernel)
+
 /-- `ADCX:64 D, A, S, C` between general-purpose names: the copy of `A` into `D` unless they
     coincide, `bt $0, C`, and `adcx S, D`. -/
 theorem encodeLopn_adcx3 (F W : Nat) (D A S C : String) (qB : Nat) (hD : gpOk D = true)
@@ -355,12 +361,14 @@ theorem encodeLopn_adcx3 (F W : Nat) (D A S C : String) (qB : Nat) (hD : gpOk D 
   have fC := gpFacts hC
   have hst : stripWidthTag "ADCX:64" = "ADCX" := by decide +kernel
   have hpx : adxPrefix "ADCX" = some 0x66 := rfl
+  have hCs := ne_cfCarrySentinel_of_gpOk hC
   by_cases hAD : A = D
   · subst hAD
     simp (config := { decide := true }) [encodeLopn, fA.notSlot, fA.notMem, fS.notSlot,
-      fS.notMem, fC.notSlot, fC.notMem, LprogBytes.rexW, hst, hpx]
+      fS.notMem, fC.notSlot, fC.notMem, LprogBytes.rexW, hst, hpx, hCs]
   · simp (config := { decide := true }) [encodeLopn, fD.notSlot, fD.notMem, fA.notSlot,
-      fA.notMem, fS.notSlot, fS.notMem, fC.notSlot, fC.notMem, hAD, LprogBytes.rexW, hst, hpx]
+      fA.notMem, fS.notSlot, fS.notMem, fC.notSlot, fC.notMem, hAD, LprogBytes.rexW, hst, hpx,
+      hCs]
 
 /-- `ADCXHI:64 O, A, S, C`: the carry flag materialised into `O` by `setc` and `movzbq`. -/
 theorem encodeLopn_adcxhi3 (F W : Nat) (O A S C : String) (qB : Nat) (hO : gpOk O = true) :
@@ -1337,6 +1345,7 @@ theorem encodeLopn_sadcx (P : Params) (D A S C : String) (h : (SArm.adcx D A S C
   have hw : LprogBytes.rexW (LprogAsmPrinter.mnemWidth "ADCX:64") = 1 := by decide +kernel
   have hfC := fC.notSlot
   have hmC := fC.notMem
+  have hCs := ne_cfCarrySentinel_of_gpOk hC
   have hsc := scratch_filter A S C
   rcases hDk with hDs | ⟨oD, hoD, hDs, hsD⟩ <;> rcases hAk with hAs | ⟨oA, hoA, hAs, hsA⟩ <;>
     rcases hSk with hSs | ⟨oS, hoS, hSs, hsS⟩ <;>

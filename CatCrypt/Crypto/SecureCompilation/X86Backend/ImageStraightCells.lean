@@ -32,6 +32,7 @@ pointer slot of each array while no cell of a cell array is an indexed cell.
 * `cellIdx_spec`, `cellIdx_memName`: the array and index of a cell name.
 * `imgSep_cells`: the separation of the image simulation at `frameC` and `slotArrC`, from
   the separation at the stack frame and the regions of the layout.
+* `entryArr_frameC`: the cells of a frame map do not change the entry arrays.
 * `cellRel_entry`: the cell relation at the entry of the folded chain.
 * `cell_route_bytes`: a run of the folded chain on the decoded bytes, with the observed
   cells read back from memory.
@@ -412,7 +413,7 @@ theorem imgRel_cellArrs {frame : String → Option (BitVec 64)}
 /-! ## 6. The entry of the cell fold -/
 
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (entryV entryA rsOf frameE
-  abiBase_argName)
+  abiBase_argName faCell? entryArr entryArr_argName)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightRoute (afterArgs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (abiEntryM abiEntryM_lookup
   wordsFn)
@@ -453,6 +454,17 @@ theorem isCellB_eq {R : Slots} (q : String) : ImageCellFold.isCellB R q = (cellI
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hq
     exact ImageCellFold.isCellB_cell hp (List.mem_range.mp hj)
 
+/-- The cells of a frame map do not change the entry arrays: a cell name is no frame-array
+    name. -/
+theorem entryArr_frameC (σ : AbiLayout) (base : String → BitVec 64) (R : Slots)
+    (fr : String → Option (BitVec 64)) (sa : AState) (y : String) :
+    entryArr σ (frameC base R fr) sa y = entryArr σ fr sa y := by
+  have hm : ∀ A k, faParts? (memName A k) = none := by
+    simp [faParts?, memName, hasPrefix]
+  have hc : faCell? (frameC base R fr) y = faCell? fr y := by
+    grind [faCell?, frameC, cellIdx_spec]
+  simp only [entryArr, hc]
+
 /-- The virtual entry of the folded chain: `entryV` at the frame map with the cells, with the
     cell arrays emptied, after the copies of the parameter registers. -/
 def afterArgsC (σ : AbiLayout) (body : Lcmd) (sa : AState) (R : Slots) : LstateM :=
@@ -472,11 +484,11 @@ theorem cellRel_entry {σ : AbiLayout} {body : Lcmd} {sa : AState}
       | none => rfl
       | some _ => rw [h] at hr; cases hr
     simp [afterArgsC, afterArgs, emptyArrs, entryV, frameC, hn]
-  · simp [afterArgsC, afterArgs, emptyArrs, entryV, hr]
+  · simp [afterArgsC, afterArgs, emptyArrs, entryV, entryArr_frameC, hr]
   · obtain ⟨j, a, hj, hk, he⟩ := cellArrs_mem hp
     refine ⟨wordsFn sa (sa.regs a.reg) p.2, ?_, fun i hi => ?_⟩
     · have hl : (afterArgs σ body sa).larr p.1 = ⟨64, p.2, wordsFn sa (sa.regs a.reg) p.2⟩ := by
-        simp only [afterArgs, entryV, he, abiEntryM, abiEntryM_lookup hj, hk]
+        simp only [afterArgs, entryV, he, entryArr_argName, abiEntryM, abiEntryM_lookup hj, hk]
       unfold LstateM.getArr
       rw [hl]
       simp

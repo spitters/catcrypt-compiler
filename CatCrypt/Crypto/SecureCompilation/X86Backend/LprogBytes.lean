@@ -1335,8 +1335,9 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
               -- printer resolves each to `off(%rsp)`; a slot carry-in is reloaded into
               -- a borrowed scratch before its `bt $0`.
               -- `ADOX` (prefix `F3`) reads `OF`, which `bt` leaves undefined, so a
-              -- value carry-in has no `bt`-materialised form and is refused.
-              if pfx == 0xf3 then []
+              -- value carry-in has no `bt`-materialised form and is refused; the
+              -- fused carry-in (`cfCarrySentinel`, the live `OF`) is encoded, as printed.
+              if pfx == 0xf3 && cn != cfCarrySentinel then []
               else if (parseMemName dn).isSome
                   || (parseMemName an).isSome || (parseMemName sn).isSome
                   || (parseMemName cn).isSome then []
@@ -1390,7 +1391,9 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                         | some mv, some ad => pre ++ encRspMem 1 0x8b acc (-128) ++ mv ++ ad
                         | _, _ => []
               else
-                let btPart := encBtImm w (gpNumU cn) 0
+                -- FUSED carry-in (`AdxChainFuse`): the sentinel means the flag already
+                -- holds the carry, so no `bt` is encoded, as `renderLopn` prints none.
+                let btPart := if cn == cfCarrySentinel then [] else encBtImm w (gpNumU cn) 0
                 -- `a` into the accumulator: the register copy (dropped when `a` is
                 -- already the accumulator, as the printer drops it when the two
                 -- operands render alike), or a reload from the slot `a` names.
@@ -2921,7 +2924,8 @@ theorem encodeLopn_adcx3_pin (frame spillW : Nat) :
     show gpNumU "R11" = 11 from by decide +kernel,
     show gpNumU "R10" = 10 from by decide +kernel,
     show gpNumU "R9" = 9 from by decide +kernel,
-    show gpNumU "R12" = 12 from by decide +kernel]
+    show gpNumU "R12" = 12 from by decide +kernel,
+    show ¬ ("R12" = cfCarrySentinel) from by decide +kernel]
 
 /-- The gas byte image of the pinned three-source `ADCX` dispatch: exactly the
     `4D 89 D3 | 49 0F BA E4 00 | 66 4D 0F 38 F6 D9` reference sequence. -/

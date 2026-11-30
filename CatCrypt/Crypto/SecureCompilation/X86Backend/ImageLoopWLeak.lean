@@ -916,7 +916,8 @@ theorem virtBW_gtr {σ : AbiLayout} {nm : String → String} {body : Lcmd}
     rcases renOf_cases ps r with he | ⟨p, hp, rfl, he⟩
     · rw [he]
     · rw [he]
-      show (abiEntryM σ sa).larr (unren ps p.2) = (abiEntryM σ sa).larr (unren ps p.1)
+      change entryArr σ (frameE body sa) sa (unren ps p.2)
+        = entryArr σ (frameE body sa) sa (unren ps p.1)
       rw [unren_target R.nd hp, unren_of_not_target fun q hq => R.ts p hp q hq]
   obtain ⟨f1, t1, ht1⟩ := src_chain_leak fn (argBind σ nm) seeds loop ps (· ∈ loopNames loop)
     (movesOf_isLopn _) R.lopn R.ctl R.cond R.ren R.names R.nd R.ts R.tgt R.fresh ha
