@@ -38,3 +38,13 @@ heads:
   then the measurement of the new object against rows-u1 and GMP.
 lean-query calls, task 1 (09:58Z-10:15Z): diag 14, multi 1, check 3 (6 files), auto 0, goal 0,
   stop 3 (a worker opened before its import was built stays failed: stop the server and reopen)
+10:16Z exporter term amRowsObj = some amObj: kernel_rfl does not reduce (HashMap String);
+  sized at 1-1.5 h by run 1's staged route (ATTEMPTS); deferred.
+10:22Z task 2 (measurement of the new object): bench/mpn_fast_compare/{emit_am.lean,
+  ambasebench.c}; objects re-emitted with the SHA-256 of the Shipped literals (0f004c29,
+  cbbf4c9f, 354d68ce). 0 mismatches in every row (square 1..2048, seven rectangular shapes).
+  am_basecase 7.1-7.7x GMP mpn_mul_basecase from 64 limbs (MPN-CHAIN 10.5-11.7x, rows-u1
+  3.5-3.9x). Tables wip/MPN-FAST-2/am-{square,rect}.tsv. Run 1's report has task 4 (per kernel
+  and limb count, Karatsuba crossover); not repeated.
+  next action: task 3 (run 1's "Remaining", in order): Karatsuba at odd sizes above the
+  crossover (a level for unequal halves).
