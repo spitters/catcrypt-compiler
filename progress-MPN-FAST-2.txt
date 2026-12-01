@@ -72,3 +72,12 @@ lean-query calls, odd sizes (10:29Z-10:37Z): diag 7, check 3, stop 3
   proof text over the new program), MpnAddmulU1FLinkedCorrect (amU1FObjBytes_eq,
   mpn_addmul_1_u1F_linked_correct, every n). Axioms propext, Classical.choice, Quot.sound.
   next action: the same for submul_1, add_n, sub_n at u = 1.
+10:54Z run 1 "Remaining" item 6 done at u = 1 (adcOfFused dropped): submul_1, add_n, sub_n
+  as addmul_1: Mpn{Submul,Add,Sub}U1F{Shipped,BytesValue,LinkedCorrect} (objects 1072 B
+  506f1e10, 912 B ae7aee09, 968 B 23816788; addmul 1008 B 3931d07c). The segments with adcx
+  meet run 1's statements (uAF_run states run 1's uA_run through adc_adcx_word/adc_adcx_cf);
+  trip/loop/halts are run 1's proof text over the new programs (generators in wip/MPN-FAST-2).
+  Linked theorems mpn_{addmul_1,submul_1,add_n,sub_n}_u1F_linked_correct, every n; axioms
+  propext, Classical.choice, Quot.sound. Builds 4-7 s each.
+  next action: item 6 at u = 2 or item 7 (u = 4 linked theorems), per remaining time; report.
+lean-query calls, item 6 (10:40Z-10:54Z): diag 9, goal 1, check 4 (13 files), stop 6

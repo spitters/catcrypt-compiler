@@ -1,0 +1,8 @@
+{"lc": "MpnSubmulU1LinkedCorrect", "bytes_thm": "mpn_submul_1_u1_bytes_correct", "linked_thm": "mpn_submul_1_u1_linked_correct",
+ "linked_thmF": "mpn_submul_1_u1F_linked_correct", "tag": "sm1", "p": "smU1", "halts": "sm1_halts",
+ "front_obj_run1": "MpnAddmulUnrollFront.submulUObj 1", "front_obj_F": "MpnFusedUnrollFront.submulUFObj 1",
+ "front_obj_name": "submulUFObj", "lprogF": "submulULprogF", "exportF": "exportAmF", "mulhi": true,
+ "com": "smU1Com", "name": "submulUName", "physLit": "smU1PhysLit", "physAbi_eq": "smU1PhysAbi_eq", "prog_one": "submulUProg_one",
+ "et": "MpnSubmulU1ExportTerm", "frontmod": "MpnAddmulUnrollFront", "bvF": "MpnSubmulU1FBytesValue", "shippedF": "MpnSubmulU1FShipped",
+ "mod": "MpnSubmulU1FLinkedCorrect", "title": "The one-limb `submul_1`", "intro_rest": "hrdx hL",
+ "halts_call_old": "sm1F_halts s0 n hrdx hS", "halts_call_new": "sm1F_halts s0 n hrdx (sm1Sep_of_layout hL)"}

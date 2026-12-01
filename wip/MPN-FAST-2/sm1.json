@@ -1,0 +1,9 @@
+{"bv": "MpnSubmulU1BytesValue", "mod": "MpnSubmulU1FBytesValue", "shipped": "MpnSubmulU1Shipped",
+ "shippedF": "MpnSubmulU1FShipped", "title": "The one-limb `submul_1`",
+ "pre": "smU1Pre", "post": "smU1Post", "body": "smU1Body", "bodyF": "smU1FBody", "dec": "smU1Dec", "decF": "smU1FDec",
+ "seg_start": "/-! ## 2. The segments of the trip -/", "seg_end": "/-! ## 3. Separation -/",
+ "trip_start": "/-- **One trip is `sm1Trip` on the limb**", "trip_end": "/-! ## 5.",
+ "loop_start": "theorem smU1Dec_body", "loop_end": "/-! ## 7.",
+ "halts_start": "/-- **`mpn_submul_1_u1_loop_owned` halts",
+ "adc_segs": ["sA1", "sB1", "sW1"], "thms": ["sm1_trip", "sm1_loop", "sm1_halts"],
+ "bv_names": "sm1Trip sN1 sT1 sN1_run sT1_run SM1Sep Keeps Keeps.refl Keeps.trans Keeps.slot Keeps.out spill0 sm1Step sm1Fold sm1Fold_succ pre_run smU1Pre_eq smU1Post_eq"}
