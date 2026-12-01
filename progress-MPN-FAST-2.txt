@@ -101,3 +101,13 @@ lean-query calls, item 6 (10:40Z-10:54Z): diag 9, goal 1, check 4 (13 files), st
   their docstrings.
   next action: item 7, the u = 4 addmul_1 without adcOfFused (176-byte frame, index and carry in
   frame words 104 and 96, 145-instruction trip): skeleton first, budget 2 h, stop at 3 h.
+11:47Z item 7: addmul_1 u4 without adcOfFused done: MpnAddmulU4F{Shipped,BytesValue,LinkedCorrect}
+  (object 1544 B 7d290ef6; trip of 145 instructions split into index, compute (104 instructions,
+  memory effect as frame-only stores FrW) and store segments; mpn_addmul_1_u4F_linked_correct for
+  every block count; axioms propext, Classical.choice, Quot.sound; builds 2 s, 26 s, 30 s).
+12:20Z item 7: submul_1 u4 done the same way: MpnSubmulU4F{Shipped,BytesValue,LinkedCorrect}
+  (object 1688 B 896ae705; 176-instruction trip; mpn_submul_1_u4F_linked_correct; axioms as
+  above; builds 2 s, 28 s, 42 s). The export literals of a second kernel must not go through the
+  register renaming of the first (a generator bug, caught by kernel_rfl).
+  next action: add_n u4, then sub_n u4 (run 1's U2Mem/addStep invariant at four limbs).
+lean-query calls, item 7 (11:16Z-12:20Z): diag 31, goal 5, check 9 (11 files), stop 7
