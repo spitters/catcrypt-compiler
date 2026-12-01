@@ -22,6 +22,9 @@ stated about these bytes, given here as literals. The prologue and the epilogue 
 (`MpnAddmulU1Shipped.amU1Pre`, `MpnAddmulU1Shipped.amU1Post`); the trip differs from run 1's
 in the carry-outs of its chains, `adcx` of two zero words in place of `adc`.
 
+Elaborating the byte literals takes about 2 s; nothing is evaluated beyond them except the two
+`kernel_rfl` checks.
+
 ## Main results
 
 * `amU1FObj_eq`: the object is the single-leaf ELF object of the encoder's wrapper around

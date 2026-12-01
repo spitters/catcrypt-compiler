@@ -29,6 +29,8 @@ index `jd` at `0` and the callee-saved registers at `48`–`88` (`MulMem.saved`)
 `up` and `vp` are unchanged; the `un + vn + 1` words of `rp` hold the accumulator. An inner
 trip writes the frame words `-128`, `8` and `16` only.
 
+Elaboration takes about 1 s: the trip is one declaration over six segment lemmas.
+
 ## Main results
 
 * `mul_trip`: one inner trip is `bcStep` on the accumulator words.

@@ -95,3 +95,9 @@ lean-query calls, item 6 (10:40Z-10:54Z): diag 9, goal 1, check 4 (13 files), st
   submul_1 u2 (adcx about 13% slower); u8 slower than u4. Tables wip/MPN-FAST-2/fused-*.
   next action: checkpoint report; then item 7 (u = 4 addmul_1 linked theorem, new 176-byte frame,
   145-instruction trip; sized at 2-3 h).
+11:30Z checkpoint report REPORT-MPN-FAST-2.md (tasks 1-2 done, task 3 items 1-3 and 6 done, 4-5
+  sized, 7 open); build-cost rows of the 35 new modules (wip/MPN-FAST-2/build-cost-rows.tsv); the
+  modules above 1 s elaboration (the byte-literal Shipped modules, MpnMulAmBytesValue) say why in
+  their docstrings.
+  next action: item 7, the u = 4 addmul_1 without adcOfFused (176-byte frame, index and carry in
+  frame words 104 and 96, 145-instruction trip): skeleton first, budget 2 h, stop at 3 h.

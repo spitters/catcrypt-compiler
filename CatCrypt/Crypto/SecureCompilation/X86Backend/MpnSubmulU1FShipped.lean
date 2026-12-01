@@ -22,6 +22,9 @@ stated about these bytes, given here as literals. The prologue and the epilogue 
 (`MpnSubmulU1Shipped.smU1Pre`, `MpnSubmulU1Shipped.smU1Post`); the trip differs from run 1's
 where `adcOfFused` had rewritten a fused carry-in: `adcx` in place of `adc`.
 
+Elaborating the byte literals takes about 2 s; nothing is evaluated beyond them except the two
+`kernel_rfl` checks.
+
 ## Main results
 
 * `smU1FObj_eq`: the object is the single-leaf ELF object of the encoder's wrapper around

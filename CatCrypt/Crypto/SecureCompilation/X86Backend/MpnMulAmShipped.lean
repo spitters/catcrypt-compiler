@@ -22,6 +22,9 @@ one-limb `addmul_1` position, exported without the `ADC` rewrite (`1272` bytes, 
 `0f004c29…`). The theorems about the kernel are stated about these bytes, given here as
 literals.
 
+Elaborating the byte literals takes about 4 s; nothing is evaluated beyond them except the two
+`kernel_rfl` checks.
+
 ## Main results
 
 * `amObj_eq`: the object is the single-leaf ELF object of the encoder's wrapper
