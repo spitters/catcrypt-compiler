@@ -24,3 +24,17 @@ Paths are relative to `CatCrypt/Crypto/SecureCompilation/X86Backend/`.
   a second copy (`physAbiOfCanon`) and the nested `ComL` split are new. Estimate 1–1.5 h.
   The theorem in the form of `mpn_mul_basecase_rt_correct` does not contain this conjunct (the
   plain-route `mulObj` has none either), so it is deferred behind the measurement.
+
+## The exporter term, staged (task 1, 10:18Z–10:26Z) — done
+
+* **Failure 1.** With only the `Init.Data.String.*` `import all` lines, every `kernel_rfl` of the
+  module (even `isSome` of the front's count body) was rejected by the kernel ("declaration type
+  mismatch"; the language server's `multi` reported the attempt as closed, since the kernel
+  check comes at the declaration). **Resolution:** the full `import all` block of run 1's
+  `*ExportTerm` modules (`Init.Data.Repr`, the list sort, `Init.Data.Array.Basic`, the string
+  slices): the register names are built with `toString`.
+* **Failure 2.** `simp` on the 80-instruction literal hit the maximum recursion depth (alias map
+  and canonicalisation). **Resolution:** the alias map by `arrChainAlias_eq_foldl`, the literal
+  split at its two stores (`amAliased_split`, kernel) with the rest store-free by a kernel check
+  (`keepB`, `foldl_aliasStep_keep`); the canonicalisation through the map-free renaming
+  `canonG`/`canonOpG` (`canonName_eq`, `canonOp_eq`) and a kernel evaluation (`amCanonG_eq`).

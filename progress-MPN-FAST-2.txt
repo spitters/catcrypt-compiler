@@ -48,3 +48,10 @@ lean-query calls, task 1 (09:58Z-10:15Z): diag 14, multi 1, check 3 (6 files), a
   and limb count, Karatsuba crossover); not repeated.
   next action: task 3 (run 1's "Remaining", in order): Karatsuba at odd sizes above the
   crossover (a level for unequal halves).
+10:27Z task 1, front tie done: MpnMulAmExportTerm (amRowsObj_eq : amRowsObj = some amObj; front
+  split bcProgC_eq, physAbiOfCanon with lfundefPhysAbiOfVirt_eq_ofCanon, alias map and
+  canonicalisation without simp over the literal, kernel_rfl for the rest; 18 s) and
+  MpnMulAmLinkedCorrect (mpn_mul_basecase_am_linked_correct, the form of run 1's linked theorems).
+  Axioms propext, Classical.choice, Quot.sound.
+  next action: task 3, run 1's "Remaining" item 3 (Karatsuba at odd sizes above the crossover).
+lean-query calls, front tie (10:16Z-10:27Z): diag 8, multi 1, check 3, stop 3
