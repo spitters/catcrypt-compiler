@@ -55,3 +55,12 @@ lean-query calls, task 1 (09:58Z-10:15Z): diag 14, multi 1, check 3 (6 files), a
   Axioms propext, Classical.choice, Quot.sound.
   next action: task 3, run 1's "Remaining" item 3 (Karatsuba at odd sizes above the crossover).
 lean-query calls, front tie (10:16Z-10:27Z): diag 8, multi 1, check 3, stop 3
+10:37Z task 3 item 3 of run 1's "Remaining" done (Karatsuba at odd sizes above the crossover):
+  MpnKaratsubaOddDenote (bignumVal_split_last, oddStep_eq_mulBaseD: mulBaseD of the low 2m limbs,
+  then the rows b0*a_t and a*b_t at offset 2m, is mulBaseD a b), MpnKaratsubaOdd (one_row,
+  word_kept, odd_sub, odd_rows, oddRun, oddRun_spec), MpnKaratsubaRecAll (recFrameA, recRunA,
+  karaRunA, karaRunA_spec : ProdSpecF (karaRunA k) (recFrameA k) for every crossover k; the
+  basecase only at n <= max k 3). Axioms propext, Classical.choice, Quot.sound. Builds 2-5 s.
+  next action: run 1 "Remaining" item 4 (linked bytes for the drivers: one program calling the
+  leaves); size it.
+lean-query calls, odd sizes (10:29Z-10:37Z): diag 7, check 3, stop 3
