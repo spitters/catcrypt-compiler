@@ -1,8 +1,8 @@
 diff --git a/lakefile.lean b/lakefile.lean
-index ca7484a..127eb9d 100644
+index ca7484a..abe4975 100644
 --- a/lakefile.lean
 +++ b/lakefile.lean
-@@ -3106,6 +3106,41 @@ def pkgModules16 : Array Lake.Glob := #[
+@@ -3106,6 +3106,53 @@ def pkgModules16 : Array Lake.Glob := #[
      Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMul4SchedFrontEmit,
      Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseArrMemN,
      Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseCSFront,
@@ -41,6 +41,18 @@ index ca7484a..127eb9d 100644
 +    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU2FShipped,
 +    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU2FBytesValue,
 +    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU2FLinkedCorrect,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FShipped,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FBytesValue,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FLinkedCorrect,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FShipped,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FBytesValue,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FLinkedCorrect,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FShipped,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FBytesValue,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FLinkedCorrect,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU4FShipped,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU4FBytesValue,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU4FLinkedCorrect,
      Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseCarrySelectEmit,
      Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseCntScalarMemN,
      Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseFrontDenote,

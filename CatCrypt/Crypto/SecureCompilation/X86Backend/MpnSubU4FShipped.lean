@@ -29,7 +29,7 @@ chain of four windows over the complements of `bp` from the not-borrow seed.
   the function bytes `subU4FText`.
 * `subU4FText_decode`: those bytes decode to `subU4FDec`.
 
-Elaborating the byte literals takes about 2 s; nothing is evaluated beyond them except the two
+Elaborating the byte literals takes about 4 s; nothing is evaluated beyond them except the two
 `kernel_rfl` checks.
 -/
 

@@ -31,7 +31,7 @@ only for `i < j`, as run 1's `MpnAddU2BytesValue.U2Sep`).
   with the fold `ad4Fold` of the entry words in `rp` and its carry in `%rax`.
 * `ad4Fold_val`: `value(rp'[0..4k)) + c·B^(4k) = value(ap[0..4k)) + value(bp[0..4k))`.
 
-Elaborating this module takes about 17 s: the segment lemmas execute the 78 instructions of the
+Elaborating this module takes about 21 s: the segment lemmas execute the 78 instructions of the
 trip symbolically with `simp`.
 -/
 

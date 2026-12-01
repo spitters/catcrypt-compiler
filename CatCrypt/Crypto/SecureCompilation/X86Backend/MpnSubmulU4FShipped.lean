@@ -29,7 +29,7 @@ and the trip has two `adcx` chains of four windows each, the second over the com
   the function bytes `smU4FText`.
 * `smU4FText_decode`: those bytes decode to `smU4FDec`.
 
-Elaborating the byte literals takes about 2 s; nothing is evaluated beyond them except the two
+Elaborating the byte literals takes about 4 s; nothing is evaluated beyond them except the two
 `kernel_rfl` checks.
 -/
 

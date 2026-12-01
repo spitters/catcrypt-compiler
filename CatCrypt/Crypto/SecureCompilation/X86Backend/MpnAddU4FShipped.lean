@@ -29,7 +29,7 @@ chain of four windows from the seeded carry.
   the function bytes `addU4FText`.
 * `addU4FText_decode`: those bytes decode to `addU4FDec`.
 
-Elaborating the byte literals takes about 2 s; nothing is evaluated beyond them except the two
+Elaborating the byte literals takes about 4 s; nothing is evaluated beyond them except the two
 `kernel_rfl` checks.
 -/
 

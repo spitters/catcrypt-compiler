@@ -31,7 +31,7 @@ borrow `c ≤ 1` kept in the frame word `72`: the complements `~bⱼ`, the not-b
   with the fold `sb4Fold` of the entry words in `rp` and its borrow in `%rax`.
 * `sb4Fold_val`: `value(rp'[0..4k)) + value(bp[0..4k)) = value(ap[0..4k)) + c·B^(4k)`.
 
-Elaborating this module takes about 14 s: the segment lemmas execute the 104 instructions of the
+Elaborating this module takes about 16 s: the segment lemmas execute the 104 instructions of the
 trip symbolically with `simp`.
 -/
 

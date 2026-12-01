@@ -1,4 +1,4 @@
-# MPN-FAST-2 report (checkpoint)
+# MPN-FAST-2 report (final: partial)
 
 The basecase product on the `addmul_1` position, in linked-bytes form without `adcOfFused`;
 Karatsuba at machine level at every size; run 1's kernels without `adcOfFused`. Base:
@@ -31,11 +31,15 @@ the ExportTerm modules in the front call-site baseline, VeriHax's B2a 43d9c6d6);
      without the `ADC` rewrite).
   3. Karatsuba at odd sizes above the crossover: **done**
      (`MpnKaratsubaRecAll.karaRunA_spec`, every size, every crossover).
-  4. Linked bytes for the drivers by calls: sized, does not fit (ATTEMPTS).
-  5. One u2 object for odd counts: sized, does not fit (ATTEMPTS).
+  4. Linked bytes for the drivers by calls: **blocked** by the front (`RouteGap.bufferResultCallInBody`:
+     a loop-body leaf call whose result is a buffer has no marshalling arm); attempt recorded.
+  5. One u2 object for odd counts: **blocked** by the front (`RouteGap.runtimeBoundNotVariable` on
+     the source with the `n >> 1` and `n - 2(n >> 1)` trips; no route computes a prologue); attempt
+     recorded.
   6. Drop `adcOfFused`: **done** for the four kernels at u = 1 (every limb count) and u = 2
      (every block count): eight linked theorems over the objects without the rewrite.
-  7. u = 4 linked theorems: not started at this checkpoint.
+  7. u = 4 linked theorems: **done** for all four kernels without `adcOfFused`
+     (`mpn_{addmul_1,submul_1,add_n,sub_n}_u4F_linked_correct`, every block count).
 * **Finding.** Without `adcOfFused` the encoder accepts `add_n`, `sub_n` and `addmul_1` at
   eight limbs per trip (the rewrite had blocked `u = 8`); `submul_1` at u = 8 is still refused.
 * **Axioms.** Every main theorem: `propext`, `Classical.choice`, `Quot.sound`.
@@ -499,15 +503,136 @@ theorem mpn_sub_n_u2F_linked_correct :
 ```
 
 
-### Items 4 and 5: sized, not attempted
+### Items 4 and 5: attempted, blocked by the front
 
-See `ATTEMPTS-MPN-FAST-2.md`.
+* **Item 5** (one u2 object for every `n`). The front's analysis of the source
+  `RForRuntime j (n >> 1) (addUBody 2); RForRuntime j (n - 2 (n >> 1)) (addUBody 1)`
+  (scratch check, `FrontRoutePlan.split`/`countVariableName`/`analyse`): the shape is
+  `siblingLoops`, and the count variable is `RouteGap.runtimeBoundNotVariable` — "a compound bound
+  needs a prologue computing it first" (`Dialects/FrontRoutePlan.lean:253`); the sibling route
+  (`FrontSiblingLoops.rolledSiblingLoops`) takes both trip counts and the second loop's operands
+  as existing context variables, and its second loop indexes from 0, so the tail limb at `2k`
+  needs a computed offset as well. The plain body front accepts both trips
+  (`frontLoopBodyJ … (addUBody 2)`, `(addUBody 1)`: `some`), so the missing piece is a prologue
+  route (`ComL.var` bindings of `n >> 1`, `n & 1`, `2(n >> 1)` before the first loop) and an
+  offset invariant in the tail body; then a new two-loop machine proof. Not done.
+* **Item 4** (drivers calling the linked leaf). A driver's loop body calls `addmul_1` on the
+  window `rp + 8j`; the leaf's result is that window, a buffer returned through an out-pointer.
+  `FrontRoutePlan.compile` refuses such a body with `RouteGap.bufferResultCallInBody`
+  (`Dialects/FrontRoutePlan.lean:252`: the loop-body call marshaller `callMarshalHere` knows the
+  GP and SSE register classes only). Not done.
 
-### Item 7: u = 4
+Both are recorded in `ATTEMPTS-MPN-FAST-2.md`.
 
-Not started at this checkpoint. The u4 `addmul_1` without the rewrite has a 176-byte frame, the
-index and the carry limb spilled to the frame and a 145-instruction trip; its proof is a new one
-of the size of run 1's u2 proof (estimate 2–3 h for one kernel).
+### Item 7: u = 4, all four kernels
+
+The objects of `MpnFusedUnrollFront.{addmul,submul,add,sub}UFObj 4` (no `adcOfFused`): `addmul_1`
+1544 B (SHA-256 `7d290ef6…`), `submul_1` 1688 B (`896ae705…`), `add_n` 1192 B (`67d10d05…`),
+`sub_n` 1336 B (`e01e2051…`). Each kernel has three new modules: `*U4FShipped` (bytes, decode,
+`kernel_rfl`), `*U4FBytesValue` (the trip, loop and run on the address machine) and
+`*U4FLinkedCorrect` (the export term — front split, canonicalisation by an explicit renaming,
+physical body, fusions, encodability and bytes by `kernel_rfl` — the layout, the theorem).
+
+Construction. A trip (145, 176, 78 and 104 instructions) is split into an index segment (frame
+words `4t + j`, explicit stores), a compute segment (loads, products, complements, the `adcx`
+chains; its memory effect stated as stores to scratch frame words only, the inductive
+`MpnAddmulU4FBytesValue.FrW`, from which the invariant and `Keeps` follow by induction) and the
+store tail. The word functions are four-window chains: `amTrip4`, `smTrip4` (chain B over the
+complements from the not-borrow seed), `addTrip4` (seed `adcx c, 2^64 - 1`), `subTrip4`
+(complements and seed `1 - c`); their value lemmas (`amTrip4_val` etc.) are proved by `omega`
+after the complements are restated as linear facts. The add and sub invariants read `ap`, `bp`
+from the current limb on, so `rp` may coincide with `ap` or `bp` as in run 1. The frames: 176
+bytes (`addmul_1`, `submul_1`, with the multiplier in `%rdi` resp. the frame word 8), 128
+(`add_n`), 144 (`sub_n`); layouts `MpnAddmulU4FLinkedCorrect.AMLayout4` (304 frame bytes) and
+run 1's `MpnAddSubBytesCorrect.ArgLayout` (144 and 160 frame bytes).
+
+Theorems (`X86Backend/`):
+
+`MpnAddmulU4FLinkedCorrect.lean:775`
+```lean
+theorem mpn_addmul_1_u4F_linked_correct :
+    MpnFusedUnrollFront.addmulUFObj 4 = some amU4FObj
+    ∧ amU4FObj = ElfObject.buildElfObjectMulti
+      [{ name := "mpn_addmul_1_u4_loop_owned", text := amU4FText }]
+    ∧ decodeLprog amU4FText = some amU4FDec
+    ∧ ∀ (s0 : AState) (k : Nat), s0.regs "%rdx" = BitVec.ofNat 64 k →
+      AMLayout4 (s0.regs "%rsp") (s0.regs "%rdi") (s0.regs "%rsi") (4 * k) →
+      ∃ s', Halts aMachine amU4FDec 0 s0 s'
+        ∧ bignumVal ((List.range (4 * k)).map (wordsOf s'.mem (s0.regs "%rdi")))
+            + (s'.regs "%rax").toNat * (2 ^ 64) ^ (4 * k)
+          = bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rdi")))
+            + bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rsi")))
+              * (s0.regs "%rcx").toNat
+        ∧ s'.regs "%rsp" = s0.regs "%rsp"
+        ∧ (∀ R ∈ calleeSavedL, s'.regs R = s0.regs R)
+        ∧ Keeps4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (4 * k) s0.mem s'.mem := …
+```
+
+`MpnSubmulU4FLinkedCorrect.lean:827`
+```lean
+theorem mpn_submul_1_u4F_linked_correct :
+    MpnFusedUnrollFront.submulUFObj 4 = some smU4FObj
+    ∧ smU4FObj = ElfObject.buildElfObjectMulti
+      [{ name := "mpn_submul_1_u4_loop_owned", text := smU4FText }]
+    ∧ decodeLprog smU4FText = some smU4FDec
+    ∧ ∀ (s0 : AState) (k : Nat), s0.regs "%rdx" = BitVec.ofNat 64 k →
+      AMLayout4 (s0.regs "%rsp") (s0.regs "%rdi") (s0.regs "%rsi") (4 * k) →
+      ∃ s', Halts aMachine smU4FDec 0 s0 s'
+        ∧ bignumVal ((List.range (4 * k)).map (wordsOf s'.mem (s0.regs "%rdi")))
+            + bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rsi")))
+              * (s0.regs "%rcx").toNat
+          = bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rdi")))
+            + (s'.regs "%rax").toNat * (2 ^ 64) ^ (4 * k)
+        ∧ s'.regs "%rsp" = s0.regs "%rsp"
+        ∧ (∀ R ∈ calleeSavedL, s'.regs R = s0.regs R)
+        ∧ Keeps4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (4 * k) s0.mem s'.mem := …
+```
+
+`MpnAddU4FLinkedCorrect.lean:622`
+```lean
+theorem mpn_add_n_u4F_linked_correct :
+    MpnFusedUnrollFront.addUFObj 4 = some addU4FObj
+    ∧ addU4FObj = ElfObject.buildElfObjectMulti
+      [{ name := "mpn_add_n_u4_loop_owned", text := addU4FText }]
+    ∧ decodeLprog addU4FText = some addU4FDec
+    ∧ ∀ (s0 : AState) (k : Nat), s0.regs "%rcx" = BitVec.ofNat 64 k →
+      ArgLayout 144 (s0.regs "%rsp") (s0.regs "%rdi") (s0.regs "%rsi") (s0.regs "%rdx") (4 * k) →
+      ∃ s', Halts aMachine addU4FDec 0 s0 s'
+        ∧ bignumVal ((List.range (4 * k)).map (wordsOf s'.mem (s0.regs "%rdi")))
+            + (s'.regs "%rax").toNat * (2 ^ 64) ^ (4 * k)
+          = bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rsi")))
+            + bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rdx")))
+        ∧ (s'.regs "%rax").toNat ≤ 1
+        ∧ s'.regs "%rsp" = s0.regs "%rsp"
+        ∧ (∀ R ∈ calleeSavedL, s'.regs R = s0.regs R)
+        ∧ KeepsA (at' (s0.regs "%rsp") (-128)) (s0.regs "%rdi") (4 * k) s0.mem s'.mem := …
+```
+
+`MpnSubU4FLinkedCorrect.lean:710`
+```lean
+theorem mpn_sub_n_u4F_linked_correct :
+    MpnFusedUnrollFront.subUFObj 4 = some subU4FObj
+    ∧ subU4FObj = ElfObject.buildElfObjectMulti
+      [{ name := "mpn_sub_n_u4_loop_owned", text := subU4FText }]
+    ∧ decodeLprog subU4FText = some subU4FDec
+    ∧ ∀ (s0 : AState) (k : Nat), s0.regs "%rcx" = BitVec.ofNat 64 k →
+      ArgLayout 160 (s0.regs "%rsp") (s0.regs "%rdi") (s0.regs "%rsi") (s0.regs "%rdx") (4 * k) →
+      ∃ s', Halts aMachine subU4FDec 0 s0 s'
+        ∧ bignumVal ((List.range (4 * k)).map (wordsOf s'.mem (s0.regs "%rdi")))
+            + bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rdx")))
+          = bignumVal ((List.range (4 * k)).map (wordsOf s0.mem (s0.regs "%rsi")))
+            + (s'.regs "%rax").toNat * (2 ^ 64) ^ (4 * k)
+        ∧ (s'.regs "%rax").toNat ≤ 1
+        ∧ s'.regs "%rsp" = s0.regs "%rsp"
+        ∧ (∀ R ∈ calleeSavedL, s'.regs R = s0.regs R)
+        ∧ KeepsB (at' (s0.regs "%rsp") (-144)) (s0.regs "%rdi") (4 * k) s0.mem s'.mem := …
+```
+
+The runs: `am4_halts` (`MpnAddmulU4FBytesValue.lean:1018`), `sm4_halts`
+(`MpnSubmulU4FBytesValue.lean:1009`), `ad4_halts` (`MpnAddU4FBytesValue.lean:856`), `sb4_halts`
+(`MpnSubU4FBytesValue.lean:926`); the fold values `am4Fold_val` (`:780`), `sm4Fold_val` (`:789`),
+`ad4Fold_val` (`:621`), `sb4Fold_val` (`:691`); one trip `am4_trip` (`:640`), `sm4_trip` (`:651`),
+`ad4_trip` (`:497`), `sb4_trip` (`:557`).
 
 ## `#print axioms`
 
@@ -517,13 +642,16 @@ mpn_mul_basecase_am_bytes_correct, amRowsObj_eq, mul_halts, mul_trip, adcx_pair,
 karaRunA_spec, oddRun_spec, one_row, oddStep_eq_mulBaseD,
 mpn_addmul_1_u1F_linked_correct, mpn_submul_1_u1F_linked_correct, mpn_add_n_u1F_linked_correct,
 mpn_sub_n_u1F_linked_correct, mpn_addmul_1_u2F_linked_correct, mpn_submul_1_u2F_linked_correct,
-mpn_add_n_u2F_linked_correct, mpn_sub_n_u2F_linked_correct:
+mpn_add_n_u2F_linked_correct, mpn_sub_n_u2F_linked_correct,
+mpn_addmul_1_u4F_linked_correct, mpn_submul_1_u4F_linked_correct, mpn_add_n_u4F_linked_correct,
+mpn_sub_n_u4F_linked_correct, am4_halts, sm4_halts, ad4_halts, sb4_halts, am4Fold_val,
+sm4Fold_val, ad4Fold_val, sb4Fold_val, amTrip4_val:
   depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 ## Modules, glob lines, build cost
 
-35 new leaf modules under `CatCrypt.Crypto.SecureCompilation.X86Backend`; no existing module
+47 new leaf modules under `CatCrypt.Crypto.SecureCompilation.X86Backend`; no existing module
 edited. Each has a module docstring with `## Main results`, is clean under `lean-query.py check`
 and has no `maxHeartbeats`/`maxRecDepth`, `sorry`, `decide` on bytes or `native_decide`.
 
@@ -565,6 +693,18 @@ Glob lines (not committed; `wip/MPN-FAST-2/lakefile-globs.diff`):
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU2FShipped,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU2FBytesValue,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU2FLinkedCorrect,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FShipped,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FBytesValue,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FLinkedCorrect,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FShipped,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FBytesValue,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FLinkedCorrect,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FShipped,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FBytesValue,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FLinkedCorrect,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU4FShipped,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU4FBytesValue,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubU4FLinkedCorrect,
 ```
 
 `build-cost-baseline.tsv` rows (target, elaboration ms, import ms, peak MB). `/usr/bin/time` is
@@ -611,6 +751,18 @@ CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU1FShipped.lean	1730	1730	
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FBytesValue.lean	534	1740	2152
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FLinkedCorrect.lean	165	1630	2528
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FShipped.lean	1640	1370	2054
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU4FShipped.lean	4237	1710	2082
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU4FBytesValue.lean	26202	1510	2335
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU4FLinkedCorrect.lean	34111	1390	3316
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU4FShipped.lean	4294	1260	2098
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU4FBytesValue.lean	33834	1380	2518
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU4FLinkedCorrect.lean	41255	1310	3868
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU4FShipped.lean	3666	1470	2042
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU4FBytesValue.lean	20563	1470	2210
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU4FLinkedCorrect.lean	17371	1320	2655
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU4FShipped.lean	3726	1380	2056
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU4FBytesValue.lean	15945	1490	2238
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU4FLinkedCorrect.lean	23063	1360	3036
 ```
 
 | module | elaboration ms | import ms | peak MB |
@@ -650,6 +802,18 @@ CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FShipped.lean	1640	1370	
 | `MpnSubmulU2FBytesValue` | 534 | 1740 | 2152 |
 | `MpnSubmulU2FLinkedCorrect` | 165 | 1630 | 2528 |
 | `MpnSubmulU2FShipped` | 1640 | 1370 | 2054 |
+| `MpnAddmulU4FShipped` | 4237 | 1710 | 2082 |
+| `MpnAddmulU4FBytesValue` | 26202 | 1510 | 2335 |
+| `MpnAddmulU4FLinkedCorrect` | 34111 | 1390 | 3316 |
+| `MpnSubmulU4FShipped` | 4294 | 1260 | 2098 |
+| `MpnSubmulU4FBytesValue` | 33834 | 1380 | 2518 |
+| `MpnSubmulU4FLinkedCorrect` | 41255 | 1310 | 3868 |
+| `MpnAddU4FShipped` | 3666 | 1470 | 2042 |
+| `MpnAddU4FBytesValue` | 20563 | 1470 | 2210 |
+| `MpnAddU4FLinkedCorrect` | 17371 | 1320 | 2655 |
+| `MpnSubU4FShipped` | 3726 | 1380 | 2056 |
+| `MpnSubU4FBytesValue` | 15945 | 1490 | 2238 |
+| `MpnSubU4FLinkedCorrect` | 23063 | 1360 | 3036 |
 
 
 ## Language-server calls and build times
@@ -657,18 +821,28 @@ CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FShipped.lean	1640	1370	
 * Task 1 (09:41Z–10:27Z): `diag` 22, `multi` 1, `goal` 0, `auto` 0, `check` 6 (9 files), `stop` 6.
 * Measurement and item 3 (10:28Z–10:38Z): `diag` 7, `check` 3, `stop` 3.
 * Item 6 (10:40Z–11:05Z): `diag` 21, `goal` 1, `check` 6 (25 files), `stop` 9.
-* One query failed right after a server stop (socket race); the retry succeeded.
+* Item 7 (11:16Z–12:40Z): `diag` about 40, `goal` 6, `check` 14 (30 files), `stop` about 14.
+* Items 4 and 5 (12:40Z–12:55Z): scratch `lean` runs only (no language-server query).
+* One query failed right after a server stop (socket race), another hit `lake` missing from
+  `PATH` and one was reset while a stale socket remained; each retry succeeded. One `diag` timed
+  out (540 s) on an `omega` over four truncated subtractions; restating the complements as linear
+  facts fixed it.
 * Builds: the first closure 3.5 min (126 modules); each new module 2–18 s (`MpnMulAmExportTerm`
-  18 s, the kernel evaluations); no Mathlib module compiled.
+  18 s, the kernel evaluations) before item 7; the u = 4 modules 4 s (`Shipped`), 16–34 s
+  (`BytesValue`, symbolic execution of the trip) and 17–41 s (`LinkedCorrect`, kernel
+  evaluation of the exporter); no Mathlib module compiled.
 
 ## What remains
 
-* Item 7: u = 4 linked theorems.
-* Items 4 and 5 (ATTEMPTS).
+* Items 4 and 5 of run 1's list, blocked by the front (`bufferResultCallInBody`,
+  `runtimeBoundNotVariable`): a prologue route (`ComL.var` before the first sibling loop) and a
+  loop-body call with a buffer result are front extensions, each followed by a new machine proof.
 * The basecase program's denotation theorem (as `mpn_mul_basecase_rt_denote` for the plain
   route): `MpnMulBasecaseFrontDenote` covers `bcProgOpt` only.
 * A faster one-program basecase: the nested route threads one memref accumulator, so the carry
   goes through memory on every position; a scalar inner accumulator would remove it.
+* The basecase and Karatsuba drivers over the u = 4 `addmul_1` (now linked), the fastest
+  measured unroll.
 
 ## Lessons
 
@@ -682,4 +856,11 @@ kernel-checked equation and discharge the rest with a kernel-checked `List.all`.
 kernel evaluate. A language-server worker opened before its import was built stays failed:
 `lean-query.py stop` and query again. When only some instructions of a verified kernel change,
 generate the new proof from the old proof text and prove only the changed segments against the old
-segment statements.
+segment statements. For a long trip, state the memory effect of the compute segment as "stores to
+scratch frame words only" (an inductive over `write64` at frame offsets) instead of the exact
+chain; the invariant and `Keeps` then follow by induction, and the segment's register results
+close by one `simp` with `rd_at` discharged by `decide`. In `omega` goals, restate `~~~x` and
+`1 - c` as linear facts (`N + x = 2^64 - 1`) and generalize them first; truncated subtraction
+makes `omega` time out. When generating a module for a second kernel from the first, insert the
+literals after every renaming: a renaming of the first kernel's register names corrupted the
+second's literals, which `kernel_rfl` caught.

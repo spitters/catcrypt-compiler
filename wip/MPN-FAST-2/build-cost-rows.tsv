@@ -33,3 +33,15 @@ CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU1FShipped.lean	1730	1730	
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FBytesValue.lean	534	1740	2152
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FLinkedCorrect.lean	165	1630	2528
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2FShipped.lean	1640	1370	2054
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU4FShipped.lean	4237	1710	2082
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU4FBytesValue.lean	26202	1510	2335
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU4FLinkedCorrect.lean	34111	1390	3316
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU4FShipped.lean	4294	1260	2098
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU4FBytesValue.lean	33834	1380	2518
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU4FLinkedCorrect.lean	41255	1310	3868
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU4FShipped.lean	3666	1470	2042
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU4FBytesValue.lean	20563	1470	2210
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU4FLinkedCorrect.lean	17371	1320	2655
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU4FShipped.lean	3726	1380	2056
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU4FBytesValue.lean	15945	1490	2238
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU4FLinkedCorrect.lean	23063	1360	3036

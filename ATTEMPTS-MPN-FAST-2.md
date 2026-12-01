@@ -53,3 +53,33 @@ Paths are relative to `CatCrypt/Crypto/SecureCompilation/X86Backend/`.
   u1 tail trip). The loop routes take the trip count from an argument, and a straight-line
   prelude before a runtime loop is not one of the `FrontRoutePlan` shapes used by these kernels;
   a two-loop machine proof per kernel follows. Not attempted.
+
+## Item 7, u = 4 — done (11:16Z–12:40Z)
+
+* Started with `addmul_1` (budget 2 h, stop at 3 h); finished in about 30 min, then
+  `submul_1`, `add_n`, `sub_n` in about 20 min each from the same module skeleton.
+* Failed steps, each repaired: `amU4FBody = mI4 ++ mA4 ++ mT4` by `rfl` hit the recursion limit
+  (`kernel_rfl` instead); the `reaches_ops` rewrite needed the prefix lengths as kernel-checked
+  equations; `subst` of the front's body hit the recursion limit in `addmulUProg_four` (`rw`
+  instead); the `submul_1` value lemma timed out in `omega` with four truncated subtractions
+  (complements restated as linear facts); the generated `submul_1` export literals were corrupted
+  by the `addmul_1` register renaming of the generator (caught by `kernel_rfl`; literals inserted
+  after the renaming).
+
+## Items 4 and 5 — attempted, blocked by the front (12:40Z–12:55Z)
+
+* **Item 5.** Scratch check of the front's analysis on
+  `RForRuntime j (n >> 1) (addUBody 2); RForRuntime j (n - 2 (n >> 1)) (addUBody 1)`:
+  `split` gives `siblingLoops`, `analyse` gives `siblingLoops`, `countVariableName` gives
+  `RouteGap.runtimeBoundNotVariable` ("a compound bound needs a prologue computing it first").
+  The sibling route `FrontSiblingLoops.rolledSiblingLoops` reads both trip counts and the second
+  loop's operands from context variables and restarts the index at 0. The plain body front
+  accepts both trips (`frontLoopBodyJ vmBody "cy" (addUBody 2)` and `(addUBody 1)`: `some`).
+  Needed: a prologue route (`ComL.var` of `n >> 1`, `n & 1`, `2 (n >> 1)`), a tail body with an
+  offset invariant, then the machine proof of a new two-loop object. Front extension plus a new
+  proof: not done.
+* **Item 4.** A driver's loop body calls `addmul_1` on the window `rp + 8j`, whose result is that
+  window (a buffer through an out-pointer). `FrontRoutePlan.compile` refuses a body binding a
+  leaf-call result at a `stackArr` type: `RouteGap.bufferResultCallInBody`
+  (`Dialects/FrontRoutePlan.lean:252`; `callMarshalHere` has the GP and SSE register classes
+  only). Front extension: not done.

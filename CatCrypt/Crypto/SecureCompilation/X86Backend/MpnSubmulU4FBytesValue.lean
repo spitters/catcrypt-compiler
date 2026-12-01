@@ -31,7 +31,7 @@ limb `hT + (1 - kB)`. The separation, the frame-store lemmas and `Keeps4` are th
   with the fold `sm4Fold` of the entry words in `rp` and its borrow limb in `%rax`.
 * `sm4Fold_val`: `value(rp'[0..4k)) + value(up[0..4k)) · v = value(rp[0..4k)) + cy·B^(4k)`.
 
-Elaborating this module takes about 28 s: the segment lemmas execute the 176 instructions of the
+Elaborating this module takes about 34 s: the segment lemmas execute the 176 instructions of the
 trip symbolically with `simp`.
 -/
 

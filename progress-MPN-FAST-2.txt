@@ -111,3 +111,12 @@ lean-query calls, item 6 (10:40Z-10:54Z): diag 9, goal 1, check 4 (13 files), st
   register renaming of the first (a generator bug, caught by kernel_rfl).
   next action: add_n u4, then sub_n u4 (run 1's U2Mem/addStep invariant at four limbs).
 lean-query calls, item 7 (11:16Z-12:20Z): diag 31, goal 5, check 9 (11 files), stop 7
+12:31Z item 7: add_n u4 done: MpnAddU4F{Shipped,BytesValue,LinkedCorrect} (object 1192 B
+  67d10d05; 78-instruction trip; mpn_add_n_u4F_linked_correct, ArgLayout 144).
+12:39Z item 7: sub_n u4 done: MpnSubU4F{Shipped,BytesValue,LinkedCorrect} (object 1336 B
+  e01e2051; 104-instruction trip; mpn_sub_n_u4F_linked_correct, ArgLayout 160). Item 7 done.
+12:55Z items 4 and 5 attempted: blocked by the front (bufferResultCallInBody,
+  runtimeBoundNotVariable); ATTEMPTS.
+13:05Z build-cost rows of the 12 u4 modules; docstring times corrected to the measurement;
+  final report (partial: items 4 and 5 blocked).
+lean-query calls, item 7 (12:20Z-12:40Z): diag 9, goal 1, check 5 (12 files), stop 6

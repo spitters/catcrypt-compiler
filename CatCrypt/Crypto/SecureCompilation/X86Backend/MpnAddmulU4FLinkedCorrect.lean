@@ -44,7 +44,7 @@ as `MpnAddmulU2ExportTerm` does for two limbs, and proves them equal to the lite
 * `amSep4_of_layout`: the word-level separation from an address layout.
 * `mpn_addmul_1_u4F_linked_correct`: the linked theorem, for every block count `k`.
 
-Elaborating this module takes about 30 s: the kernel evaluates the front, the exporter, the two
+Elaborating this module takes about 34 s: the kernel evaluates the front, the exporter, the two
 fusions and the encoder on the trip of four limbs (`kernel_rfl`).
 -/
 

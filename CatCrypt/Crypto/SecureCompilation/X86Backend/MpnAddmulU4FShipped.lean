@@ -29,7 +29,7 @@ the block index and the carry limb live in the frame words `104` and `96`, and t
   the function bytes `amU4FText`.
 * `amU4FText_decode`: those bytes decode to `amU4FDec`.
 
-Elaborating the byte literals takes about 2 s; nothing is evaluated beyond them except the two
+Elaborating the byte literals takes about 4 s; nothing is evaluated beyond them except the two
 `kernel_rfl` checks.
 -/
 
