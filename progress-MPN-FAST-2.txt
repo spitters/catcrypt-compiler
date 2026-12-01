@@ -88,3 +88,10 @@ lean-query calls, item 6 (10:40Z-10:54Z): diag 9, goal 1, check 4 (13 files), st
   stop (socket race), the retry succeeded.
   next action: item 7 (u = 4 linked theorems) sizing; measurement of the objects without
   adcOfFused; report.
+11:12Z measurement of the objects without adcOfFused: bench/mpn_fast_compare/{emit_fused.lean,
+  fusedbench.c} (run 1's objects against the MpnFusedUnrollFront objects, symbols renamed _F by
+  objcopy, and GMP; u = 1, 2, 4, and u = 8 where encodable: add_n, sub_n, addmul_1 now encode at
+  u = 8, submul_1 does not). 0 mismatches in 155 rows. adc and adcx equal within noise, except
+  submul_1 u2 (adcx about 13% slower); u8 slower than u4. Tables wip/MPN-FAST-2/fused-*.
+  next action: checkpoint report; then item 7 (u = 4 addmul_1 linked theorem, new 176-byte frame,
+  145-instruction trip; sized at 2-3 h).
