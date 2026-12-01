@@ -594,13 +594,79 @@ def mkEntryResult (wide : Bool) (ps : List (String × ImpType)) (args : List Abi
       | some p => .error s!"{p.1} : {tyStr 8 p.2}: pass it by value or return the &mut"
       | none => .ok (args', rk)
 
+/-- The words of one array allocation site: at an application of `repeat` (`[v; n]`) or of
+    `array_lit` whose type is an array of `n` words (`argKind?`), `n`; `0` at every other
+    node. -/
+def siteWords (wide : Bool) (f : String) (ty : ImpType) : Nat :=
+  if f == "repeat" || f == "array_lit" then
+    match argKind? wide ty with
+    | some (.words n) => n
+    | _ => 0
+  else 0
+
+/-- **The words of the array allocation sites of an extraction**: the sum of `siteWords` over
+    its application nodes. A frame array of the region route is the root of one such site, so
+    the frame arrays of a compiled body take at most `8` bytes per word of this sum. -/
+def allocWords (wide : Bool) : TExpr → Nat
+  | .mk (.lit _) _ => 0
+  | .mk (.var _) _ => 0
+  | .mk (.letBind _ val body) _ => allocWords wide val + allocWords wide body
+  | .mk (.lam _ body) _ => allocWords wide body
+  | .mk (.app f args) ty => siteWords wide f ty + allocWordsList wide args
+  | .mk (.tuple elems) _ => allocWordsList wide elems
+  | .mk (.proj e _) _ => allocWords wide e
+  | .mk (.ifThenElse c t e) _ => allocWords wide c + allocWords wide t + allocWords wide e
+  | .mk (.match_ scrut arms) _ => allocWords wide scrut + allocWordsArms wide arms
+  | .mk .unitVal _ => 0
+  | .mk (.seq e1 e2) _ => allocWords wide e1 + allocWords wide e2
+  | .mk (.borrow e) _ => allocWords wide e
+  | .mk (.deref e) _ => allocWords wide e
+  | .mk (.assign _ rhs) _ => allocWords wide rhs
+  | .mk (.forLoop _ lo hi body) _ => allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.forLoopRev _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.whileLoop c body) _ => allocWords wide c + allocWords wide body
+  | .mk (.break_ (some e)) _ => allocWords wide e
+  | .mk (.break_ none) _ => 0
+  | .mk .continue_ _ => 0
+  | .mk (.earlyReturn e) _ => allocWords wide e
+  | .mk (.questionMark e) _ => allocWords wide e
+  | .mk (.forFold _ lo hi body) _ => allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.forFoldRev _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.whileFold c body) _ => allocWords wide c + allocWords wide body
+  | .mk (.forFoldReturn _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.forFoldRevReturn _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.whileFoldReturn c body) _ => allocWords wide c + allocWords wide body
+  | .mk (.cfBreak e) _ => allocWords wide e
+  | .mk (.cfContinue e) _ => allocWords wide e
+  | .mk (.cfBreakContinue e) _ => allocWords wide e
+  | .mk (.ann e) _ => allocWords wide e
+  | .mk (.namedProj _ e) _ => allocWords wide e
+where
+  /-- `allocWords` summed over a list of expressions. -/
+  allocWordsList (wide : Bool) : List TExpr → Nat
+    | [] => 0
+    | e :: es => allocWords wide e + allocWordsList wide es
+  /-- `allocWords` summed over the bodies of the arms of a match. -/
+  allocWordsArms (wide : Bool) : List (_root_.Hax.ImpPat × TExpr) → Nat
+    | [] => 0
+    | (_, e) :: rest => allocWords wide e + allocWordsArms wide rest
+
+/-- **The lowest frame offset of a derived layout**: `-256`, extended by `8` bytes for each word
+    of the array allocation sites of the extraction (`allocWords`), a bound computed before
+    compilation on the frame arrays of the compiled body. -/
+def frameLoOf (wide : Bool) (te : TExpr) : Int := -256 - 8 * (allocWords wide te : Int)
+
 /-- The System V layout of an extraction, with the literal constants of `consts` that occur
     free in it. The result type is read off the statement spine (`DeriveBounds.spineTy`), each
     parameter is one the calling convention admits (`mkEntryResult`), each
     parameter of an unsigned type narrower than `64` bits is read at its width
     (`narrowWidths`), and each scalar parameter that bounds a counted loop whose accesses every
     trip reaches, or that indexes an array on the spine, is bounded by its least cap
-    (`DeriveBounds.deriveBounds`). -/
+    (`DeriveBounds.deriveBounds`). The frame range is `[frameLoOf wide te, -8]`. -/
 def deriveAbi (wide : Bool) (consts : List (String × TExpr)) (te : TExpr) :
     Except String AbiLayout := do
   let ps := prelude 64 te
@@ -611,8 +677,25 @@ def deriveAbi (wide : Bool) (consts : List (String × TExpr)) (te : TExpr) :
   let cs := consts.filterMap fun c =>
     if free.contains c.1 && !(ps.any (·.1 == c.1)) then (constVal c.2).map fun v => (c.1, v)
     else none
-  pure (AbiLayout.mk args' cs rk (DeriveBounds.deriveBounds args' te) (-256) (-8) []
-    (narrowWidths ps args'))
+  pure (AbiLayout.mk args' cs rk (DeriveBounds.deriveBounds args' te) (frameLoOf wide te) (-8)
+    [] (narrowWidths ps args'))
+
+/-- **The frame range of a derived layout** is `[frameLoOf wide te, -8]`. -/
+theorem deriveAbi_frame {wide : Bool} {consts : List (String × TExpr)} {te : TExpr}
+    {σ : AbiLayout} (h : deriveAbi wide consts te = .ok σ) :
+    σ.frameLo = frameLoOf wide te ∧ σ.frameHi = -8 := by
+  simp only [deriveAbi, bind, Except.bind, pure, Except.pure] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · cases h
+      exact ⟨rfl, rfl⟩
+
+/-- An extraction without array allocation sites keeps the frame offset `-256`. -/
+theorem frameLoOf_of_allocWords_eq_zero {wide : Bool} {te : TExpr}
+    (h : allocWords wide te = 0) : frameLoOf wide te = -256 := by
+  simp [frameLoOf, h]
 
 /-- **The bounds of a derived layout** are the derived bounds of its parameters: each is on the
     register of a scalar parameter and is at most every cap of that parameter along the spine
