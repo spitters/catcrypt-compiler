@@ -29,6 +29,9 @@ carry limb `hT + kB`.
 * `am4_halts`: from every entry state with the words separated, the machine halts at the `ret`
   with the fold `am4Fold` of the entry words in `rp` and its carry limb in `%rax`.
 * `am4Fold_val`: `value(rp'[0..4k)) + cy·B^(4k) = value(rp[0..4k)) + value(up[0..4k))·v`.
+
+Elaborating this module takes about 26 s: the segment lemmas execute the 145 instructions of the
+trip symbolically with `simp`.
 -/
 
 namespace CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FBytesValue
