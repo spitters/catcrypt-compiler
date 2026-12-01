@@ -1,5 +1,4 @@
 obj/
-fastbench
-ambench
-smbench
-mulbench
+objF/
+ambasebench
+fusedbench
