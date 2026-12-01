@@ -415,9 +415,6 @@ CatCrypt.Crypto.SecureCompilation.FieldNtt8EmitQ
 CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesCipher
-CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinked
-CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
-CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedAbi
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
@@ -440,11 +437,11 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
+CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontEc
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontLinked
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontMixed
-CatCrypt.Crypto.SecureCompilation.Haxc.LinkTable
 CatCrypt.Crypto.SecureCompilation.Haxc.LowCTEntryCompile
 CatCrypt.Crypto.SecureCompilation.Haxc.MpnBytes
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCheck
