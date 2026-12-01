@@ -279,6 +279,52 @@ theorem fieldDom_tau_nil (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
   have hX : RegionExp fname (legalizeRegion q') (regionWebsEx σ exportReg) r := by
     rw [hr]
     exact regionExp_webs _ hr0
+  have hL' := fieldDom_legalize_loadsChain h hq hq'
+  have hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) (legalizeRegion q')
+      (regionWebsEx σ exportReg) := by
+    refine FrameRootsNil.noFrameRootsC_of _ _ _ fun r0' hr0' => ?_
+    rw [show r0' = r0 from Option.some.inj (hr0'.symm.trans hr0)]
+    obtain ⟨x, -, -, -, hE, -⟩ := loadsChain_export_class (fn := fname) hL' le_rfl hr0
+    have hI := RegionPhysImgArg.exportR_immCode_copy (nfAbiNames fname σ) _ hcf hr0
+    have hP0 : ∀ i ∈ r0.code,
+        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
+      intro i hi
+      obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hi
+      have hp := (hE k i hk).1
+      have hm := hI i (List.mem_append_left _ hi)
+      refine ⟨fun ds o ss he => ⟨?_, ?_⟩,
+        (RegionAllocMapDom.exportR_mnemDom _ _ _ hEx hcf _ _ _ hr0 i hi).2.2⟩
+      · rintro rfl
+        obtain ⟨_, _, _, _, _, rfl⟩ := hm.1 ds ss he
+        exact absurd hp id
+      · rintro rfl
+        obtain ⟨_, _, _, _, _, _, rfl⟩ := hm.2 ds ss he
+        exact absurd hp id
+    have hW : ∀ i ∈ (regionWebsAt (regionWebsEx σ exportReg) none r0).code,
+        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
+      rcases regionWebsAt_cases (regionWebsEx σ exportReg) r0 with he | ⟨tab, L, -, he⟩ <;>
+        rw [he]
+      · exact hP0
+      · exact X86Backend.ArrWebs.forall_mem_webRen
+          (P := fun i => RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1)
+          (fun ρ i hi => ⟨fun ds o ss he => by
+              obtain ⟨ds0, ss0, hj, -⟩ := RegionPhysImgArg.renArr_lopn ρ he
+              exact hi.1 ds0 o ss0 hj,
+            RegionAllocMapDom.shapeB_renArr ρ hi.2⟩) _ _ hP0
+    intro i hi
+    rcases List.mem_append.mp hi with hi | hi
+    · exact hW i hi
+    · exact ⟨RegionPhysImgArg.noArrImm_regionLprogCopy _ _ _ _ i hi,
+        RegionAllocMapDom.shapeB_regionLprogCopy _ _ _ _ i hi⟩
+  obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
+    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
+  have h10 : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
+  rw [h10, ← hr] at hr2
+  subst r2
+  have hfaN : ∀ n ∈ allocCertNames (RegionAllocMapAlign.regionAllocBody (nfAbiNames fname σ)
+      ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r), faB n = false :=
+    RegionAllocNoFa.faB_allocCertNames_of_regionExp (nfAbiNames fname σ) hX hEx hcf
+      (RegionAllocNoFa.hf_outArg_nfAbiNames fname σ)
   obtain ⟨⟨x0, hEC⟩, -⟩ := loadsChainS_export_class (fn := fname) hL le_rfl hr0
   have hl0 : ∀ i ∈ r0.code, JasminLsemMemLoop.IsLopn i := fun i hi => by
     obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hi
@@ -394,7 +440,11 @@ theorem fieldDom_tau_nil (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
         exact hArg _ (List.getElem_mem hj)
     · obtain ⟨p, hp, rfl⟩ := useNames_movesOf h' hx
       left
-      exact (List.mem_filter.mp hp).2
+      obtain ⟨hp1, hp2⟩ := List.mem_filter.mp hp
+      rw [hcert] at hp1
+      obtain ⟨hn, -⟩ := mem_allocCertOf.mp (by simpa [hd, hcert] using hp1)
+      have hf := hfaN p.1 (by simpa using hn)
+      simpa [hf] using hp2
   refine tau_nil_of_crossNames fun x hx => ?_
   have hxe := mem_regExposed_of_crossNames hne hl hsh hx
   obtain ⟨j, i, hi, hu, hE, hnd⟩ := exposed_cert hC' hl hreg hxe

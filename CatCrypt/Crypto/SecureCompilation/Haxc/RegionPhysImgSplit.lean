@@ -959,12 +959,15 @@ theorem regionLprogC_lp_funcs_split (a : AbiNames) {Γ : Ctxt jasminDialect}
     {fd0 : Lfundef} (hr : exportR Γ.length a.fname p Γ.length 0 = some r)
     (hfd : exportRLfundef a.fname p = some fd0) (hts : ∀ w, ts ≠ [.reg w])
     {P : Lprog} {cert : List (String × String)}
-    (hP : regionLprogC a p none ex = some (P, cert)) :
+    (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC a p ex) :
     ∃ P0 : Lprog, P = regionPostFuse P0
       ∧ P0.lp_funcs = [(a.fname, regionAllocFnSplit a ts (regionWebsAt ex none r) fd0)] := by
-  unfold regionLprogC regionAllocC at hP
+  rw [regionLprogC, regionAllocC_eq_of_nil a p none ex _ hnil] at hP
+  unfold regionAllocC at hP
   rw [hr, hfd] at hP
-  simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hP
+  simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq,
+    Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil] at hP
   exact ⟨_, hP.1.symm, rfl⟩
 
 /-- **The printed body is in the image class** when the allocated body is, every array slot of
@@ -1016,6 +1019,7 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
       ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
     {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (regionPrinted P) = some b)
     (R : X86Backend.ImageCellFold.Slots) (ps : List (String × String))
     (hside : physImgSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
@@ -1024,7 +1028,7 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
         = true) :
     physImgB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (cellBody (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps))) b) = true := by
-  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs_split (nfAbiNames fname σ) p ex hr0 hfd hts hP
+  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs_split (nfAbiNames fname σ) p ex hr0 hfd hts hP hnil
   rw [firstBody_regionPrinted, firstBody_printedLprog_regionPostFuse hP0, Option.map_some,
     Option.some.injEq] at hb
   subst hb
@@ -1079,7 +1083,9 @@ theorem regionCoStage_ne_physImgB_split (fname : String) (σ : AbiLayout)
       ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
     {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex = some (P, cert))
-    {b : Lcmd} (hb : firstBody (regionPrinted P) = some b) (fn : String)
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
+    {b : Lcmd} (hb : firstBody (regionPrinted P) = some b)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false) (fn : String)
     (hside : physImgSideB
       (slotArrC (regionCoParts σ exportReg b t (regionWebsAt ex none r0).code
           (regionWebsAt ex none r0).res cert).cells
@@ -1091,7 +1097,8 @@ theorem regionCoStage_ne_physImgB_split (fname : String) (σ : AbiLayout)
         = true) :
     regionCoStage σ exportReg b t (regionWebsAt ex none r0).code (regionWebsAt ex none r0).res
       cert none fn ≠ some "physImgB" :=
-  RegionPhysImgGate.regionCoStage_ne_physImgB_of σ exportReg b t _ _ cert none fn
-    (physImgB_printed_split fname σ p hp hc hσ hr0 hfd hts hnd ex hacc harr hne hP hb _ _ hside)
+  RegionPhysImgGate.regionCoStage_ne_physImgB_of σ exportReg b t _ _ cert none fn hfa
+    (physImgB_printed_split fname σ p hp hc hσ hr0 hfd hts hnd ex hacc harr hne hP hnil hb _ _
+      hside)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSplit

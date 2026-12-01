@@ -530,6 +530,8 @@ theorem physImgSideB_of_exportSplit (fname : String) (σ : AbiLayout)
       (optSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body)
       = true)
+    (hf : X86Backend.PhysImgSidePass.reloadDstNoFaB
+      (postBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body) = true)
     (hcmp : noScratchBaseB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (twoAddrBody (reallocStage (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_res
         (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body)) = true)
@@ -544,7 +546,7 @@ theorem physImgSideB_of_exportSplit (fname : String) (σ : AbiLayout)
     (fuseMulHiBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body true)
   simp only [physImgSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, hopt⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-  · exact X86Backend.PhysImgSidePass.copyNoSlotB_postOpt hq hcopy hmul hs hhold
+  · exact X86Backend.PhysImgSidePass.copyNoSlotB_postOpt (fun q h => .inl (hq q h)) hcopy hmul hs hhold hf
   · exact X86Backend.PhysImgSidePass.cellBaseFreeB_postOpt hcell hs
   · rw [regionAllocFnSplit_lfd_res]; rfl
   · exact X86Backend.PhysImgSidePass.flagTiedB_reallocStage _ hflag hs

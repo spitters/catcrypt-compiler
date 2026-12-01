@@ -78,9 +78,9 @@ example (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t r cert) :
       = X86Backend.OwnedTVLeak.ownedCheckML (regionCoParts σ exportReg b t r.code r.res cert).outs
         (regionCoParts σ exportReg b t r.code r.res cert).ref
         (JasminLsemAddrImage.virtImg
-          (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert))
+          (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert))
           (X86Backend.ImageAddrCells.cellBody
-            (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert)) b)) := by
+            (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert)) b)) := by
   dsimp only [regionLeakB]
   rw [fieldDom_regionLeakB_head h hB, Bool.true_and]
 

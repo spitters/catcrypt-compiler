@@ -125,6 +125,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody (imgOf refCarried_regionRef)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (ruttF_calleeBody_ref)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCalls (RuttF)
@@ -178,8 +179,8 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
           ∀ u' q v', sim.Q (some p) u u' → sim.site (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -254,8 +255,8 @@ theorem ruttF_regionRef_mfTree {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
           ∀ u' q v', sim.Q (some p) u u' → sim.site (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -306,6 +307,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeExport (CallRet)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody (imgOf)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
@@ -353,8 +355,8 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -383,8 +385,8 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
   have hok := calleeBodyBT_spec.mp hcb
   have hT : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length
       ∧ (pr.RetWord ∨ ∀ q, callSymAt b q = some f →
-        (calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q).1
-          ∈ (calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q).2) := by
+        (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).1
+          ∈ (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2) := by
     intro f c hc
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     obtain ⟨har, -, -, -, -, -, -, hres⟩ := (hK c hcm).1.facts
@@ -393,7 +395,7 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
       = true := by
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
     rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
+  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
     hok.callSites hsymB
   have hT' : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length :=
     fun f c hc => let ⟨pr, hpr, ha, _⟩ := hT f c hc; ⟨pr, hpr, ha⟩
@@ -428,12 +430,12 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
       simp only [hr, Option.bind_some] at hq
       obtain ⟨⟨bi, ra, l, hb, hbi⟩, hx⟩ := shadowCall?_callImg _ hok.callSites hr hq
       have hcs : callSymAt b q = some f := callSymAt_eq_some.mpr ⟨bi, ra, l, hb, hbi⟩
-      have hsite : siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q
-          = calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q := by
+      have hsite : siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q
+          = calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q := by
         simp [siteFn, hcs, hc]
       simp only [Prod.mk.injEq, hsite] at hx
       obtain ⟨hd', -, hxs⟩ := hx
-      have hxs' : xs = (calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q).2 :=
+      have hxs' : xs = (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2 :=
         List.map_injective_iff.mpr (fun _ _ h => LOperand.reg.inj h) hxs
       rw [hxs', hd']
       exact hall q hcs

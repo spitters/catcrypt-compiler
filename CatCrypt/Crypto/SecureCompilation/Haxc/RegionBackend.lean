@@ -24,6 +24,11 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrStore
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrLeak
 public import CatCrypt.Crypto.SecureCompilation.SepLogic.Abi
 public import CatCrypt.Crypto.SecureCompilation.VIR.NFProgNarrowPrep
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrameSep
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
 
 @[expose] public section
 
@@ -267,7 +272,12 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   parts, the allocation certificate at the argument names and at the other names that some
   block reads before it writes them.
 * `renImageB`: the image check of a virtual body against a printed body, under a renaming
-  of the array names of the slot map.
+  of the array names of the slot map `FrameSlotMap.slotArrR` of the parameter arrays and the
+  frame arrays of the printed body.
+* `frameArrsB`, `cellsFrameB`: the check of the frame-array names under the renaming and of
+  the width of the frame range, and its conjunction with the check of the cell arrays.
+* `frameRootsOf`, `frameRenPairs`, `frameArrsOf`, `faArgPairs`: the frame roots of the code
+  given to the allocation, their frame-array names and the frame arrays of the allocation.
 * `regCoB`, `liveRegTab`: the check of a merge of register names against a liveness
   certificate, and the synthesised liveness table.
 * `regCallB`, `callArrNames`, `calleeAA`, `calleeAO`, `calleeOuts`: the call check of a
@@ -466,7 +476,10 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   distinct.
 * `calleeBody_stackRoom`, `calleeBody_callerSep`: under the checks `calleeBodyB`, the stack
   room and frame checks at the frame of the callee, and the caller separation
-  `ImageAddrCall.CallerSep` from the entry conditions of the layout.
+  `ImageAddrCall.CallerSep` from the entry conditions of the layout;
+  `calleeBody_callerSepF` at a slot map with frame arrays.
+* `regionAllocC_eq_of_nil`: on a code without a frame root the allocation stage has no frame
+  array.
 * `regionBack_spec`: the checks a result of `regionBack` passed.
 * `regionBack_correct`: for a result `(P, bytes)` of `regionBack σ a p`, from every
   entry state satisfying `σ.Regions`, at every valuation the layout reads off it at which
@@ -540,6 +553,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
 open CatCrypt.Crypto.SecureCompilation.SepLogic.Addr (AccessIn)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrStore (imgStores)
 open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (wordsLocs frameWords regionWords)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (faSlotsOf slotArrR baseRF
+  slotArrR_cases mem_faSlotsOf slotArrR_sepHyps)
 
 /-! ## 1. The image check of a virtual body -/
 
@@ -1646,19 +1661,83 @@ def layoutMem (σ : AbiLayout) (sa : AState) : Set (BitVec 64) :=
   {x | SepLogic.X86.Loc.mem x ∈ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi)
     ∨ ∃ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∈ wordsLocs (regionWords (sa.regs p.1) p.2)}
 
+/-- A region of the layout is named by an argument name. -/
+theorem rsOf_name {σ : AbiLayout} {g : X86Backend.DecodeGenMem.Region} (h : g ∈ rsOf σ) :
+    ∃ j, g.name = argName j := by
+  unfold rsOf at h
+  obtain ⟨j, -, hj⟩ := List.mem_filterMap.mp h
+  grind
+
+/-- **The entry base of a cell array.** A name that `unren ps` sends to a region of the
+    layout of at least one word has the entry base `baseR`. -/
+theorem baseRF_of_regLen {σ : AbiLayout} {sa : AState} {ps : List (String × String)}
+    {body : Lcmd} {A : String} {n : Nat}
+    (h : X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps A) = n) (hn : 0 < n) :
+    baseRF σ sa ps body A = baseR σ sa ps A := by
+  have hk : X86Backend.DecodeGenMem.regK (rsOf σ) (unren ps A) 0 := by
+    unfold X86Backend.DecodeGenMem.regK
+    omega
+  obtain ⟨g, -, hg, hname, -⟩ := X86Backend.DecodeGenNode.regK_region hk
+  obtain ⟨j, hj⟩ := rsOf_name hg
+  simp only [baseRF, baseR]
+  rw [← hname, hj, entryBase_argName]
+
+/-- **The frame map with the cells at the entry bases with frame arrays** is the frame map
+    with the cells at `baseR`, when each cell array is a region of its length under
+    `unren ps`. -/
+theorem frameC_baseRF {σ : AbiLayout} {sa : AState} {ps : List (String × String)}
+    {body : Lcmd} {R : Slots} (fr : String → Option (BitVec 64))
+    (hlen : ∀ p ∈ R, X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps p.1) = p.2) :
+    frameC (baseRF σ sa ps body) R fr = frameC (baseR σ sa ps) R fr := by
+  funext q
+  unfold frameC
+  split
+  · rename_i A j hc
+    obtain ⟨n, hn, hj, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hc
+    rw [baseRF_of_regLen (hlen _ hn) (by omega)]
+  · rfl
+
+/-- At a name that is no frame-array name the slot map with frame arrays is `slotArrOf`. -/
+theorem slotArrR_of_not_fa {σ : AbiLayout} {nm : String → String} {body : Lcmd} {q : String}
+    (h : faB q = false) : slotArrR σ nm body q = slotArrOf σ nm q := by
+  unfold slotArrR FrameSlotMap.slotArrFa
+  rw [List.find?_eq_none.mpr]
+  intro e he
+  obtain ⟨q0, -, he0⟩ := List.mem_filterMap.mp he
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp he0
+  simp only [beq_iff_eq]
+  rintro rfl
+  simp [faB, hp] at h
+
+/-- **The entry base of a renamed parameter slot** is the parameter base of its array, when
+    `unren ps` undoes `renOf ps` on it. -/
+theorem baseRF_slotArrOf {σ : AbiLayout} {nm : String → String} {sa : AState}
+    {ps : List (String × String)} {body : Lcmd} {q A : String} {n : Nat}
+    (hq : slotArrOf σ nm q = some (A, n)) (hun : unren ps (renOf ps A) = A) :
+    baseRF σ sa ps body (renOf ps A) = abiBase (abiReg σ) sa A := by
+  simp only [baseRF]
+  rw [hun]
+  obtain ⟨j, -, -, -, rfl, -⟩ := slotArrOf_some hq
+  exact entryBase_argName _ _ _ _
+
 /-- **The accesses of the image simulation lie in the stack words and the pointer regions.**
     Under the frame check, the entry facts and the cell-region facts of the image check
     `renImageB`, the set `imgStores` of the stores and loads of the image simulation at the
-    frame map with the cells, the renamed slot map with the cells and the entry bases of `sa`
-    is contained in `layoutMem σ sa`. -/
+    frame map with the cells, the renamed slot map with frame arrays and with the cells, and
+    the entry bases of `sa` with frame arrays is contained in `layoutMem σ sa`, when
+    `unren ps` undoes `renOf ps` on the argument names and the frame-array names: a cell of a
+    frame array is a stack word of the frame range. -/
 theorem imgStores_export {σ : AbiLayout} {nm : String → String} {ps : List (String × String)}
     {R : Slots} {body : Lcmd} {sa : AState} (hfr : frameOkB σ body = true)
     (E : EntryFacts σ nm (frameE body sa))
     (hlen : ∀ p ∈ R, X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps p.1) = p.2
       ∧ renOf ps (unren ps p.1) = p.1)
-    (hU : ∀ j, j < σ.args.length → unren ps (renOf ps (argName j)) = argName j) :
-    imgStores (frameC (baseR σ sa ps) R (frameE body sa))
-      (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps) ⊆ layoutMem σ sa := by
+    (hU : ∀ j, j < σ.args.length → unren ps (renOf ps (argName j)) = argName j)
+    (hUfa : ∀ e ∈ faSlotsOf body, unren ps (renOf ps e.1) = e.1) :
+    imgStores (frameC (baseRF σ sa ps body) R (frameE body sa))
+      (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
+      ⊆ layoutMem σ sa := by
+  rw [frameC_baseRF (frameE body sa) (fun p hp => (hlen p hp).1)]
   intro x hx
   show SepLogic.X86.Loc.mem x ∈ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi)
     ∨ ∃ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∈ wordsLocs (regionWords (sa.regs p.1) p.2)
@@ -1692,15 +1771,30 @@ theorem imgStores_export {σ : AbiLayout} {nm : String → String} {ps : List (S
       · rfl
     subst hnm
     obtain ⟨A0, hq0, rfl⟩ := slotRen_some hsr
-    have hun : unren ps (renOf ps A0) = A0 := by
-      obtain ⟨j', a', hj', -, rfl, -⟩ := slotArrOf_some hq0
-      exact hU j' (List.getElem?_eq_some_iff.mp hj').1
-    refine Or.inr (hcell A0 j ?_ ?_)
-    · unfold X86Backend.DecodeGenMem.regK
-      rw [E.len q A0 n hq0]
-      exact hj
-    · show cellAt (abiBase (abiReg σ) sa (unren ps (renOf ps A0))) j = _
-      rw [hun]
+    rcases slotArrR_cases hq0 with ⟨h0, -⟩ | ⟨rfl, hqb, o, hp⟩
+    · have hun : unren ps (renOf ps A0) = A0 := by
+        obtain ⟨j', a', hj', -, rfl, -⟩ := slotArrOf_some h0
+        exact hU j' (List.getElem?_eq_some_iff.mp hj').1
+      refine Or.inr (hcell A0 j ?_ ?_)
+      · unfold X86Backend.DecodeGenMem.regK
+        rw [E.len q A0 n h0]
+        exact hj
+      · rw [baseRF_slotArrOf h0 hun]
+    · obtain ⟨a, ha⟩ := FrameSlotMap.frameE_fa sa hqb hp
+      have hb : baseRF σ sa ps body (renOf ps A0) = a := by
+        simp only [baseRF]
+        rw [hUfa _ (mem_faSlotsOf hqb hp)]
+        exact FrameSlotMap.entryBase_of_fa hp ha
+      obtain ⟨-, o', ho', rfl⟩ := X86Backend.ImageAddrFrame.frameIn_some ha
+      rw [X86Backend.ImageAddrFrame.offOf_of_faParts hp] at ho'
+      cases ho'
+      have hfr2 : X86Backend.ImageAddrFrame.faRangesOkB σ body = true := by
+        simp only [frameOkB, Bool.and_eq_true] at hfr
+        exact hfr.2
+      obtain ⟨-, hlo, hhi, -⟩ :=
+        (X86Backend.ImageAddrFrame.faRangesOkB_sound hfr2).1 _ hqb o n hp
+      rw [hb, X86Backend.ImageAddrFrame.cellAt_add_ofInt] at hxa
+      exact Or.inl (mem_wordsLocs ⟨_, by omega, by omega, rfl⟩ hxa)
 
 /-- **The image of a printed body of the covered classes on its decoded bytes.** Let the
     cell body of the printed body `body` pass `physImgB` at the slot map `sl`, let `body`
@@ -3886,30 +3980,60 @@ def regExposed (is : List LinstrR) : List String :=
     (acc.1 ++ ((regReads i).filter fun x => !acc.2.contains x && !acc.1.contains x).eraseDups,
       acc.2 ++ regWrites i)) ([], [])).1
 
+/-- **The check of the frame arrays of a printed body under a renaming** `ps`: `unren ps`
+    undoes `renOf ps` on each frame-array name of the body (`FrameSlotMap.faSlotsOf`), and
+    the frame range of the layout is at most `2 ^ 64 - 8` bytes wide, so that two words of
+    it at least eight bytes apart are disjoint. -/
+def frameArrsB (σ : AbiLayout) (ps : List (String × String)) (body : Lcmd) : Bool :=
+  (faSlotsOf body).all (fun e => unren ps (renOf ps e.1) == e.1)
+    && decide (σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8)
+
+/-- **The check of the cell arrays and the frame arrays** of a printed body: the check
+    `cellNamesRB` of the cell names of `R`, each array of `R` of at least one word, and the
+    check `frameArrsB` of the frame arrays under the renaming `ps`. -/
+def cellsFrameB (σ : AbiLayout) (ps : List (String × String)) (R : Slots) (body : Lcmd) :
+    Bool :=
+  cellNamesRB R σ body && R.all (fun p => decide (0 < p.2)) && frameArrsB σ ps body
+
+/-- The facts the check of the cell arrays and the frame arrays decides. -/
+theorem cellsFrameB_spec {σ : AbiLayout} {ps : List (String × String)} {R : Slots}
+    {body : Lcmd} (h : cellsFrameB σ ps R body = true) :
+    cellNamesRB R σ body = true ∧ (∀ p ∈ R, 0 < p.2)
+      ∧ (∀ e ∈ faSlotsOf body, unren ps (renOf ps e.1) = e.1)
+      ∧ σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8 := by
+  simp only [cellsFrameB, frameArrsB, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+    beq_iff_eq] at h
+  exact ⟨h.1.1, h.1.2, h.2.1, h.2.2⟩
+
+/-- Unfolding of `cellsFrameB` at no cell array: the check is `frameArrsB`. -/
+theorem cellsFrameB_nil (σ : AbiLayout) (ps : List (String × String)) (body : Lcmd) :
+    cellsFrameB σ ps [] body = frameArrsB σ ps body := rfl
+
 /-- **The image check of a virtual body under a renaming** `ps`, of the virtual body `B`
     against the printed body `body`, under the layout `σ` with register names `nm`, the
-    cell arrays `R` and the observed names `outs`. The slot map is `slotArrOf σ nm` with its
-    array names renamed by `renOf ps` and the arrays of `R` at length `0` (`slotArrC`), and
+    cell arrays `R` and the observed names `outs`. The slot map is `FrameSlotMap.slotArrR`,
+    the slots of the word-array parameters and the frame arrays of the body, with its array
+    names renamed by `renOf ps` and the arrays of `R` at length `0` (`slotArrC`), and
     the printed body is read through its cell body `ImageAddrCells.cellBody` at that slot
     map: the register allocation check `ownedCheckMC` of `B` against the image of the cell
     body, observing `outs`, the bounds invariant of `B` from the register bounds, the cell
     body in the image class, the printed class of the body with the gate of its image
-    simulation (`regionImgB`), the frame check, the entry check, the check `cellNamesRB` of
-    the cell names of `R`, and each array of `R` a region of its length under `unren ps`
-    whose name `renOf ps` restores. At a table the image is the image `calleeImgT` of a
-    calling body and the class and the gate are those of `calleeImgBT`. On a body with no
-    cell access, at no cell array, the check is the check at the slot map
-    `slotRen (slotArrOf σ nm) (renOf ps)` and the body (`renImageB_of_cellFreeB`). -/
+    simulation (`regionImgB`), the frame check, the entry check, the check `cellsFrameB` of
+    the cell names of `R` and of the frame arrays, and each array of `R` a region of its
+    length under `unren ps` whose name `renOf ps` restores. At a table the image is the image
+    `calleeImgT` of a calling body and the class and the gate are those of `calleeImgBT`. On
+    a body with no cell access, at no cell array, the check is the check at the slot map
+    `slotRen (slotArrR σ nm body) (renOf ps)` and the body (`renImageB_of_cellFreeB`). -/
 def renImageB (σ : AbiLayout) (nm : String → String) (ps : List (String × String))
     (R : Slots) (outs : List String) (body : Lcmd) (B : List LinstrRM)
     (callee : Option CalleeTab := none) : Bool :=
-  let sl := slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))
+  let sl := slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))
   ownedCheckMC outs B (calleeImgT callee sl (cellBody sl body))
     && idxInvCheckB (boundFacts σ nm) (idxAnnot (boundFacts σ nm) B) B
     && physImgB sl (cellBody sl body)
     && calleeImgBT callee sl R outs body
     && frameOkB σ body && entryB σ nm body
-    && cellNamesRB R σ body
+    && cellsFrameB σ ps R body
     && R.all (fun p => X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps p.1) == p.2
       && renOf ps (unren ps p.1) == p.1)
 
@@ -3919,14 +4043,13 @@ theorem renImageB_of_cellFreeB (σ : AbiLayout) (nm : String → String)
     (ps : List (String × String)) (outs : List String) {body : Lcmd} (B : List LinstrRM)
     (callee : Option CalleeTab) (h : cellFreeB body = true) :
     renImageB σ nm ps [] outs body B callee
-      = (ownedCheckMC outs B (calleeImgT callee (slotRen (slotArrOf σ nm) (renOf ps)) body)
+      = (ownedCheckMC outs B (calleeImgT callee (slotRen (slotArrR σ nm body) (renOf ps)) body)
         && idxInvCheckB (boundFacts σ nm) (idxAnnot (boundFacts σ nm) B) B
-        && physImgB (slotRen (slotArrOf σ nm) (renOf ps)) body
-        && calleeImgBT callee (slotRen (slotArrOf σ nm) (renOf ps)) [] outs body
-        && frameOkB σ body && entryB σ nm body) := by
+        && physImgB (slotRen (slotArrR σ nm body) (renOf ps)) body
+        && calleeImgBT callee (slotRen (slotArrR σ nm body) (renOf ps)) [] outs body
+        && frameOkB σ body && entryB σ nm body && frameArrsB σ ps body) := by
   unfold renImageB
-  have hN : cellNamesRB [] σ body = true := rfl
-  simp only [slotArrC_nil, fun sl => cellBody_of_cellFreeB sl h, hN, List.all_nil,
+  simp only [slotArrC_nil, fun sl => cellBody_of_cellFreeB sl h, cellsFrameB_nil, List.all_nil,
     Bool.and_true]
 
 /-- The entry check is a conjunct of the image check under a renaming. -/
@@ -3949,32 +4072,36 @@ abbrev emptiedEntry (σ : AbiLayout) (ps : List (String × String)) (R : Slots) 
     `renImageB` at the pairs `ps`, the cell arrays `R` and a callee `callee` against the
     printed body `body`, and let `unren ps` undo `renOf ps` on the argument names. At every
     machine state `sa` satisfying `σ.Regions`, with the frame map
-    `frameC (baseR σ sa ps) R (frameE body sa)` of the printed body with the cells of `R` and
-    the slot map `slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))`: the frame and slot maps
-    are separated at the entry bases `baseR σ sa ps` and the frame address `frameRsp body sa`;
-    the entry state `emptiedEntry` of every function name is related by
-    `ImageAddrSim.ImgRel` to the address state `entryA σ sa` on the cell body; and the
-    registers of `emptiedEntry` satisfy the register bounds `boundFacts σ nm`. -/
+    `frameC (baseRF σ sa ps body) R (frameE body sa)` of the printed body with the cells of
+    `R` and the slot map `slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))`: the frame and
+    slot maps are separated at the entry bases `baseRF σ sa ps body`, which give a frame array
+    its frame word, and the frame address `frameRsp body sa`; the entry state `emptiedEntry`
+    of every function name is related by `ImageAddrSim.ImgRel` to the address state
+    `entryA σ sa` on the cell body; and the registers of `emptiedEntry` satisfy the register
+    bounds `boundFacts σ nm`. -/
 theorem renImage_entry {σ : AbiLayout} {nm : String → String} {ps : List (String × String)}
     {R : Slots} {outs : List String} {body : Lcmd} {B : List LinstrRM}
     {callee : Option CalleeTab}
     (hg : renImageB σ nm ps R outs body B callee = true)
     (hU : ∀ j, j < σ.args.length → unren ps (renOf ps (argName j)) = argName j) (sa : AState)
     (hreg : σ.Regions sa) (fn : String) :
-    X86Backend.ImageAddrSim.ImgSep (frameC (baseR σ sa ps) R (frameE body sa))
-        (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps)
+    X86Backend.ImageAddrSim.ImgSep (frameC (baseRF σ sa ps body) R (frameE body sa))
+        (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
         (X86Backend.DecodePrintedCFG.frameRsp body sa)
-      ∧ X86Backend.ImageAddrSim.ImgRel (frameC (baseR σ sa ps) R (frameE body sa))
-        (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps)
-        (cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body)
+      ∧ X86Backend.ImageAddrSim.ImgRel (frameC (baseRF σ sa ps body) R (frameE body sa))
+        (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
+        (cellBody (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body)
         { prog := { base := emptiedEntry σ ps R body sa, lfn := fn }, zf := false }
         (entryA σ sa) false
       ∧ ∀ (A : String → ArrCell), ∀ f ∈ boundFacts σ nm,
           f.holds (emptiedEntry σ ps R body sa).reg.lvm A := by
   simp only [renImageB, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hg
-  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, -⟩, hfr⟩, hent⟩, hN⟩, hlen⟩ := hg
+  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, -⟩, hfr⟩, hent⟩, hCF⟩, hlen⟩ := hg
+  obtain ⟨hN, hpos, hUfa, hspan⟩ := cellsFrameB_spec hCF
   have E := entryB_spec hent sa
   have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
+  have hfC := frameC_baseRF (sa := sa) (body := body) (frameE body sa)
+    (fun p hp => (hlen p hp).1)
   have hgpN : ∀ r, gpOk r = true → cellIdx R r = none := by
     intro r hr
     cases hc : cellIdx R r with
@@ -3989,45 +4116,71 @@ theorem renImage_entry {σ : AbiLayout} {nm : String → String} {ps : List (Str
       refine ⟨h1, h2, ?_⟩
       simp only [frameC, hgpN _ h1]
       exact h3
-  have hun : ∀ q A n, slotArrOf σ nm q = some (A, n) → unren ps (renOf ps A) = A := by
-    intro q A n h
-    obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some h
-    exact hU j (List.getElem?_eq_some_iff.mp hj).1
-  have hS0 := imgSep_slotRen (ren := renOf ps)
-    (X86Backend.ImageAddrFrame.imgSep_of_regions E.rs hreg hfr E.len E.slot
-      X86Backend.ImageAddrRoute.slotArrOf_not_fa) hun
+  obtain ⟨S1, S2, S3⟩ := slotArrR_sepHyps hent sa
+  have hun : ∀ q A n, slotArrR σ nm body q = some (A, n) → unren ps (renOf ps A) = A := by
+    intro q A n hq
+    rcases slotArrR_cases hq with ⟨h0, -⟩ | ⟨rfl, hqb, o, hp⟩
+    · obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some h0
+      exact hU j (List.getElem?_eq_some_iff.mp hj).1
+    · exact hUfa _ (mem_faSlotsOf hqb hp)
+  have hS0 : X86Backend.ImageAddrSim.ImgSep (frameE body sa)
+      (slotRen (slotArrR σ nm body) (renOf ps)) (baseRF σ sa ps body)
+      (X86Backend.DecodePrintedCFG.frameRsp body sa) :=
+    imgSep_slotRen (ren := renOf ps) (un := unren ps)
+      (X86Backend.ImageAddrFrame.imgSep_of_frameOk E.rs hreg hspan hfr S1 S2 S3) hun
   have hword : ∀ q a, frameE body sa q = some a →
       ∃ o : Int, σ.frameLo ≤ o ∧ o ≤ σ.frameHi ∧ a = sa.regs "%rsp" + BitVec.ofInt 64 o := by
     intro q a ha
     obtain ⟨hq, o, ho, rfl⟩ := X86Backend.ImageAddrFrame.frameIn_some ha
     have := X86Backend.ImageAddrFrame.frameOkB_range hfr hq ho
     exact ⟨_, this.1, this.2, rfl⟩
-  have hsl : ∀ q A n, slotRen (slotArrOf σ nm) (renOf ps) q = some (A, n) →
-      X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps A) = n := by
-    intro q A n hq'
+  have hsl : ∀ q A n, slotRen (slotArrR σ nm body) (renOf ps) q = some (A, n) →
+      faB q = false → X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps A) = n
+        ∧ baseRF σ sa ps body A = abiBase (abiReg σ) sa (unren ps A) := by
+    intro q A n hq' hfa
     obtain ⟨A0, hq0, rfl⟩ := slotRen_some hq'
-    rw [hun q A0 n hq0]
-    exact E.len q A0 n hq0
-  have hrenS : ∀ q A n, slotRen (slotArrOf σ nm) (renOf ps) q = some (A, n) →
+    obtain ⟨hl, -, hb⟩ := S1 q A0 n hq0 hfa
+    simp only [baseRF, hun q A0 n hq0]
+    exact ⟨hl, hb⟩
+  have hfaw : ∀ q A n j, slotRen (slotArrR σ nm body) (renOf ps) q = some (A, n) →
+      faB q = true → j < n → ∃ o : Int, σ.frameLo ≤ o ∧ o ≤ σ.frameHi
+        ∧ cellAt (baseRF σ sa ps body A) j = sa.regs "%rsp" + BitVec.ofInt 64 o := by
+    intro q A n j hq' hfa hj
+    obtain ⟨A0, hq0, rfl⟩ := slotRen_some hq'
+    obtain ⟨rfl, ⟨o, hp⟩, hb⟩ := S3 q A0 n hq0 hfa
+    obtain ⟨a, ha⟩ := S2 _ _ n hq0
+    obtain ⟨hqb, o', ho', rfl⟩ := X86Backend.ImageAddrFrame.frameIn_some ha
+    rw [X86Backend.ImageAddrFrame.offOf_of_faParts hp] at ho'
+    cases ho'
+    have hfr2 : X86Backend.ImageAddrFrame.faRangesOkB σ body = true := by
+      simp only [frameOkB, Bool.and_eq_true] at hfr
+      exact hfr.2
+    obtain ⟨-, hlo, hhi, -⟩ :=
+      (X86Backend.ImageAddrFrame.faRangesOkB_sound hfr2).1 _ hqb o n hp
+    refine ⟨(o : Int) - (X86Backend.LprogBytesDecode.Params.ofBody body).frame + 8 * j,
+      by omega, by omega, ?_⟩
+    simp only [baseRF, hun _ _ n hq0]
+    rw [hb _ ha, X86Backend.ImageAddrFrame.cellAt_add_ofInt]
+  have hrenS : ∀ q A n, slotRen (slotArrR σ nm body) (renOf ps) q = some (A, n) →
       renOf ps (unren ps A) = A := by
     intro q A n hq'
     obtain ⟨A0, hq0, rfl⟩ := slotRen_some hq'
     rw [hun q A0 n hq0]
-  have hslC : ∀ q A n, slotRen (slotArrOf σ nm) (renOf ps) q = some (A, n) →
+  have hslC : ∀ q A n, slotRen (slotArrR σ nm body) (renOf ps) q = some (A, n) →
       cellIdx R q = none := by
     intro q A n hq'
     obtain ⟨A0, hq0, -⟩ := slotRen_some hq'
-    obtain ⟨a, ha⟩ := E.slot q A0 n hq0
+    obtain ⟨a, ha⟩ := S2 q A0 n hq0
     exact N.body q (X86Backend.ImageAddrFrame.frameIn_some ha).1
-  have hsep := X86Backend.ImageAddrRouteW.imgSep_cellsU (ren := renOf ps) E.rs hreg hS0 hword
-    hsl (fun p hp => (hlen p hp).1) (fun p hp => (hlen p hp).2) hrenS N.gp hslC
-  have hrel0 := imgRel_entryV (σ := σ) (nm := nm) (fr := frameC (baseR σ sa ps) R (frameE body sa))
-    (sa := sa) (body := cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body)
-    (fn := fn) (ren := renOf ps) (un := unren ps)
-    ((E.argSrc hreg.stackIn).congr (fun x hx => by simp only [frameC, hgpN _ hx])
-      (fun x => by simp only [frameC, X86Backend.ImageStraightCells.cellIdx_slotOfReg]))
-    (fun _ _ hs => X86Backend.ImageStraightCells.cellBody_save hent hs) hU
-  exact ⟨hsep, X86Backend.ImageStraightCells.imgRel_cellArrs (R := R) hrel0, hents⟩
+  have hsep := X86Backend.ImageAddrRouteW.imgSep_cellsUF (ren := renOf ps) (un := unren ps)
+    E.rs hreg hS0 hword hsl hfaw
+    (fun p hp => baseRF_of_regLen (hlen p hp).1 (hpos p hp))
+    (fun p hp => (hlen p hp).1) (fun p hp => (hlen p hp).2) hrenS N.gp hslC
+  have hrel := FrameSlotMap.imgRel_entryF hent hN hU hUfa sa hreg fn
+  have hst : FrameSlotMap.emptiedEntryF σ ps R body sa = emptiedEntry σ ps R body sa := by
+    simp only [FrameSlotMap.emptiedEntryF, emptiedEntry, hfC]
+  rw [hst] at hrel
+  exact ⟨hsep, hrel, hents⟩
 
 /-- **The entry correspondence after the prologue.** After the prologue
     `leaFrame (-frame)` of the printed body `body` from the machine state `sa`, the machine
@@ -4055,8 +4208,9 @@ theorem entryA_acorr (σ : AbiLayout) (body : Lcmd) (sa : AState) :
     image call step.** Let the virtual body `B` pass `renImageB` at the pairs `ps`, no cell
     array and a callee `callee` against the printed body `body`, and let `unren ps` undo
     `renOf ps` on the argument names. At every machine state `sa` satisfying `σ.Regions`,
-    with the frame map `frameE body sa`, the slot map `sl := slotRen (slotArrOf σ nm) (renOf ps)`
-    and the entry bases `baseR σ sa ps`: the maps are separated at the frame address
+    with the frame map `frameE body sa`, the slot map
+    `sl := slotRen (slotArrR σ nm body) (renOf ps)` and the entry bases
+    `baseRF σ sa ps body`: the maps are separated at the frame address
     `frameRsp body sa`; at every list `X` of names the entry state `entryV` at `unren ps` of
     every function name is related by `ImageAddrCall.ImgRelF` to the address state
     `entryA σ sa` on the cell body `cellBody sl body`; the machine state after the prologue
@@ -4069,10 +4223,11 @@ theorem renImage_entry_nil {σ : AbiLayout} {nm : String → String}
     (hg : renImageB σ nm ps [] outs body B callee = true)
     (hU : ∀ j, j < σ.args.length → unren ps (renOf ps (argName j)) = argName j) (sa : AState)
     (hreg : σ.Regions sa) (fn : String) (X : List String) :
-    X86Backend.ImageAddrSim.ImgSep (frameE body sa) (slotRen (slotArrOf σ nm) (renOf ps))
-        (baseR σ sa ps) (X86Backend.DecodePrintedCFG.frameRsp body sa)
-      ∧ X86Backend.ImageAddrCall.ImgRelF (frameE body sa) (slotRen (slotArrOf σ nm) (renOf ps))
-        (baseR σ sa ps) (cellBody (slotRen (slotArrOf σ nm) (renOf ps)) body) X
+    X86Backend.ImageAddrSim.ImgSep (frameE body sa) (slotRen (slotArrR σ nm body) (renOf ps))
+        (baseRF σ sa ps body) (X86Backend.DecodePrintedCFG.frameRsp body sa)
+      ∧ X86Backend.ImageAddrCall.ImgRelF (frameE body sa)
+        (slotRen (slotArrR σ nm body) (renOf ps))
+        (baseRF σ sa ps body) (cellBody (slotRen (slotArrR σ nm body) (renOf ps)) body) X
         { prog := { base := entryV σ (frameE body sa) sa (unren ps), lfn := fn }, zf := false }
         (entryA σ sa)
       ∧ X86Backend.DecodePrintedAddr.ACorr (X86Backend.DecodePrintedCFG.frameRsp body sa)
@@ -4131,7 +4286,8 @@ theorem renImage_bytes {σ : AbiLayout} {nm : String → String} {ps : List (Str
   obtain ⟨hsep, hrel, hents⟩ := renImage_entry hg hU sa hreg fn
   simp only [renImageB, calleeImgT_none, calleeImgBT_none, Bool.and_eq_true, List.all_eq_true,
     beq_iff_eq] at hg
-  obtain ⟨⟨⟨⟨⟨⟨⟨hck, hidx⟩, hphys⟩, hgate⟩, hfr⟩, hent⟩, hN⟩, hlen⟩ := hg
+  obtain ⟨⟨⟨⟨⟨⟨⟨hck, hidx⟩, hphys⟩, hgate⟩, hfr⟩, hent⟩, hCF⟩, hlen⟩ := hg
+  obtain ⟨hN, -, hUfa, -⟩ := cellsFrameB_spec hCF
   have E := entryB_spec hent sa
   have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
   have hgpN : ∀ r, gpOk r = true → cellIdx R r = none := by
@@ -4151,14 +4307,14 @@ theorem renImage_bytes {σ : AbiLayout} {nm : String → String} {ps : List (Str
     exact hU j (List.getElem?_eq_some_iff.mp hj).1
   have hred : ∀ A j, cellIdx R (memName A (8 * j)) = some (A, j) →
       Ascent.AddrMem.Disjoint8 (X86Backend.DecodePrintedAddr.redW
-        (X86Backend.DecodePrintedCFG.frameRsp body sa)) (cellAt (baseR σ sa ps A) j) := by
+        (X86Backend.DecodePrintedCFG.frameRsp body sa)) (cellAt (baseRF σ sa ps body A) j) := by
     intro A j hc
     obtain ⟨n, hn, hj, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hc
     have hk : X86Backend.DecodeGenMem.regK (rsOf σ) (unren ps A) j := by
       unfold X86Backend.DecodeGenMem.regK
       rw [(hlen _ hn).1]
       exact hj
-    rw [redW_frameRsp]
+    rw [redW_frameRsp, baseRF_of_regLen (hlen _ hn).1 (by omega)]
     have h2 := X86Backend.ImageAddrFrame.frameOkB_red hfr
     exact X86Backend.DecodeGenNode.frameSep_of_regions E.rs hreg (unren ps A) j hk _ h2.1 h2.2
   have hck' := JasminLsemMemChecked.lsemFuelMemFk_of_runIdxOk true _ fuel _ t hrun hok
@@ -4166,9 +4322,9 @@ theorem renImage_bytes {σ : AbiLayout} {nm : String → String} {ps : List (Str
     X86Backend.OwnedLprogTVChecked.ownedCheckMC_sound hck fn _ t rfl rfl fuel hck'
   obtain ⟨prog, sa', s', hdec, hh, hrelR, hrelC, hslots, hregs, hm', hsp, hcs, hkeep, fA, sA,
       zA, hrA, hacc⟩ :=
-    regionImg_sim (σ := σ) (base := baseR σ sa ps) hphys hgate hsep N.gp N.body hred fn f' _ t'
-      rfl hrel hr'
-  have hsub := imgStores_export (nm := nm) hfr E hlen hU
+    regionImg_sim (σ := σ) (base := baseRF σ sa ps body) hphys hgate hsep N.gp N.body hred fn f'
+      _ t' rfl hrel hr'
+  have hsub := imgStores_export (nm := nm) hfr E hlen hU hUfa
   have hcs' : ∀ x ∈ X86Backend.DecodedCT.calleeSaved, sa'.regs x = sa.regs x := by
     have hmap : X86Backend.DecodedCT.calleeSaved
         = X86Backend.LprogAsmPrinter.calleeSavedRegs.map phys := by decide
@@ -4179,8 +4335,9 @@ theorem renImage_bytes {σ : AbiLayout} {nm : String → String} {ps : List (Str
   refine ⟨prog, sa', hdec, hh, fun q A n hq hA => ?_, fun p hp j hj hmem => ?_,
     fun r hR hgp hfR => ?_, hsp, hcs', fun x hxF hxR => hkeep x ?_ ?_, _, fA, sA, zA, hrA,
     hacc.mono fun _ h => ⟨fun x hx => hsub (h.1 x hx), fun x hx => hsub (h.2 x hx)⟩⟩
-  · have hq' : slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)) q = some (renOf ps A, n) := by
-      simp [slotArrC, slotRen, hq, hA]
+  · have hq' : slotArrC R (slotRen (slotArrR σ nm body) (renOf ps)) q
+        = some (renOf ps A, n) := by
+      simp [slotArrC, slotRen, slotArrR_of_not_fa (slotArrOf_not_fa q A n hq), hq, hA]
     obtain ⟨arr, h1, h2⟩ := hrelC q (renOf ps A) n hq'
     refine ⟨arr, ?_, fun j hj => ?_⟩
     · rw [X86Backend.ImageAddrSim.getArr_congr hobs.2.1.symm]
@@ -4188,16 +4345,17 @@ theorem renImage_bytes {σ : AbiLayout} {nm : String → String} {ps : List (Str
     · have h2' := h2 j hj
       have hr := X86Backend.DecodePrintedAddr.read64_eq_of_agree hm'
         (hsep.red q (renOf ps A) n j hq' hj)
-      simp only [baseR, hun q A n hq] at h2' hr
+      rw [baseRF_slotArrOf hq (hun q A n hq)] at h2' hr
       rw [← h2']
       exact hr.symm
   · have hc := X86Backend.ImageStraightCells.cellIdx_memName N.dist hp hj
-    have hfc : frameC (baseR σ sa ps) R (frameE body sa) (memName p.1 (8 * j))
-        = some (cellAt (baseR σ sa ps p.1) j) := by
+    have hfc : frameC (baseRF σ sa ps body) R (frameE body sa) (memName p.1 (8 * j))
+        = some (cellAt (baseRF σ sa ps body p.1) j) := by
       simp only [frameC, hc]
     have h1 := hslots (memName p.1 (8 * j)) _ hmem hfc
     rw [hobs.1 _ hmem] at h1
-    rw [h1, X86Backend.DecodePrintedAddr.read64_eq_of_agree hm' (hred _ j hc)]
+    rw [h1, X86Backend.DecodePrintedAddr.read64_eq_of_agree hm' (hred _ j hc),
+      baseRF_of_regLen (hlen p hp).1 (by omega)]
   · have h1 : t'.prog.base.reg.lvm r = t.prog.base.reg.lvm r := hobs.1 r hR
     have h2 : t'.prog.base.reg.lvm r = s'.reg.lvm r := hrelR r hR (by
       simp only [frameC, hgpN r hgp]
@@ -5991,6 +6149,47 @@ theorem calleeBody_callerSep {σ : AbiLayout} {nm : String → String} {c : Call
   have hr := calleeBody_stackRoom h
   X86Backend.CalleeStackRoom.callerSep_of_regions hrs hreg hr.1 hr.2 hsl
 
+/-- The frame check of a calling body gives the frame check with frame arrays. -/
+theorem frameNonnegFB_of_frameNonnegB {body : Lcmd} {G : Nat}
+    (h : X86Backend.ImageAddrCall.frameNonnegB body G = true) :
+    X86Backend.CalleeStackRoomFrame.frameNonnegFB body G = true := by
+  grind [X86Backend.ImageAddrCall.frameNonnegB, X86Backend.CalleeStackRoomFrame.frameNonnegFB]
+
+/-- **The caller separation of a calling body with frame arrays.** Let the printed body
+    `body` pass the checks `calleeBodyB` against the callee `c` at the slot map `sl` and the
+    frame check `frameOkB`, let the regions `rs` pass `rsOK` at the layout `σ`, whose frame
+    range is at most `2 ^ 64 - 8` bytes wide, and let the entry state `sa0` satisfy
+    `σ.Regions`. Let every array of `sl` at a slot that is no frame-array name be a region at
+    its length at its base `abiBase`, and every frame-array slot `fa.<o>.<n>` be its own array
+    of `n` words with its base at its frame word. Then the restricted frame of `body`, the
+    slot map `sl` and the bases are separated (`ImageAddrCall.CallerSep`) from the return
+    word of a call at the stack register after the prologue and the frame of `c` below it
+    (`CalleeStackRoomFrame.callerSep_of_frameOk`). -/
+theorem calleeBody_callerSepF {σ : AbiLayout} {nm : String → String} {c : CalleeData}
+    {sl : String → Option (String × Nat)} {outs : List String} {body : Lcmd}
+    {ref : List LinstrRM} {fn : String} (h : calleeBodyB σ nm c sl outs body ref fn = true)
+    (hf : frameOkB σ body = true)
+    {rs : List X86Backend.DecodeGenMem.Region} (hrs : X86Backend.DecodeGenNode.rsOK σ rs = true)
+    {sa0 : CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem.AState} (hreg : σ.Regions sa0)
+    (hspan : σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8) {base : String → BitVec 64}
+    (hsl : ∀ q A n, sl q = some (A, n) → faB q = false →
+      X86Backend.DecodeGenMem.regLen rs A = n
+        ∧ base A = X86Backend.DecodeGenNode.abiBase (X86Backend.DecodeGenNode.abiReg σ) sa0 A)
+    (hfa : ∀ q A n, sl q = some (A, n) → faB q = true →
+      A = q ∧ (∃ o, faParts? q = some (o, n))
+        ∧ ∃ a, X86Backend.ImageAddrFrame.frameIn body
+            (X86Backend.DecodePrintedAddr.frameP (X86Backend.LprogBytesDecode.Params.ofBody body)
+              (X86Backend.DecodePrintedCFG.frameRsp body sa0)) q = some a
+          ∧ base q = a) :
+    X86Backend.ImageAddrCall.CallerSep
+      (X86Backend.ImageAddrFrame.frameIn body
+        (X86Backend.DecodePrintedAddr.frameP (X86Backend.LprogBytesDecode.Params.ofBody body)
+          (X86Backend.DecodePrintedCFG.frameRsp body sa0)))
+      sl base (X86Backend.DecodePrintedCFG.frameRsp body sa0) c.frame :=
+  have hr := calleeBody_stackRoom h
+  X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk hrs hreg hspan hr.1
+    (frameNonnegFB_of_frameNonnegB hr.2) hf hsl hfa
+
 /-- **The destination of an out call at a position is an array of the slot map.** If the
     operands at the position `p` pass `callParamsAtB` against `c` with an out result
     `.out n' k`, and the parameter of `c` at the destination position `k` is an array of `n`
@@ -6372,9 +6571,10 @@ def isArgNameB (σ : AbiLayout) (x : String) : Bool :=
 
 /-- **The pairs of the renaming from an allocation certificate**: the pairs of `cert` whose
     first component is an argument name `argName j` of the layout, the names that
-    `argBind` binds at the entry. -/
+    `argBind` binds at the entry, or a frame-array name `fa.<o>.<n>`, the name the
+    allocation gives a frame root. -/
 def certArgs (σ : AbiLayout) (cert : List (String × String)) : List (String × String) :=
-  cert.filter fun p => isArgNameB σ p.1
+  cert.filter fun p => isArgNameB σ p.1 || faB p.1
 
 /-- **The pieces of a list of instructions between the calls**: each piece ends at a shadow
     instruction of a call (`LprogIsa.shadowCall?`), and the last piece holds the instructions
@@ -6712,7 +6912,7 @@ def regionCoB (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : Jasmi
     && (tabAt LA 0).all (fun x => ρ x == x)
     && (let d := regionCoParts σ nm body t codeC res cert callee
       callee.all (fun T =>
-          calleeBodyBT σ nm T (slotRen (slotArrOf σ nm) (renOf d.ps)) d.outs body d.ref fn
+          calleeBodyBT σ nm T (slotRen (slotArrR σ nm body) (renOf d.ps)) d.outs body d.ref fn
             && d.cells.isEmpty)
         && renB σ nm [] (regionCoBody σ nm t codeC res callee) d.ps
         && obs.all (fun A => (loopNames (regionCoBody σ nm t codeC res callee)).contains
@@ -6788,8 +6988,9 @@ theorem regionCoB_none_fn (σ : AbiLayout) (nm : String → String) (body : Lcmd
 
 /-- **On a printed body with no cell access the gate is the conjunction of its conjuncts
     without the cell fold**: the image check is taken at the renamed slot map, the printed
-    body and the targets of the result copy, at no cell array, where the reference is the
-    code `fused` of the parts (`regionCoParts_of_cellFreeB`). -/
+    body and the targets of the result copy, at no cell array, with the check `frameArrsB`
+    of the frame arrays, where the reference is the code `fused` of the parts
+    (`regionCoParts_of_cellFreeB`). -/
 theorem regionCoB_of_cellFreeB (σ : AbiLayout) (nm : String → String) {body : Lcmd}
     (t : JasminTy) (code : List LinstrRM) (res : List LOperand) (cert : List (String × String))
     (h : cellFreeB body = true) :
@@ -6816,17 +7017,18 @@ theorem regionCoB_of_cellFreeB (σ : AbiLayout) (nm : String → String) {body :
           && regionSitesB (fuseRegs σ nm) (regionCoParts σ nm body t code res cert)
           && (ownedCheckMC (regionCoParts σ nm body t code res cert).outs
               (regionCoParts σ nm body t code res cert).ref
-              (virtImg (slotRen (slotArrOf σ nm)
+              (virtImg (slotRen (slotArrR σ nm body)
                 (renOf (regionCoParts σ nm body t code res cert).ps)) body)
             && idxInvCheckB (boundFacts σ nm)
               (idxAnnot (boundFacts σ nm) (regionCoParts σ nm body t code res cert).ref)
               (regionCoParts σ nm body t code res cert).ref
-            && physImgB (slotRen (slotArrOf σ nm)
+            && physImgB (slotRen (slotArrR σ nm body)
               (renOf (regionCoParts σ nm body t code res cert).ps)) body
-            && regionImgB (slotRen (slotArrOf σ nm)
+            && regionImgB (slotRen (slotArrR σ nm body)
               (renOf (regionCoParts σ nm body t code res cert).ps)) []
               (regionCoParts σ nm body t code res cert).outs body
-            && frameOkB σ body && entryB σ nm body))) := by
+            && frameOkB σ body && entryB σ nm body
+            && frameArrsB σ (regionCoParts σ nm body t code res cert).ps body))) := by
   obtain ⟨hc, ho, -⟩ := regionCoParts_of_cellFreeB σ nm t code res cert none h
   have hf : regionFoldB (regionCoParts σ nm body t code res cert) = true := by
     unfold regionFoldB
@@ -6868,12 +7070,12 @@ def regionCoStage (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : J
   let C1 := regionCoBody σ nm t codeC res callee
   let d := regionCoParts σ nm body t codeC res cert callee
   let ps := d.ps
-  let sl := slotArrC d.cells (slotRen (slotArrOf σ nm) (renOf ps))
+  let sl := slotArrC d.cells (slotRen (slotArrR σ nm body) (renOf ps))
   let cb := cellBody sl body
   let outs := d.outs ++ d.cellOuts
   let B := d.ref
   if callee.all (fun T =>
-      calleeBodyBT σ nm T (slotRen (slotArrOf σ nm) (renOf ps)) d.outs body B fn
+      calleeBodyBT σ nm T (slotRen (slotArrR σ nm body) (renOf ps)) d.outs body B fn
         && d.cells.isEmpty) = false then some "calleeBodyB"
   else if renB σ nm [] C1 ps = false then some "renB"
   else if obs.all (fun A => (loopNames C1).contains (ρ A)) = false then some "coResultName"
@@ -6896,7 +7098,7 @@ def regionCoStage (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : J
   else if calleeImgBT callee sl d.cells outs body = false then some "regionImgB"
   else if frameOkB σ body = false then some "frameOkB"
   else if entryB σ nm body = false then some "entryB"
-  else if cellNamesRB d.cells σ body = false then some "cellNamesRB"
+  else if cellsFrameB σ ps d.cells body = false then some "cellNamesRB"
   else if d.cells.all (fun p =>
       X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps p.1) == p.2
         && renOf ps (unren ps p.1) == p.1) = false then some "cellRegions"
@@ -7222,7 +7424,7 @@ theorem coRef_bytes_of_regionExp {σ : AbiLayout} {nm : String → String} {fn :
   have E := entryB_spec (renImageB_entryB himg) sa
   have hI := himg
   simp only [renImageB, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hI
-  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hI.1.2
+  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec (cellsFrameB_spec hI.1.2).1
   have hlen := hI.2
   rcases cp with _ | ⟨src, D, m⟩
   swap
@@ -7629,7 +7831,7 @@ theorem regionCo_bytes_of_regionExp_virt {σ : AbiLayout} {nm : String → Strin
       | false => exact hsplit
     have hI := himg
     simp only [renImageB, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hI
-    have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hI.1.2
+    have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec (cellsFrameB_spec hI.1.2).1
     have hXL := X86Backend.CellFoldLReg.ctlOK_of_cellFoldLR _ _ _ hL2
     rw [hsplitF] at hu
     obtain ⟨b1, z1, tX, hb1run, hXrun, rfl⟩ :=
@@ -7929,6 +8131,67 @@ theorem regionAllocCode_eq_of_noZero {code : List LinstrRM} (outs : List (String
 /-- The split configuration that splits no interval. -/
 def noSplit (_ : Lcmd) : Option SplitCfg := none
 
+/-- The names that hold a parameter of a region export under the names `a`: the output
+    array, the input arrays and the argument names `argName j`. -/
+def abiParamNames (a : AbiNames) : List String :=
+  a.outArg :: a.inArgs ++ (List.range a.abiArgs.length).map argName
+
+/-- The zeroed root of one instruction: the destination `r` of a zeroing
+    `ZEROARR [r] [n, w]` with its length `n`. -/
+def zeroRoot? (i : LinstrRM) : Option (String × Nat) :=
+  match i.1 with
+  | .Lopn [.reg d] o (.imm n :: _) => if o = "ZEROARR" then some (d, n) else none
+  | _ => none
+
+/-- The first entry of each name of a list of pairs. -/
+def firstByName (ps : List (String × Nat)) : List (String × Nat) :=
+  ps.foldl (fun acc p => if acc.any (·.1 == p.1) then acc else acc ++ [p]) []
+
+/-- **The frame roots of a code**: the destinations `r` of the zeroings of the code, with
+    their lengths, that are none of the names `ex` and whose first mention in the code is
+    their zeroing (`ImageStraightRoute.zeroFirstB`), one entry per name. A frame root holds
+    no word of the entry state that the code reads. -/
+def frameRootsOf (ex : List String) (code : List LinstrRM) : List (String × Nat) :=
+  firstByName (code.filterMap fun i => (zeroRoot? i).bind fun p =>
+    if !ex.contains p.1 && X86Backend.ImageStraightRoute.zeroFirstB p.1 code then some p
+    else none)
+
+/-- **A code whose zeroings zero the names `ex` has no frame root.** -/
+theorem frameRootsOf_eq_nil {ex : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, ∀ p, zeroRoot? i = some p → p.1 ∈ ex) : frameRootsOf ex code = [] := by
+  have hnil : (code.filterMap fun i => (zeroRoot? i).bind fun p =>
+      if !ex.contains p.1 && X86Backend.ImageStraightRoute.zeroFirstB p.1 code then some p
+      else none) = [] := by
+    rw [List.filterMap_eq_nil_iff]
+    intro i hi
+    cases hz : zeroRoot? i with
+    | none => rfl
+    | some p => simp [h i hi p hz]
+  unfold frameRootsOf
+  rw [hnil]
+  rfl
+
+/-- The renaming of each frame root `A` at offset `o` of the layout `faLayout` to its
+    frame-array name `fa.<o>.<n>`. -/
+def frameRenPairs (roots : List (String × Nat)) : List (String × String) :=
+  (faLayout roots).map fun e => (e.1, faName e.2.1 e.2.2)
+
+/-- The frame arrays of the allocation: each frame array `(fa.<o>.<n>, o, n)` of the layout,
+    under the name the renaming `frameRenPairs` gives its root. -/
+def frameArrsOf (roots : List (String × Nat)) : List (String × Nat × Nat) :=
+  (faLayout roots).map fun e => (faName e.2.1 e.2.2, e.2.1, e.2.2)
+
+/-- The reload pairs of the argument-move pass: for each frame array of `fas` whose name the
+    allocation certificate `cert` assigns the location `x`, the pair `(x, fa.<o>.<n>)`. -/
+def faArgPairs (cert : List (String × String)) (fas : List (String × Nat × Nat)) :
+    List (String × String) :=
+  fas.filterMap fun e => (cert.lookup e.1).map fun x => (x, faName e.2.1 e.2.2)
+
+/-- The locations of the argument names `argName j`, `j < k`, in the certificate `cert`: the
+    names that hold another value from the entry. -/
+def argLocs (cert : List (String × String)) (k : Nat) : List String :=
+  (List.range k).filterMap fun j => cert.lookup (argName j)
+
 /-- **The physical-ABI allocation of the array-result path at an optional table, with its
     allocation certificate**, with `64`-bit arguments and each array base paired with the
     register of its own argument slot: `lfundefPhysAbiOfVirtCert` without a table, and
@@ -7936,18 +8199,28 @@ def noSplit (_ : Lcmd) : Option SplitCfg := none
     calls the functions of the table with one, at the pool `CalleeTab.pool` and the out symbols
     `CalleeTab.outs`, whose calls copy no result register. Without a table the allocation
     splits the intervals of its body under the configuration `splitCfg` of the body (by default
-    `bodySplitOpt`: the split of `bodySplitCfg` on a body without a call). -/
+    `bodySplitOpt`: the split of `bodySplitCfg` on a body without a call).
+
+    The allocation takes the frame arrays `fas`. At a table with frame arrays, the argument
+    moves of a frame root in the allocated body are replaced by the address loads of its
+    frame-array name (`FrameArgLea.faArgLeas` at `faArgPairs`, with the locations of the
+    argument names as the other names). -/
 def calleeAllocCert (callee : Option CalleeTab) (fd : Lfundef) (outArg : String)
-    (inArgs abiArgs : List String) (splitCfg : Lcmd → Option SplitCfg := bodySplitOpt) :
-    Lfundef × List (String × String) :=
+    (inArgs abiArgs : List String) (splitCfg : Lcmd → Option SplitCfg := bodySplitOpt)
+    (fas : List (String × Nat × Nat) := []) : Lfundef × List (String × String) :=
   match callee with
   | none =>
       lfundefPhysAbiOfVirtCert fd outArg inArgs [] (abiArgs := abiArgs)
         (abiTyin := abiArgs.map fun _ => 64) (posBind := true)
-        (splitCfg := splitCfg)
+        (frameArrs := fas) (splitCfg := splitCfg)
   | some T =>
-      X86Backend.ImageAddrCall.lfundefPhysAbiOfVirtPoolCert T.pool fd outArg inArgs [] abiArgs
-        (abiArgs.map fun _ => 64) true (T.outs.map Prod.fst)
+      let fc := X86Backend.ImageAddrCall.lfundefPhysAbiOfVirtPoolCert T.pool fd outArg inArgs []
+        abiArgs (abiArgs.map fun _ => 64) true (T.outs.map Prod.fst) fas
+      if fas.isEmpty then fc
+      else
+        ({ fc.1 with
+            lfd_body := X86Backend.FrameArgLea.faArgLeas (faArgPairs fc.2 fas)
+              (argLocs fc.2 abiArgs.length) fc.1.lfd_body }, fc.2)
 
 /-- **The physical-ABI allocation of the array-result path at an optional table**: the
     function of `calleeAllocCert`, `lfundefPhysAbiOfVirt` without a table and
@@ -7970,7 +8243,7 @@ theorem calleeAllocCert_one (c : CalleeData) (fd : Lfundef) (outArg : String)
     calleeAllocCert (some (CalleeTab.one c)) fd outArg inArgs abiArgs
       = X86Backend.ImageAddrCall.lfundefPhysAbiOfVirtCCert c.sig fd outArg inArgs [] abiArgs
           (abiArgs.map fun _ => 64) true ((CalleeTab.one c).outs.map Prod.fst) := by
-  simp only [calleeAllocCert, CalleeTab.pool_one,
+  simp only [calleeAllocCert, CalleeTab.pool_one, List.isEmpty_nil, ↓reduceIte,
     X86Backend.ImageAddrCall.lfundefPhysAbiOfVirtCCert]
 
 /-- Without a callee the allocation of the array-result path is `lfundefPhysAbiOfVirt`. -/
@@ -8070,16 +8343,26 @@ def regionLprogCopy (a : AbiNames) (callee : Option CalleeTab) (ts : List Jasmin
 
     The program `regionAllocC` returns is the one-function program before the post-pass,
     with the allocation certificate. The array-result path without a table splits the
-    intervals of its body under `splitCfg` (`calleeAllocCert`). -/
+    intervals of its body under `splitCfg` (`calleeAllocCert`).
+
+    With `frames` (the default), the code given to the allocation names each frame root
+    (`frameRootsOf` at `abiParamNames a`) by its frame-array name (`frameRenPairs`), and the
+    allocation takes the frame arrays `frameArrsOf` of the roots. Without `frames`, and on a
+    code without a frame root (`regionAllocC_eq_of_nil`), the allocation has no frame
+    array. -/
 def regionAllocC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (callee : Option CalleeTab := none)
-    (ex : List String := []) (splitCfg : Lcmd → Option SplitCfg := bodySplitOpt) :
-    Option (Lprog × List (String × String)) :=
+    (ex : List String := []) (splitCfg : Lcmd → Option SplitCfg := bodySplitOpt)
+    (frames : Bool := true) : Option (Lprog × List (String × String)) :=
   (exportR Γ.length a.fname p Γ.length 0).bind fun r0 =>
   let r := regionWebsAt ex callee r0
   (exportRLfundef a.fname p).map fun fd0 =>
-    let ac := regionAllocCode (r.code ++ regionLprogCopy a callee ts r.code r.res)
+    let ac0 := regionAllocCode (r.code ++ regionLprogCopy a callee ts r.code r.res)
       (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts r.res)
+    let roots := if frames then frameRootsOf (abiParamNames a) ac0 else []
+    let ac := if roots.isEmpty then ac0
+      else ac0.map (JasminLsemExportTransfer.renRM (renOf (frameRenPairs roots)))
+    let fas := frameArrsOf roots
     let fd : Lfundef := { fd0 with
       lfd_body := ac.map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩] }
     let fc : Lfundef × List (String × String) :=
@@ -8087,15 +8370,34 @@ def regionAllocC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
       | [.reg _] =>
           comToLfundefPhysAbiFromVirtCert fd (abiArgs := a.abiArgs)
             (abiTyin := a.abiArgs.map fun _ => 64) (forceLivePin := true)
-            (retToRax := true)
+            (retToRax := true) (frameArrs := fas)
       | _ =>
           calleeAllocCert callee { fd with lfd_body := arrBasePins a ac ++ fd.lfd_body }
-            a.outArg a.inArgs a.abiArgs splitCfg
+            a.outArg a.inArgs a.abiArgs splitCfg fas
     (({ lp_rip := VIR.LprogIsa.x86ExportData.ip
         lp_rsp := X86Backend.LprogAsmPrinter.x86Abi.sp
         lp_globs := []
         lp_glob_names := []
         lp_funcs := [(a.fname, fc.1)] } : Lprog), fc.2)
+
+/-- **At no frame root the allocation stage has no frame array.** When the code given to
+    the allocation has no frame root, `regionAllocC` is `regionAllocC` without `frames`. -/
+theorem regionAllocC_eq_of_nil (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    (p : NFProg jasminDialect Γ ts) (callee : Option CalleeTab) (ex : List String)
+    (splitCfg : Lcmd → Option SplitCfg)
+    (h : ∀ r0, exportR Γ.length a.fname p Γ.length 0 = some r0 →
+      frameRootsOf (abiParamNames a)
+        (regionAllocCode ((regionWebsAt ex callee r0).code
+            ++ regionLprogCopy a callee ts (regionWebsAt ex callee r0).code
+              (regionWebsAt ex callee r0).res)
+          (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts
+            (regionWebsAt ex callee r0).res)) = []) :
+    regionAllocC a p callee ex splitCfg = regionAllocC a p callee ex splitCfg false := by
+  unfold regionAllocC
+  cases hr : exportR Γ.length a.fname p Γ.length 0 with
+  | none => simp only [Option.bind_none]
+  | some r0 =>
+      simp only [Option.bind_some, h r0 hr, Bool.false_eq_true, ↓reduceIte]
 
 /-- **The allocated program of a region export with its allocation certificate**: the
     fusion post-pass `regionPostFuse` of the program of the allocation stage `regionAllocC`,
@@ -9963,13 +10265,14 @@ theorem leakCert_of_regLeakB {τ : String → String} {pre C : List LinstrRM}
     rw [hi'] at this
     exact this
 
-/-- **The slot map of the image of a region export** at the parts `d`: the slot map of the
-    layout with its array names renamed by the pairs `d.ps` and the cell arrays `d.cells` at
+/-- **The slot map of the image of a region export** at the parts `d` and the printed body
+    `body`: the slot map `FrameSlotMap.slotArrR` of the layout and the frame arrays of the
+    body, with its array names renamed by the pairs `d.ps` and the cell arrays `d.cells` at
     length `0` (`slotArrC`). The image check `renImageB` of the gate `regionCoB` reads the
     printed body at this slot map. -/
-abbrev regionSl (σ : AbiLayout) (nm : String → String) (d : CoParts) :
+abbrev regionSl (σ : AbiLayout) (nm : String → String) (body : Lcmd) (d : CoParts) :
     String → Option (String × Nat) :=
-  slotArrC d.cells (slotRen (slotArrOf σ nm) (renOf d.ps))
+  slotArrC d.cells (slotRen (slotArrR σ nm body) (renOf d.ps))
 
 /-- **The check of the events of the reference of a region export** with the code `code` and
     the returned operands `res`, at the result type `t`, against the printed body `body`.
@@ -9979,13 +10282,13 @@ abbrev regionSl (σ : AbiLayout) (nm : String → String) (d : CoParts) :
     `regLeakB` of the merge at the table `d.live`; the merged code passes `regLeakB` of the
     identity at the table `d.liveM`; and the check on traced runs `ownedCheckML`, observing
     the targets of the result copy, accepts the reference `d.ref` against the image of the
-    cell body `ImageAddrCells.cellBody` of `body` at the slot map `regionSl σ nm d`, the
+    cell body `ImageAddrCells.cellBody` of `body` at the slot map `regionSl σ nm body d`, the
     image that the gate `regionCoB` compares with `d.ref`. -/
 def regionLeakB (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy)
     (code : List LinstrRM) (res : List LOperand) (cert : List (String × String)) : Bool :=
   let C := regionCoCodeN σ nm t code res
   let d := regionCoParts σ nm body t code res cert
-  let sl := regionSl σ nm d
+  let sl := regionSl σ nm body d
   leakFixCfgB (regionAliasN σ nm t res C) C
     && (regionCoBody σ nm t code res).all constArrFreeB
     && (d.tau == [] || regLeakB (renOf d.tau) d.pre d.ren (tabAt d.live))
@@ -10463,7 +10766,7 @@ theorem regionRef_memFCT_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
       | false => exact hsplit
     have hI := himg
     simp only [renImageB, Bool.and_eq_true] at hI
-    have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hI.1.2
+    have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec (cellsFrameB_spec hI.1.2).1
     have RF := renB_spec hren
     have hlop : ∀ i ∈ d.pre, IsLopn i := fun i hi => by
       rw [hpre] at hi
@@ -10565,7 +10868,7 @@ theorem regionImgPub_tvPub_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
   generalize regionCoParts σ nm body t r.code r.res cert = d at hruns himg h ⊢
   simp only [renImageB, Bool.and_eq_true] at himg
   obtain ⟨⟨⟨⟨⟨⟨⟨-, hidx⟩, -⟩, -⟩, -⟩, -⟩, hN⟩, -⟩ := himg
-  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
+  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec (cellsFrameB_spec hN).1
   have hgpN : ∀ x, gpOk x = true → cellIdx d.cells x = none := by
     intro x hx
     cases hcx : cellIdx d.cells x with
@@ -10623,7 +10926,7 @@ theorem regionImgPub_tvPub (Pj : JLeakParams) {σ : AbiLayout} {nm : String → 
 
 /-- **Constant time of the image of the cell body of a region export.** Under the
     hypotheses of `regionRef_memFCT`, the image of the cell body of the printed body `body`
-    at the slot map `regionSl σ nm d` of the parts `d` is constant time on the traced flag
+    at the slot map `regionSl σ nm body d` of the parts `d` is constant time on the traced flag
     machine between the entry states of `RegionImgPub`: the check on traced runs
     `ownedCheckML` of `regionLeakB` carries the constant time of the reference to the image
     (`OwnedTVLeak.memFCT_of_ownedCheckML`). The code `r` is an exported code of
@@ -10641,14 +10944,16 @@ theorem regionImage_memFCT_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
     (hx : RegionWebsLeak fn p (regionWebsEx σ nm) r) {body : Lcmd}
     {cert : List (String × String)} (hg : regionCoB σ nm body t r.code r.res cert = true)
     (hlk : regionLeakB σ nm body t r.code r.res cert = true) :
-    MemFCT (singletonProgM fn (virtImg (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-        (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body)))
+    MemFCT (singletonProgM fn
+        (virtImg (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+          (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body)))
       (RegionImgPub σ nm fn fuel p L Pre body (regionCoParts σ nm body t r.code r.res cert).ps
         (regionCoParts σ nm body t r.code r.res cert).cells) := by
   have hml : ownedCheckML (regionCoParts σ nm body t r.code r.res cert).outs
       (regionCoParts σ nm body t r.code r.res cert).ref
-      (virtImg (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-        (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body)) = true := by
+      (virtImg (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+        (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body))
+      = true := by
     have h := hlk
     simp only [regionLeakB, Bool.and_eq_true] at h
     exact h.2
@@ -10672,8 +10977,9 @@ theorem regionImage_memFCT (Pj : JLeakParams) {σ : AbiLayout} {nm : String → 
     (hr : exportR Γ.length fn p Γ.length 0 = some r) {body : Lcmd}
     {cert : List (String × String)} (hg : regionCoB σ nm body t r.code r.res cert = true)
     (hlk : regionLeakB σ nm body t r.code r.res cert = true) :
-    MemFCT (singletonProgM fn (virtImg (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-        (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body)))
+    MemFCT (singletonProgM fn
+        (virtImg (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+          (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body)))
       (RegionImgPub σ nm fn fuel p L Pre body (regionCoParts σ nm body t r.code r.res cert).ps
         (regionCoParts σ nm body t r.code r.res cert).cells) :=
   regionImage_memFCT_of_regionExp Pj fn fuel hp hc hct (regionExp_of_exportR _ hr)
@@ -10711,8 +11017,9 @@ def RegionBytePub (σ : AbiLayout) (fuel : Nat) {Γ : Ctxt jasminDialect} {ts : 
     and the observed names `outs` against the printed body `body`, let `unren ps` undo
     `renOf ps` on the argument names, and let the cell body pass `imgGateCW` at the frame
     marks with the cells `frameMarkC R body`. At every machine state `sa` that satisfies
-    `σ.Regions`, at the frame map `frameC (baseR σ sa ps) R (frameE body sa)`, the slot map
-    `sl := slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))` and the bases `baseR σ sa ps`:
+    `σ.Regions`, at the frame map `frameC (baseRF σ sa ps body) R (frameE body sa)`, the slot
+    map `sl := slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))` and the bases
+    `baseRF σ sa ps body`:
     the separation `ImgSep`; no frame-word move of a cell names an array slot
     (`CellNoSlot`); the cell frames `CellFrames`; the gate `imgGateCW` of the cell body; the
     frame map is the frame `frameP` of the body at the names of the body; and the relation
@@ -10723,74 +11030,36 @@ theorem regionCell_entry {σ : AbiLayout} {nm : String → String} {ps : List (S
     {R : Slots} {outs : List String} {body : Lcmd} {B : List LinstrRM}
     (hg : renImageB σ nm ps R outs body B = true)
     (hU : ∀ j, j < σ.args.length → unren ps (renOf ps (argName j)) = argName j)
-    (hgW : imgGateCW (frameMarkC R body) (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)))
-      (cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body) = true)
+    (hgW : imgGateCW (frameMarkC R body) (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps)))
+      (cellBody (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body) = true)
     (sa : AState) (hreg : σ.Regions sa) (fn : String) :
-    X86Backend.ImageAddrSim.ImgSep (frameC (baseR σ sa ps) R (frameE body sa))
-        (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps) (frameRsp body sa)
-      ∧ CellNoSlot (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body
-      ∧ CellFrames (frameC (baseR σ sa ps) R (frameE body sa))
-          (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps)
+    X86Backend.ImageAddrSim.ImgSep (frameC (baseRF σ sa ps body) R (frameE body sa))
+        (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
+        (frameRsp body sa)
+      ∧ CellNoSlot (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body
+      ∧ CellFrames (frameC (baseRF σ sa ps body) R (frameE body sa))
+          (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
           (frameRsp body sa) body
-      ∧ imgGateCW (frameC (baseR σ sa ps) R (frameE body sa))
-          (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)))
-          (cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body) = true
+      ∧ imgGateCW (frameC (baseRF σ sa ps body) R (frameE body sa))
+          (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps)))
+          (cellBody (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body) = true
       ∧ (∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI body,
-          frameC (baseR σ sa ps) R (frameE body sa) q
+          frameC (baseRF σ sa ps body) R (frameE body sa) q
             = frameP (Params.ofBody body) (frameRsp body sa) q)
-      ∧ ImgRel (frameC (baseR σ sa ps) R (frameE body sa))
-          (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps)
-          (cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body)
+      ∧ ImgRel (frameC (baseRF σ sa ps body) R (frameE body sa))
+          (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
+          (cellBody (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body)
           { prog := { base := emptiedEntry σ ps R body sa, lfn := fn }, zf := false }
           (entryA σ sa) false := by
+  obtain ⟨hsep, hrel, -⟩ := renImage_entry hg hU sa hreg fn
   simp only [renImageB, calleeImgT_none, calleeImgBT_none, Bool.and_eq_true, List.all_eq_true,
     beq_iff_eq] at hg
-  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, hgate⟩, hfr⟩, hent⟩, hN⟩, hlen⟩ := hg
+  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, hgate⟩, hfr⟩, hent⟩, hCF⟩, hlen⟩ := hg
   have E := entryB_spec hent sa
-  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
-  have hgpN : ∀ x, gpOk x = true → cellIdx R x = none := by
-    intro x hx
-    cases hc : cellIdx R x with
-    | none => rfl
-    | some _ =>
-        have := N.gp x (by rw [hc]; rfl)
-        rw [hx] at this
-        cases this
-  have hun : ∀ q A n, slotArrOf σ nm q = some (A, n) → unren ps (renOf ps A) = A := by
-    intro q A n h
-    obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some h
-    exact hU j (List.getElem?_eq_some_iff.mp hj).1
-  have hS0 := imgSep_slotRen (ren := renOf ps)
-    (X86Backend.ImageAddrFrame.imgSep_of_regions E.rs hreg hfr E.len E.slot
-      X86Backend.ImageAddrRoute.slotArrOf_not_fa) hun
-  have hword : ∀ q a, frameE body sa q = some a →
-      ∃ o : Int, σ.frameLo ≤ o ∧ o ≤ σ.frameHi ∧ a = sa.regs "%rsp" + BitVec.ofInt 64 o := by
-    intro q a ha
-    obtain ⟨hq, o, ho, rfl⟩ := X86Backend.ImageAddrFrame.frameIn_some ha
-    have := X86Backend.ImageAddrFrame.frameOkB_range hfr hq ho
-    exact ⟨_, this.1, this.2, rfl⟩
-  have hsl : ∀ q A n, slotRen (slotArrOf σ nm) (renOf ps) q = some (A, n) →
-      X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps A) = n := by
-    intro q A n hq'
-    obtain ⟨A0, hq0, rfl⟩ := slotRen_some hq'
-    rw [hun q A0 n hq0]
-    exact E.len q A0 n hq0
-  have hrenS : ∀ q A n, slotRen (slotArrOf σ nm) (renOf ps) q = some (A, n) →
-      renOf ps (unren ps A) = A := by
-    intro q A n hq'
-    obtain ⟨A0, hq0, rfl⟩ := slotRen_some hq'
-    rw [hun q A0 n hq0]
-  have hslC : ∀ q A n, slotRen (slotArrOf σ nm) (renOf ps) q = some (A, n) →
-      cellIdx R q = none := by
-    intro q A n hq'
-    obtain ⟨A0, hq0, -⟩ := slotRen_some hq'
-    obtain ⟨a, ha⟩ := E.slot q A0 n hq0
-    exact N.body q (X86Backend.ImageAddrFrame.frameIn_some ha).1
-  have hsep := X86Backend.ImageAddrRouteW.imgSep_cellsU (ren := renOf ps) E.rs hreg hS0 hword
-    hsl (fun p hp => (hlen p hp).1) (fun p hp => (hlen p hp).2) hrenS N.gp hslC
+  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec (cellsFrameB_spec hCF).1
   have hred : ∀ A j, cellIdx R (memName A (8 * j)) = some (A, j) →
       Ascent.AddrMem.Disjoint8 (X86Backend.DecodePrintedAddr.redW (frameRsp body sa))
-        (cellAt (baseR σ sa ps A) j) := by
+        (cellAt (baseRF σ sa ps body A) j) := by
     intro A j hc
     obtain ⟨n, hn, hj, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hc
     have hk : X86Backend.DecodeGenMem.regK (rsOf σ) (unren ps A) j := by
@@ -10805,46 +11074,49 @@ theorem regionCell_entry {σ : AbiLayout} {nm : String → String} {ps : List (S
       congr 2
       simp only [Int.ofNat_eq_natCast]
       omega
-    rw [hr]
+    rw [hr, baseRF_of_regLen (hlen _ hn).1 (by omega)]
     have h2 := X86Backend.ImageAddrFrame.frameOkB_red hfr
     exact X86Backend.DecodeGenNode.frameSep_of_regions E.rs hreg (unren ps A) j hk _ h2.1 h2.2
-  have hNF : CellNoSlot (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body
-      ∧ CellFrames (frameC (baseR σ sa ps) R (frameE body sa))
-          (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) (baseR σ sa ps)
+  have hgpS : ∀ r, gpOk r = true → frameE body sa r = none := by
+    intro r hr
+    have h := hsep.gp r hr
+    unfold frameC at h
+    cases hc : cellIdx R r with
+    | none =>
+        rw [hc] at h
+        exact h
+    | some p =>
+        rw [hc] at h
+        cases h
+  have hNF : CellNoSlot (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body
+      ∧ CellFrames (frameC (baseRF σ sa ps body) R (frameE body sa))
+          (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) (baseRF σ sa ps body)
           (frameRsp body sa) body := by
     have hgate := regionImgCoreB_of_regionImgB hgate
     simp only [regionImgCoreB, Bool.and_eq_true] at hgate
     obtain ⟨⟨⟨⟨-, hacc⟩, hns⟩, -⟩, -⟩ := hgate
     exact ⟨X86Backend.ImageStraightCells.cellNoSlotB_spec hns,
-      X86Backend.ImageStraightCells.cellFrames_of hacc N.gp (fun x hx => hS0.gp x hx) hred⟩
-  have hgate' : imgGateCW (frameC (baseR σ sa ps) R (frameE body sa))
-      (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)))
-      (cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body) = true := by
+      X86Backend.ImageStraightCells.cellFrames_of hacc N.gp hgpS hred⟩
+  have hgate' : imgGateCW (frameC (baseRF σ sa ps body) R (frameE body sa))
+      (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps)))
+      (cellBody (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body) = true := by
     rw [X86Backend.ImageAddrCidx.imgGateCW_congr (frame' := frameMarkC R body)
       (X86Backend.ImageStraightCells.frameC_isSome _ _ body sa)]
     exact hgW
   have hfr' : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI body,
-      frameC (baseR σ sa ps) R (frameE body sa) q
+      frameC (baseRF σ sa ps body) R (frameE body sa) q
         = frameP (Params.ofBody body) (frameRsp body sa) q := by
     intro q hq'
     simp only [frameC, N.body q hq']
-    show X86Backend.ImageAddrFrame.frameIn body _ q = _
+    change X86Backend.ImageAddrFrame.frameIn body _ q = _
     unfold X86Backend.ImageAddrFrame.frameIn
     rw [ite_eq_left hq']
-  have hrel0 := imgRel_entryV (σ := σ) (nm := nm)
-    (fr := frameC (baseR σ sa ps) R (frameE body sa)) (sa := sa)
-    (body := cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))) body)
-    (fn := fn) (ren := renOf ps) (un := unren ps)
-    ((E.argSrc hreg.stackIn).congr (fun x hx => by simp only [frameC, hgpN _ hx])
-      (fun x => by simp only [frameC, X86Backend.ImageStraightCells.cellIdx_slotOfReg]))
-    (fun _ _ hs => X86Backend.ImageStraightCells.cellBody_save hent hs) hU
-  exact ⟨hsep, hNF.1, hNF.2, hgate', hfr',
-    X86Backend.ImageStraightCells.imgRel_cellArrs (R := R) hrel0⟩
+  exact ⟨hsep, hNF.1, hNF.2, hgate', hfr', hrel⟩
 
 /-- **Constant time of the decoded bytes of a region export whose printed body passes the
     gate with carry chains.** Under the hypotheses of `regionRef_memFCT`, let the printed
     body `body` be in the class `printedAddrWB`, and let its cell body at the slot map
-    `regionSl σ nm d` of the parts `d` pass the gate `imgGateCW` at the frame marks with the
+    `regionSl σ nm body d` of the parts `d` pass the gate `imgGateCW` at the frame marks with the
     cells of `d.cells`. Every decoding of the function bytes of `body` is constant time
     under the regime `doitm` and any side condition between machine states related by
     `RegionBytePub`. The image of the cell body is constant time by `regionImage_memFCT`;
@@ -10870,8 +11142,8 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
     (hlk : regionLeakB σ nm body t r.code r.res cert = true)
     (hprW : printedAddrWB body = true)
     (hgW : imgGateCW (frameMarkC (regionCoParts σ nm body t r.code r.res cert).cells body)
-      (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-      (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body) = true)
+      (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+      (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body) = true)
     (ok : AState → JInstr 64 → Prop) {prog : List RInstr}
     (hdec : decodeLprog (encodeLfundefBytes body) = some prog) :
     ConstantTimeRel (RegionBytePub σ fuel p L Pre)
@@ -10892,7 +11164,8 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
     fun j hj => (RF.unr j hj).2
   have hI := himg
   simp only [renImageB, calleeImgT_none, Bool.and_eq_true] at hI
-  obtain ⟨⟨⟨⟨⟨⟨⟨hck, -⟩, hphys⟩, -⟩, -⟩, hent⟩, -⟩, -⟩ := hI
+  obtain ⟨⟨⟨⟨⟨⟨⟨hck, -⟩, hphys⟩, -⟩, -⟩, hent⟩, hCF⟩, -⟩ := hI
+  obtain ⟨-, -, hUfa, -⟩ := cellsFrameB_spec hCF
   rintro sa₁ sa₂ u₁ u₂ ⟨V₁, V₂, hpub, hV₁, hV₂, hreg₁, hreg₂, hP₁, hP₂, hrspE, hbases, hden⟩
     ⟨sa₁', hb₁⟩ ⟨sa₂', hb₂⟩
   have E₁ := entryB_spec hent sa₁
@@ -10906,19 +11179,20 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
     unfold frameE
     rw [hrsp]
   have hbJ : ∀ j a, σ.args[j]? = some a → ∀ n, a.kind = .words n →
-      baseR σ sa₂ d.ps (renOf d.ps (argName j)) = baseR σ sa₁ d.ps (renOf d.ps (argName j)) := by
+      baseRF σ sa₂ d.ps body (renOf d.ps (argName j))
+        = baseRF σ sa₁ d.ps body (renOf d.ps (argName j)) := by
     intro j a hj n hk
-    show abiBase (abiReg σ) sa₂ (unren d.ps (renOf d.ps (argName j)))
-      = abiBase (abiReg σ) sa₁ (unren d.ps (renOf d.ps (argName j)))
-    rw [hUR j (List.getElem?_eq_some_iff.mp hj).1, abiBase_argName hj, abiBase_argName hj]
+    simp only [baseRF]
+    rw [hUR j (List.getElem?_eq_some_iff.mp hj).1, entryBase_argName, entryBase_argName,
+      abiBase_argName hj, abiBase_argName hj]
     exact (hbases a (List.mem_of_getElem? hj) n hk).symm
-  have hbA : ∀ q ∈ d.cells, baseR σ sa₂ d.ps q.1 = baseR σ sa₁ d.ps q.1 := by
+  have hbA : ∀ q ∈ d.cells, baseRF σ sa₂ d.ps body q.1 = baseRF σ sa₁ d.ps body q.1 := by
     intro q hq
     obtain ⟨j, a, hj, hk, he⟩ := X86Backend.ImageAddrRouteW.cellArrsR_mem (hcellsSub q hq)
     rw [he]
     exact hbJ j a hj q.2 hk
-  have hfrC : frameC (baseR σ sa₂ d.ps) d.cells (frameE body sa₂)
-      = frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁) := by
+  have hfrC : frameC (baseRF σ sa₂ d.ps body) d.cells (frameE body sa₂)
+      = frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁) := by
     funext q
     unfold frameC
     cases hcq : cellIdx d.cells q with
@@ -10930,24 +11204,34 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
         obtain ⟨n, hn, -, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hcq
         simp only
         rw [hbA _ hn]
-  have hbase : ∀ q A n, regionSl σ nm d q = some (A, n) →
-      baseR σ sa₂ d.ps A = baseR σ sa₁ d.ps A := by
+  have hbase : ∀ q A n, regionSl σ nm body d q = some (A, n) →
+      baseRF σ sa₂ d.ps body A = baseRF σ sa₁ d.ps body A := by
     intro q A n hq
     obtain ⟨m', hq', -⟩ := X86Backend.ImageStraightCells.slotArrC_some hq
     obtain ⟨A0, hA0, rfl⟩ := slotRen_some hq'
-    obtain ⟨j, a0, hj, hkind, rfl, -⟩ := slotArrOf_some hA0
-    exact hbJ j a0 hj _ hkind
-  have hrel₂' : ImgRel (frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁)) (regionSl σ nm d)
-      (baseR σ sa₁ d.ps) (cellBody (regionSl σ nm d) body)
+    rcases slotArrR_cases hA0 with ⟨h0, -⟩ | ⟨rfl, hqb, o, hp⟩
+    · obtain ⟨j, a0, hj, hkind, rfl, -⟩ := slotArrOf_some h0
+      exact hbJ j a0 hj _ hkind
+    · obtain ⟨a, ha⟩ := FrameSlotMap.frameE_fa sa₁ hqb hp
+      have ha2 : frameE body sa₂ A0 = some a := by
+        rw [hfrE]
+        exact ha
+      simp only [baseRF]
+      rw [hUfa _ (mem_faSlotsOf hqb hp), FrameSlotMap.entryBase_of_fa hp ha,
+        FrameSlotMap.entryBase_of_fa hp ha2]
+  have hrel₂' : ImgRel (frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁))
+      (regionSl σ nm body d)
+      (baseRF σ sa₁ d.ps body) (cellBody (regionSl σ nm body d) body)
       { prog := { base := emptiedEntry σ d.ps d.cells body sa₂, lfn := fn }, zf := false }
       (entryA σ sa₂) false := by
     have key : ∀ fr : String → Option (BitVec 64),
-        fr = frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁) →
-        ImgRel fr (regionSl σ nm d) (baseR σ sa₁ d.ps) (cellBody (regionSl σ nm d) body)
+        fr = frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁) →
+        ImgRel fr (regionSl σ nm body d) (baseRF σ sa₁ d.ps body)
+          (cellBody (regionSl σ nm body d) body)
           { prog := { base := emptiedEntry σ d.ps d.cells body sa₂, lfn := fn }, zf := false }
           (entryA σ sa₂) false →
-        ImgRel (frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁)) (regionSl σ nm d)
-          (baseR σ sa₁ d.ps) (cellBody (regionSl σ nm d) body)
+        ImgRel (frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁)) (regionSl σ nm body d)
+          (baseRF σ sa₁ d.ps body) (cellBody (regionSl σ nm body d) body)
           { prog := { base := emptiedEntry σ d.ps d.cells body sa₂, lfn := fn }, zf := false }
           (entryA σ sa₂) false := by
       rintro _ rfl h
@@ -10964,13 +11248,13 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
     X86Backend.OwnedLprogTVChecked.ownedCheckMC_sound hck fn _ t₂ rfl rfl f₂ hk₂
   have hA := X86Backend.ImageLoopWLeak.cell_image_addr_ctCW' hsep hphys hgate hN hF fn himgCT
   have hsafe : ∀ (s u : LstateMF) (a : LstateA) (f : Nat), s.prog.lfn = fn →
-      ImgRel (frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁)) (regionSl σ nm d)
-        (baseR σ sa₁ d.ps) (cellBody (regionSl σ nm d) body) s a false →
-      X86Backend.ImageAddrCidx.CidxInv (regionSl σ nm d) (baseR σ sa₁ d.ps)
-        (cellBody (regionSl σ nm d) body) s →
+      ImgRel (frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁)) (regionSl σ nm body d)
+        (baseRF σ sa₁ d.ps body) (cellBody (regionSl σ nm body d) body) s a false →
+      X86Backend.ImageAddrCidx.CidxInv (regionSl σ nm body d) (baseRF σ sa₁ d.ps body)
+        (cellBody (regionSl σ nm body d) body) s →
       lsemFuelMemFk true (singletonProgM fn
-        (virtImg (regionSl σ nm d) (cellBody (regionSl σ nm d) body))) f s = some u →
-      SafeHaltW (frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁)) (frameRsp body sa₁) body
+        (virtImg (regionSl σ nm body d) (cellBody (regionSl σ nm body d) body))) f s = some u →
+      SafeHaltW (frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁)) (frameRsp body sa₁) body
         (a, false) := by
     intro s u a f hfn hrl hinv hk
     obtain ⟨fA, sA, zA, h1, -, -, h3⟩ :=
@@ -10978,12 +11262,12 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
         (X86Backend.ImageAddrCellsLoop.imgStepWCond_of_gateCW _ hphys hgate fn) f s u a false hfn
         (X86Backend.ImageAddrSimW.imgRelW_of hrl) hinv hk
     exact ⟨fA, _, h1, h3⟩
-  have hinv₁ : X86Backend.ImageAddrCidx.CidxInv (regionSl σ nm d) (baseR σ sa₁ d.ps)
-      (cellBody (regionSl σ nm d) body)
+  have hinv₁ : X86Backend.ImageAddrCidx.CidxInv (regionSl σ nm body d) (baseRF σ sa₁ d.ps body)
+      (cellBody (regionSl σ nm body d) body)
       { prog := { base := emptiedEntry σ d.ps d.cells body sa₁, lfn := fn }, zf := false } :=
     X86Backend.ImageAddrCidx.CidxInv.of_lpc_zero (by rw [← hrel₁.pc]; rfl)
-  have hinv₂ : X86Backend.ImageAddrCidx.CidxInv (regionSl σ nm d) (baseR σ sa₁ d.ps)
-      (cellBody (regionSl σ nm d) body)
+  have hinv₂ : X86Backend.ImageAddrCidx.CidxInv (regionSl σ nm body d) (baseRF σ sa₁ d.ps body)
+      (cellBody (regionSl σ nm body d) body)
       { prog := { base := emptiedEntry σ d.ps d.cells body sa₂, lfn := fn }, zf := false } :=
     X86Backend.ImageAddrCidx.CidxInv.of_lpc_zero (by rw [← hrel₂'.pc]; rfl)
   obtain ⟨m₁, r₁, hrA₁, hs₁⟩ := hsafe _ w₁ _ g₁ rfl hrel₁ hinv₁ hi₁
@@ -10998,8 +11282,8 @@ theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
       rw [hl]
       simp, rfl⟩
   have hAP : X86Backend.ImageLoopWLeak.AddrPubC
-      (frameC (baseR σ sa₁ d.ps) d.cells (frameE body sa₁)) (regionSl σ nm d)
-      (baseR σ sa₁ d.ps) (cellBody (regionSl σ nm d) body) fn
+      (frameC (baseRF σ sa₁ d.ps body) d.cells (frameE body sa₁)) (regionSl σ nm body d)
+      (baseRF σ sa₁ d.ps body) (cellBody (regionSl σ nm body d) body) fn
       (RegionImgPub σ nm fn fuel p L Pre body d.ps d.cells)
       (entryA σ sa₁, false) (entryA σ sa₂, false) :=
     ⟨_, _, hpubS, rfl, rfl, rfl, hrel₁, hrel₂', hinv₁, hinv₂, ⟨g₁, w₁, hi₁⟩, ⟨g₂, w₂, hi₂⟩⟩
@@ -11029,8 +11313,8 @@ theorem regionWide_bytes_ct (Pj : JLeakParams) {σ : AbiLayout} {nm : String →
     (hlk : regionLeakB σ nm body t r.code r.res cert = true)
     (hprW : printedAddrWB body = true)
     (hgW : imgGateCW (frameMarkC (regionCoParts σ nm body t r.code r.res cert).cells body)
-      (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-      (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body) = true)
+      (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+      (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body) = true)
     (ok : AState → JInstr 64 → Prop) {prog : List RInstr}
     (hdec : decodeLprog (encodeLfundefBytes body) = some prog) :
     ConstantTimeRel (RegionBytePub σ fuel p L Pre)
@@ -11045,14 +11329,14 @@ theorem regionWide_bytes_ct (Pj : JLeakParams) {σ : AbiLayout} {nm : String →
     class `printedAddrWB`, and the image gate with carry chains and indexed stores through a
     cell `imgGateCW` of the cell body
     at the frame marks with the cells of the parts `d` (`frameMarkC`) and the slot map
-    `regionSl σ nm d`. These are the hypotheses of `regionWide_bytes_ct` beside the gate
+    `regionSl σ nm body d`. These are the hypotheses of `regionWide_bytes_ct` beside the gate
     `regionCoB`. -/
 def regionCtB (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy)
     (code : List LinstrRM) (res : List LOperand) (cert : List (String × String)) : Bool :=
   regionLeakB σ nm body t code res cert && printedAddrWB body
     && imgGateCW (frameMarkC (regionCoParts σ nm body t code res cert).cells body)
-      (regionSl σ nm (regionCoParts σ nm body t code res cert))
-      (cellBody (regionSl σ nm (regionCoParts σ nm body t code res cert)) body)
+      (regionSl σ nm body (regionCoParts σ nm body t code res cert))
+      (cellBody (regionSl σ nm body (regionCoParts σ nm body t code res cert)) body)
 
 /-- The three conjuncts of `regionCtB`. -/
 theorem regionCtB_spec {σ : AbiLayout} {nm : String → String} {body : Lcmd} {t : JasminTy}
@@ -11060,8 +11344,8 @@ theorem regionCtB_spec {σ : AbiLayout} {nm : String → String} {body : Lcmd} {
     (h : regionCtB σ nm body t code res cert = true) :
     regionLeakB σ nm body t code res cert = true ∧ printedAddrWB body = true
       ∧ imgGateCW (frameMarkC (regionCoParts σ nm body t code res cert).cells body)
-          (regionSl σ nm (regionCoParts σ nm body t code res cert))
-          (cellBody (regionSl σ nm (regionCoParts σ nm body t code res cert)) body) = true := by
+          (regionSl σ nm body (regionCoParts σ nm body t code res cert))
+          (cellBody (regionSl σ nm body (regionCoParts σ nm body t code res cert)) body) = true := by
   simp only [regionCtB, Bool.and_eq_true] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 

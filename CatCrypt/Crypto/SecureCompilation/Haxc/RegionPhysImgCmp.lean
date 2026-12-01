@@ -661,7 +661,7 @@ theorem cmpScratchFreeB_regionAllocFn (fn : String) (a : AbiNames) {Γ : Ctxt ja
 section LoadCSE
 
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogOptPipeline (splitStraightRuns)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass (memMovFreeB
+open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass (memMovFreeB reloadDstNoFaB
   copyNoSlotB_postOpt cellBaseFreeB_postOpt flagTiedB_reallocStage cellBaseFreeB_printedChain)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgOpt (optSideB)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
@@ -675,7 +675,8 @@ open RegionPhysImgSide (sideAlloc_regionAllocFn deadWriteRet_sublist regionAlloc
     the domain of `RegionPhysImgArg.physImgB_regionExport_words`. For the body `b0` of
     `regionAllocFn` and its result names, at the slot map of the gate, `physImgSideB` holds
     when the optimizer condition holds on every straight run of the post-pass body (`hopt`)
-    and no 64-bit move of the post-pass body is between two memory names (`hhold`). The
+    no 64-bit move of the post-pass body is between two memory names (`hhold`) and no
+    64-bit reload of the post-pass body writes a frame-array name (`hf`). The
     site, home, cell-base, high-product and copy conditions follow from the export
     (`RegionPhysImgSide.sideAlloc_regionAllocFn`), the tied compares from
     `RegionPhysImgFlag.flagTiedB_regionAllocFn` and the compare scratch from
@@ -693,6 +694,8 @@ theorem physImgSideB_of_loadCSE (fname : String) (σ : AbiLayout) {ts : List Jas
       (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)).all
       (optSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
+      = true)
+    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
       = true) :
     physImgSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_res
@@ -704,7 +707,7 @@ theorem physImgSideB_of_loadCSE (fname : String) (σ : AbiLayout) {ts : List Jas
     (fuseMulHiBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body true)
   simp only [physImgSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, hopt⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-  · exact copyNoSlotB_postOpt hq hcopy hmul hs hhold
+  · exact copyNoSlotB_postOpt (fun q h => .inl (hq q h)) hcopy hmul hs hhold hf
   · exact cellBaseFreeB_postOpt hcell hs
   · rw [regionAllocFn_lfd_res]; rfl
   · exact flagTiedB_reallocStage _
@@ -725,17 +728,21 @@ theorem regionCoStage_ne_physImgB_of_loadCSE (fname : String) (σ : AbiLayout) {
     (hts : ∀ w, [t] ≠ [.reg w]) (hnd : (σ.args.map fun a => exportReg a.reg).Nodup)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, VIR.JasminLprogExport.faB q = false)
     (hopt : (splitStraightRuns
       (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)).all
       (optSideB (slotArrC (regionCoParts σ exportReg b t r.code r.res cert).cells
         (slotRen (slotArrOf σ exportReg)
           (renOf (regionCoParts σ exportReg b t r.code r.res cert).ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
+      = true)
+    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
       = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
-  regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hb fn
-    (physImgSideB_of_loadCSE fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold)
+  regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hnil hb fn hfa
+    (physImgSideB_of_loadCSE fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hf)
 
 end LoadCSE
 

@@ -786,44 +786,49 @@ theorem fieldDom_renOf_ps (h : fieldDomB e σ = true) (hB : FieldBody e σ fname
     {x : String} (hx : HeadR x) (y : String)
     (hy : renOf (regionCoParts σ exportReg b t r.code r.res cert).ps y
       = renOf (regionCoParts σ exportReg b t r.code r.res cert).ps x) : y = x := by
-  obtain ⟨B, tbl, hc, rfl⟩ := cert_allocCertOf h hB
+  obtain ⟨B, tbl, hc, hfaN, rfl⟩ := cert_allocCertOf_noFa h hB
   change renOf (certArgs σ (allocCertOf B tbl)) y = renOf (certArgs σ (allocCertOf B tbl)) x at hy
   unfold certArgs at hy
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf,
-    RegionAllocMapComplete.renOf_filter_allocCertOf] at hy
-  have hxa : isArgNameB σ x = false := by
-    cases hb : isArgNameB σ x
-    · rfl
-    · simp only [isArgNameB, List.any_eq_true, beq_iff_eq] at hb
-      obtain ⟨j, -, hj⟩ := hb
-      unfold HeadR at hx
-      rw [← hj] at hx
-      simp [argName, String.toList_append] at hx
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+      (fun n => isArgNameB σ n || faB n) y,
+    RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+      (fun n => isArgNameB σ n || faB n) x] at hy
+  have hxa : ¬ (x ∈ allocCertNames B ∧ (isArgNameB σ x || faB x) = true) := by
+    rintro ⟨hm, hb⟩
+    rw [hfaN x hm, Bool.or_false] at hb
+    simp only [isArgNameB, List.any_eq_true, beq_iff_eq] at hb
+    obtain ⟨j, -, hj⟩ := hb
+    unfold HeadR at hx
+    rw [← hj] at hx
+    simp [argName, String.toList_append] at hx
   have hxc : CodeName x := (codeName_iff x).mpr (.inl hx)
-  simp only [hxa, Bool.false_eq_true, and_false, ite_false] at hy
-  split_ifs at hy
-  · have hp := physName_allocName (tbl := tbl) hc y
+  rw [if_neg hxa] at hy
+  by_cases hyc : y ∈ allocCertNames B ∧ (isArgNameB σ y || faB y) = true
+  · rw [if_pos hyc] at hy
+    have hp := physName_allocName (tbl := tbl) hc y
     rw [hy] at hp
     exact absurd hxc hp.not_codeName
-  · exact hy
+  · rw [if_neg hyc] at hy
+    exact hy
 
 /-- The pairs of the field domain fix a name that begins with `r`. -/
 theorem fieldDom_renOf_ps_fix (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t r cert)
     {x : String} (hx : HeadR x) :
     renOf (regionCoParts σ exportReg b t r.code r.res cert).ps x = x := by
-  obtain ⟨B, tbl, hc, rfl⟩ := cert_allocCertOf h hB
+  obtain ⟨B, tbl, hc, hfaN, rfl⟩ := cert_allocCertOf_noFa h hB
   change renOf (certArgs σ (allocCertOf B tbl)) x = x
   unfold certArgs
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf]
-  have hxa : isArgNameB σ x = false := by
-    cases hb : isArgNameB σ x
-    · rfl
-    · simp only [isArgNameB, List.any_eq_true, beq_iff_eq] at hb
-      obtain ⟨j, -, hj⟩ := hb
-      unfold HeadR at hx
-      rw [← hj] at hx
-      simp [argName, String.toList_append] at hx
-  simp [hxa]
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun n => isArgNameB σ n || faB n) x]
+  have hxa : ¬ (x ∈ allocCertNames B ∧ (isArgNameB σ x || faB x) = true) := by
+    rintro ⟨hm, hb⟩
+    rw [hfaN x hm, Bool.or_false] at hb
+    simp only [isArgNameB, List.any_eq_true, beq_iff_eq] at hb
+    obtain ⟨j, -, hj⟩ := hb
+    unfold HeadR at hx
+    rw [← hj] at hx
+    simp [argName, String.toList_append] at hx
+  rw [if_neg hxa]
 
 /-- The access indices along a renaming of names that fixes them. -/
 theorem accIn_map_renRM {P : String → Prop} {C : List LinstrRM} (f : String → String)

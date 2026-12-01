@@ -775,12 +775,15 @@ theorem regionCo_bytes_callee {σ : AbiLayout} {nm : String → String} {fn : St
       (x86Isa.withProcs T).lsemFuelMemF (singletonProgM fn d.ref) k
         { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn },
           zf := false } = some u
-      ∧ calleeBodyB σ nm c (slotRen (slotArrOf σ nm) (renOf d.ps)) d.outs body d.ref fn = true
-      ∧ X86Backend.ImageAddrSim.ImgSep (frameE body sa) (slotRen (slotArrOf σ nm) (renOf d.ps))
-        (baseR σ sa d.ps) (X86Backend.DecodePrintedCFG.frameRsp body sa)
+      ∧ calleeBodyB σ nm c (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps)) d.outs
+          body d.ref fn = true
+      ∧ X86Backend.ImageAddrSim.ImgSep (frameE body sa)
+        (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))
+        (FrameSlotMap.baseRF σ sa d.ps body) (X86Backend.DecodePrintedCFG.frameRsp body sa)
       ∧ (∀ X : List String, X86Backend.ImageAddrCall.ImgRelF (frameE body sa)
-        (slotRen (slotArrOf σ nm) (renOf d.ps)) (baseR σ sa d.ps)
-        (cellBody (slotRen (slotArrOf σ nm) (renOf d.ps)) body) X
+        (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))
+        (FrameSlotMap.baseRF σ sa d.ps body)
+        (cellBody (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps)) body) X
         { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn }, zf := false }
         (entryA σ sa))
       ∧ X86Backend.DecodePrintedAddr.ACorr (X86Backend.DecodePrintedCFG.frameRsp body sa)
@@ -1137,12 +1140,15 @@ theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : Strin
       (x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn d.ref) k
         { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn },
           zf := false } = some u
-      ∧ calleeBodyBT σ nm T (slotRen (slotArrOf σ nm) (renOf d.ps)) d.outs body d.ref fn = true
-      ∧ X86Backend.ImageAddrSim.ImgSep (frameE body sa) (slotRen (slotArrOf σ nm) (renOf d.ps))
-        (baseR σ sa d.ps) (X86Backend.DecodePrintedCFG.frameRsp body sa)
+      ∧ calleeBodyBT σ nm T (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps)) d.outs
+          body d.ref fn = true
+      ∧ X86Backend.ImageAddrSim.ImgSep (frameE body sa)
+        (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))
+        (FrameSlotMap.baseRF σ sa d.ps body) (X86Backend.DecodePrintedCFG.frameRsp body sa)
       ∧ (∀ X : List String, X86Backend.ImageAddrCall.ImgRelF (frameE body sa)
-        (slotRen (slotArrOf σ nm) (renOf d.ps)) (baseR σ sa d.ps)
-        (cellBody (slotRen (slotArrOf σ nm) (renOf d.ps)) body) X
+        (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))
+        (FrameSlotMap.baseRF σ sa d.ps body)
+        (cellBody (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps)) body) X
         { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn }, zf := false }
         (entryA σ sa))
       ∧ X86Backend.DecodePrintedAddr.ACorr (X86Backend.DecodePrintedCFG.frameRsp body sa)

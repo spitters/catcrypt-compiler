@@ -28,12 +28,14 @@ conditions on the live ranges of that body.
 * `regionAllocBody`: the body the allocation certifies, on the register-result path and on
   the array-result path.
 * `regionAllocTbl`: its allocation table without output stores.
+* `NoFrameRootsC`: the code given to the allocation has no frame root, so the allocation
+  stage has no frame array (`regionAllocC_eq_of_nil`).
 * `MergeSepField`: the field `sep` of `MergeSep` as a proposition on the parts.
 
 ## Main results
 
-* `regionLprogC_cert`: the certificate of `regionLprogC` is `allocCertOf` of
-  `regionAllocBody` over `regionAllocTbl`.
+* `regionLprogC_cert`: at a code without a frame root, the certificate of `regionLprogC` is
+  `allocCertOf` of `regionAllocBody` over `regionAllocTbl`.
 * `regionCoBody_names_alloc`: the merge pairs of the parts at that certificate send a
   certified name kept at `crossNames (pre ++ ren)` to its `allocName` and every other name to
   itself.
@@ -114,19 +116,36 @@ theorem regionSplitAt_of_ne {ts : List JasminTy} (B : Lcmd) (h : ∀ w, ts ≠ [
 def regionAllocTbl (ts : List JasminTy) (B : Lcmd) : Array Nat :=
   straightCallComposeTable B (physTableOut B [] [] (split := regionSplitAt ts B))
 
+/-- **The code given to the allocation of a region export without a callee has no frame
+    root**: at every export `r0` of `p`, the code `regionAllocCode` of the webs
+    `regionWebsAt ex none r0` with its result copy has no frame root at the parameter names
+    `abiParamNames a`. This is the hypothesis of `regionAllocC_eq_of_nil` without a callee. -/
+def NoFrameRootsC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    (p : NFProg jasminDialect Γ ts) (ex : List String) : Prop :=
+  ∀ r0, exportR Γ.length a.fname p Γ.length 0 = some r0 →
+    frameRootsOf (abiParamNames a)
+      (regionAllocCode ((regionWebsAt ex none r0).code
+          ++ regionLprogCopy a none ts (regionWebsAt ex none r0).code
+            (regionWebsAt ex none r0).res)
+        (calleeOutsT none) (resAliasOf none (some a.outArg) ts
+          (regionWebsAt ex none r0).res)) = []
+
 /-- **The certificate of the allocation of a region export** (`regionLprogC_cert`): when the
-    allocation `regionLprogC a p none ex` returns the program `P` and the certificate `cert`,
-    the program has an export `r0` with webs `r = regionWebsAt ex none r0`, and on both
-    allocation paths the certificate is `allocCertOf` of the body
-    `regionAllocBody a Γ.length ts r` over its table. -/
+    allocation `regionLprogC a p none ex` returns the program `P` and the certificate `cert`
+    and the code given to the allocation has no frame root (`NoFrameRootsC`), the program has
+    an export `r0` with webs `r = regionWebsAt ex none r0`, and on both allocation paths the
+    certificate is `allocCertOf` of the body `regionAllocBody a Γ.length ts r` over its
+    table. -/
 theorem regionLprogC_cert (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ cert = allocCertOf (regionAllocBody a Γ.length ts r)
         (regionAllocTbl ts (regionAllocBody a Γ.length ts r)) := by
-  unfold regionLprogC regionAllocC at hP
+  rw [regionLprogC, regionAllocC_eq_of_nil a p none ex bodySplitOpt hnil] at hP
+  unfold regionAllocC at hP
   cases hr : exportR Γ.length a.fname p Γ.length 0 x86Data with
   | none =>
     rw [hr] at hP
@@ -134,7 +153,8 @@ theorem regionLprogC_cert (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List Ja
   | some r =>
     refine ⟨r, _, rfl, rfl, ?_⟩
     simp only [exportRLfundef, hr, Option.bind_some, Option.map_some,
-      Option.some.injEq, Prod.mk.injEq] at hP
+      Option.some.injEq, Prod.mk.injEq, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil]
+      at hP
     obtain ⟨-, rfl⟩ := hP
     unfold regionAllocBody regionAllocTbl
     split
@@ -160,7 +180,8 @@ theorem regionLprogC_cert (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List Ja
     `crossNames (pre ++ ren)` of the parts, and to itself otherwise. -/
 theorem regionCoBody_names_alloc (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy) (n : String),
@@ -172,7 +193,7 @@ theorem regionCoBody_names_alloc (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : 
               allocName (regionAllocBody a Γ.length ts r)
                 (regionAllocTbl ts (regionAllocBody a Γ.length ts r)) n
             else n := by
-  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP
+  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP hnil
   exact ⟨r0, _, hr, rfl, fun σ nm body t n => renOf_certMerge_allocCertOf _ _ _ _ _ _ n⟩
 
 /-- **The targets of the result copy are hardware register names** when the export name
@@ -234,7 +255,8 @@ def MergeSepField (d : CoParts) : Prop :=
     copy are live, and the merge fixes them and every hardware register name. -/
 theorem sep_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy),
@@ -256,7 +278,7 @@ theorem sep_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List Jas
           ∀ y ∈ tabAt d.live (k + 1), ∀ x ∈ regDefs i, ¬ PlainName y → K x →
             y ≠ allocName B (regionAllocTbl ts B) x) →
         MergeSepField d := by
-  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP
+  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP hnil
   refine ⟨r0, _, hr, rfl, fun σ nm body t => ?_⟩
   intro B d K hRA hfit hsc hpl hcov hnp k i hk hi y hy x hx hyx
   rcases hpl k i hk hi x hx with hxp | ⟨hlast, hxw⟩

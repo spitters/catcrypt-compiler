@@ -591,9 +591,9 @@ structure FieldDomStages : Prop where
     (hB : FieldBody e σ fname b t r cert) :
     imgGateCW (X86Backend.ImageStraightCells.frameMarkC
         (regionCoParts σ exportReg b t r.code r.res cert).cells b)
-      (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert))
+      (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert))
       (X86Backend.ImageAddrCells.cellBody
-        (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert)) b)
+        (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert)) b)
       = true
 
 /-! ## 4. The gate stages on the field domain -/

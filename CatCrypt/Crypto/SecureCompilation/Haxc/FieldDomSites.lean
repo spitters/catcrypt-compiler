@@ -88,7 +88,8 @@ theorem renOf_certArgs_ne_R15 {σ : AbiLayout} {B : Lcmd} {tbl : Array Nat}
     (hc : bodyHasCall B = false) {n : String} (hn : n ≠ "R15") :
     renOf (certArgs σ (allocCertOf B tbl)) n ≠ "R15" := by
   unfold certArgs
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _ (isArgNameB σ) n]
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun n => isArgNameB σ n || faB n) n]
   split_ifs
   · exact allocName_ne_R15 hc n
   · exact hn
@@ -235,8 +236,45 @@ theorem fieldDom_fuseResultName (h : fieldDomB e σ = true) (hB : FieldBody e σ
   have hlen : ((nfCtx σ).map NarrowWords.wideTy).length ≤ σ.args.length := by
     rw [List.length_map]
     exact (RegionAllocMapDom.nfCtx_length σ).le
+  have hLc := fieldDom_legalize_loadsChain h hq hq'
+  have hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) (legalizeRegion q')
+      (regionWebsEx σ exportReg) := by
+    refine FrameRootsNil.noFrameRootsC_of _ _ _ fun r0' hr0' => ?_
+    rw [show r0' = r0 from Option.some.inj (hr0'.symm.trans hr0)]
+    obtain ⟨x, -, -, -, hE, -⟩ := loadsChain_export_class (fn := fname) hLc le_rfl hr0
+    have hI := RegionPhysImgArg.exportR_immCode_copy (nfAbiNames fname σ) _ hcf hr0
+    have hP0 : ∀ i ∈ r0.code,
+        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
+      intro i hi
+      obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hi
+      have hp := (hE k i hk).1
+      have hm := hI i (List.mem_append_left _ hi)
+      refine ⟨fun ds o ss he => ⟨?_, ?_⟩,
+        (RegionAllocMapDom.exportR_mnemDom _ _ _ hEx hcf _ _ _ hr0 i hi).2.2⟩
+      · rintro rfl
+        obtain ⟨_, _, _, _, _, rfl⟩ := hm.1 ds ss he
+        exact absurd hp id
+      · rintro rfl
+        obtain ⟨_, _, _, _, _, _, rfl⟩ := hm.2 ds ss he
+        exact absurd hp id
+    have hW : ∀ i ∈ (regionWebsAt (regionWebsEx σ exportReg) none r0).code,
+        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
+      rcases regionWebsAt_cases (regionWebsEx σ exportReg) r0 with he | ⟨tab, L, -, he⟩ <;>
+        rw [he]
+      · exact hP0
+      · exact X86Backend.ArrWebs.forall_mem_webRen
+          (P := fun i => RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1)
+          (fun ρ i hi => ⟨fun ds o ss he => by
+              obtain ⟨ds0, ss0, hj, -⟩ := RegionPhysImgArg.renArr_lopn ρ he
+              exact hi.1 ds0 o ss0 hj,
+            RegionAllocMapDom.shapeB_renArr ρ hi.2⟩) _ _ hP0
+    intro i hi
+    rcases List.mem_append.mp hi with hi | hi
+    · exact hW i hi
+    · exact ⟨RegionPhysImgArg.noArrImm_regionLprogCopy _ _ _ _ i hi,
+        RegionAllocMapDom.shapeB_regionLprogCopy _ _ _ _ i hi⟩
   obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
-    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP
+    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
   rw [← hr] at hr2
   subst r2

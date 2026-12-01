@@ -47,6 +47,10 @@ states the runs of the bytes of `compileA` and the compiler theorems over them.
   slot map with renamed arrays.
 * `cellBody_of_cellArrsOf_nil`, `cellArrsOf_nil_of_regionCells_nil`: without a cell array of
   the region back half, the cell body of a printed body is the body.
+* `calleeImgBT_cellAccB`, `cellBody_of_cellAccB_nil`: at no cell array, a body that passes the
+  image check at a table is its own cell body, at every slot map.
+* `slotArrR_of_slotArrOf`: a slot of a word-array parameter is a slot of the slot map with
+  frame arrays.
 * `imgGateCBW_congr`, `imgGateCBW_frameMark`, `bitsDeadB_congr`, `bitsDeadB_frameMark`: the
   gate of a calling body and its width check read only which names have a frame word.
 * `callParamsB_forall₂W`: the operands of a call site pass the parameters of the callee under
@@ -234,6 +238,67 @@ theorem cellArrsOf_nil_of_regionCells_nil {σ : AbiLayout} {nm : String → Stri
     have hp' : p ∈ X86Backend.ImageStraightCells.cellArrs σ := (List.mem_filter.mp hp).1
     rw [List.map_eq_nil_iff, List.filter_eq_nil_iff] at h
     exact h p hp' (by simp [hp])
+
+/-- The image check at a table gives the check `cellAccB` of the cell accesses of the
+    body. -/
+theorem calleeImgBT_cellAccB {T : CalleeTab} {sl : String → Option (String × Nat)}
+    {R : X86Backend.ImageCellFold.Slots} {outs : List String} {body : Lcmd}
+    (h : calleeImgBT (some T) sl R outs body = true) :
+    X86Backend.ImageStraightCells.cellAccB sl R body = true := by
+  simp only [calleeImgBT, Option.map_some, Option.getD_some, regionImgCB,
+    Bool.and_eq_true] at h
+  exact h.1.1.1.1.1.2
+
+/-- **At no cell array, a body that passes `cellAccB` is its own cell body**, at every slot
+    map. The check refuses each cell load and each cell store that is no indexed store
+    through a cell of the cell body, since no name is a cell of the empty list; an indexed
+    store through a cell is its own frame-word move
+    (`ImageAddrCells.cellMove_of_cellIdxStore`). -/
+theorem cellBody_of_cellAccB_nil {sl : String → Option (String × Nat)} {body : Lcmd}
+    (h : X86Backend.ImageStraightCells.cellAccB sl [] body = true) :
+    cellBody sl body = body := by
+  refine List.ext_getElem? fun k => ?_
+  rw [cellBody_getElem?]
+  cases hb : body[k]? with
+  | none => rfl
+  | some i =>
+    simp only [Option.map_some, Option.some.injEq]
+    unfold X86Backend.ImageStraightCells.cellAccB at h
+    have hk := List.all_eq_true.mp h k
+      (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hb).1)
+    simp only [hb] at hk
+    have hci : ∀ q, X86Backend.ImageStraightCells.cellIdx [] q = none := fun _ => rfl
+    cases hc : JasminLsemAddrMem.cellA? i.li_i with
+    | none => simp [cellMove, hc]
+    | some op =>
+      rw [hc] at hk
+      cases op with
+      | ld D B off =>
+        exfalso
+        rcases hA : accArr sl body k B with _ | ⟨A, n⟩ <;> simp [hA, hci] at hk
+      | st B off S =>
+        have hst : (JasminLsemAddrImage.cellIdxStore? sl (cellBody sl body) k i.li_i).isSome
+            = true := by
+          rcases hA : accArr sl body k B with _ | ⟨A, n⟩ <;> simpa [hA, hci] using hk
+        obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hst
+        exact X86Backend.ImageAddrCells.cellMove_of_cellIdxStore hp
+      | lea D B off => simp [cellMove, hc]
+
+/-- A slot of a word-array parameter is a slot of `FrameSlotMap.slotArrR` at every body: no
+    slot of `slotArrOf` is a frame-array name. -/
+theorem slotArrR_of_slotArrOf {σ : AbiLayout} {nm : String → String} {body : Lcmd}
+    {q : String} {p : String × Nat} (h : slotArrOf σ nm q = some p) :
+    FrameSlotMap.slotArrR σ nm body q = some p := by
+  have hfa := X86Backend.ImageAddrRoute.slotArrOf_not_fa q p.1 p.2 h
+  have hnone : (FrameSlotMap.faSlotsOf body).find? (·.1 == q) = none := by
+    rw [List.find?_eq_none]
+    intro e he
+    obtain ⟨q0, -, he0⟩ := List.mem_filterMap.mp he
+    obtain ⟨⟨o, m⟩, hp, rfl⟩ := Option.map_eq_some_iff.mp he0
+    simp only [beq_iff_eq]
+    rintro rfl
+    simp [faB, hp] at hfa
+  simp [FrameSlotMap.slotArrR, FrameSlotMap.slotArrFa, hnone, h]
 
 /-! ## 2. The gate of a calling body at the frame of an entry state -/
 
@@ -1437,12 +1502,13 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
   have hcells : d.cells = [] := List.isEmpty_iff.mp hce
   rw [hcells] at himg
   simp only [renImageB, X86Backend.ImageAddrRouteW.slotArrC_nil, Bool.and_eq_true] at himg
-  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hphys⟩, himgT⟩, -⟩, hent⟩, -⟩, -⟩ := himg
+  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hphys⟩, himgT⟩, hfr⟩, hent⟩, hCF⟩, -⟩ := himg
   obtain ⟨-, -, hcls, hgate⟩ := calleeImgBT_some himgT
-  have hcellsE : d.cells = regionCells σ exportReg d.ps b (d.fused.drop d.pre.length) := by
-    rw [← hd]; rfl
-  have hcb0 : cellBody (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b = b :=
-    cellBody_of_cellArrsOf_nil _ (cellArrsOf_nil_of_regionCells_nil (hcellsE ▸ hcells))
+  -- The frame arrays: their renaming and the width of the frame range.
+  obtain ⟨-, -, hUfa, hspan⟩ := cellsFrameB_spec hCF
+  -- At no cell array the cell body is the body, at the slot map with frame arrays.
+  have hcb0 : cellBody (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b = b :=
+    cellBody_of_cellAccB_nil (calleeImgBT_cellAccB himgT)
   rw [hcb0] at hphys hrelF
   have hfm : X86Backend.ImageStraightCells.frameMarkC [] b
       = X86Backend.ImageAddrFrame.frameMark (X86Backend.ImageAddrFrame.frameNames b) := rfl
@@ -1469,9 +1535,12 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
     fun hb hbi => lookup_of_call hok.decode hl hb hbi
   -- The dead names at the interfaces and the result kinds of the kinds.
   have hdead' : X86Backend.ImageAddrCall.callDeadSymB (fun f => (kind f).sig)
-      (fun f => (kind f).isOut) (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
-      (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-        (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b) b) d.outs).dead b
+      (fun f => (kind f).isOut)
+      (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b)
+      (deadTab (X86Backend.ImageAddrCall.callImg
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) b)
+        d.outs).dead b
       = true := by
     refine (callDeadSymB_congr_exempt fun q bi ra f l hb hbi => ?_).trans hdo
     obtain ⟨c, hc⟩ := hcall hb hbi
@@ -1485,10 +1554,11 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
       cases c.res <;> rfl
   -- The summaries at the call sites of the image.
   have hsit : X86Backend.ImageAddrCall.SitesOf PT
-      (X86Backend.ImageAddrCall.callImg (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-        (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b) b)
+      (X86Backend.ImageAddrCall.callImg
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) b)
       (fun q => (kind ((callSymAt b q).getD "")).summary)
-      (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b) :=
+      (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) :=
     X86Backend.ImageAddrCall.sitesOf_callImg _ hsites fun q bi ra f l hb hbi => by
       obtain ⟨c, hc⟩ := hcall hb hbi
       simp only [callSymAt_eq_some.mpr ⟨bi, ra, l, hb, hbi⟩, Option.getD_some]
@@ -1506,24 +1576,36 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
     ⟨⟨X86Backend.ImageAddrRoute.entryV σ (X86Backend.ImageAddrRoute.frameE b sa) sa
       (X86Backend.ImageAddrRoute.unren d.ps), a.fname⟩, false⟩
     u rfl rfl hbnd k hu
-  -- The caller separation at the renamed slot map.
+  -- The caller separation at the renamed slot map with frame arrays.
   have RF := X86Backend.ImageAddrRoute.renB_spec hren
-  have E := X86Backend.ImageAddrRoute.entryB_spec hent sa
-  have hun : ∀ q A n, slotArrOf σ exportReg q = some (A, n) →
+  obtain ⟨S1, S2, S3⟩ := FrameSlotMap.slotArrR_sepHyps (nm := exportReg) hent sa
+  have hun : ∀ q A n, FrameSlotMap.slotArrR σ exportReg b q = some (A, n) →
       X86Backend.ImageAddrRoute.unren d.ps (renOf d.ps A) = A := by
     intro q A n hq
-    obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some hq
-    exact (RF.unr j (List.getElem?_eq_some_iff.mp hj).1).2
-  have hS0 := X86Backend.CalleeStackRoom.callerSep_of_regions E.rs hreg hroomB hnn
-    (slotArr := slotArrOf σ exportReg) E.len
+    rcases FrameSlotMap.slotArrR_cases hq with ⟨h0, -⟩ | ⟨rfl, hqb, o, hp⟩
+    · obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some h0
+      exact (RF.unr j (List.getElem?_eq_some_iff.mp hj).1).2
+    · exact hUfa _ (FrameSlotMap.mem_faSlotsOf hqb hp)
+  have hS0 := X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk
+    (X86Backend.ImageAddrRoute.entryB_spec hent sa).rs hreg hspan hroomB
+    (frameNonnegFB_of_frameNonnegB hnn) hfr
+    (slotArr := FrameSlotMap.slotArrR σ exportReg b)
+    (base := X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa)
+    (fun q A n hq hf => ⟨(S1 q A n hq hf).1, (S1 q A n hq hf).2.2⟩)
+    (fun q A n hq hf => by
+      obtain ⟨hA, hp, hb⟩ := S3 q A n hq hf
+      obtain ⟨a, ha⟩ := S2 q A n hq
+      exact ⟨hA, hp, a, ha, hb a ha⟩)
   have hS : X86Backend.ImageAddrCall.CallerSep (X86Backend.ImageAddrRoute.frameE b sa)
-      (slotRen (slotArrOf σ exportReg) (renOf d.ps)) (X86Backend.ImageAddrRouteW.baseR σ sa d.ps)
+      (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+      (FrameSlotMap.baseRF σ sa d.ps b)
       (X86Backend.DecodePrintedCFG.frameRsp b sa) T.frame := by
     refine ⟨hS0.frames, fun q A' n j hq hj x hx => ?_⟩
     obtain ⟨A, hA, rfl⟩ := X86Backend.ImageAddrRoute.slotRen_some hq
-    have hb : X86Backend.ImageAddrRouteW.baseR σ sa d.ps (renOf d.ps A)
-        = abiBase (abiReg σ) sa A := by
-      simp only [X86Backend.ImageAddrRouteW.baseR, hun q A n hA]
+    have hb : FrameSlotMap.baseRF σ sa d.ps b (renOf d.ps A)
+        = X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa
+          A := by
+      simp only [FrameSlotMap.baseRF, hun q A n hA]
     rw [hb] at hx
     exact hS0.cells q A n j hA hj x hx
   -- The hypotheses of the calls of each symbol at its kind.
@@ -1532,22 +1614,25 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
   have hgateI := X86Backend.ImageAddrCallW.imgGateW_of_imgGateCBW hgateW
   have hOk : ∀ f, X86Backend.ImageAddrCall.CalledIn b f →
       (kind f).Ok (X86Backend.ImageAddrRoute.frameE b sa)
-        (slotRen (slotArrOf σ exportReg) (renOf d.ps)) (X86Backend.ImageAddrRouteW.baseR σ sa d.ps)
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (FrameSlotMap.baseRF σ sa d.ps b)
         (X86Backend.DecodePrintedCFG.frameRsp b sa) b
-        (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b) f T.frame := by
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) f
+        T.frame := by
     rintro f ⟨q, bi, ra, l, hb, hbi⟩
     obtain ⟨c, hc⟩ := hcall hb hbi
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     exact (hK c hcm).1.ok hsep hgateI hS hparB hcode hc (CalleeTab.frame_le hcm)
   -- The end of the run: the words of the arrays of the slot map at their bases.
   let Fin : LstateMF → AState → Prop := fun t sA => ∀ q A n,
-    slotRen (slotArrOf σ exportReg) (renOf d.ps) q = some (A, n) →
+    slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps) q = some (A, n) →
       ∃ arr, t.prog.base.getArr A 64 n = some arr
         ∧ ∀ j (hj : j < n), read64 sA.mem
-          (cellAt (X86Backend.ImageAddrRouteW.baseR σ sa d.ps A) j) = arr ⟨j, hj⟩
+          (cellAt (FrameSlotMap.baseRF σ sa d.ps b A) j) = arr ⟨j, hj⟩
   have hfin : ∀ t0 sa0 zf sA, X86Backend.ImageAddrSim.ImgRel
-      (X86Backend.ImageAddrRoute.frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-      (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b t0 sa0 zf →
+      (X86Backend.ImageAddrRoute.frameE b sa)
+      (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+      (FrameSlotMap.baseRF σ sa d.ps b) b t0 sa0 zf →
       X86Backend.LprogBytesLinkReloc.FinLea (X86Backend.DecodePrintedCFG.frameRsp b sa)
         (X86Backend.LprogBytesDecode.Params.ofBody b).frame sa0 sA → Fin t0 sA := by
     rintro t0 sa0 zf sA hrel ⟨sB, hcB, rfl⟩ q A n hq
@@ -1557,8 +1642,10 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
       ← X86Backend.DecodePrintedAddr.read64_eq_of_agree hcB.mem (hsep.red q A n j hq hj)]
     exact h2 j hj
   have hFin : ∀ t1 t2 sA, X86Backend.ImageAddrCall.AgreeOffF
-      ((deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-        (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b) b) d.outs).dead
+      ((deadTab (X86Backend.ImageAddrCall.callImg
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) b)
+        d.outs).dead
         t1.prog.base.reg.lpc) t1 t2 →
       Fin t2 sA → Fin t1 sA := by
     intro t1 t2 sA hag hF2 q A n hq
@@ -1573,16 +1660,18 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
   -- The bytes of the calling body.
   obtain ⟨hbytes, hne, ds, prog, hss, hbr, hP, hprog, hp0⟩ := calleeBytes_tab hbs
   have hLv : X86Backend.ImageAddrCallW.liveW
-      (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrOf σ exportReg)
-        (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
-        b) d.outs) (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b
+      (deadTab (X86Backend.ImageAddrCall.callImg
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b)
+        b) d.outs) (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b
       (X86Backend.ImageAddrRoute.entryA σ sa).reg.lpc = false := by
     rw [hpc0]
     exact X86Backend.ImageAddrCallW.liveW_zero (by simpa using hlive)
       (X86Backend.ImageAddrCallW.callFacts_of_printedAddrCWB hcls hss).carry
   have hbits : X86Backend.ImageAddrCallW.bitsDeadB (X86Backend.ImageAddrRoute.frameE b sa)
-      (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrOf σ exportReg)
-        (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
+      (deadTab (X86Backend.ImageAddrCall.callImg
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b)
         b) d.outs) b = true :=
     (bitsDeadB_frameMark b _ _).trans hok.bitsDead
   have hlenP := X86Backend.LprogBytesLinkReloc.expectedRelocMap_length _ _ _ _ hP
@@ -1625,14 +1714,18 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
         v)) := by
     intro sA hfinal
     refine hread sA (fun q A n hq => ?_) (fun y hy => ?_)
-    · have hq' : slotRen (slotArrOf σ exportReg) (renOf d.ps) q = some (renOf d.ps A, n) := by
-        simp [slotRen, hq]
+    · have hqR : FrameSlotMap.slotArrR σ exportReg b q = some (A, n) :=
+        slotArrR_of_slotArrOf hq
+      have hq' : slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps) q
+          = some (renOf d.ps A, n) := by
+        simp [slotRen, hqR]
       obtain ⟨arr, h1, h2⟩ := hfinal q _ n hq'
       refine ⟨arr, ?_, fun j hj => ?_⟩
       · rw [X86Backend.ImageAddrSim.getArr_congr hobs.2.1.symm]
         exact h1
       · have h2' := h2 j hj
-        simp only [X86Backend.ImageAddrRouteW.baseR, hun q A n hq] at h2'
+        simp only [FrameSlotMap.baseRF, hun q A n hqR,
+          (S1 q A n hqR (X86Backend.ImageAddrRoute.slotArrOf_not_fa q A n hq)).2.2] at h2'
         exact h2'
     · rw [houts] at hy
       simp [regionRet] at hy

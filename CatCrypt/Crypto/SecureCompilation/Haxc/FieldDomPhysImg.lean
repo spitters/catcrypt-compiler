@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSplit
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomAssemble
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomInputAcc
+import CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaAllocSplit
 
 /-!
 # The image conjunct of the region gate on the field domain (`physImgB`)
@@ -182,7 +183,17 @@ theorem fieldDom_physImgB_of_side (hS : FieldPhysImgSide e σ fname) {b : Lcmd} 
     rcases List.mem_append.mp hi with hi' | hi'
     · exact ⟨noArrImm_of_plain (hI i hi) (hplain i hi'), hshape i hi'⟩
     · exact ⟨noArrImm_regionLprogCopy _ _ _ _ i hi', shapeB_regionLprogCopy _ _ _ _ i hi'⟩
+  have hnil : NoFrameRootsC a (legalizeRegion q') ex := by
+    refine FrameRootsNil.noFrameRootsC_of _ _ _ fun r0' hr0' => ?_
+    rw [show r0' = r0 from Option.some.inj (hr0'.symm.trans hr0)]
+    intro i hi
+    rcases List.mem_append.mp hi with hi' | hi'
+    · exact ⟨noArrImm_of_plain (hI i hi) (hplain i hi'), hshape i hi'⟩
+    · exact ⟨noArrImm_regionLprogCopy _ _ _ _ i hi', shapeB_regionLprogCopy _ _ _ _ i hi'⟩
+  have hfa := FrameNoFaAllocSplit.faB_bodyNamesI_printed_split fname (fieldAbi k n)
+    (legalizeRegion q') hEx hcf hr0 hfd hts' ex hP hnil hb
   exact regionCoStage_ne_physImgB_split fname (fieldAbi k n) (legalizeRegion q') hEx hcf hσ hr0
-    hfd hts' hnd ex hacc harr hne hP hb fname (hS _ q q' r0 P cert b fd0 hq hq' hr0 hP hb hfd)
+    hfd hts' hnd ex hacc harr hne hP hnil hb hfa fname
+    (hS _ q q' r0 P cert b fd0 hq hq' hr0 hP hb hfd)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImg

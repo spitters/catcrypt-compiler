@@ -17,16 +17,16 @@ result copy have no `ZEROARR` and no `STOREIMM` (the hypothesis of
 `RegionPhysImgArg.noArrImm_regionAllocBody`, which the completeness domains discharge) has
 no zeroing, so it has no frame root.
 
-## Main definitions
-
-* `zeroRoot?`, `firstByName`, `frameRootsOf`: the frame roots of a code.
+The frame roots are those of the allocation stage (`zeroRoot?`, `frameRootsOf` of the region
+back half).
 
 ## Main results
 
-* `frameRootsOf_eq_nil`: a code whose zeroings zero excluded names has no frame root.
 * `frameRootsOf_nil_of_noArrImm`: a code without `ZEROARR` has no frame root.
 * `noArrImm_regionAllocCode`, `frameRootsOf_regionAllocCode`: the code given to the
   allocation has no zeroing and no frame root.
+* `noFrameRootsC_of`: the hypothesis `NoFrameRootsC` from the absence of zeroings in the
+  code of the webs of every export.
 -/
 
 @[expose] public section
@@ -44,38 +44,6 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightRoute (zeroFirstB
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgArg
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapAlign
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapDom
-
-/-- The zeroed root of one instruction: the destination `r` of a zeroing
-    `ZEROARR [r] [n, w]` with its length `n`. -/
-def zeroRoot? (i : LinstrRM) : Option (String × Nat) :=
-  match i.1 with
-  | .Lopn [.reg d] o (.imm n :: _) => if o = "ZEROARR" then some (d, n) else none
-  | _ => none
-
-/-- The first entry of each name of a list of pairs. -/
-def firstByName (ps : List (String × Nat)) : List (String × Nat) :=
-  ps.foldl (fun acc p => if acc.any (·.1 == p.1) then acc else acc ++ [p]) []
-
-/-- **The frame roots of a code**: the destinations `r` of the zeroings of the code, with
-    their lengths, that are none of the names `ex` and whose first mention in the code is
-    their zeroing (`zeroFirstB`), one entry per name. -/
-def frameRootsOf (ex : List String) (code : List LinstrRM) : List (String × Nat) :=
-  firstByName (code.filterMap fun i => (zeroRoot? i).bind fun p =>
-    if !ex.contains p.1 && zeroFirstB p.1 code then some p else none)
-
-/-- **A code whose zeroings zero the names `ex` has no frame root.** -/
-theorem frameRootsOf_eq_nil {ex : List String} {code : List LinstrRM}
-    (h : ∀ i ∈ code, ∀ p, zeroRoot? i = some p → p.1 ∈ ex) : frameRootsOf ex code = [] := by
-  have hnil : (code.filterMap fun i => (zeroRoot? i).bind fun p =>
-      if !ex.contains p.1 && zeroFirstB p.1 code then some p else none) = [] := by
-    rw [List.filterMap_eq_nil_iff]
-    intro i hi
-    cases hz : zeroRoot? i with
-    | none => rfl
-    | some p => simp [h i hi p hz]
-  unfold frameRootsOf
-  rw [hnil]
-  rfl
 
 /-- An instruction without `ZEROARR` and `STOREIMM` zeroes no root. -/
 theorem zeroRoot?_of_noArrImm {i : LinstrRM} (h : NoArrImm i.1) : zeroRoot? i = none := by
@@ -113,5 +81,18 @@ theorem frameRootsOf_regionAllocCode (ex : List String) (a : AbiNames) {ts : Lis
     frameRootsOf ex (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
       (resAliasOf none (some a.outArg) ts r.res)) = [] :=
   frameRootsOf_nil_of_noArrImm ex (noArrImm_regionAllocCode a r hC)
+
+/-- **The hypothesis `NoFrameRootsC` of the allocation without a callee** holds when, at every
+    export of the program, the code of its webs and its result copy have no `ZEROARR`, no
+    `STOREIMM` and the shape `ShapeB`. -/
+theorem noFrameRootsC_of (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    (p : NFProg jasminDialect Γ ts) (ex : List String)
+    (h : ∀ r0, exportR Γ.length a.fname p Γ.length 0 = some r0 →
+      ∀ i ∈ (regionWebsAt ex none r0).code
+          ++ regionLprogCopy a none ts (regionWebsAt ex none r0).code
+            (regionWebsAt ex none r0).res,
+        NoArrImm i.1 ∧ ShapeB i.1) :
+    NoFrameRootsC a p ex :=
+  fun r0 hr => frameRootsOf_regionAllocCode _ a _ (h r0 hr)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil

@@ -217,16 +217,16 @@ theorem emptiedEntry_getArr {σ : AbiLayout} {nm : String → String}
     ∃ arr, (emptiedEntry σ ps R body sa).getArr (renOf ps A) 64 n = some arr
       ∧ ∀ j (hj : j < n), read64 sa.mem (cellAt (abiBase (abiReg σ) sa A) j) = arr ⟨j, hj⟩ := by
   obtain ⟨-, hrel, -⟩ := renImage_entry hg hU sa hreg ""
-  have hq' : slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)) q = some (renOf ps A, n) := by
-    simp [slotArrC, slotRen, hq, hA]
+  have hq' : slotArrC R (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf ps)) q
+      = some (renOf ps A, n) := by
+    simp [slotArrC, slotRen, slotArrR_of_not_fa (slotArrOf_not_fa q A n hq), hq, hA]
   obtain ⟨arr, h1, h2⟩ := hrel.cells q (renOf ps A) n hq'
   have hun : unren ps (renOf ps A) = A := by
     obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some hq
     exact hU j (List.getElem?_eq_some_iff.mp hj).1
   refine ⟨arr, h1, fun j hj => ?_⟩
   have h3 := h2 j hj
-  simp only [baseR, hun] at h3
-  exact h3
+  rwa [baseRF_slotArrOf hq hun] at h3
 
 /-! ## 2b. The cells of a cell array without a cell store -/
 
@@ -237,10 +237,11 @@ def cellNamesOf (A : String) (n : Nat) : List String :=
 /-- **The cell check of a cell array**: the printed body `body` passes the gate of its image
     simulation `regionImgB` with the cell names of `(A, n)` observed beside `outs`, and no
     instruction of the image of its cell body writes a cell name of `(A, n)` (`regKeepB`),
-    at the slot map `slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))` of `renImageB`. -/
+    at the slot map `slotArrC R (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf ps))` of
+    `renImageB`. -/
 def cellKeepB (σ : AbiLayout) (nm : String → String) (ps : List (String × String))
     (R : Slots) (outs : List String) (body : Lcmd) (A : String) (n : Nat) : Bool :=
-  let sl := slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))
+  let sl := slotArrC R (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf ps))
   regionImgB sl R (outs ++ cellNamesOf A n) body
     && (virtImg sl (cellBody sl body)).all fun i => (cellNamesOf A n).all fun q => regKeepB q i
 
@@ -269,17 +270,19 @@ theorem renImage_cellKeep {σ : AbiLayout} {nm : String → String} {ps : List (
   simp only [cellKeepB, Bool.and_eq_true, List.all_eq_true] at hk
   obtain ⟨himg, hkeep⟩ := hk
   have E := entryB_spec hent sa
+  obtain ⟨hN, hpos, -⟩ := cellsFrameB_spec hN
   have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
   have hred : ∀ A j, cellIdx R (memName A (8 * j)) = some (A, j) →
       Ascent.AddrMem.Disjoint8 (X86Backend.DecodePrintedAddr.redW
-        (X86Backend.DecodePrintedCFG.frameRsp body sa)) (cellAt (baseR σ sa ps A) j) := by
+        (X86Backend.DecodePrintedCFG.frameRsp body sa))
+        (cellAt (FrameSlotMap.baseRF σ sa ps body A) j) := by
     intro A j hc
     obtain ⟨n, hn, hj, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hc
     have hk : X86Backend.DecodeGenMem.regK (rsOf σ) (unren ps A) j := by
       unfold X86Backend.DecodeGenMem.regK
       rw [(hlen _ hn).1]
       exact hj
-    rw [redW_frameRsp]
+    rw [baseRF_of_regLen (hlen _ hn).1 (by omega), redW_frameRsp]
     have h2 := X86Backend.ImageAddrFrame.frameOkB_red hfr
     exact X86Backend.DecodeGenNode.frameSep_of_regions E.rs hreg (unren ps A) j hk _ h2.1 h2.2
   have hok := X86Backend.IdxInvCheck.runIdxOk_of_idxInvCheckB hidx fn
@@ -289,12 +292,14 @@ theorem renImage_cellKeep {σ : AbiLayout} {nm : String → String} {ps : List (
   obtain ⟨f', t', hr', -⟩ :=
     X86Backend.OwnedLprogTVChecked.ownedCheckMC_sound hck fn _ t rfl rfl fuel hck'
   obtain ⟨prog, sa', s', hdec, hh, -, -, hslots, -, hm', -⟩ :=
-    regionImg_sim (σ := σ) (base := baseR σ sa ps) hphys himg hsep N.gp N.body hred fn f' _ t'
-      rfl hrel hr'
+    regionImg_sim (σ := σ) (base := FrameSlotMap.baseRF σ sa ps body) hphys himg hsep N.gp
+      N.body hred fn f' _ t' rfl hrel hr'
   refine ⟨prog, sa', hdec, hh, fun j hj => ?_⟩
   have hc := X86Backend.ImageStraightCells.cellIdx_memName N.dist hA hj
-  have hfc : frameC (baseR σ sa ps) R (frameE body sa) (memName A (8 * j))
-      = some (cellAt (baseR σ sa ps A) j) := by
+  have hb : FrameSlotMap.baseRF σ sa ps body A = baseR σ sa ps A :=
+    baseRF_of_regLen (hlen _ hA).1 (hpos _ hA)
+  have hfc : frameC (FrameSlotMap.baseRF σ sa ps body) R (frameE body sa) (memName A (8 * j))
+      = some (cellAt (FrameSlotMap.baseRF σ sa ps body A) j) := by
     simp only [frameC, hc]
   have hmemC : memName A (8 * j) ∈ cellNamesOf A n :=
     List.mem_map.2 ⟨j, List.mem_range.2 hj, rfl⟩
@@ -305,11 +310,12 @@ theorem renImage_cellKeep {σ : AbiLayout} {nm : String → String} {ps : List (
     (JasminLsemMemChecked.lsemFuelMemF_of_checked _ f' _ t' hr')
   have h3 := hrel.slots _ _ hfc
   rw [X86Backend.ImageAddrSim.frameVal_of_not_fa (not_fa_of_regionImgB himg _ hmem)] at h3
-  have h4 : read64 s'.mem (cellAt (baseR σ sa ps A) j)
-      = read64 sa.mem (cellAt (baseR σ sa ps A) j) := by
+  have h4 : read64 s'.mem (cellAt (FrameSlotMap.baseRF σ sa ps body A) j)
+      = read64 sa.mem (cellAt (FrameSlotMap.baseRF σ sa ps body A) j) := by
     have h5 := h1.symm.trans (h2.trans h3)
     simpa [entryA] using h5
   have hr := X86Backend.DecodePrintedAddr.read64_eq_of_agree hm' (hred A j hc)
+  rw [hb] at h4 hr
   simp only [baseR] at h4 hr
   rw [← hr, h4]
 

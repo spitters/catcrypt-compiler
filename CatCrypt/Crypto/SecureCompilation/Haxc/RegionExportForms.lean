@@ -1052,15 +1052,15 @@ theorem formB_regionWebsAt {nArgs : Nat} {fn : String} {Γ : Ctxt jasminDialect}
 /-- **The event check is its check on traced runs** on every code in `FormB`: at every printed
     body, result type and certificate, `regionLeakB` is its fifth conjunct, the check
     `ownedCheckML` of the reference `d.ref` of the parts `d := regionCoParts` against the image
-    of the cell body of the printed body at the slot map `regionSl σ nm d`. -/
+    of the cell body of the printed body at the slot map `regionSl σ nm body d`. -/
 theorem regionLeakB_eq_ownedCheckML {r : Exported} (hr : ∀ i ∈ r.code, FormB i)
     (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy)
     (cert : List (String × String)) :
     regionLeakB σ nm body t r.code r.res cert
       = ownedCheckML (regionCoParts σ nm body t r.code r.res cert).outs
           (regionCoParts σ nm body t r.code r.res cert).ref
-          (virtImg (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-            (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body)) := by
+          (virtImg (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+            (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body)) := by
   have h := regionLeakB_four hr σ nm body t cert
   simp only [regionLeakB, h, Bool.true_and]
 
@@ -1073,12 +1073,12 @@ theorem regionCtB_eq {r : Exported} (hr : ∀ i ∈ r.code, FormB i)
     regionCtB σ nm body t r.code r.res cert
       = (ownedCheckML (regionCoParts σ nm body t r.code r.res cert).outs
           (regionCoParts σ nm body t r.code r.res cert).ref
-          (virtImg (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-            (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body))
+          (virtImg (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+            (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body))
         && printedAddrWB body
         && imgGateCW (frameMarkC (regionCoParts σ nm body t r.code r.res cert).cells body)
-          (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert))
-          (cellBody (regionSl σ nm (regionCoParts σ nm body t r.code r.res cert)) body)) := by
+          (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert))
+          (cellBody (regionSl σ nm body (regionCoParts σ nm body t r.code r.res cert)) body)) := by
   rw [regionCtB, regionLeakB_eq_ownedCheckML hr]
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionExportForms

@@ -688,21 +688,21 @@ theorem regionBack_linked_keep {σ : AbiLayout} {a : AbiNames}
   have hcells : d.cells = [] := List.isEmpty_iff.mp hce
   rw [hcells] at himg
   simp only [renImageB, X86Backend.ImageAddrRouteW.slotArrC_nil, Bool.and_eq_true] at himg
-  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hphys⟩, himgT⟩, hfrok⟩, hent⟩, -⟩, -⟩ := himg
+  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hphys⟩, himgT⟩, hfrok⟩, hent⟩, hCF⟩, -⟩ := himg
   obtain ⟨-, -, hcls, hgate⟩ := calleeImgBT_some himgT
-  have hcellsE : d.cells = regionCells σ exportReg d.ps b (d.fused.drop d.pre.length) := by
-    rw [← hd]; rfl
+  -- The frame arrays: their renaming and the width of the frame range.
+  obtain ⟨-, -, hUfa, hspan⟩ := cellsFrameB_spec hCF
+  -- At no cell array the cell body is the body, at the slot map with frame arrays.
   have hcb0 : X86Backend.ImageAddrCells.cellBody
-      (X86Backend.ImageAddrRoute.slotRen (X86Backend.ImageAddrRoute.slotArrOf σ exportReg)
+      (X86Backend.ImageAddrRoute.slotRen (FrameSlotMap.slotArrR σ exportReg b)
         (VIR.JasminLsemRenameLoop.renOf d.ps)) b = b :=
-    RegionLinkCall.cellBody_of_cellArrsOf_nil _
-      (RegionLinkCall.cellArrsOf_nil_of_regionCells_nil (hcellsE ▸ hcells))
+    RegionLinkCall.cellBody_of_cellAccB_nil (RegionLinkCall.calleeImgBT_cellAccB himgT)
   rw [hcb0] at hphys hrelF
   have hfm : X86Backend.ImageStraightCells.frameMarkC [] b
       = X86Backend.ImageAddrFrame.frameMark (X86Backend.ImageAddrFrame.frameNames b) := rfl
   rw [hcb0, hfm] at hgate
   generalize hsl : X86Backend.ImageAddrRoute.slotRen
-    (X86Backend.ImageAddrRoute.slotArrOf σ exportReg)
+    (FrameSlotMap.slotArrR σ exportReg b)
     (VIR.JasminLsemRenameLoop.renOf d.ps) = sl at hcb hphys hgate hsep hrelF
   generalize hrsp : X86Backend.DecodePrintedCFG.frameRsp b sa = rsp at hsep hacorr
   -- The checks of the calling body.
@@ -755,24 +755,41 @@ theorem regionBack_linked_keep {σ : AbiLayout} {a : AbiNames}
   have hU : ∀ j, j < σ.args.length → X86Backend.ImageAddrRoute.unren d.ps
       (VIR.JasminLsemRenameLoop.renOf d.ps (argName j)) = argName j :=
     fun j hj => (RF.unr j hj).2
-  have hS0 := X86Backend.CalleeStackRoom.callerSep_of_regions E.rs hreg hok.stackRoom
-    hok.frameNonneg (slotArr := X86Backend.ImageAddrRoute.slotArrOf σ exportReg) E.len
+  obtain ⟨S1, S2, S3⟩ := FrameSlotMap.slotArrR_sepHyps (nm := exportReg) hent sa
+  have hun : ∀ q A n, FrameSlotMap.slotArrR σ exportReg b q = some (A, n) →
+      X86Backend.ImageAddrRoute.unren d.ps (VIR.JasminLsemRenameLoop.renOf d.ps A) = A := by
+    intro q A n hq
+    rcases FrameSlotMap.slotArrR_cases hq with ⟨h0, -⟩ | ⟨rfl, hqb, o, hp⟩
+    · obtain ⟨i, ai, hi, -, rfl, -⟩ := X86Backend.ImageAddrRoute.slotArrOf_some h0
+      exact hU i (List.getElem?_eq_some_iff.mp hi).1
+    · exact hUfa _ (FrameSlotMap.mem_faSlotsOf hqb hp)
+  have hS0 := X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk E.rs hreg hspan
+    hok.stackRoom (frameNonnegFB_of_frameNonnegB hok.frameNonneg) hfrok
+    (slotArr := FrameSlotMap.slotArrR σ exportReg b)
+    (base := X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa)
+    (fun q A n hq hf => ⟨(S1 q A n hq hf).1, (S1 q A n hq hf).2.2⟩)
+    (fun q A n hq hf => by
+      obtain ⟨hA, hp, hb⟩ := S3 q A n hq hf
+      obtain ⟨a, ha⟩ := S2 q A n hq
+      exact ⟨hA, hp, a, ha, hb a ha⟩)
   have hS : X86Backend.ImageAddrCall.CallerSep (X86Backend.ImageAddrRoute.frameE b sa) sl
-      (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) rsp T'.frame := by
+      (FrameSlotMap.baseRF σ sa d.ps b) rsp T'.frame := by
     subst hrsp hsl
     refine ⟨hS0.frames, fun q' A' n j hq hj x hx => ?_⟩
     obtain ⟨A, hA, rfl⟩ := X86Backend.ImageAddrRoute.slotRen_some hq
-    obtain ⟨i, ai, hi, -, rfl, -⟩ := X86Backend.ImageAddrRoute.slotArrOf_some hA
-    simp only [X86Backend.ImageAddrRouteW.baseR,
-      hU i (List.getElem?_eq_some_iff.mp hi).1] at hx
-    exact hS0.cells q' _ n j hA hj x hx
+    have hb : FrameSlotMap.baseRF σ sa d.ps b (VIR.JasminLsemRenameLoop.renOf d.ps A)
+        = X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa
+          A := by
+      simp only [FrameSlotMap.baseRF, hun q' A n hA]
+    rw [hb] at hx
+    exact hS0.cells q' A n j hA hj x hx
   have hgateW :=
     (RegionLinkCall.imgGateCBW_frameMark b rsp _).trans hgate
   subst hrsp
   have hgateI := X86Backend.ImageAddrCallW.imgGateW_of_imgGateCBW hgateW
   have hOk : ∀ f, X86Backend.ImageAddrCall.CalledIn b f →
       (kind f).Ok (X86Backend.ImageAddrRoute.frameE b sa) sl
-        (X86Backend.ImageAddrRouteW.baseR σ sa d.ps)
+        (FrameSlotMap.baseRF σ sa d.ps b)
         (X86Backend.DecodePrintedCFG.frameRsp b sa) b (siteFn T'.lookup sl b) f T'.frame := by
     rintro f ⟨p, bi, ra, l, hb, hbi⟩
     obtain ⟨c, hc⟩ := hcall hb hbi
@@ -781,10 +798,10 @@ theorem regionBack_linked_keep {σ : AbiLayout} {a : AbiNames}
     exact (hK c hcm).1.ok hsep hgateI hS hparB hok.code hc (CalleeTab.frame_le hcm)
   -- The bytes the simulation writes are bytes of the layout.
   have hMi : X86Backend.ImageAddrStore.imgStores (X86Backend.ImageAddrRoute.frameE b sa) sl
-      (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) ⊆ layoutMem σ sa := by
+      (FrameSlotMap.baseRF σ sa d.ps b) ⊆ layoutMem σ sa := by
     have h1 := imgStores_export (R := []) (ps := d.ps) hfrok E
-      (fun _ h => absurd h List.not_mem_nil) hU
-    have hf0 : X86Backend.ImageStraightCells.frameC (X86Backend.ImageAddrRouteW.baseR σ sa d.ps)
+      (fun _ h => absurd h List.not_mem_nil) hU hUfa
+    have hf0 : X86Backend.ImageStraightCells.frameC (FrameSlotMap.baseRF σ sa d.ps b)
         [] (X86Backend.ImageAddrRoute.frameE b sa) = X86Backend.ImageAddrRoute.frameE b sa := rfl
     rw [hf0, X86Backend.ImageAddrRouteW.slotArrC_nil, hsl] at h1
     exact h1

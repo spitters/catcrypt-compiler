@@ -273,9 +273,9 @@ structure FieldDomOpen : Prop where
     X86Backend.OwnedTVLeak.ownedCheckML (regionCoParts σ exportReg b t r.code r.res cert).outs
       (regionCoParts σ exportReg b t r.code r.res cert).ref
       (JasminLsemAddrImage.virtImg
-        (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert))
+        (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert))
         (X86Backend.ImageAddrCells.cellBody
-          (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert)) b)) = true
+          (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert)) b)) = true
 
 /-! ## 3. The gates on the bounded field domain -/
 
@@ -322,7 +322,7 @@ theorem fieldDom_frameOkB (h : fieldDomB'' e σ = true) (hB : FieldBody e σ fna
 theorem regionImgB_of_regionCoStage_eq_none {nm : String → String} {code : List LinstrRM}
     {res : List LOperand} {fn : String}
     (h : regionCoStage σ nm b t code res cert none fn = none) :
-    regionImgB (regionSl σ nm (regionCoParts σ nm b t code res cert))
+    regionImgB (regionSl σ nm b (regionCoParts σ nm b t code res cert))
       (regionCoParts σ nm b t code res cert).cells
       ((regionCoParts σ nm b t code res cert).outs
         ++ (regionCoParts σ nm b t code res cert).cellOuts) b = true := by
@@ -385,9 +385,9 @@ theorem fieldDom_imgGateCW_open (O : FieldDomOpen) (h : fieldDomB'' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     imgGateCW (X86Backend.ImageStraightCells.frameMarkC
         (regionCoParts σ exportReg b t r.code r.res cert).cells b)
-      (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert))
+      (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert))
       (X86Backend.ImageAddrCells.cellBody
-        (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert)) b)
+        (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert)) b)
       = true := by
   have hI := regionImgCoreB_of_regionImgB
     (regionImgB_of_regionCoStage_eq_none (fieldDom_regionCoStage_open O h hB))

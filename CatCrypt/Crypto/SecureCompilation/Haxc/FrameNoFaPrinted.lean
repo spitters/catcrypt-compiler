@@ -763,18 +763,20 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR)
     `slotArrOf`.** For the allocated program `P` of `regionLprogC` without a callee, at a
     result other than one register and an export `r` that the webs pass leaves unchanged, and
     the first body `b` of its printed program, `slotArrR σ nm b = slotArrOf σ nm` when the
-    allocated function `regionAllocFn` has no frame-array name. -/
+    program has no frame roots and the allocated function `regionAllocFn` has no frame-array
+    name. -/
 theorem slotArrR_printed (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) {r : Exported} {fd0 : Lfundef}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r)
     (hfd : exportRLfundef a.fname p = some fd0) (hts : ∀ w, ts ≠ [.reg w])
     (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC a p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC a p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b)
     (hA : ∀ j ∈ (regionAllocFn a ts r fd0).lfd_body, NoFaI j)
     (σ : AbiLayout) (nm : String → String) :
     slotArrR σ nm b = slotArrOf σ nm := by
-  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs a p ex hr hfd hts hP
+  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs a p ex hr hfd hts hP hnil
   rw [regionWebsAt_none, hwe] at hP0
   rw [firstBody_printedLprog_regionPostFuse hP0, Option.some.injEq] at hb
   subst hb

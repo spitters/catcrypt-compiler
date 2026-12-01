@@ -300,7 +300,9 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
     `RegionPhysImgArg.physImgB_regionExport_words`, under the bound `hsize` on the names of
     the allocator input: `RegionPhysImgCmp.regionCoStage_ne_physImgB_of_loadCSE` with `hopt`
     and `hhold` from `optSide_regionAllocFn`, at a code the webs pass leaves unchanged
-    (`hwe`, the restriction of that lemma). -/
+    (`hwe`, the restriction of that lemma). The code given to the allocation has no frame root
+    (`hnil`), the printed body names no frame array (`hfa`) and no 64-bit reload of the
+    post-pass body writes a frame-array name (`hf`). -/
 theorem regionCoStage_ne_physImgB_words (fname : String) (σ : AbiLayout) {t : JasminTy}
     (p : NFProg jasminDialect (nfCtx σ) [t]) (hp : regionExportableB p = true)
     (hc : p.callFree = true) (hw : RegionPhysImgArg.arrW64B p = true)
@@ -313,12 +315,16 @@ theorem regionCoStage_ne_physImgB_words (fname : String) (σ : AbiLayout) {t : J
       (regionAllocBody (nfAbiNames fname σ) (nfCtx σ).length [t] r)).length + 1 ≤ vectorBase)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
-    {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String) :
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
+    {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false)
+    (hf : X86Backend.PhysImgSidePass.reloadDstNoFaB
+      (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body) = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
   have h := optSide_regionAllocFn fname σ p hp hc hw hσ hr hzr hts fd0 hnd
     (regionCoParts σ exportReg b t r.code r.res cert).cells
     (regionCoParts σ exportReg b t r.code r.res cert).ps hsize
   RegionPhysImgCmp.regionCoStage_ne_physImgB_of_loadCSE fname σ p hp hc hw hσ hr hzr hfd hts hnd
-    ex hwe hP hb fn h.1 h.2
+    ex hwe hP hnil hb fn hfa h.1 h.2 hf
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgLoad

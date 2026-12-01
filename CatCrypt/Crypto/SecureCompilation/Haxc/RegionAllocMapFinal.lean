@@ -78,16 +78,14 @@ theorem eq_of_renOf_certArgs_keep_of_noVec {σ : AbiLayout} {B : Lcmd} {tbl : Ar
     (hK : certMergeKeep σ arrs X y = true) (hvec : ∀ n, allocName B tbl n ∉ vectorRegNames) :
     y0 = y := by
   unfold certArgs at h
-  rw [renOf_filter_allocCertOf B tbl _ (isArgNameB σ) y0] at h
+  rw [renOf_filter_allocCertOf B tbl _ (fun s => isArgNameB σ s || faB s) y0] at h
   split_ifs at h with hc
-  · exfalso
-    subst h
+  · subst h
     rcases allocName_cases B tbl y0 with h1 | h1 | h1 | h1
     · simp [certMergeKeep, h1] at hK
     · simp [certMergeKeep, h1] at hK
-    · exact hvec y0 h1
-    · rw [h1] at hK
-      simp [certMergeKeep, hc.2] at hK
+    · exact absurd h1 (hvec y0)
+    · exact h1.symm
   · exact h
 
 /-! ## 2. Touches -/
@@ -832,7 +830,8 @@ theorem storeOwnBase_renArr {C : List LinstrRM} {rr : Option (String × String)}
     condition discharged** (`mergeSep_regionLprogC_complete`): `mergeSep_regionLprogC_layout`
     at the export names `nfAbiNames fname σ` of the direct route, the names `compileA` passes
     to `regionBack`, with its hypothesis `hcov` proved by `hcov_regionCoParts`. The
-    hypotheses left are the result types `[t]`, the size bound, that the result buffer of the
+    hypotheses left are the absence of a frame root (`NoFrameRootsC`) and of a frame-array name
+    among the certified names, the result types `[t]`, the size bound, that the result buffer of the
     layout has the length of an array result of type `t` (`hlen`, a consequence of the result
     check `regionResultB` of the gate, `regionResBuf_len_of_regionResultB`), that the stores
     of the exported code followed by its result copy agree with the roots of their bases
@@ -845,7 +844,8 @@ theorem mergeSep_regionLprogC_complete (fname : String) (σ : AbiLayout) {ts : L
     (hcf : p.callFree = true) (hw : RegionPhysImgArg.arrW64B p = true) (ex : List String)
     {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex = some (P, cert))
-    (hσ : RegionAllocMapDom.layoutOkB σ = true) :
+    (hσ : RegionAllocMapDom.layoutOkB σ = true)
+    (hnil : NoFrameRootsC (nfAbiNames fname σ) p ex) :
     ∃ r0 r, exportR (nfCtx σ).length fname p (nfCtx σ).length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (body : Lcmd) (t : JasminTy),
@@ -853,6 +853,7 @@ theorem mergeSep_regionLprogC_complete (fname : String) (σ : AbiLayout) {ts : L
         let d := regionCoParts σ exportReg body t r.code r.res cert none
         let K : String → Prop := fun n => n ∈ allocCertNames B
           ∧ certMergeKeep σ d.arrs (crossNames (d.pre ++ d.ren)) n = true
+        (∀ n ∈ allocCertNames B, faB n = false) →
         ts = [t] →
         numGPRegs + (bodyNames B).length + 1 ≤ vectorBase →
         (∀ D n m, regionResBuf σ exportReg = some (D, n) → t = .stackArr 64 m → m = n) →
@@ -862,17 +863,17 @@ theorem mergeSep_regionLprogC_complete (fname : String) (σ : AbiLayout) {ts : L
             y ≠ allocName B (regionAllocTbl ts B) x) →
         MergeSep d := by
   obtain ⟨r, w, hr, rfl, hM⟩ :=
-    RegionAllocMapDom.mergeSep_regionLprogC_layout (nfAbiNames fname σ) σ p hp hcf ex hP hσ
-  obtain ⟨r1, w1, hr1, rfl, hcert⟩ := regionLprogC_cert (nfAbiNames fname σ) p ex hP
+    RegionAllocMapDom.mergeSep_regionLprogC_layout (nfAbiNames fname σ) σ p hp hcf ex hP hσ hnil
+  obtain ⟨r1, w1, hr1, rfl, hcert⟩ := regionLprogC_cert (nfAbiNames fname σ) p ex hP hnil
   obtain ⟨r2, w2, hr2, rfl, hE⟩ :=
-    RegionAllocMapLive.entry_regionLprogC (nfAbiNames fname σ) p hp hcf ex hP
+    RegionAllocMapLive.entry_regionLprogC (nfAbiNames fname σ) p hp hcf ex hP hnil
   obtain rfl : r1 = r := Option.some.inj (hr1.symm.trans hr)
   obtain rfl : r2 = r1 := Option.some.inj (hr2.symm.trans hr1)
   refine ⟨r2, _, hr, rfl, ?_⟩
   have hX : RegionExp fname p ex (regionWebsAt ex none r2) := regionExp_webs ex hr
   generalize regionWebsAt ex none r2 = r2 at hX hE hcert hM ⊢
   intro body t
-  intro B d K hts hsize hlen hal hnp
+  intro B d K hfa hts hsize hlen hal hnp
   subst hts
   subst hcert
   have hst : ∀ i ∈ allocCo (nfAbiNames fname σ) t r2.code r2.res, StoreOwnBase i.1 :=
@@ -938,9 +939,9 @@ theorem mergeSep_regionLprogC_complete (fname : String) (σ : AbiLayout) {ts : L
   have hvec :=
     ((RegionAllocMapDom.regionAllocBody_dom (nfAbiNames fname σ) p hp hcf hX).2.2 hsize).1
   have hent := hE σ exportReg body t hRA hArg (RegionAllocMapDom.nfCtx_length σ).le
-    (fun n _ => hvec n) (fun i hi => (hX.mnemDom hp hcf i hi).1)
+    (fun n _ => hvec n) hfa (fun i hi => (hX.mnemDom hp hcf i hi).1)
     (fun i hi => (hX.mnemDom hp hcf i hi).2.1) rfl
-  exact hM body t rfl hsize
+  exact hM body t hfa rfl hsize
     (hcov_regionCoParts σ exportReg (nfAbiNames fname σ) (nfCtx σ).length r2 body t hRA hout
       hcopy hrr hshape hco
       hcanon hcall hvec hent) hnp

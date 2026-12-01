@@ -550,7 +550,8 @@ theorem noFa_regionAllocFn (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
 
 /-- **The slot map with frame arrays at the first printed body of the region route is
     `slotArrOf`.** For the allocated program `P` of `regionLprogC` without a callee, of a
-    program without `call` that passes `regionExportableB`, at a result other than one
+    program without `call` and without frame roots that passes `regionExportableB`, at a
+    result other than one
     register, names whose argument registers are no frame-array names and an export `r` that
     the webs pass leaves unchanged, and the first body `b` of its printed program,
     `slotArrR σ nm b = slotArrOf σ nm`. -/
@@ -562,10 +563,11 @@ theorem slotArrR_printed' (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List Ja
     (hwe : regionWebs ex r = r) (habi : ∀ x ∈ a.abiArgs, faB x = false)
     {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC a p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC a p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b)
     (σ : AbiLayout) (nm : String → String) :
     slotArrR σ nm b = slotArrOf σ nm :=
-  FrameNoFaPrinted.slotArrR_printed a p ex hr hfd hts hwe hP hb
+  FrameNoFaPrinted.slotArrR_printed a p ex hr hfd hts hwe hP hnil hb
     (noFa_regionAllocFn a p hp hc hr hts fd0 habi) σ nm
 
 /-- **An export register name is no frame-array name**: `exportReg` upper-cases every
@@ -615,10 +617,11 @@ theorem slotArrR_printed'' (fname : String) (σ0 : AbiLayout) {Γ : Ctxt jasminD
     (hfd : exportRLfundef (nfAbiNames fname σ0).fname p = some fd0) (hts : ∀ w, ts ≠ [.reg w])
     (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ0) p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ0) p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b)
     (σ : AbiLayout) (nm : String → String) :
     slotArrR σ nm b = slotArrOf σ nm :=
-  slotArrR_printed' _ p hp hc ex hr hfd hts hwe (faB_abiArgs_nfAbiNames fname σ0) hP hb σ nm
+  slotArrR_printed' _ p hp hc ex hr hfd hts hwe (faB_abiArgs_nfAbiNames fname σ0) hP hnil hb σ nm
 
 end Route
 

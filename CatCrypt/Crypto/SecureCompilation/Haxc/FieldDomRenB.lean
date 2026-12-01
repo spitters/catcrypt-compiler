@@ -5,6 +5,8 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomChainField
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapFinal
+import CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil
+import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocNoFa
 import CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCertInj
 
 /-!
@@ -971,7 +973,43 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
   have hX : RegionExp fname (legalizeRegion q') (regionWebsEx σ exportReg) r := by
     rw [hr]
     exact regionExp_webs _ hr0
-  obtain ⟨r1, r2, hr1, hr2, hcert⟩ := regionLprogC_cert (nfAbiNames fname σ) _ _ hP
+  have hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) (legalizeRegion q')
+      (regionWebsEx σ exportReg) := by
+    refine FrameRootsNil.noFrameRootsC_of _ _ _ fun r0' hr0' => ?_
+    rw [show r0' = r0 from Option.some.inj (hr0'.symm.trans hr0)]
+    obtain ⟨x, -, -, -, hE, -⟩ := loadsChain_export_class (fn := fname) hL le_rfl hr0
+    have hI := RegionPhysImgArg.exportR_immCode_copy (nfAbiNames fname σ) _ hcf hr0
+    have hP0 : ∀ i ∈ r0.code,
+        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
+      intro i hi
+      obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hi
+      have hp := (hE k i hk).1
+      have hm := hI i (List.mem_append_left _ hi)
+      refine ⟨fun ds o ss he => ⟨?_, ?_⟩,
+        (RegionAllocMapDom.exportR_mnemDom _ _ _ hEx hcf _ _ _ hr0 i hi).2.2⟩
+      · rintro rfl
+        obtain ⟨_, _, _, _, _, rfl⟩ := hm.1 ds ss he
+        exact absurd hp id
+      · rintro rfl
+        obtain ⟨_, _, _, _, _, _, rfl⟩ := hm.2 ds ss he
+        exact absurd hp id
+    have hW : ∀ i ∈ (regionWebsAt (regionWebsEx σ exportReg) none r0).code,
+        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
+      rcases regionWebsAt_cases (regionWebsEx σ exportReg) r0 with he | ⟨tab, L, -, he⟩ <;>
+        rw [he]
+      · exact hP0
+      · exact X86Backend.ArrWebs.forall_mem_webRen
+          (P := fun i => RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1)
+          (fun ρ i hi => ⟨fun ds o ss he => by
+              obtain ⟨ds0, ss0, hj, -⟩ := RegionPhysImgArg.renArr_lopn ρ he
+              exact hi.1 ds0 o ss0 hj,
+            RegionAllocMapDom.shapeB_renArr ρ hi.2⟩) _ _ hP0
+    intro i hi
+    rcases List.mem_append.mp hi with hi | hi
+    · exact hW i hi
+    · exact ⟨RegionPhysImgArg.noArrImm_regionLprogCopy _ _ _ _ i hi,
+        RegionAllocMapDom.shapeB_regionLprogCopy _ _ _ _ i hi⟩
+  obtain ⟨r1, r2, hr1, hr2, hcert⟩ := regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
   rw [← hr] at hr2
   subst r2
@@ -1031,6 +1069,10 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
       le_rfl le_rfl
     exact allocName_ne_of_liveAt_noVec hc hv (List.mem_filter.mp h₁).1
       (List.mem_filter.mp h₂).1 hne hl₁ hl₂ he
+  have hfaN : ∀ n ∈ allocCertNames (regionAllocBody (nfAbiNames fname σ)
+      ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r), faB n = false :=
+    RegionAllocNoFa.faB_allocCertNames_of_regionExp (nfAbiNames fname σ) hX hEx hcf
+      (RegionAllocNoFa.hf_outArg_nfAbiNames fname σ)
   have hpairs : ∀ p ∈ certArgs σ (allocCertOf (regionAllocBody (nfAbiNames fname σ)
         ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r)
         (regionAllocTbl [NarrowWords.wideTy t0] (regionAllocBody (nfAbiNames fname σ)
@@ -1046,7 +1088,7 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
     obtain ⟨hp1, hp2⟩ := List.mem_filter.mp hp
     obtain ⟨n, m⟩ := p
     obtain ⟨hn, rfl⟩ := mem_allocCertOf.mp hp1
-    exact ⟨hn, hp2, rfl⟩
+    exact ⟨hn, by simpa [hfaN n hn] using hp2, rfl⟩
   have hphys : ∀ p ∈ certArgs σ (allocCertOf (regionAllocBody (nfAbiNames fname σ)
         ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r)
         (regionAllocTbl [NarrowWords.wideTy t0] (regionAllocBody (nfAbiNames fname σ)
@@ -1132,7 +1174,9 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
                 ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r)) n) := by
       unfold certArgs allocCertOf
       rw [List.filter_map]
-      rfl
+      congr 1
+      refine List.filter_congr fun n hn => ?_
+      simp [hfaN n hn]
     show (List.map Prod.snd (certArgs σ _)).Nodup
     rw [hl, List.map_map]
     refine List.Nodup.map_on (fun x hx y hy he => hinj x (List.mem_filter.mp hx).1 y
@@ -1145,7 +1189,8 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
   · obtain ⟨h1, h2, h3⟩ := hpairs p hp
     show renOf (certArgs σ _) p.1 = p.2
     unfold certArgs
-    rw [renOf_filter_allocCertOf, ite_eq_left ⟨h1, h2⟩, h3]
+    rw [renOf_filter_allocCertOf (P := fun s => isArgNameB σ s || faB s),
+      ite_eq_left ⟨h1, by rw [h2, Bool.true_or]⟩, h3]
   · obtain ⟨hp2, -⟩ := hphys p hp
     rcases hnames _ hm with h0 | h0
     · exact hp2.ne_empty h0

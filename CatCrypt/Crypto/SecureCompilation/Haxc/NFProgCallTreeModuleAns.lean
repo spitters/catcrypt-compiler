@@ -109,6 +109,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvent (IsCallEv AllEvT
   ins_scalar_of_arrArgs)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody (imgOf)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsBack (callEvent)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBack (BackRE)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns (BackRAA)
@@ -211,7 +212,8 @@ theorem ruttF_regionRef_wordA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
       = true := by
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
     rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
+  have hsi := callSymsB_callImg
+    (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
     hok.callSites hsymB
   have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
     (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
@@ -230,7 +232,7 @@ theorem ruttF_regionRef_wordA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
     exact hfT
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hs
   obtain ⟨⟨r', hr'⟩, haa, hgp⟩ := hword c (CalleeTab.lookup_spec hc).1
-  have hsite : siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q
+  have hsite : siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q
       = (c.resReg, c.args) := by
     rw [siteFn_of_callSym (callSymAt_eq_some.mpr ⟨bi, ra, l, hb, hbi⟩) hc,
       calleeSiteAt_of_reg hr' haa]

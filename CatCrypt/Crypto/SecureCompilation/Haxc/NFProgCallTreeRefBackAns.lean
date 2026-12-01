@@ -84,6 +84,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsBack (callEvent)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody (imgOf)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefCarried (RefUpT noneFail_treeAt)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBack (BackRA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (FinT entryImg
@@ -300,8 +301,8 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
       atPc (singletonProgM fn d.ref) p u →
       ∀ u' q, sim.Q (some p) u u' → sim.site (some p) = some q →
       ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-      ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-          (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b (E q) (goto u' q) sa₁ →
+      ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+          (baseRF σ sa d.ps b) b (E q) (goto u' q) sa₁ →
         ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
         RE ev (callEvent aMachine sym rd (pos q) (tgt f) sA)
         ∧ ∀ a₁ a₂, RA ev (callEvent aMachine sym rd (pos q) (tgt f) sA) a₁ a₂ →
@@ -320,9 +321,9 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
     RefCarriedA Sk RE RA
         (NFProgCallTreeExt.OutRel fun v sA => σ.ResultOf sa sA (denVal t
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
-        (fun r => r = none) (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-        (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) (X86Backend.DecodePrintedCFG.frameRsp b sa) b
-        E X ρ pos tgt sym rd (FinT σ sa d.ps) sim (RefUpT PT fn d.ref G Post)
+        (fun r => r = none) (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+        (baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa) b
+        E X ρ pos tgt sym rd (FinT σ b sa d.ps) sim (RefUpT PT fn d.ref G Post)
       ∧ RefUpT PT fn d.ref G Post (treeAt pureReader eventEnv fuel p V) none
         (entryImg σ b sa d.ps fn) := by
   intro Post
@@ -356,15 +357,18 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
   refine ⟨hfn, le_of_eq hpc.symm, fun t' hO sA hF w hw' => ?_⟩
   obtain rfl := Option.some.inj hw'
   refine ⟨sA, rfl, hP sA fun q A n hq => ?_⟩
-  have hq' : slotRen (slotArrOf σ exportReg) (renOf d.ps) q = some (renOf d.ps A, n) := by
-    simp only [slotRen, hq, Option.map_some]
+  have hq' : slotRen (slotArrR σ exportReg b) (renOf d.ps) q = some (renOf d.ps A, n) := by
+    simp only [slotRen, RegionLinkCall.slotArrR_of_slotArrOf hq, Option.map_some]
   obtain ⟨arr, harr, hrd⟩ := hF q _ n hq'
   refine ⟨arr, ?_, fun j hj => ?_⟩
   · rw [← harr]
     exact getArr_of_larr_eq _ _ (by rw [hO.2.1])
   · rw [← hrd j hj]
-    change _ = read64 _ (cellAt (abiBase (abiReg σ) sa (unren d.ps (renOf d.ps A))) j)
+    change _ = read64 _
+      (cellAt (entryBase σ (frameE b sa) sa (unren d.ps (renOf d.ps A))) j)
     rw [hun q A n hq]
+    obtain ⟨i, ai, -, -, rfl, -⟩ := slotArrOf_some hq
+    rw [entryBase_argName]
 
 /-! ## 3. The calling body against the target trees -/
 
@@ -414,8 +418,8 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
           ∀ u' q, Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -451,7 +455,7 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
       = true := by
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
     rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
+  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
     hok.callSites hsymB
   have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
     (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
@@ -500,8 +504,8 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
           ∀ u' q, Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -531,7 +535,7 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
       = true := by
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
     rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
+  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
     hok.callSites hsymB
   have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
     (calleeTab_domEqT hT' hsi)).symm.trans hok.seg

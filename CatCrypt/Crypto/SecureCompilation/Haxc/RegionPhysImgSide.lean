@@ -67,7 +67,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCoalesceCfg (renArr)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit (isAccB sibNameSpill_reloadScratch2)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc (noIdxB idxFreeB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideOpt (GoodOp physExpand_forall)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass (CellOk cellBaseFreeB_iff)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass (CellOk cellBaseFreeB_iff reloadDstNoFaB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgFold (cellBaseFreeB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysAbiShape
@@ -931,7 +931,8 @@ theorem regionAllocFn_lfd_res (a : AbiNames) (ts : List JasminTy) (r : Exported)
     `regionAllocFn` and its result names `res`, at the slot map `sl` of the gate,
     `physImgSideB sl res b0` holds when the optimizer condition holds on every straight run of
     the post-pass body (`hopt`), no 64-bit move of the post-pass body is between two memory
-    names (`hhold`), the re-allocated and legalised body satisfies `noScratchBaseB` (`hcmp`),
+    names (`hhold`), no 64-bit reload of the post-pass body writes a frame-array name (`hf`),
+    the re-allocated and legalised body satisfies `noScratchBaseB` (`hcmp`),
     and every flag-only compare of `b0` with a register first source is tied (`hflag`). The
     site, home, cell-base, high-product and copy conditions on `b0` follow from the export
     (`sideAlloc_regionAllocFn`), the result names are empty, and the conditions on the later
@@ -951,6 +952,8 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
       (optSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
       = true)
+    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
+      = true)
     (hcmp : noScratchBaseB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (twoAddrBody (reallocStage (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_res
         (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)) = true)
@@ -965,7 +968,7 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
     (fuseMulHiBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body true)
   simp only [physImgSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, hopt⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-  · exact copyNoSlotB_postOpt hq hcopy hmul hs hhold
+  · exact copyNoSlotB_postOpt (fun q h => .inl (hq q h)) hcopy hmul hs hhold hf
   · exact cellBaseFreeB_postOpt hcell hs
   · rw [regionAllocFn_lfd_res]; rfl
   · exact flagTiedB_reallocStage _ hflag hs
@@ -974,7 +977,8 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
 
 /-- **The region gate never refuses at its image conjunct under the open side conditions**:
     `RegionPhysImgGate.regionCoStage_ne_physImgB` with `hside` replaced by the hypotheses of
-    `physImgSideB_of_export` at the slot map of the gate. -/
+    `physImgSideB_of_export` at the slot map of the gate, for an allocation without frame
+    roots (`hnil`) and a printed body without frame-array names (`hfa`). -/
 theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t : JasminTy}
     (p : NFProg jasminDialect (nfCtx σ) [t]) (hp : regionExportableB p = true)
     (hc : p.callFree = true) (hw : RegionPhysImgArg.arrW64B p = true)
@@ -985,13 +989,17 @@ theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t :
     (hts : ∀ w, [t] ≠ [.reg w]) (hnd : (σ.args.map fun a => exportReg a.reg).Nodup)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false)
     (hopt : (splitStraightRuns
       (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)).all
       (optSideB (slotArrC (regionCoParts σ exportReg b t r.code r.res cert).cells
         (slotRen (slotArrOf σ exportReg)
           (renOf (regionCoParts σ exportReg b t r.code r.res cert).ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
+      = true)
+    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
       = true)
     (hcmp : noScratchBaseB (slotArrC (regionCoParts σ exportReg b t r.code r.res cert).cells
         (slotRen (slotArrOf σ exportReg)
@@ -1000,7 +1008,8 @@ theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t :
         (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)) = true)
     (hflag : flagTiedB (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
-  regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hb fn
-    (physImgSideB_of_export fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hcmp hflag)
+  regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hnil hb fn hfa
+    (physImgSideB_of_export fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hf hcmp
+      hflag)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSide

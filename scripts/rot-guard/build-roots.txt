@@ -436,8 +436,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
-CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaAlloc
-CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
@@ -796,7 +794,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Bls12381PairingMap
 CatCrypt.Crypto.SecureCompilation.X86Backend.Bn254Fp2AddSubKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.ButterflyBlockComEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeLeafKeep
-CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 CatCrypt.Crypto.SecureCompilation.X86Backend.CellStoreWindowImage
 CatCrypt.Crypto.SecureCompilation.X86Backend.Chacha4WayQrObjectEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.Chacha4WayTransposeObjectEmit
@@ -834,7 +831,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519ScalarmultCovered
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttButterflyProbe
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttLoopEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.FlagClassCmovLowering
-CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrEntry
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameFuelMemFCfg
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrontCTBridge
@@ -847,7 +843,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.HawkNttEmitMain
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxBaseGateKats
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckFrame
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckIsa
-CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrWBack
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImgGateOfLegal
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImpFrontWiden

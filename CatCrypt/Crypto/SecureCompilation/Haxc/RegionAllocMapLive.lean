@@ -651,21 +651,43 @@ theorem regDefs_resCopyCode (src D : String) (m : Nat) :
     rw [h0] at hy
     cases hy
 
-/-- The pairs `certArgs σ cert` fix every export register name: their first components are
-    argument names. -/
+/-- A name whose first character is not `f` is no frame-array name. -/
+theorem faB_of_head_ne {y : String} (h : y.toList.head? ≠ some 'f') : faB y = false := by
+  cases hf : faB y with
+  | false => rfl
+  | true =>
+    have hp := X86Backend.DecodePrintedAddr.hasPrefix_fa_of_faB hf
+    have e : ("fa." : String).toList = ['f', 'a', '.'] := by decide +kernel
+    unfold hasPrefix at hp
+    rw [e] at hp
+    cases hl : y.toList with
+    | nil => rw [hl] at hp; simp at hp
+    | cons c t =>
+      rw [hl] at hp h
+      simp only [List.isPrefixOf, Bool.and_eq_true, beq_iff_eq] at hp
+      exact absurd (by rw [hp.1]; rfl) h
+
+/-- The pairs `certArgs σ cert` fix every name that is no argument name and no frame-array
+    name: their first components are argument names or frame-array names. -/
 theorem renOf_certArgs_of_ne (σ : AbiLayout) (cert : List (String × String))
-    {y : String} (hy : ∀ j, y ≠ argName j) : renOf (certArgs σ cert) y = y := by
+    {y : String} (hy : ∀ j, y ≠ argName j) (hf : faB y = false) :
+    renOf (certArgs σ cert) y = y := by
   apply JasminLsemRenameLoop.renOf_of_not_mem
   intro hm
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hm
   have hb := (List.mem_filter.mp hq).2
-  simp only [isArgNameB, List.any_eq_true, List.mem_range, beq_iff_eq] at hb
-  obtain ⟨j, -, hj⟩ := hb
-  exact hy j hj.symm
+  simp only [isArgNameB, Bool.or_eq_true, List.any_eq_true, List.mem_range,
+    beq_iff_eq] at hb
+  rcases hb with ⟨j, -, hj⟩ | hb
+  · exact hy j hj.symm
+  · rw [hf] at hb
+    cases hb
 
+/-- The pairs `certArgs σ cert` fix every export register name. -/
 theorem renOf_certArgs_of_exportRegName (σ : AbiLayout) (cert : List (String × String))
     {y : String} (hy : ExportRegName y) : renOf (certArgs σ cert) y = y :=
-  renOf_certArgs_of_ne σ cert hy.ne_argName
+  renOf_certArgs_of_ne σ cert hy.ne_argName (faB_of_head_ne (by
+    rcases hy with h | h <;> rw [h] <;> decide))
 
 /-- A hardware register name is not empty and no argument name. -/
 theorem hw_ne {y : String} (hy : isHwRegName y = true) : y ≠ "" ∧ ∀ j, y ≠ argName j := by
@@ -676,6 +698,12 @@ theorem hw_ne {y : String} (hy : isHwRegName y = true) : y ≠ "" ∧ ∀ j, y �
   refine ⟨fun he => h1 (by simp [he]), fun j he => h2 ?_⟩
   rw [he]
   simp [argName, String.toList_append]
+
+/-- A hardware register name is no frame-array name. -/
+theorem hw_not_fa {y : String} (hy : isHwRegName y = true) : faB y = false := by
+  have hall : ∀ z ∈ hwRegNames, z.toList.head? ≠ some 'f' := by
+    decide
+  exact faB_of_head_ne (hall y (by simpa [isHwRegName, List.contains_iff_mem] using hy))
 
 /-- **The register names the reference writes** (`regDefs_regionCoParts_ren`). For exported
     code `code` whose instructions write export register names and contain no shadow
@@ -775,7 +803,7 @@ theorem plainDefs_regionCoParts (σ : AbiLayout) (nm : String → String) (body 
   · exact Or.inl h.plainName
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp h2
     have hw := outs_hw_regionCoParts body t code res cert none hRA y hy
-    have hfx : renOf d.ps y = y := renOf_certArgs_of_ne σ cert (hw_ne hw).2
+    have hfx : renOf d.ps y = y := renOf_certArgs_of_ne σ cert (hw_ne hw).2 (hw_not_fa hw)
     rw [hfx]
     change k - d.pre.length + 1 = d.ren.length at h1
     exact Or.inr ⟨by rw [List.length_append]; omega, hw⟩
@@ -796,7 +824,7 @@ theorem defs_ne_empty_regionCoParts (σ : AbiLayout) (nm : String → String) (b
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp h2
     have hw := outs_hw_regionCoParts body t code res cert none hRA y hy
     have hfx : renOf (regionCoParts σ nm body t code res cert).ps y = y :=
-      renOf_certArgs_of_ne σ cert (hw_ne hw).2
+      renOf_certArgs_of_ne σ cert (hw_ne hw).2 (hw_not_fa hw)
     rw [hfx]
     exact (hw_ne hw).1
 
@@ -824,13 +852,14 @@ theorem renOf_certMerge_allocCertOf_eq_empty {σ : AbiLayout} {arrs X : List Str
     certificate. -/
 theorem empty_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy),
         "" ∉ bodyNames (regionAllocBody a Γ.length ts r) →
         renOf (regionCoParts σ nm body t r.code r.res cert none).tau "" = "" := by
-  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP
+  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP hnil
   refine ⟨r0, _, hr, rfl, fun σ nm body t hB => ?_⟩
   refine (renOf_certMerge_allocCertOf _ _ _ _ _ _ "").trans (ite_eq_right fun h => hB ?_)
   exact (List.mem_filter.mp h.1).1
@@ -844,7 +873,8 @@ theorem empty_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
 theorem defNe_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (hp : regionExportableB p = true)
     (hcf : p.callFree = true) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy),
@@ -852,7 +882,7 @@ theorem defNe_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
         (∀ RA, σ.result = .reg RA → isHwRegName (nm RA) = true) →
         ∀ (k : Nat) (i : LinstrRM), d.pre.length ≤ k → (d.pre ++ d.ren)[k]? = some i →
           ∀ x ∈ regDefs i, renOf d.tau x ≠ "" := by
-  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP
+  obtain ⟨r0, r, hr, rfl, rfl⟩ := regionLprogC_cert a p ex hP hnil
   refine ⟨r0, _, hr, rfl, fun σ nm body t hRA k i hk hi x hx he => ?_⟩
   exact defs_ne_empty_regionCoParts σ nm body t _ _
     ((regionExp_webs ex hr).defsR hp hcf) ((regionExp_webs ex hr).noShadow hp hcf) hRA k i hk
@@ -875,7 +905,10 @@ theorem plainDefs_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Li
         ∀ (k : Nat) (i : LinstrRM), d.pre.length ≤ k → (d.pre ++ d.ren)[k]? = some i →
           ∀ x ∈ regDefs i, PlainName x
             ∨ (k + 1 = (d.pre ++ d.ren).length ∧ isHwRegName x = true) := by
-  obtain ⟨r0, r, hr, rfl, -⟩ := regionLprogC_cert a p ex hP
+  obtain ⟨r0, hr⟩ : ∃ r0, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0 := by
+    cases hr : exportR Γ.length a.fname p Γ.length 0 x86Data with
+    | none => simp [regionLprogC, regionAllocC, hr] at hP
+    | some r0 => exact ⟨r0, rfl⟩
   exact ⟨r0, _, hr, rfl, fun σ nm body t hRA => plainDefs_regionCoParts σ nm body t _ cert
     ((regionExp_webs ex hr).defsR hp hcf) ((regionExp_webs ex hr).noShadow hp hcf) hRA⟩
 
@@ -1141,7 +1174,7 @@ theorem renOf_certMerge_certArgs {σ : AbiLayout} {arrs X : List String} {B : Lc
     renOf (certMerge σ arrs X cert) (renOf (certArgs σ (allocCertOf B tbl)) n)
       = renOf (certArgs σ (allocCertOf B tbl)) n := by
   unfold certArgs
-  rw [renOf_filter_allocCertOf B tbl _ (isArgNameB σ) n]
+  rw [renOf_filter_allocCertOf B tbl _ (fun s => isArgNameB σ s || faB s) n]
   split_ifs
   · exact renOf_certMerge_allocName h hv
   · exact renOf_certMerge_of_isArgNameB h
@@ -1377,8 +1410,9 @@ theorem noTag_regionCoCode (fn : String) {Γ : Ctxt jasminDialect} {ts : List Ja
     `regionCoCode` with its result copies and `ρ` its coalescing renaming. The hypotheses: the
     export names of the result register and of the parameter registers of the layout are
     hardware register names; the layout has at least `Γ.length` parameters; the allocation
-    places no argument name of the layout in a vector register; the exported code has no
-    symbol-base load; every compare of the exported code reads its destination; and the
+    places no argument name of the layout in a vector register; no certified name of `B` is a
+    frame-array name; the code given to the allocation has no frame root; the exported code
+    has no symbol-base load; every compare of the exported code reads its destination; and the
     result types of the program are `[t]`. The names the tagged code reads without a prior
     write are argument names in either namespace (`cert_regionCoCodeS`), whose images under
     `untag ρ` are argument names, which the coalescing renaming fixes
@@ -1389,7 +1423,8 @@ theorem noTag_regionCoCode (fn : String) {Γ : Ctxt jasminDialect} {ts : List Ja
 theorem entry_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (hp : regionExportableB p = true)
     (hcf : p.callFree = true) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy),
@@ -1399,16 +1434,17 @@ theorem entry_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
         (∀ q ∈ σ.args, isHwRegName (nm q.reg) = true) →
         Γ.length ≤ σ.args.length →
         (∀ n, isArgNameB σ n = true → allocName B (regionAllocTbl ts B) n ∉ vectorRegNames) →
+        (∀ n ∈ allocCertNames B, faB n = false) →
         (∀ i ∈ r.code, symReads i = []) →
         (∀ i ∈ r.code, (JasminLsemMemFlagGuard.cmpArgs? i).isSome = true →
           ∀ x ∈ defNames i.1, x ∈ useNames i.1) →
         ts = [t] →
         ∀ x ∈ tabAt d.live d.pre.length, renOf d.tau x = x := by
-  obtain ⟨r0, r, hr0, rfl, rfl⟩ := regionLprogC_cert a p ex hP
+  obtain ⟨r0, r, hr0, rfl, rfl⟩ := regionLprogC_cert a p ex hP hnil
   refine ⟨r0, _, hr0, rfl, ?_⟩
   have hr : RegionExp a.fname p ex (regionWebsAt ex none r0) := regionExp_webs ex hr0
   generalize regionWebsAt ex none r0 = r at hr ⊢
-  intro σ nm body t B d hRA hArg hlen hvec hsym hcmp hts
+  intro σ nm body t B d hRA hArg hlen hvec hfa hsym hcmp hts
   let C := regionCoCode σ nm t r.code r.res (regionCopy σ nm t none r.code r.res)
   let ρ := canonMemrefName (regionAliasTab σ nm t none r.res C)
   subst hts
@@ -1452,8 +1488,9 @@ theorem entry_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
     · refine fix_movesOf (fun q hq => ?_) i h
       obtain ⟨hq1, hq2⟩ := List.mem_filter.mp hq
       obtain ⟨n, m⟩ := q
-      obtain ⟨-, rfl⟩ := mem_allocCertOf.mp hq1
-      exact ⟨hfixA n hq2, renOf_certMerge_allocName hq2 (hvec n hq2)⟩
+      obtain ⟨hn, rfl⟩ := mem_allocCertOf.mp hq1
+      have hq2' : isArgNameB σ n = true := by simpa [hfa n hn] using hq2
+      exact ⟨hfixA n hq2', renOf_certMerge_allocName hq2' (hvec n hq2')⟩
   · intro i hi x hd hrd hu
     by_cases hc : (JasminLsemMemFlagGuard.cmpArgs? i).isSome = true
     · exfalso
@@ -1485,7 +1522,8 @@ theorem entry_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
 theorem mergeSep_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (hp : regionExportableB p = true)
     (hcf : p.callFree = true) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR Γ.length a.fname p Γ.length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : JasminTy),
@@ -1498,6 +1536,7 @@ theorem mergeSep_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Lis
         (∀ q ∈ σ.args, isHwRegName (nm q.reg) = true) →
         Γ.length ≤ σ.args.length →
         (∀ n, isArgNameB σ n = true → allocName B (regionAllocTbl ts B) n ∉ vectorRegNames) →
+        (∀ n ∈ allocCertNames B, faB n = false) →
         (∀ i ∈ r.code, symReads i = []) →
         (∀ i ∈ r.code, (JasminLsemMemFlagGuard.cmpArgs? i).isSome = true →
           ∀ x ∈ defNames i.1, x ∈ useNames i.1) →
@@ -1512,22 +1551,22 @@ theorem mergeSep_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Lis
           ∀ y ∈ tabAt d.live (k + 1), ∀ x ∈ regDefs i, ¬ PlainName y → K x →
             y ≠ allocName B (regionAllocTbl ts B) x) →
         MergeSep d := by
-  obtain ⟨r, w, hr, rfl, hE⟩ := empty_regionLprogC a p ex hP
-  obtain ⟨r1, w1, hr1, rfl, hN⟩ := entry_regionLprogC a p hp hcf ex hP
-  obtain ⟨r2, w2, hr2, rfl, hD⟩ := defNe_regionLprogC a p hp hcf ex hP
+  obtain ⟨r, w, hr, rfl, hE⟩ := empty_regionLprogC a p ex hP hnil
+  obtain ⟨r1, w1, hr1, rfl, hN⟩ := entry_regionLprogC a p hp hcf ex hP hnil
+  obtain ⟨r2, w2, hr2, rfl, hD⟩ := defNe_regionLprogC a p hp hcf ex hP hnil
   obtain ⟨r3, w3, hr3, rfl, hL⟩ := plainDefs_regionLprogC a p hp hcf ex hP
-  obtain ⟨r4, w4, hr4, rfl, hS⟩ := sep_regionLprogC a p ex hP
+  obtain ⟨r4, w4, hr4, rfl, hS⟩ := sep_regionLprogC a p ex hP hnil
   obtain rfl : r1 = r := Option.some.inj (hr1.symm.trans hr)
   obtain rfl : r2 = r1 := Option.some.inj (hr2.symm.trans hr1)
   obtain rfl : r3 = r2 := Option.some.inj (hr3.symm.trans hr2)
   obtain rfl : r4 = r3 := Option.some.inj (hr4.symm.trans hr3)
   refine ⟨r4, _, hr4, rfl, ?_⟩
-  intro σ nm body t B d K h0 hRA hArg hlen hvec hsym hcmp hts hfit hsc hcov hnp
-  obtain ⟨r5, w5, hr5, rfl, rfl⟩ := regionLprogC_cert a p ex hP
+  intro σ nm body t B d K h0 hRA hArg hlen hvec hfa hsym hcmp hts hfit hsc hcov hnp
+  obtain ⟨r5, w5, hr5, rfl, rfl⟩ := regionLprogC_cert a p ex hP hnil
   obtain rfl : r5 = r4 := Option.some.inj (hr5.symm.trans hr4)
   exact
     { empty := hE σ nm body t h0
-      entry := hN σ nm body t hRA hArg hlen hvec hsym hcmp hts
+      entry := hN σ nm body t hRA hArg hlen hvec hfa hsym hcmp hts
       outs := outs_regionCoParts body t _ _ _ none hRA
       defNe := hD σ nm body t hRA
       sep := hS σ nm body t hRA hfit hsc (hL σ nm body t hRA) hcov hnp }

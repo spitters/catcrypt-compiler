@@ -776,8 +776,13 @@ theorem renOf_certArgs_of_hw {σ : AbiLayout} {cert : List (String × String)} {
   apply JasminLsemRenameLoop.renOf_of_not_mem
   intro hm
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hm
-  obtain ⟨j, -, hj⟩ := RegionAllocMapLive.exists_of_isArgNameB (List.mem_filter.mp hp).2
-  exact (RegionAllocMapLive.hw_ne hz).2 j hj
+  have h2 := (List.mem_filter.mp hp).2
+  simp only [Bool.or_eq_true] at h2
+  rcases h2 with h2 | h2
+  · obtain ⟨j, -, hj⟩ := RegionAllocMapLive.exists_of_isArgNameB h2
+    exact (RegionAllocMapLive.hw_ne hz).2 j hj
+  · rw [RegionAllocMapLive.hw_not_fa hz] at h2
+    cases h2
 
 theorem isLabel_movesOf (ps : List (String × String)) :
     ∀ i ∈ JasminLsemRenameLoop.movesOf ps, ∀ l, JasminLsemLabeled.isLabel l i.1 = false := by
@@ -1058,16 +1063,14 @@ theorem eq_of_renOf_certArgs_keep {σ : AbiLayout} {B : Lcmd} {tbl : Array Nat}
     (h : JasminLsemRenameLoop.renOf (certArgs σ (allocCertOf B tbl)) y0 = y)
     (hK : certMergeKeep σ arrs X y = true) (hv : y ∉ vectorRegNames) : y0 = y := by
   unfold certArgs at h
-  rw [renOf_filter_allocCertOf B tbl _ (isArgNameB σ) y0] at h
+  rw [renOf_filter_allocCertOf B tbl _ (fun s => isArgNameB σ s || faB s) y0] at h
   split_ifs at h with hc
-  · exfalso
-    subst h
+  · subst h
     rcases allocName_cases B tbl y0 with h1 | h1 | h1 | h1
     · simp [certMergeKeep, h1] at hK
     · simp [certMergeKeep, h1] at hK
-    · exact hv h1
-    · rw [h1] at hK
-      simp [certMergeKeep, hc.2] at hK
+    · exact absurd h1 hv
+    · exact h1.symm
   · exact h
 
 /-- The array an instruction accesses, under a renaming of every name, is the image of the
@@ -1105,14 +1108,16 @@ theorem arrUse?_renRM (τ : String → String) {i : LinstrRM} {x : String}
        · cases hp)
 
 /-- **No instruction of the code given to the allocation accesses a kept name as an array**
-    (`arrUse_ne_of_keep`), when every instruction of that code accessing an array is an
+    (`arrUse_ne_of_keep`) that is no frame-array name, when every instruction of that code
+    accessing an array is an
     instruction of the coalesced code of the parts: the merge keeps no array name of the
     parts, and the pairs fix a kept name. -/
 theorem arrUse_ne_of_keep (σ : AbiLayout) (nm : String → String) (body : Lcmd)
     (t : JasminTy) (code : List LinstrRM) (res : List LOperand) (cert : List (String × String))
     {X : List String} {y : String} {Z : List LinstrRM}
     (hsub : ∀ i ∈ Z, arrUse? i ≠ none → i ∈ regionCoBody σ nm t code res none)
-    (hK : certMergeKeep σ (regionCoParts σ nm body t code res cert none).arrs X y = true) :
+    (hK : certMergeKeep σ (regionCoParts σ nm body t code res cert none).arrs X y = true)
+    (hfa : faB y = false) :
     ∀ i ∈ Z, arrUse? i ≠ some y := by
   intro i hi hu
   have hm := hsub i hi (by rw [hu]; exact Option.some_ne_none _)
@@ -1124,7 +1129,7 @@ theorem arrUse_ne_of_keep (σ : AbiLayout) (nm : String → String) (body : Lcmd
     intro hmem
     obtain ⟨p, hp, hpy⟩ := List.mem_map.mp hmem
     have harg := (List.mem_filter.mp hp).2
-    rw [hpy] at harg
+    rw [hpy, hfa, Bool.or_false] at harg
     simp [certMergeKeep, harg] at hK
   have hA := RegionAllocMapClose.mem_arrNames_use hren
     (by rw [arrUse?_renRM _ hu, hy]; exact List.mem_singleton_self y)
