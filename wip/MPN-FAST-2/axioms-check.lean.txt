@@ -1,0 +1,6 @@
+import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesCorrect
+#print axioms CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesCorrect.mpn_mul_basecase_am_correct
+#print axioms CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesCorrect.mpn_mul_basecase_am_bytes_correct
+#print axioms CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesValue.mul_halts
+#print axioms CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesValue.mul_trip
+#print axioms CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmTrip.adcx_pair

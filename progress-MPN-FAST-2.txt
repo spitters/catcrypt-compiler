@@ -27,4 +27,14 @@ heads:
   adcx_pair, aS2_run..aS6_run; the mask segment is MpnMulTrip.tS1): checked, 0 diagnostics.
   next action: MpnMulAmBytesValue (MulMem with the row index word, the trip as bcStep, inner
   and outer loops, prologue/epilogue, halts), modelled on MpnMulBytesValue.
-lean-query calls so far (task 1): diag 7, multi 1, check 1 (3 files), auto 0, goal 0
+10:14Z task 1 done (linked-bytes form): MpnMulAmBytesValue (MulSep/MulMem with the row-index
+  word at frame offset 0, mul_trip = bcStep, inner_loop = bcRow, outer_loop = bcFold, pre_run,
+  post_run, mul_halts) and MpnMulAmBytesCorrect (mpn_mul_basecase_am_bytes_correct,
+  MulLayout with 240 frame bytes, mulSep_of_layout, mpn_mul_basecase_am_correct: every un, vn).
+  #print axioms: propext, Classical.choice, Quot.sound (mpn_mul_basecase_am_correct,
+  _bytes_correct, mul_halts, mul_trip, adcx_pair). Builds: MpnMulAmBytesValue 5.4 s,
+  MpnMulAmBytesCorrect 3.4 s.
+  next action: the export-term theorem amRowsObj = some amObj (form of run 1's linked theorems),
+  then the measurement of the new object against rows-u1 and GMP.
+lean-query calls, task 1 (09:58Z-10:15Z): diag 14, multi 1, check 3 (6 files), auto 0, goal 0,
+  stop 3 (a worker opened before its import was built stays failed: stop the server and reopen)
