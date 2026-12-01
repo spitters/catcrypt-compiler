@@ -45,8 +45,6 @@ states the runs of the bytes of `compileA` and the compiler theorems over them.
 
 * `reloadOf_slotRen`, `accArr_slotRen`: the reload scan and the array of an access at a
   slot map with renamed arrays.
-* `cellBody_of_cellArrsOf_nil`, `cellArrsOf_nil_of_regionCells_nil`: without a cell array of
-  the region back half, the cell body of a printed body is the body.
 * `calleeImgBT_cellAccB`, `cellBody_of_cellAccB_nil`: at no cell array, a body that passes the
   image check at a table is its own cell body, at every slot map.
 * `slotArrR_of_slotArrOf`: a slot of a word-array parameter is a slot of the slot map with
@@ -188,56 +186,6 @@ theorem mem_cellArrsOf_of_accArr {σ : AbiLayout} {nm : String → String} {body
       subst hB
       simp [hc, hA]
     | lea D B' off => simp at hB
-
-/-- **The cell body of a body without cell array is the body.** If no array of `σ` is
-    accessed through a cell access of `body` (`cellArrsOf` is empty), then the cell body at
-    the slot map `slotArrOf σ nm` with its arrays renamed by `ren` is `body`. -/
-theorem cellBody_of_cellArrsOf_nil {σ : AbiLayout} {nm : String → String}
-    (ren : String → String) {body : Lcmd}
-    (h : cellArrsOf (slotArrOf σ nm) (X86Backend.ImageStraightCells.cellArrs σ) body = []) :
-    cellBody (slotRen (slotArrOf σ nm) ren) body = body := by
-  refine List.ext_getElem? fun k => ?_
-  rw [cellBody_getElem?]
-  cases hb : body[k]? with
-  | none => rfl
-  | some i =>
-    simp only [Option.map_some, Option.some.injEq]
-    unfold cellMove
-    have hnone : ∀ B, (JasminLsemAddrMem.cellA? i.li_i).any (fun
-        | .ld _ B' _ => B' == B
-        | .st B' _ _ => B' == B
-        | .lea _ _ _ => false) = true → accArr (slotArrOf σ nm) body k B = none := by
-      intro B hB
-      cases hA : accArr (slotArrOf σ nm) body k B with
-      | none => rfl
-      | some p =>
-        have := mem_cellArrsOf_of_accArr hb hB hA
-        rw [h] at this
-        cases this
-    split
-    · rename_i D B off hc
-      rw [accArr_slotRen, hnone B (by simp [hc])]
-      rfl
-    · rename_i B off S hc
-      rw [accArr_slotRen, hnone B (by simp [hc])]
-      rfl
-    · rfl
-
-/-- Without a cell array of the region back half, no array of `σ` is accessed through a cell
-    access of the printed body. -/
-theorem cellArrsOf_nil_of_regionCells_nil {σ : AbiLayout} {nm : String → String}
-    {ps : List (String × String)} {body : Lcmd} {code : List JasminLsemMem.LinstrRM}
-    (h : regionCells σ nm ps body code = []) :
-    cellArrsOf (slotArrOf σ nm) (X86Backend.ImageStraightCells.cellArrs σ) body = [] := by
-  unfold regionCells at h
-  dsimp only at h
-  split_ifs at h with hc
-  · exact List.isEmpty_iff.mp hc
-  · exfalso
-    obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ (fun e => hc (List.isEmpty_iff.mpr e))
-    have hp' : p ∈ X86Backend.ImageStraightCells.cellArrs σ := (List.mem_filter.mp hp).1
-    rw [List.map_eq_nil_iff, List.filter_eq_nil_iff] at h
-    exact h p hp' (by simp [hp])
 
 /-- The image check at a table gives the check `cellAccB` of the cell accesses of the
     body. -/

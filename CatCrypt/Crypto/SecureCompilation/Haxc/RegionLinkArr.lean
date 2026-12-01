@@ -74,8 +74,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallArrChain (InsLayout insSummary
   insSummary_retWord)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall (regionBack_spec_linked
-  calleeBytes_some cellBody_of_cellArrsOf_nil cellArrsOf_nil_of_regionCells_nil
-  imgGateCBW_frameMark bitsDeadB_frameMark callParamsB_forall₂W sContract_guarded)
+  calleeBytes_some imgGateCBW_frameMark bitsDeadB_frameMark callParamsB_forall₂W sContract_guarded)
 open CatCrypt.Crypto.SecureCompilation.SepLogic (SContract)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (CalleeRun HaltsO oracleAt runOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCTCall (guarded)
