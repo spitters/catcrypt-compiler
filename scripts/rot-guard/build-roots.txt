@@ -436,7 +436,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
-CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaPrinted
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaAlloc
 CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
