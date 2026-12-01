@@ -5,7 +5,9 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkRoute
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkArr
+public import CatCrypt.Crypto.SecureCompilation.Haxc.LinkedKernel
 
 /-!
 # The memory and the stack register through linked calls
@@ -24,6 +26,9 @@ of the calls adds no byte to the set `layoutMem σ sa`.
 
 ## Main results
 
+* `RegionLinkCall.kernelKind`, `RegionLinkCall.moduleKind`, `RegionLinkCall.moduleBlock`,
+  `RegionLinkCall.LinkedKernel.kind_facts`: the kind of a linked kernel at its data and its
+  facts, and the kinds and decoded blocks of a list of linked kernels by symbol.
 * `storeIn_callImgW`, `steps_callImgW_keep`: the stores of one step of the image of a calling
   body, and the memory kept through the steps of a segment.
 * `haltsO_call_keep`, `haltsO_of_runChain_keep`: the memory kept through a call, and through a
@@ -33,14 +38,86 @@ of the calls adds no byte to the set `layoutMem σ sa`.
 * `regionBack_linked_keep`: the halting run of the linked bytes of a calling body restores
   the stack register and keeps the memory outside `layoutMem σ sa`.
 * `NFEntry.linked_keep`, `NFEntry.halts_keep`, `haxc_halts_keep`: the same for every halting
-  run of the bytes of an entry and of `compileA`.
-* `haxc_correct_auto_keep`: the halting runs and the read-back of `haxc_correct_auto`, with
-  both facts at the state that reads back the result, also through the linked calls.
+  run of the bytes of an entry and of `compileA`; `haxc_correct_auto` states the last for the
+  state that reads back the result.
 -/
 
 @[expose] public section
 
 set_option autoImplicit false
+
+/-! ## 0. The kinds of linked kernels -/
+
+namespace CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
+
+open CatCrypt.Crypto.SecureCompilation.VIR
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (decodeLprog RInstr)
+open CatCrypt.Crypto.Hax (LinkedFn)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (CalleeRun)
+
+/-- **The kind of a linked kernel at its data**: the contract kind of its shape, `.ins` at a
+    register result and `.outC` at an out result `.out n kd`, whose destination is the name of
+    the parameter at the position `kd`. -/
+def kernelKind (l : LinkedFn) (c : CalleeData) : CalleeKind :=
+  match c.res with
+  | .reg _ => .ins l c.ins c.resReg
+  | .out n kd => .outC l c.ins (c.ins.getD kd ("", .scalar)).1 n
+
+/-- **The kinds of linked kernels, by symbol**: the kind of the first linked function of `ls`
+    with the symbol at its data, and `d` at every other symbol. -/
+def moduleKind (ls : List LinkedFn) (d : CalleeKind) (f : String) : CalleeKind :=
+  ((ls.find? (·.name == f)).bind fun l => l.calleeData.map (kernelKind l)).getD d
+
+/-- **The decoded blocks of linked kernels, by symbol**: the program the code of the first
+    linked function of `ls` with the symbol decodes to, and the empty program elsewhere. -/
+def moduleBlock (ls : List LinkedFn) (f : String) : List RInstr :=
+  ((ls.find? (·.name == f)).bind fun l => decodeLprog l.bytes).getD []
+
+/-- **A linked kernel at its kind.** At the data `c` of a linked kernel `l`, the kind
+    `kernelKind l c` meets its top hypotheses, a run relation that meets the contract of `l`
+    meets its specification, its summary is `linkedSummary l`, and the precondition of its
+    interface gives the precondition of the interface of `c` (`LinkedFnMeets.pre_of_callSite`). -/
+theorem LinkedKernel.kind_facts {l : LinkedFn} (K : LinkedKernel l) {c : CalleeData}
+    (hc : l.calleeData = some c) :
+    (kernelKind l c).Top c
+      ∧ (∀ X : CalleeRun, SepLogic.SContract X l.contract → (kernelKind l c).Spec X)
+      ∧ (kernelKind l c).summary = linkedSummary l
+      ∧ ∀ s, (kernelKind l c).sig.pre s → c.sig.pre s := by
+  obtain ⟨-, -, hcargs, -, -, -, hcpre, -⟩ := CatCrypt.Crypto.Hax.LinkedFn.calleeData_eq hc
+  have hn : l.params.length = c.args.length := by
+    rw [hcargs, List.length_map]
+    exact K.arity
+  have hpre : ∀ s, (∃ a, (l.contractPre a).holds s) → c.sig.pre s := by
+    rintro s ⟨a, ha⟩
+    change c.pre s
+    rw [hcpre]
+    exact LinkedFnMeets.pre_of_callSite K.callSite ha
+  rcases (K.code c hc).1 with ⟨hL, hres⟩ | ⟨po, n, hL, hres⟩
+  · obtain ⟨⟨r0, hr0⟩, -, -, -, -⟩ := regCallee_facts hc hL.result
+    have hkk : kernelKind l c = .ins l c.ins c.resReg := by simp [kernelKind, hr0]
+    have hkinds : linkedKinds l = c.ins.map (·.2) := by
+      rw [K.kinds c hc]
+      have h2 := congrArg (List.map Prod.snd) hL.args
+      simpa [List.map_map, Function.comp_def] using h2
+    rw [hkk]
+    exact ⟨⟨hc, hL, rfl, rfl, hn, K.args_nodup, K.frame_fit⟩, fun _ h => h,
+      (RegionLinkArr.linkedSummary_eq_insSummary hkinds hres).symm, hpre⟩
+  · obtain ⟨kd, hcr, hdk, -, -, -, -⟩ := outCallee_facts hc hL rfl
+    have hkk : kernelKind l c = .outC l c.ins po n := by
+      simp [kernelKind, hcr, List.getD_eq_getElem?_getD, hdk]
+    have hkinds : linkedKinds l = c.ins.map (·.2) := by
+      rw [K.kinds c hc]
+      have h2 := congrArg (List.map Prod.snd) hL.args
+      simpa [List.map_map, Function.comp_def] using h2
+    rw [hkk]
+    exact ⟨⟨hc, hL, rfl, hn, K.args_nodup, K.frame_fit⟩, fun _ h => h,
+      (linkedSummary_eq_outSummary hkinds hres).symm, hpre⟩
+
+end CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 
 namespace CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep
 
@@ -974,54 +1051,6 @@ theorem haxc_halts_keep (m : HaxModule) (σ : AbiLayout) (fname : String) (P : L
     ((pairStage_regions m σ sa).2 hsep) x hrun' (hl ▸ hnd) (hl ▸ hk) hd hh
   rw [layoutMem_pairStage] at hkeep
   exact ⟨hsp, fun y hf hr => hkeep y fun hy => hy.elim hf fun ⟨p, hp, h⟩ => hr p hp h⟩
-
-/-- **The compiler theorem on a module, with the memory through linked calls.** Under the
-    hypotheses of `haxc_correct_auto`, the bytes decode to a program `prog` with one of the two
-    cases of that theorem, and in both the state `sa'` at which `prog` halts from `sa` and from
-    which `σ` reads back the source value `v` has the stack register of `sa` and, at every
-    byte outside the stack words `%rsp + o`, `frameLo ≤ o ≤ frameHi`, and outside the words of
-    each pointer region of `σ`, the memory of `sa`. In the case with linked calls these stack
-    words hold the return word of each call and the frames of the callees
-    (`callStack_mem_layoutMem`), and the bytes a callee writes for its caller are those of a
-    pointer region (`ok_foot_mem`). The runs and the read-back are those of
-    `haxc_correct_auto_saved`, the two facts those of `haxc_halts_keep`. -/
-theorem haxc_correct_auto_keep (m : HaxModule) (σ : AbiLayout) (fname : String) (P : Lprog)
-    (bytes : List (BitVec 8)) (hc : compileA m σ fname = some (P, bytes))
-    (sa : AState) (hsep : σ.Regions sa) (v : _root_.Hax.Value) (hrun : haxRuns σ m sa v)
-    (hnd : (m.linked.map (·.name)).Nodup := by exact List.nodup_nil)
-    (hk : ∀ l ∈ m.linked, LinkedKernel l := by exact fun _ h => nomatch h) :
-    ∃ prog, decodeLprog bytes = some prog ∧
-      ((∃ sa', Halts aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v
-        ∧ sa'.regs "%rsp" = sa.regs "%rsp"
-        ∧ ∀ x, SepLogic.X86.Loc.mem x
-            ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
-          (∀ p ∈ σ.regions,
-            SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
-          sa'.mem x = sa.mem x)
-      ∨ ∃ cs : List CalleeData, cs.Sublist (m.linked.filterMap LinkedFn.calleeData)
-          ∧ cs ≠ [] ∧ (cs.map (·.name)).Nodup
-          ∧ ∃ (pc Q : List RInstr) (k : String → Nat) (q : String → List RInstr),
-            (∀ c ∈ cs, decodeLprog c.bytes = some (q c.name))
-            ∧ decodeLprog (cs.flatMap (·.bytes)) = some Q
-            ∧ (∀ c ∈ cs, ∃ A B,
-                Q = A ++ shiftProg A.length (q c.name) ++ B ∧ A.length = k c.name)
-            ∧ prog = pc ++ shiftProg pc.length Q
-            ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v
-              ∧ sa'.regs "%rsp" = sa.regs "%rsp"
-              ∧ ∀ x, SepLogic.X86.Loc.mem x
-                  ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
-                (∀ p ∈ σ.regions,
-                  SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
-                sa'.mem x = sa.mem x)
-            ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
-              ∧ σ.ResultOf sa sa' v) := by
-  obtain ⟨prog, hd, h⟩ := haxc_correct_auto_saved m σ fname P bytes hc sa hsep v hrun hnd hk
-  refine ⟨prog, hd, ?_⟩
-  rcases h with ⟨sa', hh, hR, hsp, -, hkeep, -⟩
-    | ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hp, ⟨sa', hh, hR⟩, hO⟩
-  · exact .inl ⟨sa', hh, hR, hsp, hkeep⟩
-  · exact .inr ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hp,
-      ⟨sa', hh, hR, haxc_halts_keep m σ fname P bytes hc sa hsep v hrun hd hh hnd hk⟩, hO⟩
 
 end Top
 

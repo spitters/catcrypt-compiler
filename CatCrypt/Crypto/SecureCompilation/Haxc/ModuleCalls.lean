@@ -547,7 +547,13 @@ theorem compileModule_correct {m : HaxModule} {σ : AbiLayout} {fname : String}
                 ∧ (∀ c ∈ cs, ∃ A B, Q = A ++ shiftProg A.length (q c.name) ++ B
                   ∧ A.length = k c.name)
                 ∧ prog = pc ++ shiftProg pc.length Q
-                ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v)
+                ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v
+                  ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+                  ∧ ∀ x, SepLogic.X86.Loc.mem x ∉ SepLogic.X86.wordsLocs
+                      (SepLogic.X86.frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+                    (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ SepLogic.X86.wordsLocs
+                      (SepLogic.X86.regionWords (sa.regs p.1) p.2)) →
+                    sa'.mem x = sa.mem x)
                 ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
                   ∧ σ.ResultOf sa sa' v) := by
   obtain ⟨order, ks, ho, hks, hc⟩ := compileModule_eq h

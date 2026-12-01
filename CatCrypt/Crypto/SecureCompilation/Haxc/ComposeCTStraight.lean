@@ -710,9 +710,9 @@ theorem haxc_correct_auto_ct_proved_all (s : _root_.Hax.FnSecrecy) (m : HaxModul
   obtain ⟨prog, hd, hv⟩ := haxc_correct_auto m σ fname P bytes hc sa hsep v hrun hnd hk
   refine ⟨prog, hd, ?_, haxc_ct_proved_all_of_check s m σ fname P bytes hc F fuelC Pre hck
     hterm hL hnds hd hnd hk⟩
-  rcases hv with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, h, -⟩
+  rcases hv with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, ⟨sa', hh, hR, -⟩, -⟩
   · exact ⟨sa', hh, hR⟩
-  · exact h
+  · exact ⟨sa', hh, hR⟩
 
 /-- **The joint value and constant-time theorem on a pair result.** For a result of
     `compileA` on a function `te` with a pair tail at `σ` (`pairTailOf`), whose pair stage

@@ -162,9 +162,9 @@ theorem haxc_gate_proved_all (s : _root_.Hax.FnSecrecy) (m : HaxModule) (σ : Ab
   obtain ⟨prog', hd', hv⟩ := haxc_correct_auto m σ fname P bytes hc sa hpre v hsrc' hnd hk
   rw [hd] at hd'
   cases hd'
-  rcases hv with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, h, -⟩
+  rcases hv with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, ⟨sa', hh', hR', -⟩, -⟩
   · exact ⟨sa', hh, hR⟩
-  · exact h
+  · exact ⟨sa', hh', hR'⟩
 
 /-- **Robust compilation for the hax compiler from the proved chain, on a module.** For a
     result of `compileA` on the module `m`, whose source relation `haxcSrcRun m σ` answers a
