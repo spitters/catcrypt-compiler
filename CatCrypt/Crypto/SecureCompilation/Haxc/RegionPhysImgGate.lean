@@ -251,10 +251,10 @@ def physImgSideB (sl : String → Option (String × Nat)) (res : List String) (b
     && cellBaseFreeB (printedBody res b0)
 
 /-- **The cell body of the printed body is in the image class** when the allocated body is,
-    every array slot of `sl` is a `qsave.` slot, `sl` has no slot at `scratchSave`, the
-    side conditions `physImgSideB` hold. -/
+    every array slot of `sl` is a `qsave.` slot or a frame-array slot, `sl` has no slot at
+    `scratchSave`, the side conditions `physImgSideB` hold. -/
 theorem physImgB_printedBody {sl : String → Option (String × Nat)}
-    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hsave : sl scratchSave = none) {res : List String} {b0 : Lcmd}
     (h : physImgB sl b0 = true) (hside : physImgSideB sl res b0 = true) :
     physImgB sl (cellBody sl (printedBody res b0)) = true := by
@@ -262,15 +262,14 @@ theorem physImgB_printedBody {sl : String → Option (String × Nat)}
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hsite, hhome⟩, hopt⟩, hcp⟩, hcb⟩, hres⟩, hflag⟩, hfree⟩, hcell⟩ := hside
   have h1 : physImgB sl (postBody b0) = true :=
     RegionPhysImgPost.physImgB_deadWriteRet
-      (X86Backend.PhysImgFuse.physImgB_fuseMulHiBody true (fun q h => .inl (hq q h)) h hsite
-        hhome)
+      (X86Backend.PhysImgFuse.physImgB_fuseMulHiBody true hq h hsite hhome)
   have h2 := X86Backend.PhysImgOpt.physImgB_optimizeBasicBlocks hq h1
     (List.all_eq_true.mpr hopt)
-  have h3 := X86Backend.PhysImgFold.physImgB_foldIndexedBody (fun q h => .inl (hq q h)) hcp hcb h2
+  have h3 := X86Backend.PhysImgFold.physImgB_foldIndexedBody hq hcp hcb h2
   have h4 : physImgB sl (reallocStage res b0) = true :=
     X86Backend.PhysImgFold.physImgB_reallocBody hq hres h3
   have h5 := X86Backend.PhysImgPrint.physImgB_twoAddrBody hq hsave hflag h4
-  have h6 := X86Backend.PhysImgPrint.physImgB_cmpReload (fun q h => .inl (hq q h)) hfree h5
+  have h6 := X86Backend.PhysImgPrint.physImgB_cmpReload hq hfree h5
   exact X86Backend.PhysImgCell.physImgB_cellBody hq hcell h6
 
 /-! ## 3. The slot map of the gate -/
@@ -365,7 +364,8 @@ theorem physImgB_printed (fname : String) (σ : AbiLayout) {ts : List JasminTy}
   rw [regionWebsAt_none, hwe] at hP0
   rw [firstBody_printedLprog_regionPostFuse hP0, Option.some.injEq] at hb
   subst hb
-  exact physImgB_printedBody (RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps))
+  exact physImgB_printedBody (fun q h => .inl (RegionPhysImg.regionSl_qsave R σ exportReg
+      (renOf ps) q h))
     (regionSl_scratchSave hσ R ps)
     (RegionPhysImgArg.physImgB_regionExport_words fname σ p hp hc hw hσ hr hzr hts fd0 hnd R ps)
     hside

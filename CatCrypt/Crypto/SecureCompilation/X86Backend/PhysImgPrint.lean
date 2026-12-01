@@ -394,17 +394,29 @@ theorem movInto_of_avoids {j : Linstr} (hj : instrAvoids j.li_i = true) {d s : S
   rcases slotMov?_shape hs with he | he <;> rw [he] at hj <;>
     simp_all [instrAvoids, opAvoids, mentionsScratch, scratchSave]
 
-/-- **The two-address legalisation keeps the class.** When every array slot is a `qsave.` slot,
-    the save slot of the scratch register is no array slot and every flag-only compare is tied
-    (`flagTiedB`), the legalisation of a body in the class is in the class. -/
+/-- An instruction that does not name the scratch register is no pointer load into the
+    scratch register or into its save slot. -/
+theorem faLoadInto?_of_avoids {j : Linstr} (hj : instrAvoids j.li_i = true) {x : String}
+    (hx : x = x86Data.tieScratch ∨ x = scratchSave) : faLoadInto? slotArr x j.li_i = none := by
+  cases hl : faLoadInto? slotArr x j.li_i with
+  | none => rfl
+  | some q =>
+    obtain ⟨he, -⟩ := faLoad?_eq_some.1 (faLoadInto?_eq_some.1 hl)
+    rw [he] at hj
+    rcases hx with rfl | rfl <;> simp_all [instrAvoids, opAvoids, mentionsScratch, scratchSave]
+
+/-- **The two-address legalisation keeps the class.** When every array slot is a `qsave.` slot
+    or a frame-array slot, the save slot of the scratch register is no array slot and every
+    flag-only compare is tied (`flagTiedB`), the legalisation of a body in the class is in the
+    class. -/
 theorem physImgB_twoAddrBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
-    (hsave : slotArr scratchSave = none) (hflag : flagTiedB b = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd} (hsave : slotArr scratchSave = none) (hflag : flagTiedB b = true)
     (h : physImgB slotArr b = true) : physImgB slotArr (twoAddrBody b) = true := by
   have hR : slotArr x86Data.tieScratch = none :=
-    PhysImgEmit.slotArr_none_of_prefix (fun q h => .inl (hq q h))
+    PhysImgEmit.slotArr_none_of_prefix hq
       (gpNameB_prefix (d := x86Data.tieScratch) (by decide)).1
-  show physImgB slotArr (b.flatMap fun i => legalizeInstr (bodyAvoids b) i) = true
+  change physImgB slotArr (b.flatMap fun i => legalizeInstr (bodyAvoids b) i) = true
   refine physImgB_flatMap_of_dom (S := fun _ => True) (fun _ _ => trivial) h
     (fun _ _ _ _ => trivial) fun A i C hb => ?_
   have hib : i ∈ b := by rw [hb]; simp
@@ -448,7 +460,8 @@ theorem physImgB_twoAddrBody
         · right; right
           intro q hfq
           rw [provF_none_of_not_movInto A ?_
-            (fun _ _ => faLoadInto?_of_none (faLoad?_of_qsave hq _)) rfl] at hfq
+            (fun j hj => faLoadInto?_of_avoids
+              (List.all_eq_true.mp hsx.1 j (by rw [hb]; simp [hj])) hsx.2) rfl] at hfq
           · cases hfq
           intro j hj d' s hs
           have hjb : j ∈ b := by rw [hb]; simp [hj]

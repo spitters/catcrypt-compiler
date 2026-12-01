@@ -1063,10 +1063,32 @@ def ResTo (slotArr : String → Option (String × Nat)) (f : String → Option S
     (g : String → Option String) (y : String) : Prop :=
   ∀ q, f x = some q → (slotArr q).isSome = true → g y = some q
 
+/-- **The pointer load of a renamed operation.** The renaming rewrites locations, and a
+    frame-array name is no location, so the renamed operation loads the frame array that the
+    operation loads. -/
+theorem faLoad?_ren {m : Cur} (hm : PoolMap m) (d c o : String) (ss : List LOperand) :
+    faLoad? slotArr (.Lopn [.reg c] o (ss.map (fun x => renOp m x))) =
+      (faLoad? slotArr (.Lopn [.reg d] o ss)).map (fun p => (c, p.2)) := by
+  rcases ss with _ | ⟨x, _ | ⟨y, t⟩⟩
+  · simp [faLoad?]
+  · cases x with
+    | reg s =>
+      simp only [List.map_cons, List.map_nil, renOp_reg]
+      by_cases hs : isLoc s = true
+      · have h1 := faB_of_isLoc hs
+        have h2 := faB_of_isLoc (renOf_loc hm hs).1
+        simp [faLoad?, h1, h2]
+      · rw [renOf_nonloc m (by simpa using hs)]
+        simp only [faLoad?]
+        split_ifs <;> simp
+    | _ => simp [renOp, faLoad?]
+  · simp [faLoad?]
+
 /-- **One step of the scan at a renamed instruction.** Let `j` be the instruction `i` written to
     `c` with renamed sources. At the destination, and at a pair of other names related by the
     scans in front, the scan after `j` resolves wherever the scan after `i` does. -/
-theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem stepRen
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {m : Cur} (hm : PoolMap m) {i : FI} {c : String}
     (hc : c = i.d ∨ (isLoc i.d = true ∧ isLoc c = true)) (hsl : slotArr c = slotArr i.d)
     {f g : String → Option String}
@@ -1077,7 +1099,8 @@ theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." 
       (scanStepF slotArr (FI.toL ⟨i.ii, c, i.opn, i.srcs.map (fun o => renOp m o)⟩) g) y := by
   intro q hf hqs
   have hmv := slotMov?_ren (ss := i.srcs) (o := i.opn) hm hc
-  simp only [scanStepF, FI.toL, FI.toR, faLoadInto?_of_none (faLoad?_of_qsave hq _)] at hf ⊢
+  have hfl := faLoad?_ren (slotArr := slotArr) hm i.d c i.opn i.srcs
+  simp only [scanStepF, FI.toL, FI.toR] at hf ⊢
   rw [hmv]
   cases hmi : slotMov? (LinstrR.Lopn [.reg i.d] i.opn i.srcs) with
   | some p =>
@@ -1097,8 +1120,7 @@ theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." 
               exact h.2.2
         have hloc : isLoc s = true := isLoc_of_gpNameB hgs
         have hgs' := (renOf_loc hm hloc).2 hgs
-        have hsl' : slotArr (renOf m x86Abi s) = none :=
-          slotArr_loc (fun q h => .inl (hq q h)) (renOf_loc hm hloc).1
+        have hsl' : slotArr (renOf m x86Abi s) = none := slotArr_loc hq (renOf_loc hm hloc).1
         rw [ite_eq_left (by simp [hsl', hgs'])]
         exact hsrc s hsrcs hgs q hf hqs
       · rw [ite_eq_right hg] at hf
@@ -1106,7 +1128,7 @@ theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." 
         have hns : isLoc q = false := by
           cases hl : isLoc q with
           | false => rfl
-          | true => rw [slotArr_loc (fun q h => .inl (hq q h)) hl] at hqs; cases hqs
+          | true => rw [slotArr_loc hq hl] at hqs; cases hqs
         rw [renOf_nonloc m hns, ite_eq_right hg]
     · simp only at hf
       rw [ite_eq_right (Ne.symm hx)] at hf
@@ -1118,7 +1140,10 @@ theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." 
     simp only [Option.map_none]
     simp only [List.any_cons, List.any_nil, Bool.or_false, dstHitB] at hf ⊢
     rcases hxy with ⟨rfl, rfl⟩ | ⟨hx, hy, hr⟩
-    · simp at hf
+    · simp only [beq_self_eq_true, Bool.true_or, ite_true] at hf ⊢
+      rw [faLoadInto?_eq_some] at hf ⊢
+      rw [hfl, hf]
+      rfl
     · rw [hsl]
       have e1 : (i.d == x) = false := by simpa using Ne.symm hx
       have e2 : (c == y) = false := by simpa using Ne.symm hy
@@ -1126,7 +1151,8 @@ theorem stepRen (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." 
       rw [e2]
       simp only [Bool.false_or] at hf ⊢
       split_ifs at hf ⊢
-      exact hr q hf hqs
+      · grind [faLoadInto?_eq_some, faLoad?_eq_some]
+      · exact hr q hf hqs
 
 /-- **One step of the scan at an elided copy.** A 64-bit copy into a location whose renamed
     source is its location `c` resolves its destination as `g` resolves `c`. -/
@@ -1343,7 +1369,8 @@ theorem entryInv_step {done acc new : List FI} {m m' : Cur} {i : FI} {la : List 
     no array-slot destination other than a save after moves into names other than its
     register, and the scan after them resolves every name that is no location or is live out
     wherever the scan after the source run does. -/
-theorem goAcc_img (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem goAcc_img
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (lend : List String) {P : Prop} (full : List FI) (hin : SaveCond slotArr full P) :
     ∀ (is done : List FI) (m : Cur) (cs : List String) (acc out : List FI)
       (f g : String → Option String),
@@ -1480,14 +1507,14 @@ theorem goAcc_img (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave.
     rw [ite_eq_left hb] at hgo
     by_cases hd : isLoc i.d = true
     · rw [ite_eq_left hd] at hgo
-      have hdsl : slotArr i.d = none := slotArr_loc (fun q h => .inl (hq q h)) hd
+      have hdsl : slotArr i.d = none := slotArr_loc hq hd
       by_cases hok : (okLoc i.d c && shapeOk m i c) = true
       swap
       · rw [ite_eq_right hok] at hgo; exact absurd hgo (by simp)
       rw [ite_eq_left hok] at hgo
       have hokl : okLoc i.d c = true := ((Bool.and_eq_true _ _).mp hok).1
       have hc : isLoc c = true := isLoc_of_okLoc hd hokl
-      have hcsl : slotArr c = none := slotArr_loc (fun q h => .inl (hq q h)) hc
+      have hcsl : slotArr c = none := slotArr_loc hq hc
       have hstay : ∀ x, x ≠ i.d → scanStepF slotArr i.toL f x = f x :=
         fun x hx => scanStepF_single_ne hdsl hli hx f
       by_cases hcp : (isCopy64 i.opn && i.srcs.map (fun o => renOp m o) == [.reg c]) = true
@@ -1502,7 +1529,7 @@ theorem goAcc_img (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave.
           · rw [look_insert]
             by_cases hnd : i.d = n
             · subst hnd; rw [ite_eq_left rfl]
-              exact stepCopy (fun q h => .inl (hq q h)) hd hc hcopyi hmap hsrc
+              exact stepCopy hq hd hc hcopyi hmap hsrc
             · rw [ite_eq_right hnd]
               intro q hf; rw [hstay n (Ne.symm hnd)] at hf
               exact hR.2.2 n (mem_liveBefore hn (Ne.symm hnd)) hnl q hf
@@ -1687,7 +1714,8 @@ theorem outOk_self {P : Prop} {is : List FI} (hwf : ∀ i ∈ is, i.wf = true)
     re-allocated run dominates the scan after the run on the names of the next piece, from
     scans that agree on the names of the run, and every re-allocated instruction is in the
     image class after the re-allocated instructions in front of it. -/
-theorem run_img (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem run_img
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (res : List String) (hres : ∀ x ∈ res, isFrame x = false) (lf : Std.HashSet String)
     (ps : List Piece) (hadj : noAdjRuns ps = true) (j : Nat) (is : List FI)
     (hj : ps[j]? = some (.run is)) (hwf : ∀ i ∈ is, i.wf = true)
@@ -1850,7 +1878,8 @@ theorem saveCond_run {body : Lcmd} (h : physImgB slotArr body = true) {j : Nat} 
         exact ⟨s', hm', by simpa using this⟩
 
 /-- **The scans at the boundaries of the pieces.** -/
-theorem dom_pieces (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem dom_pieces
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (res : List String) (hres : ∀ x ∈ res, isFrame x = false) {body : Lcmd}
     (h : physImgB slotArr body = true) :
     ∀ j, j ≤ (pieces body).length →
@@ -1892,11 +1921,11 @@ theorem dom_pieces (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave
       exact (run_img hq res hres _ _ (pieces_noAdjRuns body) j is hpj hwf
         (fun i hi => fragOf?_untagCaret_ne (hgood.2 i hi)) (saveCond_run h hpj) hD).2
 
-/-- **The register re-allocation keeps the class.** When every array slot is a `qsave.` slot and
-    no result register is a frame cell, the re-allocation of a body in the class is in the
-    class. -/
+/-- **The register re-allocation keeps the class.** When every array slot is a `qsave.` slot or
+    a frame-array slot and no result register is a frame cell, the re-allocation of a body in
+    the class is in the class. -/
 theorem physImgB_reallocBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {res : List String} (hres : ∀ x ∈ res, isFrame x = false) {body : Lcmd}
     (h : physImgB slotArr body = true) :
     physImgB slotArr (reallocBody res body) = true := by

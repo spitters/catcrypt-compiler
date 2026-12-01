@@ -274,10 +274,10 @@ theorem fuse_slotAfter (s : Bool)
 
 /-! ## 3. The export -/
 
-/-- The source of a reload has no `qsave.` prefix. -/
+/-- The source of a reload has no `qsave.` prefix and is no frame-array name. -/
 def srcPlainB (j : Linstr) : Bool :=
   match asReload j.li_i with
-  | some (_, s) => !hasPrefix s "qsave."
+  | some (_, s) => !hasPrefix s "qsave." && !faB s
   | none => true
 
 theorem buildPrologue_srcPlain (virt : Lfundef) (tbl : Array Nat) :
@@ -295,9 +295,10 @@ theorem extraSaves_srcPlain (abiArgs : List String) :
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
 
-/-- A reload from a source without `qsave.` prefix is no reload from an array slot and
-    satisfies the reload condition of `saveSrcB`. -/
-theorem srcPlain_facts (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+/-- A reload from a source without `qsave.` prefix that is no frame-array name is no reload
+    from an array slot and satisfies the reload condition of `saveSrcB`. -/
+theorem srcPlain_facts
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {j : Linstr} (h : srcPlainB j = true) :
     slotSrcReloadB slotArr j = false ∧ saveSrcI slotArr j = true := by
   unfold srcPlainB at h
@@ -307,8 +308,9 @@ theorem srcPlain_facts (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "q
   | some p =>
     obtain ⟨d, s⟩ := p
     rw [hr] at h
-    have hs : slotArr s = none := Option.not_isSome_iff_eq_none.mp fun hs' =>
-      absurd (hq _ hs') (by simpa using h)
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    have hs : slotArr s = none := Option.not_isSome_iff_eq_none.mp fun hs' => by
+      rcases hq _ hs' with h' | h' <;> simp_all
     simp [hs]
 
 /-- The order condition on a body made of a prefix `A` with no reload from an array slot and a
@@ -324,8 +326,10 @@ theorem slotAfter_append :
     exact slotAfter_append A (fun j hj => hA j (List.mem_cons_of_mem _ hj)) hX
 
 /-- **The two order conditions on the shape of the export**: a prologue `A` whose reloads
-    read no `qsave.` slot, then instructions `X` none of which writes an array slot. -/
-theorem order_shape (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    read no `qsave.` slot and no frame-array name, then instructions `X` none of which writes
+    an array slot. -/
+theorem order_shape
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {A X : Lcmd} (hA : ∀ j ∈ A, srcPlainB j = true)
     (hX : ∀ j ∈ X, noSlotWriteB slotArr j = true) :
     slotAfterSlotReloadFreeB slotArr false (A ++ X) = true ∧ saveSrcB slotArr (A ++ X) = true :=
@@ -358,14 +362,12 @@ theorem order_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hidx : ∀ i ∈ body1, isAccB i.li_i = false → ∀ x ∈ lopnOperands i.li_i, noIdxB x = true)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     let b0 := (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind).1.lfd_body
     slotAfterSlotReloadFreeB slotArr false (fuseMulHiBody b0 true) = true ∧
       saveSrcB slotArr (fuseMulHiBody b0 true) = true := by
   intro b0
-  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
-    fun q h => .inl (hslot q h)
   have hsite := fuseSiteOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
     abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hhome := homeOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
@@ -376,7 +378,7 @@ theorem order_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
       posBind body1 hb1 mbr hmbr hcf, reloadArrImmBody_filter_flatMap]
     obtain ⟨-, -, -, hD⟩ := physExpand_flatMap_side (certShiftImm shiftImm body1) body1 mbr hcf
       hshape harr hidx hslot'
-    refine order_shape hslot (fun j hj => ?_) (fun j hj => ?_)
+    refine order_shape hslot' (fun j hj => ?_) (fun j hj => ?_)
     · rcases List.mem_append.mp hj with hj | hj
       · exact buildPrologue_srcPlain _ _ j hj
       · exact extraSaves_srcPlain _ j hj

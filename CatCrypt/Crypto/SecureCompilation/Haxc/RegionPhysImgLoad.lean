@@ -255,7 +255,7 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   rw [hbody] at hmul ⊢
   have hqw := fun q h => Or.inl (b := VIR.JasminLprogExport.faB q = true) (hq q h)
   have hZ := order_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
-    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
+    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
   have hP := pairs_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
     ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
     hmul hcs habi
@@ -263,7 +263,7 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
     (nfAbiNames fname σ).inArgs [] (fun _ => none) _
     ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hname hmat
   have hF := saveFreshB_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
-    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
+    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
   dsimp only at hZ hP hW hF
   unfold postBody
   generalize fuseMulHiBody (lfundefPhysAbiOfVirtCert virt0 (nfAbiNames fname σ).outArg
@@ -276,7 +276,7 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   have hsub := (sublist_of_mem_splitStraightRuns hseg).trans hs
   have hWp : ∀ j ∈ preLoad seg, WideOk j :=
     forall_preLoad wideOk_rwClosed fun j hj => hW j (hsub.subset hj)
-  have hFp := saveFreshB_copyPropagateBody hqw (saveFreshB_scheduleBody hq
+  have hFp := saveFreshB_copyPropagateBody hqw (saveFreshB_scheduleBody (fun _ _ _ _ _ _ q _ hs => hq q hs)
     (saveFreshB_sublist (reloadElimBody_sublist _) (fun _ h => h)
       (saveFreshB_sublist (elimReloads_sublist _) (fun _ h => h)
         (saveFreshB_sublist hsub (fun _ h => h) hF))))
@@ -289,7 +289,7 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   · exact saveSrcB_iff.mpr (forall_preLoad (saveSrcI_rwClosed hqw)
       fun j hj => saveSrcB_iff.mp hZ.2 j (hsub.subset hj))
   · exact slotAfterSlotLoadFreeB_of_reload _ id
-      (slotAfterSlotReloadFreeB_copyPropagateBody hqw (slotAfterSlotReloadFreeB_scheduleBody hq
+      (slotAfterSlotReloadFreeB_copyPropagateBody hqw (slotAfterSlotReloadFreeB_scheduleBody (fun _ _ _ _ _ _ q _ hs => hq q hs)
         (slotAfterSlotReloadFreeB_sublist (reloadElimBody_sublist _) id
           (slotAfterSlotReloadFreeB_sublist (elimReloads_sublist _) id
             (slotAfterSlotReloadFreeB_sublist hsub id hZ.1)))))
