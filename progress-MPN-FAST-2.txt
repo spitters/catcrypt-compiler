@@ -64,3 +64,11 @@ lean-query calls, front tie (10:16Z-10:27Z): diag 8, multi 1, check 3, stop 3
   next action: run 1 "Remaining" item 4 (linked bytes for the drivers: one program calling the
   leaves); size it.
 lean-query calls, odd sizes (10:29Z-10:37Z): diag 7, check 3, stop 3
+10:44Z task 3, run 1 "Remaining" items 4-5 sized (not fitting, see ATTEMPTS); item 6 (drop
+  adcOfFused) started: MpnFusedUnrollFront (exportUF/exportAmF without adcOfFused; addUFObj,
+  subUFObj, addmulUFObj, submulUFObj; #guard u = 1, 2, 4 and addmul_1 u = 8, which the ADC
+  rewrite had blocked), MpnAddmulU1FShipped (1008 B, SHA-256 3931d07c; run 1's prologue and
+  epilogue), MpnAddmulU1FBytesValue (mA1F/mB1F with adcx of zeros; trip/loop/halts are run 1's
+  proof text over the new program), MpnAddmulU1FLinkedCorrect (amU1FObjBytes_eq,
+  mpn_addmul_1_u1F_linked_correct, every n). Axioms propext, Classical.choice, Quot.sound.
+  next action: the same for submul_1, add_n, sub_n at u = 1.

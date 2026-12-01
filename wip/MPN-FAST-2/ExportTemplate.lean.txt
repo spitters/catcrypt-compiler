@@ -1,0 +1,250 @@
+/-
+Copyright (c) 2026 CatCrypt Contributors. All rights reserved.
+Released under MIT license as described in the file LICENSE.
+Authors: CatCrypt Contributors
+-/
+module
+
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.ToSlice
+import all Init.Data.String.Decode
+import all Init.Data.String.Bootstrap
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmFront
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmShipped
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddSubExportTerm
+
+@[expose] public section
+
+set_option autoImplicit false
+
+/-!
+# The exporter term of `mpn_mul_basecase_am`, without compiled evaluation
+
+`MpnMulAmFront.amRowsObj` is the object bytes of the basecase product over the one-limb
+`addmul_1` position: the carry-selecting nested front (`compileNested .carrySelect`), the
+physical-ABI export (`ComL.toLprogPhysAbi`), `FuseMulHi.fuseMulHiLprog`,
+`AdxChainFuse.fuseAdxChain` and the gated encoder. This module computes them with the kernel
+and rewriting only, as run 1's `*ExportTerm` modules do for the single loops, and proves them
+equal to the literal object `MpnMulAmShipped.amObj`.
+
+## The route
+
+* The front's `Option` is split at the two carry-selected bodies `amCnt`, `amUpd`
+  (`bcProgC_eq`).
+* The exporter's only stage the kernel does not evaluate is `canonicalizeMemrefThread` (a
+  `Std.HashMap String`); it is computed by rewriting (`amCanon_eq`). The rest of
+  `lfundefPhysAbiOfVirt`, copied as `physAbiOfCanon` with the canonicalised body as an input
+  (`toLfundefPhysAbi_eq_ofCanon`, by `rfl`), is evaluated by the kernel.
+* The `mulx` fusion and the chain fusion of the physical body, its encodability and its bytes
+  are evaluated by the kernel (`amFused_eq`, `amFusedLit_encodable`, `amFusedLit_bytes`).
+
+## Main results
+
+* `amRowsObj_eq`: `MpnMulAmFront.amRowsObj = some MpnMulAmShipped.amObj`.
+-/
+
+namespace CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmExportTerm
+
+open CatCrypt.Crypto.SecureCompilation
+open CatCrypt.Crypto.SecureCompilation.VIR
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
+open CatCrypt.Crypto.SecureCompilation.VIR.CryptoToJasminCom (mapTy mapCtx)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseFrontEmit
+open CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddSubExportTerm
+  (stripWidthTag_loadidx stripWidthTag_storeidx)
+open CatCrypt.Crypto.SecureCompilation.Dialects.TranslateDialectRolledLoop (frontLoopBodyJC)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes
+  (encodeLfundefBytes encodeLprogChecked encodeLprog encodableLcmd)
+
+/-! ## 1. The front -/
+
+/-- The carry-selecting front accepts the inner-count body. -/
+theorem amCntOk :
+    (frontLoopBodyJC (accCTy := .sword 64) (Γbody := .sword 64 :: Ginv)
+      vmCount "cnt" cntBodyLowCT).isSome := by
+  rfl
+
+/-- The carry-selecting front accepts the row body (one `addmul_1` position). -/
+theorem amUpdOk :
+    (frontLoopBodyJC (accCTy := .memref NR) (Γbody := .memref NR :: .sword 64 :: .sword 64 :: Ginv)
+      vmBody "rp" rowBodyLowCT).isSome := by
+  rfl
+
+/-- The jasmin inner-count body. -/
+def amCnt : Com jasminDialect (mapCtx (.sword 64 :: Ginv)) (mapTy (CryptoSSA.CryptoTy.sword 64)) :=
+  (frontLoopBodyJC (accCTy := .sword 64) (Γbody := .sword 64 :: Ginv)
+    vmCount "cnt" cntBodyLowCT).get amCntOk
+
+/-- The jasmin row body. -/
+def amUpd : Com jasminDialect (mapCtx (.memref NR :: .sword 64 :: .sword 64 :: Ginv))
+    (mapTy (CryptoSSA.CryptoTy.memref NR)) :=
+  (frontLoopBodyJC (accCTy := .memref NR) (Γbody := .memref NR :: .sword 64 :: .sword 64 :: Ginv)
+    vmBody "rp" rowBodyLowCT).get amUpdOk
+
+theorem amCnt_eq :
+    frontLoopBodyJC (accCTy := .sword 64) (Γbody := .sword 64 :: Ginv)
+      vmCount "cnt" cntBodyLowCT = some amCnt :=
+  (Option.some_get amCntOk).symm
+
+theorem amUpd_eq :
+    frontLoopBodyJC (accCTy := .memref NR) (Γbody := .memref NR :: .sword 64 :: .sword 64 :: Ginv)
+      vmBody "rp" rowBodyLowCT = some amUpd :=
+  (Option.some_get amUpdOk).symm
+
+/-- The nested runtime-trip loop node over `amCnt` and `amUpd`. -/
+noncomputable def amCom : ComL Gouter AR :=
+  ComL.forLoopNRtNested amCnt amUpd bcOuterCount bcInit bcInvs (.ret .here)
+
+/-- **The front-compiled nested loop is `amCom`.** -/
+theorem bcProgC_eq : MpnMulBasecaseCSFront.bcProgC = some amCom := by
+  unfold MpnMulBasecaseCSFront.bcProgC
+  simp only [Dialects.FrontRoutePlan.compileNested,
+    Dialects.TranslateDialectRuntimeLoopCarrySelect.rolledForLoopNRtNestedC, amCnt_eq, amUpd_eq]
+  rfl
+
+/-! ## 2. The exporter -/
+
+/-- `lfundefPhysAbiOfVirt` (at the x86 ABI, the pairing by role, no frame arrays, no split)
+    with the canonicalised body `canon` as an input in place of
+    `canonicalizeMemrefThread` of the aliased virtual body; every other stage is the exporter's
+    text. -/
+def physAbiOfCanon (virt0 : Lfundef) (outArg' : String) (inArgs' : List String) (canon : Lcmd)
+    (shiftImm : ShiftImmOracle) (abiArgs : List String) (abiTyin : List Nat) : Lfundef :=
+  let abi := x86Abi
+  let posBind := false
+  let frameArrs : List (String × Nat × Nat) := []
+  let splitCfg : Lcmd → Option SplitCfg := fun _ => none
+  let livePin : Lcmd :=
+    if abiArgs.length ≥ 4 then
+      [⟨0, .Lopn [.reg "%livepin"] "LIVEPIN"
+            ((List.range abiArgs.length).map (fun j => (.reg (argName j) : LOperand)))⟩]
+    else []
+  let body1 := livePin ++ canon
+  let virt := { virt0 with lfd_body := body1 }
+  let tbl := physTableOut virt.lfd_body [] (abi := abi) (split := splitCfg virt.lfd_body)
+  let prologue := buildPrologue virt tbl (fun _ => none) ++ extraInputSaves abiArgs
+  let argMat := buildArgPtrMaterialize virt tbl abiArgs (fun _ => none) abi
+  let movTbl : Array (Option Nat) := movImmTable virt.lfd_body
+  let shiftImm' : ShiftImmOracle := sibIdxOracle (fun nm =>
+    match shiftImm nm with
+    | some v => some v
+    | none => movImmLookup movTbl nm) virt.lfd_body
+  let argAbi : List (String × String) := argBasePairs posBind outArg' inArgs' abiArgs
+  let reloadPairs : List (String × String) :=
+    faReloadPairs (fun A => physNameForBody virt.lfd_body tbl A abi) frameArrs ++
+    argAbi.filterMap (fun (argNm, abiReg) =>
+      match abiSlotOfExt abiReg with
+      | some saveName =>
+          some (physNameForBody virt.lfd_body tbl argNm abi, saveName)
+      | none => none)
+  let memrefBaseReload : String → Option String :=
+    fun base => (reloadPairs.find? (fun p => p.1 == base)).map Prod.snd
+  let callArgBaseReload : List (String × String) :=
+    (abiArgs.zipIdx).filterMap (fun (abiReg, j) =>
+      match abiSaveOfExt abiReg with
+      | some saveName =>
+          let phys := physNameForBody virt.lfd_body tbl (argName j) abi
+          if isCallerSavedAllocGPR phys then some (phys, saveName) else none
+      | none => none)
+  let bodyWithReload := reloadArrImmBody memrefBaseReload
+    ((match splitCfg virt.lfd_body with
+      | some cfg => physBodySplit shiftImm' virt.lfd_body cfg memrefBaseReload abi
+      | none => physBodyWithStores shiftImm' virt.lfd_body
+          (fun _ => none) reloadScratch2 [] reloadScratch2 0 memrefBaseReload
+          callArgBaseReload (abi := abi)).filter
+      (fun i => match i.li_i with | .Lopn _ opn _ => opn != "LIVEPIN" | _ => true))
+  let bodyWithRestore := insertEpilogue bodyWithReload calleeSaveRestoreEpilogue
+  { virt with
+    lfd_body := prologue ++ argMat ++ bodyWithRestore
+    lfd_arg := abiArgs
+    lfd_tyin := abiTyin
+    lfd_res := []
+    lfd_tyout := [] }
+
+/-- `ComL.toLfundefPhysAbi` is `physAbiOfCanon` at the canonicalised aliased virtual body. -/
+theorem toLfundefPhysAbi_eq_ofCanon {Γ : Ctxt jasminDialect} {t : JasminTy} (c : ComL Γ t)
+    (outArg : String) (inArgs : List String) (shiftImm : ShiftImmOracle)
+    (immSlotMap : ImmSlotMap) (abiArgs : List String) (abiTyin : List Nat) :
+    ComL.toLfundefPhysAbi c outArg inArgs shiftImm immSlotMap abiArgs abiTyin
+      = physAbiOfCanon (ComL.toLfundef c immSlotMap)
+        (match ComL.loopArgBaseNames Γ.length immSlotMap c Γ.length with
+          | some (o, ins) => (o, ins)
+          | none => (outArg, inArgs)).1
+        (match ComL.loopArgBaseNames Γ.length immSlotMap c Γ.length with
+          | some (o, ins) => (o, ins)
+          | none => (outArg, inArgs)).2
+        (canonicalizeMemrefThread (((ComL.loopAccRegs c Γ.length).map regName).foldl
+          (fun b r => aliasRegBody r (match ComL.loopArgBaseNames Γ.length immSlotMap c Γ.length with
+            | some (o, ins) => (o, ins)
+            | none => (outArg, inArgs)).1 b) (ComL.toLfundef c immSlotMap).lfd_body))
+        shiftImm abiArgs abiTyin :=
+  rfl
+
+@@VIRT@@
+theorem amVirt_eq : (ComL.toLfundef amCom (fun _ => none)).lfd_body = amVirtLit := by
+  kernel_rfl
+
+/-- The base names the exporter derives from the loop node. -/
+theorem amNames_eq :
+    ComL.loopArgBaseNames 5 (fun _ => none) amCom 5 = some ("a0", ["a1", "a2"]) := by
+  kernel_rfl
+
+/-- The loop accumulator registers. -/
+theorem amAcc_eq : (ComL.loopAccRegs amCom 5).map regName = ["r5"] := by
+  kernel_rfl
+
+@@ALIASED@@
+theorem amAliased_eq :
+    (["r5"].foldl (fun b r => aliasRegBody r "a0" b) amVirtLit) = amAliasedLit := by
+  kernel_rfl
+
+/-- The alias map of the store thread: both store results resolve to `a0`. -/
+theorem amChain_eq :
+    arrChainAlias amAliasedLit
+      = ((({} : Std.HashMap String String).insert "L6_r55" "a0").insert "L6_r56" "a0") := by
+  simp [arrChainAlias, amAliasedLit, isMemStore, stripWidthTag_loadidx, stripWidthTag_storeidx]
+
+@@CANON@@
+theorem amCanon_eq : canonicalizeMemrefThread amAliasedLit = amCanonLit := by
+  unfold canonicalizeMemrefThread
+  rw [amChain_eq]
+  simp [Std.HashMap.isEmpty_insert, amAliasedLit, amCanonLit, canonMemrefOperand,
+    canonMemrefName, Std.HashMap.getD_insert]
+
+@@PHYS@@
+theorem amPhysOfCanon_eq :
+    (physAbiOfCanon (ComL.toLfundef amCom (fun _ => none)) "a0" ["a1", "a2"] amCanonLit
+      (fun _ => none) ["RDI", "RSI", "RDX", "RCX", "R8"] [64, 64, 64, 64, 64]).lfd_body
+      = amPhysLit := by
+  kernel_rfl
+
+/-- **The physical body of the export** is `amPhysLit`. -/
+theorem amPhysAbi_eq : (ComL.toLfundefPhysAbi amCom (argName 0) [argName 1, argName 2]
+    (fun _ => none) (fun _ => none) ["RDI", "RSI", "RDX", "RCX", "R8"]
+    [64, 64, 64, 64, 64]).lfd_body = amPhysLit := by
+  rw [toLfundefPhysAbi_eq_ofCanon]
+  simp only [List.length_cons, List.length_nil, Nat.reduceAdd]
+  rw [show (Gouter).length = 5 from rfl] at *
+  sorry
+
+/-! ## 3. The fused chains and the bytes -/
+
+@@FUSED@@
+theorem amFused_eq :
+    AdxChainFuse.fuseAdxChainBody (FuseMulHi.fuseMulHiBody amPhysLit true) = amFusedLit := by
+  kernel_rfl
+
+theorem amFusedLit_encodable : encodableLcmd amFusedLit = true := by kernel_rfl
+
+theorem amFusedLit_bytes : encodeLfundefBytes amFusedLit = MpnMulAmShipped.amText := by
+  kernel_rfl
+
+/-- **The object bytes of the basecase program are the literal object.** -/
+theorem amRowsObj_eq : MpnMulAmFront.amRowsObj = some MpnMulAmShipped.amObj := by
+  sorry
+
+end CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmExportTerm

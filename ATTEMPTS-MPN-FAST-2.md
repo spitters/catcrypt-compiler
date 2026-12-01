@@ -38,3 +38,18 @@ Paths are relative to `CatCrypt/Crypto/SecureCompilation/X86Backend/`.
   split at its two stores (`amAliased_split`, kernel) with the rest store-free by a kernel check
   (`keepB`, `foldl_aliasStep_keep`); the canonicalisation through the map-free renaming
   `canonG`/`canonOpG` (`canonName_eq`, `canonOp_eq`) and a kernel evaluation (`amCanonG_eq`).
+
+## Run 1 "Remaining" items 4 and 5 — sized, not attempted (10:40Z)
+
+* **Item 4, linked bytes for the drivers (one program whose loop calls the leaf).** The basecase
+  is now one front program with linked bytes (task 1). For the Karatsuba driver, the front
+  would have to emit calls inside a loop with window pointers `rp + 8j` as arguments and a
+  recursion; the call infrastructure (`CalleeSig.haltsC_linked_of_haltsO`, `ImageAddrCallOut`)
+  is stated for the image relation of compiled programs, not for these drivers, and no front
+  route here emits a call with a computed pointer argument. Estimate: a front extension plus a
+  call-step proof per callee, well beyond the remaining budget.
+* **Item 5, one u2 object for odd counts.** The u2 trip's count argument is the block count; an
+  object for every `n` needs `n >> 1` and `n & 1` computed before two loops (the u2 trip, then a
+  u1 tail trip). The loop routes take the trip count from an argument, and a straight-line
+  prelude before a runtime loop is not one of the `FrontRoutePlan` shapes used by these kernels;
+  a two-loop machine proof per kernel follows. Not attempted.
