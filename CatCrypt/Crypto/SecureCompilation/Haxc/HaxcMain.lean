@@ -40,9 +40,11 @@ call through `&mut` outside the write-back rewrite has no extraction, as for `ha
 ## The compilation
 
 The crate (`exportCrate`) has as constants, declarations and functions all the extracted
-functions; the module of the function is `crateModule` of that crate and the layout is
-`deriveAbi` with the literal constants of the crate bound, as `censusRow` computes them for
-a function of the census. On a result of `compileA` the program prints the AT&T assembly of
+functions, and as struct layout that of the export (`exportStructs`); the module of the
+function is `crateModuleR` of that crate (the three source rewrites of
+`CrateRewrite.rewriteModule`) and the layout is `deriveAbi` of its entry `crateEntryR` with
+the literal constants of the crate bound, as `censusRow` computes them for a function of the
+census. On a result of `compileA` the program prints the AT&T assembly of
 the returned `Lprog` (`renderLprogAtt`) on standard output and the length of the machine
 code on standard error, and exits `0`. On a refusal it prints the first refusing stage and
 its construct as the census reports them (`censusRow`, `pipeRun`) and exits `2`. The
@@ -53,13 +55,25 @@ namespace CatCrypt.Crypto.SecureCompilation.Haxc.HaxcCli
 
 open CatCrypt.Crypto.SecureCompilation.Haxc.Census
 
-/-- The crate of an extraction: every extracted function is a constant (a literal one is
-    bound by `deriveAbi` and `crateModule`), a declaration and a function of the crate. -/
-def exportCrate (name : String) (fs : List (String × _root_.Hax.TExpr)) : Crate where
+/-- The crate of an extraction with the struct layout `sf`: every extracted function is a
+    constant (a literal one is bound by `deriveAbi` and `crateModule`), a declaration and a
+    function of the crate. -/
+def exportCrate (name : String) (fs : List (String × _root_.Hax.TExpr))
+    (sf : _root_.Hax.StructFieldTys := []) : Crate where
   name := name
   consts := fs
   defs := fs.map (·.1)
   fns := fs
+  structs := sf
+
+/-- The struct layout of a hax frontend export, as `Hax.certifiedTExprs` reads its struct
+    metadata; the empty layout when the export does not parse. -/
+def exportStructs (input : String) : _root_.Hax.StructFieldTys :=
+  match _root_.parseHaxExport input with
+  | .ok json =>
+      _root_.Hax.structFieldTysOf
+        (_root_.structMetaOfJson (_root_.Hax.ContractEmit.dropContractItems false json))
+  | .error _ => []
 
 /-- The options of the command line: the export, the function, the crate name. -/
 structure Opts where
@@ -127,12 +141,12 @@ def main (args : List String) : IO UInt32 := do
           let some te := fs.lookup fname | do
             IO.eprintln s!"haxc: no function '{fname}'. Functions: {listed}"
             return 1
-          let c := exportCrate o.name fs
+          let c := exportCrate o.name fs (exportStructs input)
           let res : Option (CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.Lprog ×
               List (BitVec 8)) :=
-            match deriveAbi false c.consts te with
+            match deriveAbi false c.consts (crateEntryR c te) with
             | .ok σ =>
-                match crateModule c te with
+                match crateModuleR c te σ with
                 | .ok m => CatCrypt.Crypto.SecureCompilation.Haxc.compileA m σ fname
                 | .error _ => none
             | .error _ => none

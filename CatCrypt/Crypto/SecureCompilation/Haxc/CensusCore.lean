@@ -10,6 +10,7 @@ import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionStages
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionDiag
 import CatCrypt.Crypto.SecureCompilation.Haxc.DeriveBounds
+import CatCrypt.Crypto.SecureCompilation.Haxc.CrateRewrite
 import HaxLean.TExpr
 import HaxLean.FreeVars
 
@@ -29,7 +30,9 @@ the firings of the optimiser rules along the stages it reaches.
 
 ## Main definitions
 
-* `crateModule`: the module of a crate function, the input of `compileA`.
+* `crateModule`: the module of a crate function.
+* `crateModuleR`: the module of a crate function after the three source rewrites
+  (`CrateRewrite.rewriteModule`), the input of `compileA`; `crateEntryR`: its entry.
 * `deriveAbi`: the System V layout of an extraction.
 * `pipeRun`: the outcome of `compileA` on a module under a layout, with the place of a
   refusal.
@@ -57,9 +60,12 @@ the firings of the optimiser rules along the stages it reaches.
    (`entryParamOk`: the code may write every pointer parameter), and the stages are then run
    under the widened layout that admits these references, signed and narrow scalars,
    Booleans and arrays of narrow words (columns `wideStage`, `wideConstruct`);
-2. the module `crateModule c te` (the entry, the census functions of the crate it reaches by
-   calls, each as `ModFn.ofTExpr` makes it, and the length of the longest chain of calls, at
-   most `inlineRounds`, as depth), then the translation `haxToNF` of the module in its order:
+2. the module `crateModuleR c te σ` (the entry, the census functions of the crate it reaches
+   by calls, each as `ModFn.ofTExpr` makes it, and the length of the longest chain of calls,
+   at most `inlineRounds`, as depth, with words at the Boolean interface of the entry, the
+   closed constants of the crate bound and the records of the structs it uses as tuples;
+   the layout of stage 1 is read off its entry `crateEntryR c te`), then the translation
+   `haxToNF` of the module in its order:
    `crateArrOk` and `haxFrontShapeOk` on each callee (stage `module`), `haxFrontShapeOk` on
    the entry (stage `front`), `nfSrcProgC` at the call typing of the prepared callees (stage
    `impToNF`), and the inlining `HaxModule.inline?` (stage `inline`, with `inlineDiag`);
@@ -1140,6 +1146,8 @@ structure Crate where
   defs : List String
   fns : List (String × TExpr)
   linked : List CatCrypt.Crypto.Hax.LinkedFn := []
+  /-- The struct layout of the crate: each struct with its fields and their types. -/
+  structs : _root_.Hax.StructFieldTys := []
 
 /-- One line of the census. -/
 structure Row where
@@ -1227,17 +1235,85 @@ theorem crateModule_eq_foldl (c : Crate) (te : TExpr) :
   show (crateModuleBase c te).map _ = ((crateModuleBase c te).map _).map _
   cases crateModuleBase c te <;> rfl
 
-/-- The outcome of `compileA` on the module `crateModule c te` under the layout `σ`: `pipeRun`
-    on the module, or the stage and the rendering of the refusal of `crateModule`. -/
+/-- The structs of the crate `c` whose heads (`Hax.structHead?` at the struct alone) are among
+    the call heads of the entry `te` and of the census functions it reaches. -/
+def crateStructs (c : Crate) (te : TExpr) : _root_.Hax.StructFieldTys :=
+  let levels := callLevels c (inlineRounds + 1) (calleesOf c te)
+  let heads := callHeads 100000 te ++ (levels.flatMap fun l => l).eraseDups.flatMap fun g =>
+    ((c.fns.lookup g).map (callHeads 100000)).getD []
+  c.structs.filter fun s => heads.any fun h => (_root_.Hax.structHead? [s] h).isSome
+
+/-- **The module with records of a census function** at the struct layout `sf`: the module
+    `crateModule` of the crate and the entry with records as tuples, with the bodies of the
+    original crate (`CrateStructs.recordSource`). -/
+def crateRecordModule (c : Crate) (te : TExpr) (sf : _root_.Hax.StructFieldTys) :
+    Except CatCrypt.Crypto.Hax.FrontDomain.ModuleRefusal CatCrypt.Crypto.Hax.HaxModule :=
+  (crateModule { c with fns := CrateStructs.structFns sf c.fns }
+      (CrateStructs.structTExpr sf te)).map
+    (CrateStructs.recordSource sf (constVals c.consts) c.fns te)
+
+/-- At the empty struct layout the module with records is a map of `crateModule`. -/
+theorem crateRecordModule_nil (c : Crate) (te : TExpr) :
+    crateRecordModule c te [] =
+      (crateModule c te).map (CrateStructs.recordSource [] (constVals c.consts) c.fns te) := by
+  simp only [crateRecordModule, CrateStructs.structFns_nil, CrateStructs.structTExpr_nil]
+
+/-- The module of a census function at the empty struct layout under the layout `σ`: the
+    three rewrites (`CrateRewrite.rewriteModule`) where `CrateRewrite.rewriteOk` holds, and
+    otherwise the module with the closed constants bound (`ClosedConsts.bindModule`). -/
+def crateModuleNil (c : Crate) (te : TExpr) (σ : AbiLayout) :
+    Except CatCrypt.Crypto.Hax.FrontDomain.ModuleRefusal CatCrypt.Crypto.Hax.HaxModule :=
+  (crateRecordModule c te []).map fun m =>
+    if CrateRewrite.rewriteOk [] c.consts σ m then CrateRewrite.rewriteModule [] c.consts σ m
+    else ClosedConsts.bindModule c.consts σ m
+
+/-- **The rewritten module of a census function** under the layout `σ`: the three rewrites
+    (`CrateRewrite.rewriteModule`) of the module with records at the structs the function
+    uses (`crateStructs`), where it is made and `CrateRewrite.rewriteOk` holds, and otherwise
+    `crateModuleNil`. Its correctness is `CrateRewrite.haxc_correct_rewrite`, or
+    `ClosedConsts.haxc_correct_closed` on the module with bound constants. -/
+def crateModuleR (c : Crate) (te : TExpr) (σ : AbiLayout) :
+    Except CatCrypt.Crypto.Hax.FrontDomain.ModuleRefusal CatCrypt.Crypto.Hax.HaxModule :=
+  let sf := crateStructs c te
+  match crateRecordModule c te sf with
+  | .ok m =>
+      if CrateRewrite.rewriteOk sf c.consts σ m then
+        .ok (CrateRewrite.rewriteModule sf c.consts σ m)
+      else crateModuleNil c te σ
+  | .error _ => crateModuleNil c te σ
+
+/-- **The rewritten module refuses no function that `crateModule` accepts.** -/
+theorem crateModuleR_of_ok {c : Crate} {te : TExpr} {m : CatCrypt.Crypto.Hax.HaxModule}
+    (h : crateModule c te = .ok m) (σ : AbiLayout) : ∃ m', crateModuleR c te σ = .ok m' := by
+  have hn : ∃ m', crateModuleNil c te σ = .ok m' := by
+    simp only [crateModuleNil, crateRecordModule_nil, h]
+    exact ⟨_, rfl⟩
+  simp only [crateModuleR]
+  split <;> (try split) <;> first | exact ⟨_, rfl⟩ | exact hn
+
+/-- The entry from which the layout of a census function is derived: the entry of the
+    module that `crateModuleR` rewrites, with words at its Boolean interface and the records of
+    the structs it uses as tuples; the extraction itself where no module is made. -/
+def crateEntryR (c : Crate) (te : TExpr) : TExpr :=
+  let sf := crateStructs c te
+  match crateRecordModule c te sf with
+  | .ok m => CrateStructs.structTExpr sf (BoolEntry.boolModule m).entry
+  | .error _ =>
+      match crateRecordModule c te [] with
+      | .ok m => (BoolEntry.boolModule m).entry
+      | .error _ => te
+
+/-- The outcome of `compileA` on the module `crateModuleR c te σ` under the layout `σ`:
+    `pipeRun` on the module, or the stage and the rendering of the refusal of the module. -/
 def crateRun (c : Crate) (te : TExpr) (fname : String) (σ : AbiLayout) : Run :=
-  match crateModule c te with
+  match crateModuleR c te σ with
   | .ok m => pipeRun m fname σ
   | .error r => { stage := r.stage, construct := toString r }
 
 /-- The census line of a function of a crate. The column `stage` is the outcome of
-    `compileA` on the module `crateModule c te` (`crateRun`). The stages run under the
+    `compileA` on the module `crateModuleR c te σ` (`crateRun`). The stages run under the
     layout `given` when it is supplied (column `layout` is then `given`), and otherwise under
-    the layout `deriveAbi` reads off the extraction. -/
+    the layout `deriveAbi` reads off the rewritten entry `crateEntryR c te`. -/
 def censusRow (c : Crate) (fname : String) (te : TExpr) («given» : Option AbiLayout := none) :
     Row :=
   let f := feats c.defs te
@@ -1246,12 +1322,13 @@ def censusRow (c : Crate) (fname : String) (te : TExpr) («given» : Option AbiL
       let r := crateRun c te fname σg
       Row.mk c.name fname f (role f) r.stage r.construct "-" "-" "given" (some r)
   | none =>
-  match deriveAbi false c.consts te with
+  let teR := crateEntryR c te
+  match deriveAbi false c.consts teR with
   | .ok σ =>
       let r := crateRun c te fname σ
       Row.mk c.name fname f (role f) r.stage r.construct "-" "-" "narrow" (some r)
   | .error abi =>
-      match deriveAbi true c.consts te with
+      match deriveAbi true c.consts teR with
       | .ok σw =>
           let r := crateRun c te fname σw
           Row.mk c.name fname f (role f) "ABI" abi r.stage r.construct "wide" (some r)
