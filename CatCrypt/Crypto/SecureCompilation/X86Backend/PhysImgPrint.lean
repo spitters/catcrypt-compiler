@@ -402,7 +402,8 @@ theorem physImgB_twoAddrBody
     (hsave : slotArr scratchSave = none) (hflag : flagTiedB b = true)
     (h : physImgB slotArr b = true) : physImgB slotArr (twoAddrBody b) = true := by
   have hR : slotArr x86Data.tieScratch = none :=
-    PhysImgEmit.slotArr_none_of_prefix hq (gpNameB_prefix (d := x86Data.tieScratch) (by decide)).1
+    PhysImgEmit.slotArr_none_of_prefix (fun q h => .inl (hq q h))
+      (gpNameB_prefix (d := x86Data.tieScratch) (by decide)).1
   show physImgB slotArr (b.flatMap fun i => legalizeInstr (bodyAvoids b) i) = true
   refine physImgB_flatMap_of_dom (S := fun _ => True) (fun _ _ => trivial) h
     (fun _ _ _ _ => trivial) fun A i C hb => ?_
@@ -597,7 +598,8 @@ theorem physImgB_cmpReload
     (hfree : cmpScratchFreeB slotArr b = true) (h : physImgB slotArr b = true) :
     physImgB slotArr (cmpReload b) = true := by
   have hR : slotArr reloadScratch = none :=
-    PhysImgEmit.slotArr_none_of_prefix hq (gpNameB_prefix (d := reloadScratch) (by decide)).1
+    PhysImgEmit.slotArr_none_of_prefix (fun q h => .inl (hq q h))
+      (gpNameB_prefix (d := reloadScratch) (by decide)).1
   refine physImgB_of_embed h fun k r hk => ?_
   obtain ⟨A, i, C, o, hb, rfl, hr⟩ :=
     flatMap_getElem?_split (g := fun i => cmpReloadI i) b k r hk

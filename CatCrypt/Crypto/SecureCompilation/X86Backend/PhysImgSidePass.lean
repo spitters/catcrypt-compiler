@@ -171,7 +171,8 @@ theorem forall_of_perm {P : Linstr → Prop} {b b' : Lcmd} (hs : b'.Perm b)
 /-- Under the slot hypothesis, a general-purpose name is no array slot. -/
 theorem slotArr_physGP (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
     {x : String} (h : LcmdCopyPropagate.isPhysGP x = true) : slotArr x = none :=
-  slotArr_none_of_prefix hq (gpNameB_prefix (by rwa [← isPhysGP_eq_gpNameB])).1
+  Option.not_isSome_iff_eq_none.mp fun hs => absurd (hq _ hs)
+    (by simp [(gpNameB_prefix (by rwa [← isPhysGP_eq_gpNameB])).1])
 
 /-! ## 2. The high-product fusion -/
 
@@ -323,7 +324,8 @@ theorem copyNoSlotB_fuseMulHiBody (s : Bool)
     Option.isNone_iff_eq_none] at hmi
   have hgp : ∀ n, n = "RDX" ∨ n = reloadScratch ∨ n = reloadScratch2 →
       slotArr n = none := by
-    rintro n (rfl | rfl | rfl) <;> exact slotArr_none_of_prefix hq (by decide)
+    rintro n (rfl | rfl | rfl) <;>
+      exact Option.not_isSome_iff_eq_none.mp fun hs => absurd (hq _ hs) (by decide)
   rcases hy with rfl | rfl | rfl | hy
   · exact hmi.1.2
   · exact hmi.2
@@ -708,7 +710,8 @@ theorem copyOk_loadCSE
     dsimp only at hx
     simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq, and_true] at hx
     rw [← hx.2.2]
-    refine slotArr_none_of_prefix hq ?_
+    refine Option.not_isSome_iff_eq_none.mp fun hsl => absurd (hq _ hsl) ?_
+    rw [Bool.not_eq_true]
     have hs := CatCrypt.Crypto.SecureCompilation.X86Backend.LcmdReloadElim.isSlotName_eq_hasPrefix r
     rw [show CatCrypt.Crypto.SecureCompilation.X86Backend.LcmdReloadElim.isSlotName r =
       CatCrypt.Crypto.Optimizer.LoadCSE.isMemName r from rfl, hr] at hs

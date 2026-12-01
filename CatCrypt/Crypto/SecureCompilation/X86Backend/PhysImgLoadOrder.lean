@@ -185,7 +185,9 @@ theorem noWrite_of_not_isBarrierOp (hq : ∀ q, (slotArr q).isSome = true → ha
     cases x with
     | reg n =>
       cases hxq
-      simp [slotArr_none_of_prefix hq (slotDst_of_not_isBarrierOp hb hx)]
+      have h0 : slotArr q = none := Option.not_isSome_iff_eq_none.mp fun hs =>
+        absurd (hq q hs) (by simp [slotDst_of_not_isBarrierOp hb hx])
+      simp [h0]
     | _ => cases hxq
   | _ => simp [writtenNames]
 
@@ -754,25 +756,27 @@ theorem saveFreshB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String
       abiTyin x86Abi posBind).1.lfd_body
     saveFreshB slotArr [] (fuseMulHiBody b0 true) = true := by
   intro b0
+  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
+    fun q h => .inl (hslot q h)
   have hsite := fuseSiteOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hhome := homeOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hb : saveFreshB slotArr [] b0 = true := by
     simp only [b0]
     rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
       posBind body1 hb1 mbr hmbr hcf, reloadArrImmBody_filter_flatMap]
     obtain ⟨-, -, -, hD⟩ := physExpand_flatMap_side (certShiftImm shiftImm body1) body1 mbr hcf
-      hshape harr hidx hslot
+      hshape harr hidx hslot'
     refine saveFreshB_prologue hslot _ _ abiArgs fun j hj => ?_
     rcases List.mem_append.mp hj with hj | hj
     · exact noWrite_of_dstOkB (dstOkB_of_dstOk
-        (buildArgPtrMaterialize_dstOk hslot _ _ _ _ j hj))
+        (buildArgPtrMaterialize_dstOk hslot' _ _ _ _ j hj))
     · unfold insertEpilogue at hj
       simp only [List.mem_append, List.mem_singleton] at hj
       rcases hj with (hj | hj) | hj
       · exact noWrite_of_dstOkB (hD j (List.dropLast_subset _ hj))
-      · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot j hj))
+      · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot' j hj))
       · subst hj; rfl
   exact fuse_saveFresh true hslot b0 [] [] [] [] hsite hhome (EnvAgree.refl _)
     (fun _ hp => by cases hp) (fun _ hp => by cases hp) hb

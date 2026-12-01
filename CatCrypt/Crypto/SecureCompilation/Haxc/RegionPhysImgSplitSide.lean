@@ -360,12 +360,13 @@ theorem sideAlloc_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (S
     simp only [b, lfundefPhysAbiOfVirtCert, hcfg]
     exact ⟨_, rfl⟩
   obtain ⟨sh, hb⟩ := hb
-  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot (by decide +kernel)
-  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot (by decide +kernel)
+  have hslot' := fun q h => Or.inl (b := faB q = true) (hslot q h)
+  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
+  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hmem : ∀ c, slotArr ("mem." ++ c) = none := fun c =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_mem c)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_mem c)
   have hP : ∀ p, slotArr (physRegName p x86Abi) = none := fun p =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_physRegName p)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_physRegName p)
   obtain ⟨hFd, -⟩ := RegionPhysImgSplit.physBodySplit_splitOk sh body1 cfg mbr hs15 hs14 hmem hP
     hshape harr hne
   have hF := physBodySplit_sideOk sh body1 cfg mbr hs15 hs14 hmem hP hshape harr hidx hne
@@ -409,7 +410,7 @@ theorem sideAlloc_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (S
       intro d x he
       cases he
   · rcases List.mem_append.mp hr with hr | hr
-    · exact dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot r hr)
+    · exact dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot' r hr)
     · simp only [List.mem_singleton] at hr; subst hr; rfl
 
 /-! ## 4. The allocated function of the region route with split intervals -/
@@ -479,7 +480,8 @@ theorem sideAlloc_regionAllocFnSplit (fname : String) (σ : AbiLayout)
     simp [bodySplitOpt, hcf]
   have harr' : ∀ i ∈ regionAllocBody (nfAbiNames fname σ) Γ.length ts r, ∀ q n,
       LOperand.arr q n ∈ lopnOperands i.li_i → sl q = none :=
-    fun i hi q n hx => slotArr_none_of_prefix hslot (harr i hi q n hx)
+    fun i hi q n hx => Option.not_isSome_iff_eq_none.mp fun hs =>
+      absurd (hslot _ hs) (by simp [harr i hi q n hx])
   simp only [b0, regionAllocFnSplit, calleeAllocCert]
   exact sideAlloc_lfundefPhysAbiOfVirtCert_split _ _ _ [] (fun _ => none) _ _ true bodySplitOpt
     _ hb1 _ hcfg _ rfl

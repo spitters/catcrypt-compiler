@@ -24,8 +24,9 @@ that the reload scan of every base of an indexed operand at stride `8` ends insi
 the body (`ScanStays`). The scan is local (`scanExit_append_left`, `scanExit_append_right`),
 so `ScanStays` is closed under concatenation, and the property that every suffix behind a
 site has it (`SiteStays`) is closed under concatenation with a right part that has it. An
-expansion of an indexed access is a reload window: the reload `MOVQ R14, q` of an array slot,
-moves into `R15`, and one instruction through `R14` (`scanStays_window`). Every other
+expansion of an indexed access is a reload window: the pointer load `ptrLoad q` of an array
+slot (`MOVQ R14, q`, or `LEA:64 R14, q` for a frame-array name), moves into `R15`, and one
+instruction through `R14` (`scanStays_window`). Every other
 expansion carries no indexed operand when its virtual instruction carries none
 (`physExpand_idxFree`).
 
@@ -644,21 +645,34 @@ theorem accBase_reg_eq {ds : List LOperand} {o b x : String} {ss : List LOperand
     (h : AccBase x (.Lopn ds o (.reg b :: ss))) : x = b := by
   rcases h with ⟨_, _, _, _, he⟩ | ⟨_, _, _, he, -⟩ <;> cases he; rfl
 
+/-- A move between names or the pointer load of a frame array has no indexed source and is
+    no constant-index array write. -/
+theorem idxFree_of_reload {r : LinstrR} {p : String × String}
+    (h : slotMov? r = some p ∨ faLoad? slotArr r = some p) :
+    idxFreeB r = true ∧ isArrImmB r = false := by
+  rcases h with h | h
+  · refine ⟨?_, isArrImmB_of_slotMov h⟩
+    obtain ⟨o, ho⟩ := slotMov?_eq h
+    rw [ho]; rfl
+  · obtain ⟨d, q⟩ := p
+    obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+    exact ⟨rfl, rfl⟩
+
 /-- **A reload window keeps its scans.** A block that starts with a move of the slot `q` of an
-    array into `R14`, continues with operations that pass the scan of `R14` and have no
-    base (no indexed source, no constant-index array write), then has one instruction whose
-    bases (`AccBase`) are `R14`, then only instructions without base, keeps its scans. -/
+    array into `R14` or with the pointer load of the frame array `q` into `R14` (`faLoad?`),
+    continues with operations that pass the scan of `R14` and have no base (no indexed
+    source, no constant-index array write), then has one instruction whose bases (`AccBase`)
+    are `R14`, then only instructions without base, keeps its scans. -/
 theorem scanStays_window {rl acc : Linstr} {mid post : Lcmd} {q : String}
-    (hrl : slotMov? rl.li_i = some (reloadScratch2, q)) (hq : (slotArr q).isSome = true)
+    (hrl : slotMov? rl.li_i = some (reloadScratch2, q) ∨
+      faLoad? slotArr rl.li_i = some (reloadScratch2, q))
+    (hq : (slotArr q).isSome = true)
     (hmid : ∀ r ∈ mid, PassesB slotArr reloadScratch2 r.li_i ∧ idxFreeB r.li_i = true ∧
       isArrImmB r.li_i = false)
     (hacc : ∀ x, AccBase x acc.li_i → x = reloadScratch2)
     (hpost : ∀ r ∈ post, idxFreeB r.li_i = true ∧ isArrImmB r.li_i = false) :
     ScanStays slotArr (rl :: (mid ++ acc :: post)) := by
-  have hrlI : idxFreeB rl.li_i = true ∧ isArrImmB rl.li_i = false := by
-    refine ⟨?_, isArrImmB_of_slotMov hrl⟩
-    obtain ⟨o, ho⟩ := slotMov?_eq hrl
-    rw [ho]; rfl
+  have hrlI : idxFreeB rl.li_i = true ∧ isArrImmB rl.li_i = false := idxFree_of_reload hrl
   intro k i x hk hx
   have hvac : idxFreeB i.li_i = true ∧ isArrImmB i.li_i = false → False := fun h =>
     not_accBase_of_idxFree h.1 h.2 x hx
@@ -683,9 +697,14 @@ theorem scanStays_window {rl acc : Linstr} {mid post : Lcmd} {q : String}
         induction m with
         | zero =>
           intro _
-          simp only [scanExit, List.getElem?_cons_zero, hrl, ite_true]
-          simp [Option.isSome_iff_ne_none] at hq
-          simp [hq]
+          rcases hrl with hrl | hrl
+          · simp only [scanExit, List.getElem?_cons_zero, hrl, ite_true]
+            simp [Option.isSome_iff_ne_none] at hq
+            simp [hq]
+          · obtain ⟨he, -⟩ := faLoad?_eq_some.1 hrl
+            have hm := slotMov?_faLoad hrl
+            rw [he] at hm
+            simp [scanExit, he, hm, dstHitB]
         | succ m ih =>
           intro hm
           have hg : (rl :: (mid ++ acc :: post))[m + 1]? = mid[m]? := by
@@ -704,18 +723,18 @@ theorem passes_mov_r15 (hs15 : slotArr reloadScratch = none) (o : String) (ss : 
     PassesB slotArr reloadScratch2 (.Lopn [.reg reloadScratch] o ss) :=
   ⟨_, _, _, rfl, by simp [dstHitB_r15_r14 hs15]⟩
 
-/-- **The load arm keeps its scans.** The reload `MOVQ R14, q` of the slot of an array
-    followed by `legalizeMemLoad` of an `LOADIDX` from `R14` at stride `8` keeps its scans. -/
-theorem loadIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
-    (hq : (slotArr q).isSome = true) (ii : Nat) (d : LOperand) (n y mov : String)
-    (hd : d = .reg n) :
-    ScanStays slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
-        (fun r => (⟨ii, r⟩ : Linstr))) ++
+/-- **The load arm keeps its scans.** A reload `rl` of the slot `q` of an array into `R14` (a
+    move, or the pointer load of a frame array) followed by `legalizeMemLoad` of an `LOADIDX`
+    from `R14` at stride `8` keeps its scans. -/
+theorem loadIdx_scanStays_of (hs15 : slotArr reloadScratch = none) {q : String}
+    (hq : (slotArr q).isSome = true) {rl : LinstrR}
+    (hrl : slotMov? rl = some (reloadScratch2, q) ∨
+      faLoad? slotArr rl = some (reloadScratch2, q))
+    (ii : Nat) (d : LOperand) (n y mov : String) (hd : d = .reg n) :
+    ScanStays slotArr (([rl].map (fun r => (⟨ii, r⟩ : Linstr))) ++
       (legalizeMemLoad d (.arrIdx reloadScratch2 y 8) "LOADIDX" mov).map
         (fun r => (⟨ii, r⟩ : Linstr))) := by
   subst hd
-  have hrl : slotMov? (LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q])
-      = some (reloadScratch2, q) := by simp [slotMov?]
   simp only [legalizeMemLoad, legalizeSibElem, sibNameSpill_reloadScratch2]
   cases hy : sibNameSpill y <;> cases hn : (LOperand.reg n).isSpill <;>
     simp only [Bool.false_eq_true, ite_false, ite_true, List.nil_append, List.cons_append,
@@ -731,19 +750,19 @@ theorem loadIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
       (by simp [idxFreeB, passes_mov_r15 hs15, isArrImmB])
       (fun _ h => accBase_arrIdx_eq h) (by simp [idxFreeB, isArrImmB])
 
-/-- **The store arm keeps its scans.** The reload `MOVQ R14, q` of the slot of an array
-    followed by `legalizeMemStoreK` of an `STOREIDX` of a register to `R14` at stride `8`
-    keeps its scans. -/
-theorem storeIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
-    (hq : (slotArr q).isSome = true) (ii : Nat) (kc : Option Nat) (dA val : LOperand)
+/-- **The store arm keeps its scans.** A reload `rl` of the slot `q` of an array into `R14` (a
+    move, or the pointer load of a frame array) followed by `legalizeMemStoreK` of an
+    `STOREIDX` of a register to `R14` at stride `8` keeps its scans. -/
+theorem storeIdx_scanStays_of (hs15 : slotArr reloadScratch = none) {q : String}
+    (hq : (slotArr q).isSome = true) {rl : LinstrR}
+    (hrl : slotMov? rl = some (reloadScratch2, q) ∨
+      faLoad? slotArr rl = some (reloadScratch2, q))
+    (ii : Nat) (kc : Option Nat) (dA val : LOperand)
     (na y v mov : String) (hda : dA = .reg na) (hv : val = .reg v) :
-    ScanStays slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
-        (fun r => (⟨ii, r⟩ : Linstr))) ++
+    ScanStays slotArr (([rl].map (fun r => (⟨ii, r⟩ : Linstr))) ++
       (legalizeMemStoreK kc dA (.arrIdx reloadScratch2 y 8) val "STOREIDX" mov).map
         (fun r => (⟨ii, r⟩ : Linstr))) := by
   subst hda hv
-  have hrl : slotMov? (LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q])
-      = some (reloadScratch2, q) := by simp [slotMov?]
   cases hc : constIdxStore? kc (.arrIdx reloadScratch2 y 8) (.reg v) with
   | some l =>
     simp only [legalizeMemStoreK, hc]
@@ -752,7 +771,7 @@ theorem storeIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
     simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append,
       List.mem_cons, List.mem_map] at hr
     rcases hr with rfl | ⟨r', hr', rfl⟩
-    · exact ⟨rfl, rfl⟩
+    · exact idxFree_of_reload hrl
     · unfold constIdxStore? at hc
       simp only at hc
       split_ifs at hc
@@ -784,6 +803,49 @@ theorem storeIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
     · exact scanStays_window (mid := [_]) (post := [_, _]) hrl hq
         (by simp [idxFreeB, passes_mov_r15 hs15, isArrImmB])
         (fun _ h => accBase_arrIdx_eq h) (by simp [idxFreeB, isArrImmB])
+
+/-- **The load arm keeps its scans.** The reload `MOVQ R14, q` of the slot of an array
+    followed by `legalizeMemLoad` of an `LOADIDX` from `R14` at stride `8` keeps its scans. -/
+theorem loadIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
+    (hq : (slotArr q).isSome = true) (ii : Nat) (d : LOperand) (n y mov : String)
+    (hd : d = .reg n) :
+    ScanStays slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
+        (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemLoad d (.arrIdx reloadScratch2 y 8) "LOADIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  loadIdx_scanStays_of hs15 hq (.inl (by simp [slotMov?])) ii d n y mov hd
+
+/-- **The load arm after the pointer load keeps its scans**: `loadIdx_scanStays_of` at the
+    pointer load `ptrLoad q`. -/
+theorem loadIdx_scanStays_ptrLoad (hs15 : slotArr reloadScratch = none) {q : String}
+    (hq : (slotArr q).isSome = true) (ii : Nat) (d : LOperand) (n y mov : String)
+    (hd : d = .reg n) :
+    ScanStays slotArr (([ptrLoad q].map (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemLoad d (.arrIdx reloadScratch2 y 8) "LOADIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  loadIdx_scanStays_of hs15 hq (ptrLoad_reload hq) ii d n y mov hd
+
+/-- **The store arm keeps its scans.** The reload `MOVQ R14, q` of the slot of an array
+    followed by `legalizeMemStoreK` of an `STOREIDX` of a register to `R14` at stride `8`
+    keeps its scans. -/
+theorem storeIdx_scanStays (hs15 : slotArr reloadScratch = none) {q : String}
+    (hq : (slotArr q).isSome = true) (ii : Nat) (kc : Option Nat) (dA val : LOperand)
+    (na y v mov : String) (hda : dA = .reg na) (hv : val = .reg v) :
+    ScanStays slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
+        (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemStoreK kc dA (.arrIdx reloadScratch2 y 8) val "STOREIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  storeIdx_scanStays_of hs15 hq (.inl (by simp [slotMov?])) ii kc dA val na y v mov hda hv
+
+/-- **The store arm after the pointer load keeps its scans**: `storeIdx_scanStays_of` at the
+    pointer load `ptrLoad q`. -/
+theorem storeIdx_scanStays_ptrLoad (hs15 : slotArr reloadScratch = none) {q : String}
+    (hq : (slotArr q).isSome = true) (ii : Nat) (kc : Option Nat) (dA val : LOperand)
+    (na y v mov : String) (hda : dA = .reg na) (hv : val = .reg v) :
+    ScanStays slotArr (([ptrLoad q].map (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemStoreK kc dA (.arrIdx reloadScratch2 y 8) val "STOREIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  storeIdx_scanStays_of hs15 hq (ptrLoad_reload hq) ii kc dA val na y v mov hda hv
 
 /-! ## 6. The home condition -/
 
@@ -1217,19 +1279,17 @@ theorem physExpand_block (hs15 : slotArr reloadScratch = none)
       rw [hF]
       obtain ⟨hL, hS, -⟩ := hacc ds o ss rfl
       rcases ho with rfl | rfl
-      · obtain ⟨dn, b, y, rfl, rfl, b', y', q, hrmA, hmb, hq, hfa⟩ := hL rfl
+      · obtain ⟨dn, b, y, rfl, rfl, b', y', q, hrmA, hmb, hq⟩ := hL rfl
         obtain ⟨n', hn'⟩ := hreg dn
         simp only [physExpand_eq, isNativeShiftRotate_loadIdx, isMemLoad_loadIdx,
-          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', reloadMemrefBase, hmb,
-          ptrLoad_qsave hfa]
-        exact loadIdx_scanStays hs15 hq ii _ n' y' _ rfl
-      · obtain ⟨dn, b, y, v, rfl, rfl, b', y', q, hrmA, hmb, hq, hfa⟩ := hS rfl
+          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', reloadMemrefBase, hmb]
+        exact loadIdx_scanStays_ptrLoad hs15 hq ii _ n' y' _ rfl
+      · obtain ⟨dn, b, y, v, rfl, rfl, b', y', q, hrmA, hmb, hq⟩ := hS rfl
         obtain ⟨n', hn'⟩ := hreg dn
         obtain ⟨v', hv'⟩ := hreg v
         simp only [physExpand_eq, isTwoAddrBinop_storeIdx, isMemStore_storeIdx,
-          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', hv', reloadMemrefBase, hmb,
-          ptrLoad_qsave hfa]
-        exact storeIdx_scanStays hs15 hq ii _ _ _ n' y' v' _ rfl rfl
+          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', hv', reloadMemrefBase, hmb]
+        exact storeIdx_scanStays_ptrLoad hs15 hq ii _ _ _ n' y' v' _ rfl rfl
     | _ => simp [isAccB] at hA
 
 /-- The instructions of the constant-shape base reload of an instruction have no indexed
@@ -1276,8 +1336,9 @@ theorem physExpand_arrImm_eq (shiftImm : ShiftImmOracle) (u64 : Bool)
 
 /-- **The reloaded expansion of a constant-index array write.** For a `ZEROARR` or `STOREIMM`
     of the access form, under an operand map that keeps immediates and sends registers to
-    registers, the expansion under the constant-shape base reload is the move `MOVQ R14, q` of
-    the array slot `q` that the reload map assigns to the remapped base, followed by the write
+    registers, the expansion under the constant-shape base reload is the pointer load
+    `ptrLoad q` of the array slot `q` that the reload map assigns to the remapped base (the
+    move `MOVQ R14, q`, or `LEA:64 R14, q` for a frame-array name), followed by the write
     through `R14`; the value register of a store is the image `v'` of a source register, and a
     store of a spilled `v'` moves it into `R15` by `MOV:64 R15, v'` and stores `R15`. -/
 theorem reloadArrImmBody_physExpand_arrImm (shiftImm : ShiftImmOracle) (u64 : Bool)
@@ -1287,35 +1348,35 @@ theorem reloadArrImmBody_physExpand_arrImm (shiftImm : ShiftImmOracle) (u64 : Bo
     (himm : ∀ n, rmap (.imm n) = .imm n) (hreg : ∀ n, ∃ n', rmap (.reg n) = .reg n') :
     ∃ b' q, mbr b' = some q ∧ (slotArr q).isSome = true ∧
       ((∃ n w, reloadArrImmBody mbr (physExpand shiftImm u64 rmap mbr ⟨ii, .Lopn ds o ss⟩) =
-          [⟨ii, .Lopn [.reg reloadScratch2] "MOVQ" [.reg q]⟩,
+          [⟨ii, ptrLoad q⟩,
             ⟨ii, .Lopn [] "ZEROARR" [.reg reloadScratch2, .imm n, .imm w]⟩]) ∨
         (∃ v v' k, LOperand.reg v ∈ ss ∧ rmap (.reg v) = .reg v' ∧
           reloadArrImmBody mbr (physExpand shiftImm u64 rmap mbr ⟨ii, .Lopn ds o ss⟩) =
-            [⟨ii, .Lopn [.reg reloadScratch2] "MOVQ" [.reg q]⟩,
+            [⟨ii, ptrLoad q⟩,
               ⟨ii, .Lopn [.reg reloadScratch2] "STOREIMM"
                 [.reg reloadScratch2, .reg v', .imm k]⟩]) ∨
         ∃ v v' k, LOperand.reg v ∈ ss ∧ rmap (.reg v) = .reg v' ∧
           reloadArrImmBody mbr (physExpand shiftImm u64 rmap mbr ⟨ii, .Lopn ds o ss⟩) =
-            [⟨ii, .Lopn [.reg reloadScratch2] "MOVQ" [.reg q]⟩,
+            [⟨ii, ptrLoad q⟩,
               ⟨ii, .Lopn [.reg reloadScratch] "MOV:64" [.reg v']⟩,
               ⟨ii, .Lopn [.reg reloadScratch2] "STOREIMM"
                 [.reg reloadScratch2, .reg reloadScratch, .imm k]⟩]) := by
   obtain ⟨-, -, hZ, hS, -⟩ := hacc ds o ss rfl
   rcases hz with rfl | rfl
-  · obtain ⟨b, n, w, rfl, rfl, b', q, hb', hq, hqs, hfa⟩ := hZ rfl
+  · obtain ⟨b, n, w, rfl, rfl, b', q, hb', hq, hqs⟩ := hZ rfl
     refine ⟨b', q, hq, hqs, .inl ⟨n, w, ?_⟩⟩
     rw [physExpand_arrImm_eq _ _ _ _ _ _ _ _ _ _ (.inl rfl)]
-    simp [hb', himm, reloadArrImmBody, reloadArrImm_zeroArr n w hq hfa]
-  · obtain ⟨d, b, v, k, rfl, rfl, b', q, hb', hq, hqs, hfa⟩ := hS rfl
+    simp [hb', himm, reloadArrImmBody, reloadArrImm_zeroArr_ptrLoad n w hq]
+  · obtain ⟨d, b, v, k, rfl, rfl, b', q, hb', hq, hqs⟩ := hS rfl
     obtain ⟨d', hd'⟩ := hreg d
     obtain ⟨v', hv'⟩ := hreg v
     rw [physExpand_arrImm_eq _ _ _ _ _ _ _ _ _ _ (.inr rfl)]
     cases hsp : (LOperand.reg v').isSpill
     · refine ⟨b', q, hq, hqs, .inr (.inl ⟨v, v', k, by simp, hv', ?_⟩)⟩
-      simp [hb', hd', hv', himm, reloadArrImmBody, reloadArrImm_storeImm d' v' k hq hfa hsp]
+      simp [hb', hd', hv', himm, reloadArrImmBody, reloadArrImm_storeImm_ptrLoad d' v' k hq hsp]
     · refine ⟨b', q, hq, hqs, .inr (.inr ⟨v, v', k, by simp, hv', ?_⟩)⟩
       simp [hb', hd', hv', himm, reloadArrImmBody,
-        reloadArrImm_storeImm_spill d' v' k hq hfa hsp]
+        reloadArrImm_storeImm_ptrLoad_spill d' v' k hq hsp]
 
 /-- **One reloaded expansion keeps the side conditions**: the conclusion of
     `physExpand_block` for the expansion of `i` under the constant-shape base reload, whose
@@ -1351,30 +1412,37 @@ theorem physExpand_reload_block (hs15 : slotArr reloadScratch = none)
     subst hi
     obtain ⟨b', q, -, hq, hE⟩ :=
       reloadArrImmBody_physExpand_arrImm shiftImm u64 rmap mbr ii ds o ss hacc hz himm hreg
-    have hrl : slotMov? (LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]) =
-        some (reloadScratch2, q) := by simp [slotMov?]
+    have hrl := ptrLoad_reload (slotArr := slotArr) hq
+    have hpl : mulHiSiteB ⟨ii, ptrLoad q⟩ = false := by
+      rcases ptrLoad_cases q with h | h <;> rw [h] <;> rfl
     rcases hE with ⟨n, w, he⟩ | ⟨v, v', k, -, -, he⟩ | ⟨v, v', k, -, -, he⟩
     rotate_left 2
     · refine ⟨?_, ?_, hhome⟩
       · simp only [F, he]
-        rw [List.filter_eq_self.mpr (by simp [notLivePin])]
+        rw [List.filter_eq_self.mpr (by
+          rcases ptrLoad_cases q with h | h <;> simp [notLivePin, h])]
         exact scanStays_window (mid := [_]) (post := []) hrl hq
           (by simp [idxFreeB, passes_mov_r15 hs15, isArrImmB])
           (fun _ h => accBase_reg_eq h) (by simp)
       · simp only [F, he]
         refine SiteStays.of_noSite fun r hr => ?_
         simp only [List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr.1 with rfl | rfl | rfl <;> rfl
+        rcases hr.1 with rfl | rfl | rfl
+        · exact hpl
+        all_goals rfl
     all_goals
       refine ⟨?_, ?_, hhome⟩
       · simp only [F, he]
-        rw [List.filter_eq_self.mpr (by simp [notLivePin])]
+        rw [List.filter_eq_self.mpr (by
+          rcases ptrLoad_cases q with h | h <;> simp [notLivePin, h])]
         exact scanStays_window (mid := []) (post := []) hrl hq (by simp)
           (fun _ h => accBase_reg_eq h) (by simp)
       · simp only [F, he]
         refine SiteStays.of_noSite fun r hr => ?_
         simp only [List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr.1 with rfl | rfl <;> rfl
+        rcases hr.1 with rfl | rfl
+        · exact hpl
+        · rfl
   · have hne : ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM" :=
       fun ds o ss hi => not_or.mp fun hz' => hz ⟨ds, o, ss, hi, hz'⟩
     have he := reloadArrImmBody_physExpand_of_ne shiftImm u64 rmap mbr mbr i hne
@@ -1472,7 +1540,7 @@ theorem physExpand_flatMap_side {slotArr : String → Option (String × Nat)}
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hidx : ∀ i ∈ body1, isAccB i.li_i = false → ∀ x ∈ lopnOperands i.li_i, noIdxB x = true)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     let F := body1.flatMap fun i => (reloadArrImmBody mbr (physExpand shiftImm
       (LprogAsmPrinter.bodyIsU64 body1) (physRmap body1 []) mbr i)).filter notLivePin
     ScanStays slotArr F ∧ SiteStays slotArr F ∧
@@ -1554,7 +1622,7 @@ theorem fuseSiteOkB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hidx : ∀ i ∈ body1, isAccB i.li_i = false → ∀ x ∈ lopnOperands i.li_i, noIdxB x = true)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     fuseSiteOkB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind).1.lfd_body = true := by
   rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
@@ -1594,7 +1662,7 @@ theorem homeOkB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String ×
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hidx : ∀ i ∈ body1, isAccB i.li_i = false → ∀ x ∈ lopnOperands i.li_i, noIdxB x = true)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     homeOkB slotArr [] (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind).1.lfd_body = true := by
   rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin

@@ -622,7 +622,8 @@ theorem foldCore_pos (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsa
       Or.inr ⟨by simp [hi', isAccB], by simp [hi', isArrImmB], by rw [hi']; exact dstOk_single hd⟩,
       Or.inl fun d s hm => by simp [hi, slotMov?] at hm⟩
   · have hi' : i'.li_i = .Lopn [.reg d] "MOV:64" [.imm n] := by rw [h2]; exact hf
-    have hd : slotArr d = none := slotArr_none_of_prefix hq (isGpName_prefix hgd).1
+    have hd : slotArr d = none := Option.not_isSome_iff_eq_none.mp fun hs =>
+      absurd (hq _ hs) (by simp [(isGpName_prefix hgd).1])
     have hx : slotArr x = none :=
       copyNoSlotB_at hcp (List.mem_of_getElem? hb) hi
     refine ⟨fun f g hdom => domOn_step_single hd hi hi' (fun x' hm => ?_) hdom,
@@ -832,7 +833,8 @@ theorem physImgB_spellMemBody
       rw [hi'] <;> rcases ho with rfl | rfl <;> simp [isAccB, isArrImmB]
     · have hi' : i'.li_i = .Lopn [.reg (memName B off)] o [.reg vn] := by rw [h2]; exact hf
       have hm := memName_prefix B off
-      have hd : slotArr (memName B off) = none := slotArr_none_of_prefix hq hm.2
+      have hd : slotArr (memName B off) = none := Option.not_isSome_iff_eq_none.mp fun hs =>
+        absurd (hq _ hs) (by simp [hm.2])
       refine ⟨fun f g hdom => domOn_step_transparent (by simp [hi, slotMov?]) hi
         (fun b hb g => scanStepF_single_ne hd hi' (fun he => by
           subst he; rw [hm.1] at hb; cases hb) g) hdom,
@@ -947,7 +949,7 @@ theorem cellParts?_of_loc {x : String} (h : isLoc x = true) : cellParts? x = non
 /-- Under the slot hypothesis, a location is no array slot. -/
 theorem slotArr_loc (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
     {x : String} (h : isLoc x = true) : slotArr x = none :=
-  slotArr_none_of_prefix hq (isLoc_prefix h).1
+  Option.not_isSome_iff_eq_none.mp fun hs => absurd (hq _ hs) (by simp [(isLoc_prefix h).1])
 
 /-- Every name is at itself or at a pool register. -/
 def PoolMap (m : Cur) : Prop := ∀ n, look m n = n ∨ isPool (look m n) = true

@@ -305,7 +305,8 @@ theorem srcPlain_facts (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "q
   | some p =>
     obtain ⟨d, s⟩ := p
     rw [hr] at h
-    have hs : slotArr s = none := slotArr_none_of_prefix hq (by simpa using h)
+    have hs : slotArr s = none := Option.not_isSome_iff_eq_none.mp fun hs' =>
+      absurd (hq _ hs') (by simpa using h)
     simp [hs]
 
 /-- The order condition on a body made of a prefix `A` with no reload from an array slot and a
@@ -361,16 +362,18 @@ theorem order_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
     slotAfterSlotReloadFreeB slotArr false (fuseMulHiBody b0 true) = true ∧
       saveSrcB slotArr (fuseMulHiBody b0 true) = true := by
   intro b0
+  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
+    fun q h => .inl (hslot q h)
   have hsite := fuseSiteOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hhome := homeOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hord : slotAfterSlotReloadFreeB slotArr false b0 = true ∧ saveSrcB slotArr b0 = true := by
     simp only [b0]
     rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
       posBind body1 hb1 mbr hmbr hcf, reloadArrImmBody_filter_flatMap]
     obtain ⟨-, -, -, hD⟩ := physExpand_flatMap_side (certShiftImm shiftImm body1) body1 mbr hcf
-      hshape harr hidx hslot
+      hshape harr hidx hslot'
     refine order_shape hslot (fun j hj => ?_) (fun j hj => ?_)
     · rcases List.mem_append.mp hj with hj | hj
       · exact buildPrologue_srcPlain _ _ j hj
@@ -379,9 +382,9 @@ theorem order_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
       simp only [List.mem_append, List.mem_singleton] at hj
       rcases hj with hj | (hj | hj) | hj
       · exact noWrite_of_dstOkB (dstOkB_of_dstOk
-          (buildArgPtrMaterialize_dstOk hslot _ _ _ _ j hj))
+          (buildArgPtrMaterialize_dstOk hslot' _ _ _ _ j hj))
       · exact noWrite_of_dstOkB (hD j (List.dropLast_subset _ hj))
-      · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot j hj))
+      · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot' j hj))
       · subst hj; rfl
   have hinv := fun (seen : Bool) => fuse_slotAfter true hslot b0 [] [] [] seen hsite hhome
     (EnvAgree.refl _) (fun _ hp => by cases hp) (fun _ hp => by cases hp)
@@ -795,14 +798,16 @@ theorem pairs_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
     (∀ i ∈ fuseMulHiBody b0 true, StoreSelf slotArr i) ∧
       ∀ j ∈ fuseMulHiBody b0 true, LoadOk slotArr j := by
   intro b0
+  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
+    fun q h => .inl (hslot q h)
   have hsite := fuseSiteOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hhome := homeOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have h14 : slotArr (slotOfReg reloadScratch2) = none := hcs _ (by simp [reloadScratch2])
   have h15 : slotArr (slotOfReg reloadScratch) = none := hcs _ (by simp [reloadScratch])
-  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot (by decide +kernel)
-  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot (by decide +kernel)
+  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
+  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   -- store side: a spill into an array slot writes it
   have hselfW : ∀ i, noSlotWriteB slotArr i = true → StoreSelf slotArr i := by
     intro i hw slot r mn hk hs
@@ -816,7 +821,7 @@ theorem pairs_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
     rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
       posBind body1 hb1 mbr hmbr hcf, reloadArrImmBody_filter_flatMap]
     obtain ⟨-, -, -, hD⟩ := physExpand_flatMap_side (certShiftImm shiftImm body1) body1 mbr hcf
-      hshape harr hidx hslot
+      hshape harr hidx hslot'
     have hpro := prologue_moves { virt0 with lfd_body := body1 } (physTableOut body1 []) abiArgs
     have hA : ∀ j ∈ buildPrologue { virt0 with lfd_body := body1 } (physTableOut body1 [])
         (fun _ => none) ++ extraSaves abiArgs, StoreSelf slotArr j ∧ LoadOk slotArr j := by
@@ -870,7 +875,7 @@ theorem pairs_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
           remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o := by
       simp only [physRmap, hcf, Bool.false_eq_true, ite_false]
     have hP : ∀ p, slotArr (physRegName p x86Abi) = none := fun p =>
-      slotArr_none_of_prefix hslot (hasPrefix_qsave_physRegName p)
+      slotArr_none_of_prefix hslot' (hasPrefix_qsave_physRegName p)
     have hg : ∀ x, GoodOp slotArr (physRmap body1 [] x) := by
       intro x
       rw [hrmE]
@@ -918,9 +923,9 @@ theorem pairs_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × N
         simp only [List.mem_append, List.mem_singleton] at hj
         rcases hj with hj | (hj | hj) | hj
         · exact noWrite_of_dstOkB (dstOkB_of_dstOk
-            (buildArgPtrMaterialize_dstOk hslot _ _ _ _ j hj))
+            (buildArgPtrMaterialize_dstOk hslot' _ _ _ _ j hj))
         · exact noWrite_of_dstOkB (hD j (List.dropLast_subset _ hj))
-        · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot j hj))
+        · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot' j hj))
         · subst hj; rfl
     · rcases List.mem_append.mp hj with hj | hj
       · exact (hA j hj).2

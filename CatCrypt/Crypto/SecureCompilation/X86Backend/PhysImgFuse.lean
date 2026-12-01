@@ -590,7 +590,7 @@ def homeOkB (slotArr : String → Option (String × Nat)) : ScratchEnv → Lcmd 
 
 theorem slotArr_scratch (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
     {n : String} (hn : n ∈ fuseReloadScratches ∨ n = "RDX") : slotArr n = none := by
-  refine slotArr_none_of_prefix hq ?_
+  refine Option.not_isSome_iff_eq_none.mp fun hs => absurd (hq _ hs) ?_
   simp only [fuseReloadScratches, reloadScratch, reloadScratch2, List.mem_cons,
     List.not_mem_nil, or_false] at hn
   rcases hn with (rfl | rfl) | rfl <;> decide +kernel
