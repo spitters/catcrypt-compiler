@@ -6,12 +6,27 @@ X = '/home/user/catcrypt-compiler/CatCrypt/Crypto/SecureCompilation/X86Backend/'
 C = json.load(open(f'{S}/gen/{cfgname}.json'))
 src = open(X + C['bv'] + '.lean').read()
 # 1. header opens of run 1's module
-opens = src[src.index('\nopen ') + 1: src.index('\n/-! ## 1.')]
+_ls = src.split('\n')
+_op = []
+for _i, _l in enumerate(_ls):
+    if _l.startswith('open '):
+        _op.append(_l)
+        _j = _i + 1
+        while _j < len(_ls) and _ls[_j].startswith('  ') and not _ls[_j].strip().startswith(('--', '/-')):
+            _op.append(_ls[_j]); _j += 1
+opens = '\n'.join(_op)
 # 2. segments section and the trip / loop / halts sections
 seg = src[src.index(C['seg_start']): src.index(C['seg_end'])]
-trip = src[src.index(C['trip_start']): src.index(C['trip_end'])]
-loop = src[src.index(C['loop_start']): src.index(C['loop_end'])]
-halts = src[src.index(C['halts_start']): src.index('end CatCrypt')]
+def start(m):
+    i = src.index(m)
+    if m.startswith('theorem '):
+        j = src.rfind('/--', 0, i)
+        if j != -1 and src.rfind('\n\n', j, i) == -1:
+            i = j
+    return i
+trip = src[start(C['trip_start']): src.index(C['trip_end'], start(C['trip_start']))]
+loop = src[src.index(C['loop_start']): src.index(C['loop_end'], src.index(C['loop_start']))]
+halts = src[start(C['halts_start']): src.index('end CatCrypt')]
 # keep only the segment defs/lemmas that contain adc, renamed
 segF = seg.replace('.adc "', '.adcx "')
 reps = [(r'\b' + a + r'\b', a + 'F') for a in C['adc_segs'] + C.get('extra_segs', [])] + \
@@ -33,7 +48,9 @@ for a, b in C.get('proof_reps', []):
 segF = segF.replace('adc_zero', 'adcx_zero').replace('adc_word', 'x86_ADCX_eq').replace('flA_adc_cf, adc_cf, ', 'x86_ADCX_eq, ')
 def fix_simp(m):
     t = m.group(0)
-    if 'eA_adcx' in t:
+    t = re.sub(r'\bflA_adc_cf,\s*', '', t)
+    t = re.sub(r'\badc_cf,\s*', '', t)
+    if re.search(r'\beA_adcx\b', t):
         t = re.sub(r'\beA_adc,\s*', '', t)
     else:
         t = re.sub(r'\beA_adc\b', 'eA_adcx', t)

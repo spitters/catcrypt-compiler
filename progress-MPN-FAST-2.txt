@@ -81,3 +81,10 @@ lean-query calls, odd sizes (10:29Z-10:37Z): diag 7, check 3, stop 3
   propext, Classical.choice, Quot.sound. Builds 4-7 s each.
   next action: item 6 at u = 2 or item 7 (u = 4 linked theorems), per remaining time; report.
 lean-query calls, item 6 (10:40Z-10:54Z): diag 9, goal 1, check 4 (13 files), stop 6
+11:05Z item 6 done at u = 2 as well: Mpn{Addmul,Submul,Add,Sub}U2F{Shipped,BytesValue,
+  LinkedCorrect} (objects 1176 B 6024d353, 1232 B 28c0a8dd, 992 B 26c35589, 1072 B 9f868b7d);
+  mpn_{addmul_1,submul_1,add_n,sub_n}_u2F_linked_correct for every block count; axioms propext,
+  Classical.choice, Quot.sound; builds 6-8 s. One lean-query diag failed right after a server
+  stop (socket race), the retry succeeded.
+  next action: item 7 (u = 4 linked theorems) sizing; measurement of the objects without
+  adcOfFused; report.
