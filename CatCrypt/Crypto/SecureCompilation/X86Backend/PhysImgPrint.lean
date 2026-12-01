@@ -594,12 +594,12 @@ theorem reloadOf_cmpReload (hR : slotArr reloadScratch = none) (A : Lcmd) :
     reload scratch to the position after an earlier compare on a spilled first operand
     (`cmpScratchFreeB`), the reload of a body in the class is in the class. -/
 theorem physImgB_cmpReload
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (hfree : cmpScratchFreeB slotArr b = true) (h : physImgB slotArr b = true) :
     physImgB slotArr (cmpReload b) = true := by
   have hR : slotArr reloadScratch = none :=
-    PhysImgEmit.slotArr_none_of_prefix (fun q h => .inl (hq q h))
-      (gpNameB_prefix (d := reloadScratch) (by decide)).1
+    PhysImgEmit.slotArr_none_of_prefix hq (gpNameB_prefix (d := reloadScratch) (by decide)).1
   refine physImgB_of_embed h fun k r hk => ?_
   obtain ⟨A, i, C, o, hb, rfl, hr⟩ :=
     flatMap_getElem?_split (g := fun i => cmpReloadI i) b k r hk

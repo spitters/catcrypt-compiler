@@ -344,7 +344,7 @@ theorem moveShape_dst {i : Linstr} {f : MoveFact} (h : moveShape i = some f) :
 /-- The move propagation keeps `saveFreshB`, from a set of names `S` of the output inside the
     set `T` of the input, when the names of every fact lie in `S`. -/
 theorem saveFreshB_propagateAux
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (b : Lcmd) (facts : List MoveFact) {S T : List String}, S ⊆ T → FactsIn S facts →
       saveFreshB slotArr T b = true → saveFreshB slotArr S (propagateAux facts b) = true
   | [], _, _, _, _, _, _ => rfl
@@ -431,7 +431,7 @@ theorem saveFreshB_propagateAux
 
 /-- **The copy propagation keeps `saveFreshB`**, when every array slot is a frame slot. -/
 theorem saveFreshB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {b : Lcmd} {S : List String} (h : saveFreshB slotArr S b = true) :
     saveFreshB slotArr S (copyPropagateBody b) = true :=
   saveFreshB_sublist (deadElimBody_sublist _) (fun _ hx => hx)
@@ -441,7 +441,7 @@ theorem saveFreshB_copyPropagateBody
     reload of its output from an array slot is a reload of the input, since a rewritten source
     is a general-purpose name or an immediate. -/
 theorem slotAfter_propagateAux
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (b : Lcmd) (facts : List MoveFact) {s s' : Bool}, (s' = true → s = true) →
       (∀ f ∈ facts, isFactSrc f.2.1 = true) →
       slotAfterSlotReloadFreeB slotArr s b = true →
@@ -497,7 +497,7 @@ theorem slotAfter_propagateAux
 /-- **The copy propagation keeps `slotAfterSlotReloadFreeB`**, when every array slot is a frame
     slot. -/
 theorem slotAfterSlotReloadFreeB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {b : Lcmd} {s : Bool} (h : slotAfterSlotReloadFreeB slotArr s b = true) :
     slotAfterSlotReloadFreeB slotArr s (copyPropagateBody b) = true :=
   slotAfterSlotReloadFreeB_sublist (deadElimBody_sublist _) id
@@ -542,7 +542,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc
 
 /-- **The fusion keeps `saveFreshB`**, under the invariants of `fuse_step`. -/
 theorem fuse_saveFresh (s : Bool)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (rest : Lcmd) (ef ep : ScratchEnv) (pend : List (String × String)) (seen : List String),
       fuseSiteOkB slotArr rest = true → homeOkB slotArr ep rest = true → EnvAgree ef ep →
       EnvScratch ef → (∀ p ∈ pend, slotArr p.1 = none) →
@@ -778,7 +778,7 @@ theorem saveFreshB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String
       · exact noWrite_of_dstOkB (hD j (List.dropLast_subset _ hj))
       · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot' j hj))
       · subst hj; rfl
-  exact fuse_saveFresh true hslot b0 [] [] [] [] hsite hhome (EnvAgree.refl _)
+  exact fuse_saveFresh true hslot' b0 [] [] [] [] hsite hhome (EnvAgree.refl _)
     (fun _ hp => by cases hp) (fun _ hp => by cases hp) hb
 
 end Export
@@ -826,7 +826,8 @@ theorem slotMov?_of_isSome {d o u : String} (h : (slotMov? (.Lopn [.reg d] o [.r
 /-- **The scan invariant of `loadChkB_of_fresh`.** Every binding of the environment has a holder
     that is no memory name when its key is a register name, a holder that is a general-purpose
     or memory name, and a key in `seen` or an array-slot holder. -/
-theorem loadChkB_scan (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+theorem loadChkB_scan
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (b : Lcmd) (seen : List String) (env : LoadEnv),
       saveFreshB slotArr seen b = true → memMovFreeB b = true →
       (∀ j ∈ b, ∀ d s mn, asWideReload j.li_i = some (d, s, mn) →
@@ -912,7 +913,7 @@ theorem loadChkB_scan (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qs
     is an array slot, and every other holder is a general-purpose name that is no array
     slot. -/
 theorem loadChkB_of_fresh {b : Lcmd}
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hf : saveFreshB slotArr [] b = true) (hm : memMovFreeB b = true)
     (hd : ∀ j ∈ b, ∀ d s mn, asWideReload j.li_i = some (d, s, mn) →
       gpNameB d = true ∨ isMemName d = true) : loadChkB slotArr [] b = true :=

@@ -169,10 +169,11 @@ theorem forall_of_perm {P : Linstr → Prop} {b b' : Lcmd} (hs : b'.Perm b)
   fun j hj => h j (hs.subset hj)
 
 /-- Under the slot hypothesis, a general-purpose name is no array slot. -/
-theorem slotArr_physGP (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem slotArr_physGP
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {x : String} (h : LcmdCopyPropagate.isPhysGP x = true) : slotArr x = none :=
-  Option.not_isSome_iff_eq_none.mp fun hs => absurd (hq _ hs)
-    (by simp [(gpNameB_prefix (by rwa [← isPhysGP_eq_gpNameB])).1])
+  slotArr_none_of_prefix hq (gpNameB_prefix (by rwa [← isPhysGP_eq_gpNameB])).1
+    (PhysImgFold.faB_of_gpNameB (by rwa [← isPhysGP_eq_gpNameB]))
 
 /-! ## 2. The high-product fusion -/
 
@@ -310,7 +311,8 @@ def mulHiNoSlotB (slotArr : String → Option (String × Nat)) (b : Lcmd) : Bool
 /-- **`copyNoSlotB_fuseMulHiBody`**: the fusion keeps `copyNoSlotB` when every array slot is a
     `qsave.` slot and no operand of a `MULXHI` is an array slot. -/
 theorem copyNoSlotB_fuseMulHiBody (s : Bool)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : copyNoSlotB slotArr b = true) (hm : mulHiNoSlotB slotArr b = true) :
     copyNoSlotB slotArr (fuseMulHiBody b s) = true := by
   refine copyNoSlotB_iff.mpr (forall_fuseMulHiBody s (copyNoSlotB_iff.mp h) ?_)
@@ -325,7 +327,7 @@ theorem copyNoSlotB_fuseMulHiBody (s : Bool)
   have hgp : ∀ n, n = "RDX" ∨ n = reloadScratch ∨ n = reloadScratch2 →
       slotArr n = none := by
     rintro n (rfl | rfl | rfl) <;>
-      exact Option.not_isSome_iff_eq_none.mp fun hs => absurd (hq _ hs) (by decide)
+      exact slotArr_none_of_prefix hq (by decide +kernel)
   rcases hy with rfl | rfl | rfl | hy
   · exact hmi.1.2
   · exact hmi.2
@@ -618,7 +620,8 @@ theorem flagTiedB_optimizeBasicBlocks {b : Lcmd} (h : flagTiedB b = true) :
 
 /-! ### The copy condition through the optimiser -/
 
-theorem copyOk_rwClosed (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+theorem copyOk_rwClosed
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     RwClosed (CopyOk slotArr) := by
   intro i dsts opn srcs g hi he hg d x he'
   dsimp only at he'
@@ -737,7 +740,8 @@ theorem copyNoSlotB_scheduleBody {b : Lcmd} (h : copyNoSlotB slotArr b = true) :
 /-- **`copyNoSlotB_copyPropagateBody`**: the copy propagation keeps `copyNoSlotB` when every
     array slot is a `qsave.` slot: its fact sources are general-purpose registers. -/
 theorem copyNoSlotB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : copyNoSlotB slotArr b = true) : copyNoSlotB slotArr (copyPropagateBody b) = true :=
   copyNoSlotB_iff.mpr (forall_copyPropagateBody (copyOk_rwClosed hq) (copyNoSlotB_iff.mp h))
 
@@ -761,7 +765,7 @@ theorem copyNoSlotB_optimizeBasicBlocks
   have hrw : RwClosed (fun j => CopyOk slotArr j ∧
       CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false) :=
     fun i dsts opn srcs g hi he hg =>
-      ⟨copyOk_rwClosed hq i dsts opn srcs g hi.1 he hg,
+      ⟨copyOk_rwClosed (fun q h => .inl (hq q h)) i dsts opn srcs g hi.1 he hg,
         memMov_rwClosed i dsts opn srcs g hi.2 he hg⟩
   refine copyNoSlotB_iff.mpr fun j hj => (forall_optimizeBasicBlocks hP ?_ j hj).1
   intro seg _ _ hs
@@ -1393,7 +1397,7 @@ theorem copyNoSlotB_postOpt
     (hs : b1.Sublist (fuseMulHiBody b0 true)) (hh : memMovFreeB b1 = true) :
     copyNoSlotB slotArr (optimizeBasicBlocks b1) = true :=
   copyNoSlotB_optimizeBasicBlocks hq
-    (copyNoSlotB_sublist hs (copyNoSlotB_fuseMulHiBody true hq h hm)) hh
+    (copyNoSlotB_sublist hs (copyNoSlotB_fuseMulHiBody true (fun q h => .inl (hq q h)) h hm)) hh
 
 /-- **Conjunct 5 of the side conditions.** When no indexed access of the allocated body `b0`
     has a cell base and `b1` is a sublist of the fusion of `b0`, no indexed access of the

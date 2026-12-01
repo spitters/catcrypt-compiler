@@ -1864,15 +1864,12 @@ theorem deLive_claim {A b C : Lcmd} {m : Nat} {i : Linstr} {x : String}
         exact deLive_step (by simpa using hkeep) hy hgp ih
 
 /-- A general-purpose name is no array slot when every array slot is a frame slot. -/
-theorem slotArr_physGP (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem slotArr_physGP
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {d : String} (hd : isPhysGP d = true) : slotArr d = none := by
-  cases h : slotArr d with
-  | none => rfl
-  | some _ =>
-    have h1 := hq d (by simp [h])
-    rw [PhysImgFold.isPhysGP_eq_gpNameB] at hd
-    rw [(PhysImgFold.gpNameB_prefix hd).1] at h1
-    cases h1
+  rw [PhysImgFold.isPhysGP_eq_gpNameB] at hd
+  exact slotArr_none_of_prefix hq (PhysImgFold.gpNameB_prefix hd).1
+    (PhysImgFold.faB_of_gpNameB hd)
 
 /-- A position of the marks of a segment inside a context that the marks delete. -/
 theorem ctxMarks_true {A C : Lcmd} {Mb : List (Linstr × Bool)} {p : Nat} {j : Linstr}
@@ -1928,7 +1925,7 @@ theorem physImgB_deadElimBody_ctx
       simp only [hcs] at hdrop
       by_cases hyd : y = d
       · subst hyd
-        have hsd : slotArr y = none := slotArr_physGP hq hd
+        have hsd : slotArr y = none := slotArr_physGP (fun q h => .inl (hq q h)) hd
         have hcond := hdrop.symm
         simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at hcond
         rcases hcond.2 with ⟨-, rfl⟩ | hnl
@@ -2108,6 +2105,8 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
           ∃ s', slotMov? (propStep facts i).1.li_i = some (d', s')) ∨
         ∃ j ∈ P, slotMov? j.li_i = none) := by
   obtain ⟨hdom, hall⟩ := hinv
+  have hqw : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
+    fun q h => .inl (hq q h)
   have hall' : ∀ f ∈ facts, isPhysGP f.1 = true ∧ isFactSrc f.2.1 = true :=
     fun f hf => ⟨(hall f hf).1, (hall f hf).2.1⟩
   have hmono : ∀ f ∈ facts, ∃ j ∈ P ++ [i], ∃ o ss, j.li_i = .Lopn [.reg f.1] o ss := by
@@ -2181,7 +2180,7 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
         · obtain ⟨fw, hmf, hpu, -⟩ := hfact u0 hu
           have hFD := (hall _ hmf).2.2.2.2
           have hcu : ((slotArr u0).isNone && gpNameB u0) = true := by
-            simp [slotArr_physGP hq hpu, ← PhysImgFold.isPhysGP_eq_gpNameB, hpu]
+            simp [slotArr_physGP hqw hpu, ← PhysImgFold.isPhysGP_eq_gpNameB, hpu]
           unfold movScan at hf
           rw [ite_eq_left hcu] at hf
           have := hFD q hf hq'
@@ -2196,7 +2195,8 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
               exact slotMov?_resrc hm (cellParts?_physGP hpv)
             rw [reloadOf_succ_mov hW' hm']
             unfold movScan
-            rw [ite_eq_left (by simp [slotArr_physGP hq hpv, ← PhysImgFold.isPhysGP_eq_gpNameB, hpv])]
+            rw [ite_eq_left
+              (by simp [slotArr_physGP hqw hpv, ← PhysImgFold.isPhysGP_eq_gpNameB, hpv])]
             exact this
           | _ => exact this.elim
     -- the facts behind the step
@@ -2274,7 +2274,7 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
                   · obtain ⟨_, _, hp, _⟩ := hfact u0 hu
                     exact hp
                 unfold movScan at hF
-                rw [ite_eq_left (by simp [slotArr_physGP hq hpu, ← PhysImgFold.isPhysGP_eq_gpNameB,
+                rw [ite_eq_left (by simp [slotArr_physGP hqw hpu, ← PhysImgFold.isPhysGP_eq_gpNameB,
                   hpu])] at hF
                 have hdomu : ∃ v', src = .reg v' ∧ reloadOf slotArr W' N v' = some q := by
                   by_cases hu : rw (.reg u0) = .reg u0
@@ -2411,7 +2411,7 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
     have hpd : isPhysGP d = false := by
       cases h : isPhysGP d
       · rfl
-      · exact absurd (slotArr_physGP hq h) hsd
+      · exact absurd (slotArr_physGP hqw h) hsd
     have hfa : (propStep facts i).2 = facts := by
       have e : (⟨i.li_ii, .Lopn [.reg d] o (List.map rw [.reg R])⟩ : Linstr) = i := by
         simp only [List.map_cons, List.map_nil, hR]; rw [← hj]

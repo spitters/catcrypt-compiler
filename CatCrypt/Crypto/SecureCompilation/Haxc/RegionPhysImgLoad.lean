@@ -169,7 +169,7 @@ theorem instrModeled_rwClosed : RwClosed fun j => instrModeled j = true := by
     propagation**, when every array slot is a `qsave.` slot: a rewritten source is a
     general-purpose register or an immediate. -/
 theorem saveSrcI_rwClosed {slotArr : String → Option (String × Nat)}
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     RwClosed fun j => saveSrcI slotArr j = true := by
   intro i dsts opn srcs g hi he hg
   simp only [saveSrcI] at hi ⊢
@@ -253,10 +253,11 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
     simp only [Bool.false_eq_true, ite_false]
     exact physRegName_nameOk (physMapTabled_regionAllocTbl_lt hB hsize List.idxOf_le_length)
   rw [hbody] at hmul ⊢
+  have hqw := fun q h => Or.inl (b := VIR.JasminLprogExport.faB q = true) (hq q h)
   have hZ := order_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
     ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
   have hP := pairs_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
-    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
+    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
     hmul hcs habi
   have hW := wideOk_lfundefPhysAbiOfVirtCert virt0 (nfAbiNames fname σ).outArg
     (nfAbiNames fname σ).inArgs [] (fun _ => none) _
@@ -275,7 +276,7 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   have hsub := (sublist_of_mem_splitStraightRuns hseg).trans hs
   have hWp : ∀ j ∈ preLoad seg, WideOk j :=
     forall_preLoad wideOk_rwClosed fun j hj => hW j (hsub.subset hj)
-  have hFp := saveFreshB_copyPropagateBody hq (saveFreshB_scheduleBody hq
+  have hFp := saveFreshB_copyPropagateBody hqw (saveFreshB_scheduleBody hq
     (saveFreshB_sublist (reloadElimBody_sublist _) (fun _ h => h)
       (saveFreshB_sublist (elimReloads_sublist _) (fun _ h => h)
         (saveFreshB_sublist hsub (fun _ h => h) hF))))
@@ -283,12 +284,12 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   simp only [loadSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨?_, wideMovB_of_wideOk hWp⟩, ?_⟩, ?_⟩, ?_⟩
   · exact List.all_eq_true.mpr (forall_preLoad instrModeled_rwClosed (List.all_eq_true.mp hm))
-  · exact loadChkB_of_fresh hq hFp (memMovFreeB_of_wideOk hWp)
+  · exact loadChkB_of_fresh hqw hFp (memMovFreeB_of_wideOk hWp)
       fun j hj d s mn h => (hWp j hj d s mn h).1
-  · exact saveSrcB_iff.mpr (forall_preLoad (saveSrcI_rwClosed hq)
+  · exact saveSrcB_iff.mpr (forall_preLoad (saveSrcI_rwClosed hqw)
       fun j hj => saveSrcB_iff.mp hZ.2 j (hsub.subset hj))
   · exact slotAfterSlotLoadFreeB_of_reload _ id
-      (slotAfterSlotReloadFreeB_copyPropagateBody hq (slotAfterSlotReloadFreeB_scheduleBody hq
+      (slotAfterSlotReloadFreeB_copyPropagateBody hqw (slotAfterSlotReloadFreeB_scheduleBody hq
         (slotAfterSlotReloadFreeB_sublist (reloadElimBody_sublist _) id
           (slotAfterSlotReloadFreeB_sublist (elimReloads_sublist _) id
             (slotAfterSlotReloadFreeB_sublist hsub id hZ.1)))))

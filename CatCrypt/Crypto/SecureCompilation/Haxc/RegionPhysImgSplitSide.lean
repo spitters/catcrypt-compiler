@@ -342,7 +342,7 @@ theorem sideAlloc_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (S
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hidx : ∀ i ∈ body1, isAccB i.li_i = false → ∀ x ∈ lopnOperands i.li_i, noIdxB x = true)
     (hne : ∀ i ∈ body1, ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     let b := (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind [] splitCfg).1.lfd_body
     fuseSiteOkB slotArr b = true ∧ homeOkB slotArr [] b = true ∧ cellBaseFreeB b = true ∧
@@ -360,7 +360,6 @@ theorem sideAlloc_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (S
     simp only [b, lfundefPhysAbiOfVirtCert, hcfg]
     exact ⟨_, rfl⟩
   obtain ⟨sh, hb⟩ := hb
-  have hslot' := fun q h => Or.inl (b := faB q = true) (hslot q h)
   have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hmem : ∀ c, slotArr ("mem." ++ c) = none := fun c =>
@@ -487,7 +486,7 @@ theorem sideAlloc_regionAllocFnSplit (fname : String) (σ : AbiLayout)
     _ hb1 _ hcfg _ rfl
     (fun i hi => RegionPhysImgSplit.accForm_of_accArg_tbl _ hcf hsave
       (argPair_nfAbiNames fname σ) (hacc i hi) (hne i hi))
-    harr' hidx hne hslot
+    harr' hidx hne (fun q h => .inl (hslot q h))
 
 /-- The result names of the allocated function of the region route with split intervals are
     empty (an unfolding lemma of `regionAllocFnSplit`). -/

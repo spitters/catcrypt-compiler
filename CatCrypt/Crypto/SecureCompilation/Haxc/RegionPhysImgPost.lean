@@ -309,7 +309,8 @@ theorem physImgB_deadWriteRet {b : Lcmd} (h : physImgB slotArr b = true) :
     home conditions of the fusion. Then the first body of `regionPostFuse P` is
     `deadWriteRet (fuseMulHiBody b true)`, and it is in the class. -/
 theorem physImgB_regionPostFuse (P : Lprog)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (hb : P.lp_funcs.head?.map (·.2.lfd_body) = some b) (h : physImgB slotArr b = true)
     (hsite : fuseSiteOkB slotArr b = true) (hhome : homeOkB slotArr [] b = true) :
     (regionPostFuse P).lp_funcs.head?.map (·.2.lfd_body) =

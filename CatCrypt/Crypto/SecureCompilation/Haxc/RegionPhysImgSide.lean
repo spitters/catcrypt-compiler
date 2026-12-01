@@ -550,7 +550,7 @@ theorem mulHiNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Stri
       (fun o => remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o)
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     mulHiNoSlotB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
       abiArgs abiTyin x86Abi posBind).1.lfd_body = true := by
   rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
@@ -565,8 +565,6 @@ theorem mulHiNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Stri
     have := List.any_eq_false.mp hcf i hi
     rw [he] at this
     exact this rfl
-  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
-    fun q h => .inl (hslot q h)
   have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hmem : ∀ c, slotArr ("mem." ++ c) = none := fun c =>
@@ -682,7 +680,7 @@ theorem copyNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
         | some saveName => some (physNameForBody body1 (physTableOut body1 []) p.1, saveName)
         | none => none)).find? (fun p => p.1 == base)).map Prod.snd)
     (hcf : bodyHasCall body1 = false)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     copyNoSlotB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
       abiArgs abiTyin x86Abi posBind).1.lfd_body = true := by
   rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
@@ -691,8 +689,6 @@ theorem copyNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
       fun o =>
         remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o := by
     simp only [physRmap, hcf, Bool.false_eq_true, ite_false]
-  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
-    fun q h => .inl (hslot q h)
   have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hP : ∀ p, slotArr (physRegName p x86Abi) = none := fun p =>
@@ -736,14 +732,20 @@ theorem copyNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
         · intro d' x he
           simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq, and_true] at he
           obtain ⟨-, -, rfl⟩ := he
-          refine Option.not_isSome_iff_eq_none.mp fun hsl => absurd (hslot _ hsl) ?_
-          rw [Bool.not_eq_true]
+          refine Option.not_isSome_iff_eq_none.mp fun hsl => ?_
           rw [X86Backend.PhysAbiShape.isSpill_eq] at hs
-          unfold hasPrefix at hs ⊢
-          rcases hl : v.toList with _ | ⟨c, t⟩ <;> simp_all [List.isPrefixOf]
-          obtain ⟨rfl, -⟩ := hs
-          intro h
-          exact absurd h (by decide)
+          have hfa : faB v = false := by
+            cases hf : faB v with
+            | false => rfl
+            | true =>
+              have hp := hasPrefix_fa_of_faB hf
+              unfold hasPrefix at hs hp
+              cases hl : v.toList <;> grind [List.isPrefixOf]
+          rcases hslot' _ hsl with h | h
+          · unfold hasPrefix at hs h
+            cases hl : v.toList <;> grind [List.isPrefixOf]
+          · rw [hfa] at h
+            cases h
         · intro d' x he
           simp at he
       · rw [hx]
@@ -914,9 +916,9 @@ theorem sideAlloc_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jas
     cellBaseFreeB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
       hshape hidx,
     mulHiNoSlotB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-      hshape harr hslot,
+      hshape harr (fun q h => .inl (hslot q h)),
     copyNoSlotB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-      hslot⟩
+      (fun q h => .inl (hslot q h))⟩
 
 /-- The result names of the allocated function of the region route are empty. -/
 theorem regionAllocFn_lfd_res (a : AbiNames) (ts : List JasminTy) (r : Exported)

@@ -262,14 +262,15 @@ theorem physImgB_printedBody {sl : String → Option (String × Nat)}
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hsite, hhome⟩, hopt⟩, hcp⟩, hcb⟩, hres⟩, hflag⟩, hfree⟩, hcell⟩ := hside
   have h1 : physImgB sl (postBody b0) = true :=
     RegionPhysImgPost.physImgB_deadWriteRet
-      (X86Backend.PhysImgFuse.physImgB_fuseMulHiBody true hq h hsite hhome)
+      (X86Backend.PhysImgFuse.physImgB_fuseMulHiBody true (fun q h => .inl (hq q h)) h hsite
+        hhome)
   have h2 := X86Backend.PhysImgOpt.physImgB_optimizeBasicBlocks hq h1
     (List.all_eq_true.mpr hopt)
-  have h3 := X86Backend.PhysImgFold.physImgB_foldIndexedBody hq hcp hcb h2
+  have h3 := X86Backend.PhysImgFold.physImgB_foldIndexedBody (fun q h => .inl (hq q h)) hcp hcb h2
   have h4 : physImgB sl (reallocStage res b0) = true :=
     X86Backend.PhysImgFold.physImgB_reallocBody hq hres h3
   have h5 := X86Backend.PhysImgPrint.physImgB_twoAddrBody hq hsave hflag h4
-  have h6 := X86Backend.PhysImgPrint.physImgB_cmpReload hq hfree h5
+  have h6 := X86Backend.PhysImgPrint.physImgB_cmpReload (fun q h => .inl (hq q h)) hfree h5
   exact X86Backend.PhysImgCell.physImgB_cellBody hq hcell h6
 
 /-! ## 3. The slot map of the gate -/

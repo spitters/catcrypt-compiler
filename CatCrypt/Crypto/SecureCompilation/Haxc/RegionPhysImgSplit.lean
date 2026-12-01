@@ -399,7 +399,7 @@ theorem physImgB_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (St
       (fun o => remapOperand body1 (physAllocTbl body1 [] [] x86Abi (some cfg)) o) mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hne : ∀ i ∈ body1, ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     physImgB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind [] splitCfg).1.lfd_body = true := by
   have hb : ∃ sh, (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
@@ -416,8 +416,6 @@ theorem physImgB_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (St
     exact ⟨_, rfl⟩
   obtain ⟨sh, hb⟩ := hb
   rw [hb, List.append_assoc]
-  have hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true :=
-    fun q h => .inl (hslot q h)
   have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hmem : ∀ c, slotArr ("mem." ++ c) = none := fun c =>
@@ -622,7 +620,7 @@ theorem physImgB_regionExport_split (fname : String) (σ : AbiLayout)
     _ hb1 _ hcfg _ rfl
     (fun i hi => accForm_of_accArg_tbl _ hcf hsave (argPair_nfAbiNames fname σ) (hacc i hi)
       (hne i hi))
-    harr' hne hslot
+    harr' hne (fun q h => .inl (hslot q h))
 
 /-! ## 6. The scan of a filtered body -/
 
@@ -982,14 +980,15 @@ theorem physImgB_printedBody_pre {sl : String → Option (String × Nat)}
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hsite, hhome⟩, hopt⟩, hcp⟩, hcb⟩, hres⟩, hflag⟩, hfree⟩, -⟩ := hside
   have h1 : physImgB sl (postBody b0) = true :=
     RegionPhysImgPost.physImgB_deadWriteRet
-      (X86Backend.PhysImgFuse.physImgB_fuseMulHiBody true hq h hsite hhome)
+      (X86Backend.PhysImgFuse.physImgB_fuseMulHiBody true (fun q h => .inl (hq q h)) h hsite
+        hhome)
   have h2 := X86Backend.PhysImgOpt.physImgB_optimizeBasicBlocks hq h1
     (List.all_eq_true.mpr hopt)
-  have h3 := X86Backend.PhysImgFold.physImgB_foldIndexedBody hq hcp hcb h2
+  have h3 := X86Backend.PhysImgFold.physImgB_foldIndexedBody (fun q h => .inl (hq q h)) hcp hcb h2
   have h4 : physImgB sl (reallocStage res b0) = true :=
     X86Backend.PhysImgFold.physImgB_reallocBody hq hres h3
   have h5 := X86Backend.PhysImgPrint.physImgB_twoAddrBody hq hsave hflag h4
-  exact X86Backend.PhysImgPrint.physImgB_cmpReload hq hfree h5
+  exact X86Backend.PhysImgPrint.physImgB_cmpReload (fun q h => .inl (hq q h)) hfree h5
 
 /-- **The image conjunct of the region gate holds on the trimmed printed body of the webs with
     split intervals.** Let `p` pass `regionExportableB`, have no `call`, the export `r0` and the
