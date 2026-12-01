@@ -1,0 +1,18 @@
+MPN-FAST-2
+start: 2026-12-01T09:39:33Z
+heads:
+  catcrypt-compiler base: work/mpn-fast-2-base 8f191319fe2699ae62becf6e1e46a42ec8a32a39 (as expected)
+  work/mpn-fast (run 1 report): 6a05b550e5fec8ddf063dec27e9caa16dda39928 (as expected)
+  lean-to-lambdabox work/dh-tasks: fetched at start (no MPN-FAST-2.ctl: continue)
+  dev cache: dev-2026-11-24-l436
+09:41Z setup (cloud-setup-dev.sh, CATCRYPT_PRUNE_TARGETS = the run-1 linked/frame modules,
+  MpnMulBytesCorrect, MpnMulBasecaseCSFront, CalleeSig, LinkedFnCallee, ImageAddrCallOut) running.
+  current step: task 1 (basecase on addmul_1 in linked-bytes form, no adcOfFused).
+  plan: the nested carry-select program (bcProgC's bodies: the row body is one addmul_1
+  position, chain A s1 = lo + cy, chain B s2 = s1 + r, carry hi + k1 + k2) exported with
+  fuseAdxChain only (B2a: no bt at cfCarrySentinel); Shipped literal + decode; machine proof
+  modelled on MpnMulTrip/MpnMulBytesValue/MpnMulBytesCorrect.
+  task 2 (measurement): run 1's report has task 4 (tables per kernel and limb count, GMP,
+  MPN-CHAIN, Karatsuba crossover); only the new basecase object will be measured.
+  next action: build the closure, evaluate the export without adcOfFused, decode it.
+lean-query calls: task 1: diag 0, goal 0, multi 0, auto 0, check 0
