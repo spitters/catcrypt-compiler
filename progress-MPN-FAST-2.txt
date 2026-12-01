@@ -15,4 +15,16 @@ heads:
   task 2 (measurement): run 1's report has task 4 (tables per kernel and limb count, GMP,
   MPN-CHAIN, Karatsuba crossover); only the new basecase object will be measured.
   next action: build the closure, evaluate the export without adcOfFused, decode it.
-lean-query calls: task 1: diag 0, goal 0, multi 0, auto 0, check 0
+09:58Z initial build: MpnMulAmFront closure (126 modules rebuilt, 3.5 min; no Mathlib module
+  compiled). lean-query diag on MpnMulAmFront: 0 diagnostics (LSP available); pre-commit hook
+  installed by the setup.
+10:01Z export without adcOfFused: amRowsObj = 1272 B, SHA-256 0f004c29...; text 623 B decodes
+  to 147 instructions: prologue 25, je 139, outer head 7, je 129, inner trip 94 (two chains
+  bt $0 + adcx + adcx of zeros), jne 34, outer tail 9, jne 26, epilogue 7, ret. Same skeleton
+  as MpnMulShipped.mulDec (frame 112 instead of 128; the row index in the frame word 0 instead
+  of %rax). Dump and generators: wip/MPN-FAST-2/.
+10:07Z MpnMulAmShipped (amObj_eq, amText_decode by kernel_rfl), MpnMulAmTrip (amInner_eq,
+  adcx_pair, aS2_run..aS6_run; the mask segment is MpnMulTrip.tS1): checked, 0 diagnostics.
+  next action: MpnMulAmBytesValue (MulMem with the row index word, the trip as bcStep, inner
+  and outer loops, prologue/epilogue, halts), modelled on MpnMulBytesValue.
+lean-query calls so far (task 1): diag 7, multi 1, check 1 (3 files), auto 0, goal 0

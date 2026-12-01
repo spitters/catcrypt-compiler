@@ -1,0 +1,387 @@
+0: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.lea "%rsp" "%rsp" "%rsp" 0 (-112)
+1: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  104
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+2: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  96
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+3: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  88
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rbx")
+4: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  80
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rbp")
+5: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  72
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+6: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  64
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r13")
+7: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  56
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r14")
+8: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  48
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+9: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r14"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+10: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  (-8)
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdx")
+11: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  (-16)
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+12: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  (-24)
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r8")
+13: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rbx" "%rsp" 104
+14: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" 96
+15: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  32
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+16: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" (-8)
+17: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  40
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+18: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rdi" "%rsp" (-16)
+19: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" (-24)
+20: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  24
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+21: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rbx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rbx")
+22: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  0
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+23: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r8" "%rsp" 24
+24: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmp
+  "%r8"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+25: JCC 4 139
+26: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 1)
+27: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r10"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+28: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%r10"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+29: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r10")
+30: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r10"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+31: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r11"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+32: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmp
+  "%r11"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+33: JCC 4 129
+34: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 18446744073709551615)
+35: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r10")
+36: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.xor_
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+37: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+38: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.and_
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+39: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+40: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r10")
+41: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.xor_
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+42: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 18446744073709551615)
+43: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+44: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.xor_
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r13")
+45: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r10")
+46: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.sub
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+47: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+48: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.and_
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+49: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r13")
+50: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+51: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.xor_
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+52: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+53: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.and_
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+54: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+55: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.xor_
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r13")
+56: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 63)
+57: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+58: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.shr
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 63)
+59: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+60: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+61: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+62: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.sub
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+63: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+64: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r10")
+65: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.and_
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+66: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+67: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" 96
+68: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMemIdx "%r9" "%r14" "%r12" 8
+69: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+70: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.and_
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+71: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+72: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" (-8)
+73: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" 0
+74: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMemIdx "%r9" "%r14" "%r15" 8
+75: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+76: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.imul
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+77: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+78: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r15"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdx")
+79: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rdx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rsi")
+80: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  (-128)
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+81: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mulx
+  "%r12"
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdx")
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+82: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rcx" "%rsp" (-128)
+83: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rdx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+84: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r15"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r12")
+85: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  16
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+86: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+87: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" 24
+88: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+89: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r12"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+90: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" 104
+91: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMemIdx "%r9" "%r14" "%r12" 8
+92: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+93: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rbp"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r13")
+94: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.bt
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+95: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.adcx
+  "%rbp"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+96: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+97: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+98: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.adcx
+  "%r9"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+99: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rcx" "%rsp" 0
+100: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r10")
+101: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rsi"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+102: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" 104
+103: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMemIdx "%rcx" "%r14" "%rsi" 8
+104: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+105: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.bt
+  "%r13"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+106: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  (-128)
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rax")
+107: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rax"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rbp")
+108: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.adcx
+  "%rax"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+109: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  8
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rax")
+110: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rax" "%rsp" (-128)
+111: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+112: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rbp"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+113: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.adcx
+  "%rbp"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+114: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rax" "%rsp" 16
+115: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%rax"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r9")
+116: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rax")
+117: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%rcx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rbp")
+118: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rax"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rcx")
+119: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" 104
+120: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" 8
+121: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMemIdx
+  "%r14"
+  "%rsi"
+  8
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+122: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" 104
+123: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMemIdx
+  "%r14"
+  "%r12"
+  8
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rax")
+124: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.mov
+  "%rbx"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rbx")
+125: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%r10"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 1)
+126: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.sub
+  "%r11"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 1)
+127: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmp
+  "%r11"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+128: JCC 5 34
+129: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" 0
+130: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.add
+  "%r15"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 1)
+131: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.storeMem
+  "%rsp"
+  0
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%r15")
+132: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.sub
+  "%r8"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 1)
+133: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmpMem "%r8" "%rsp" 32
+134: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmpMem "%r8" "%rsp" 40
+135: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmp
+  "%r8"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.reg "%rdi")
+136: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmpMem "%r8" "%rsp" 24
+137: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.cmp
+  "%r8"
+  (CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JOperand.imm 0)
+138: JCC 5 26
+139: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rbx" "%rsp" 88
+140: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%rbp" "%rsp" 80
+141: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r12" "%rsp" 72
+142: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r13" "%rsp" 64
+143: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r14" "%rsp" 56
+144: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.loadMem "%r15" "%rsp" 48
+145: CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin.JInstr.lea "%rsp" "%rsp" "%rsp" 0 112
+146: RET

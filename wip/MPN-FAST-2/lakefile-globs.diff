@@ -1,0 +1,16 @@
+diff --git a/lakefile.lean b/lakefile.lean
+index ca7484a..3a3aa90 100644
+--- a/lakefile.lean
++++ b/lakefile.lean
+@@ -3106,6 +3106,11 @@ def pkgModules16 : Array Lake.Glob := #[
+     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMul4SchedFrontEmit,
+     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseArrMemN,
+     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseCSFront,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmFront,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmShipped,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmTrip,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesValue,
++    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulAmBytesCorrect,
+     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseCarrySelectEmit,
+     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseCntScalarMemN,
+     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnMulBasecaseFrontDenote,
