@@ -436,6 +436,8 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
@@ -844,6 +846,8 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.HawkNttEmitMain
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxBaseGateKats
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckFrame
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckIsa
+CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrameSep
+CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrWBack
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImgGateOfLegal
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImpFrontWiden
