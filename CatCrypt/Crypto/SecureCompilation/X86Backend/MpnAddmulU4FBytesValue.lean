@@ -753,4 +753,311 @@ theorem am4_trip {SP RP UP : BitVec 64} {n : Nat} {R U : Nat → BitVec 64} {C :
     exact Keeps4.slot hS 104 (by decide) _ (Keeps4.slot hS 96 (by decide) _
       (Keeps4.out _ h3 _ (Keeps4.out _ h2 _ (Keeps4.out _ h1 _ (Keeps4.out _ h0 _ K2)))))
 
+/-! ## 5. The word model of the loop -/
+
+/-- One trip of the model on `(accumulator, carry limb)`. -/
+def am4Step (U : Nat → BitVec 64) (V : BitVec 64) (st : (Nat → BitVec 64) × BitVec 64) (t : Nat) :
+    (Nat → BitVec 64) × BitVec 64 :=
+  (upd4 st.1 t (q4 U st.1 V st.2 t).1 (q4 U st.1 V st.2 t).2.1 (q4 U st.1 V st.2 t).2.2.1
+      (q4 U st.1 V st.2 t).2.2.2.1,
+    (q4 U st.1 V st.2 t).2.2.2.2)
+
+/-- `k` trips of the model. -/
+def am4Fold (U : Nat → BitVec 64) (V : BitVec 64) (k : Nat) (st : (Nat → BitVec 64) × BitVec 64) :
+    (Nat → BitVec 64) × BitVec 64 :=
+  (List.range k).foldl (am4Step U V) st
+
+theorem am4Fold_succ (U : Nat → BitVec 64) (V : BitVec 64) (k : Nat)
+    (st : (Nat → BitVec 64) × BitVec 64) :
+    am4Fold U V (k + 1) st = am4Step U V (am4Fold U V k st) k := by
+  simp [am4Fold, List.range_succ, List.foldl_append]
+
+/-- **The value of the model.** After `k` trips from `(R0, C0)`, the words `≥ 4k` are those
+    of `R0`, and `value(R[0..4k)) + C · B^(4k) = value(R0[0..4k)) + value(U[0..4k)) · V + C0`. -/
+theorem am4Fold_val (U R0 : Nat → BitVec 64) (V C0 : BitVec 64) :
+    ∀ k, (∀ i, 4 * k ≤ i → (am4Fold U V k (R0, C0)).1 i = R0 i)
+      ∧ bignumVal ((List.range (4 * k)).map (am4Fold U V k (R0, C0)).1)
+          + (am4Fold U V k (R0, C0)).2.toNat * (2 ^ 64) ^ (4 * k)
+        = bignumVal ((List.range (4 * k)).map R0)
+          + bignumVal ((List.range (4 * k)).map U) * V.toNat + C0.toNat := by
+  intro k
+  induction k with
+  | zero => exact ⟨fun _ _ => rfl, by simp [am4Fold, bignumVal]⟩
+  | succ k ih =>
+      obtain ⟨hf, hv⟩ := ih
+      rw [am4Fold_succ]
+      generalize am4Fold U V k (R0, C0) = st at hf hv
+      have e0 := hf (4 * k) le_rfl
+      have e1 := hf (4 * k + 1) (by omega)
+      have e2 := hf (4 * k + 2) (by omega)
+      have e3 := hf (4 * k + 3) (by omega)
+      have hq := amTrip4_val (U (4 * k)) (U (4 * k + 1)) (U (4 * k + 2)) (U (4 * k + 3))
+        (st.1 (4 * k)) (st.1 (4 * k + 1)) (st.1 (4 * k + 2)) (st.1 (4 * k + 3)) V st.2
+      refine ⟨?_, ?_⟩
+      · intro i hi
+        simp only [am4Step, upd4, show ¬ (i = 4 * k + 3) from by omega,
+          show ¬ (i = 4 * k + 2) from by omega, show ¬ (i = 4 * k + 1) from by omega,
+          show ¬ (i = 4 * k) from by omega, ite_false]
+        exact hf i (by omega)
+      · have h4 : 4 * (k + 1) = 4 * k + 1 + 1 + 1 + 1 := by omega
+        simp only [am4Step]
+        rw [h4]
+        simp only [bignumVal_range_succ]
+        rw [bignumVal_congr (upd4 st.1 k _ _ _ _) st.1 (4 * k) (fun i hi => by
+          simp only [upd4, show ¬ (i = 4 * k + 3) from by omega,
+            show ¬ (i = 4 * k + 2) from by omega, show ¬ (i = 4 * k + 1) from by omega,
+            show ¬ (i = 4 * k) from by omega, ite_false])]
+        simp only [upd4, show ¬ (4 * k = 4 * k + 3) from by omega,
+          show ¬ (4 * k = 4 * k + 2) from by omega, show ¬ (4 * k = 4 * k + 1) from by omega,
+          show ¬ (4 * k + 1 = 4 * k + 3) from by omega, show ¬ (4 * k + 1 = 4 * k + 2) from by omega,
+          show ¬ (4 * k + 2 = 4 * k + 3) from by omega, ite_false, ite_true]
+        dsimp only at hq
+        simp only [q4]
+        rw [e0, e1, e2, e3] at hq ⊢
+        generalize (amTrip4 (U (4 * k)) (U (4 * k + 1)) (U (4 * k + 2)) (U (4 * k + 3))
+          (R0 (4 * k)) (R0 (4 * k + 1)) (R0 (4 * k + 2)) (R0 (4 * k + 3)) V st.2) = q at hq ⊢
+        have hp : ∀ j, ((2 : Nat) ^ 64) ^ (4 * k + j) = ((2 : Nat) ^ 64) ^ (4 * k) * (2 ^ 64) ^ j :=
+          fun j => pow_add _ _ _
+        rw [show 4 * k + 1 + 1 = 4 * k + 2 by omega, show 4 * k + 2 + 1 = 4 * k + 3 by omega,
+          show 4 * k + 3 + 1 = 4 * k + 4 by omega, hp 1, hp 2, hp 3, hp 4]
+        generalize ((2 : Nat) ^ 64) ^ (4 * k) = P at hv ⊢
+        generalize (2 : Nat) ^ 64 = B at hq hv ⊢
+        linear_combination hv + P * hq
+
+/-! ## 6. The loop -/
+
+theorem amU4FDec_body : amU4FDec = (amU4FPre.map RInstr.op ++ [RInstr.jcc 4 168])
+      ++ amU4FBody.map RInstr.op ++ ([RInstr.jcc 5 22] ++ amU4FPost.map RInstr.op ++ [RInstr.ret]) := by
+  kernel_rfl
+
+theorem amU4FDec_pre : amU4FDec = ([] : List RInstr) ++ amU4FPre.map RInstr.op
+      ++ ([RInstr.jcc 4 168] ++ amU4FBody.map RInstr.op ++ [RInstr.jcc 5 22]
+        ++ amU4FPost.map RInstr.op ++ [RInstr.ret]) := by
+  simp only [amU4FDec, List.append_assoc, List.nil_append]
+
+theorem amU4FDec_post : amU4FDec = (amU4FPre.map RInstr.op ++ [RInstr.jcc 4 168]
+      ++ amU4FBody.map RInstr.op ++ [RInstr.jcc 5 22]) ++ amU4FPost.map RInstr.op ++ [RInstr.ret] := by
+  kernel_rfl
+
+theorem reach4_body (s : AState) :
+    Reaches aMachine amU4FDec 22 s 167 (runBlockA s amU4FBody) := by
+  have h := reaches_ops aMachine (amU4FPre.map RInstr.op ++ [RInstr.jcc 4 168]) amU4FBody
+    ([RInstr.jcc 5 22] ++ amU4FPost.map RInstr.op ++ [RInstr.ret]) s
+  have l1 : (amU4FPre.map RInstr.op ++ [RInstr.jcc 4 168]).length = 22 := by kernel_rfl
+  have l2 : amU4FBody.length = 145 := by kernel_rfl
+  rw [aMachine_runBlock, ← amU4FDec_body, l1, l2] at h
+  exact h
+
+theorem reach4_pre (s : AState) : Reaches aMachine amU4FDec 0 s 21 (runBlockA s amU4FPre) := by
+  have h := reaches_ops aMachine [] amU4FPre
+    ([RInstr.jcc 4 168] ++ amU4FBody.map RInstr.op ++ [RInstr.jcc 5 22]
+      ++ amU4FPost.map RInstr.op ++ [RInstr.ret]) s
+  rw [aMachine_runBlock, ← amU4FDec_pre] at h
+  exact h
+
+theorem reach4_post (s : AState) :
+    Reaches aMachine amU4FDec 168 s 176 (runBlockA s amU4FPost) := by
+  have h := reaches_ops aMachine (amU4FPre.map RInstr.op ++ [RInstr.jcc 4 168]
+      ++ amU4FBody.map RInstr.op ++ [RInstr.jcc 5 22]) amU4FPost [RInstr.ret] s
+  have l1 : (amU4FPre.map RInstr.op ++ [RInstr.jcc 4 168] ++ amU4FBody.map RInstr.op
+      ++ [RInstr.jcc 5 22]).length = 168 := by kernel_rfl
+  have l2 : amU4FPost.length = 8 := by kernel_rfl
+  rw [aMachine_runBlock, ← amU4FDec_post, l1, l2] at h
+  exact h
+
+theorem amU4FDec_21 : amU4FDec[21]? = some (.jcc 4 168) := rfl
+theorem amU4FDec_167 : amU4FDec[167]? = some (.jcc 5 22) := rfl
+theorem amU4FDec_176 : amU4FDec[176]? = some .ret := rfl
+
+/-- **The loop is the model fold over `k` trips.** From index `22` with the count `k > 0`, the
+    carry `0` and the trip index `0` in the frame, the machine reaches index `168` with
+    `am4Fold` of the entry accumulator in the words of `rp` and its carry limb at `96`. -/
+theorem am4_loop {SP RP UP : BitVec 64} {k : Nat} {R0 U : Nat → BitVec 64}
+    {saved : List (Int × BitVec 64)} (hS : AMSep4 SP RP UP (4 * k)) (hsv : SavedOK4 saved)
+    (hk : 0 < k) (s0 : AState) (hrsp : s0.regs "%rsp" = SP)
+    (hr8 : s0.regs "%r8" = BitVec.ofNat 64 k)
+    (hM : AMMem4 SP RP UP (4 * k) R0 U 0#64 (BitVec.ofNat 64 0) saved s0.mem) :
+    ∃ s', Reaches aMachine amU4FDec 22 s0 168 s'
+      ∧ (∀ r, r ∉ amTripRegs4 → s'.regs r = s0.regs r)
+      ∧ AMMem4 SP RP UP (4 * k) (am4Fold U (s0.regs "%rdi") k (R0, 0#64)).1 U
+          (am4Fold U (s0.regs "%rdi") k (R0, 0#64)).2 (BitVec.ofNat 64 k) saved s'.mem
+      ∧ Keeps4 SP RP (4 * k) s0.mem s'.mem := by
+  have hb := hS.bound
+  let Inv : Nat → AState → Prop := fun t s =>
+    (∀ r, r ∉ amTripRegs4 → s.regs r = s0.regs r) ∧ s.regs "%r8" = BitVec.ofNat 64 (k - t)
+      ∧ AMMem4 SP RP UP (4 * k) (am4Fold U (s0.regs "%rdi") t (R0, 0#64)).1 U
+          (am4Fold U (s0.regs "%rdi") t (R0, 0#64)).2 (BitVec.ofNat 64 t) saved s.mem
+      ∧ Keeps4 SP RP (4 * k) s0.mem s.mem
+  have hbody : ∀ t s, t < k → Inv t s → ∃ s', Reaches aMachine amU4FDec 22 s 167 s' ∧
+      (aMachine.view s').flagB (·.zf) = decide (t + 1 = k) ∧ Inv (t + 1) s' := by
+    intro t s ht ⟨hf, h8, hm, hkp⟩
+    obtain ⟨M', e8, f', z', kp'⟩ := am4_trip hS hsv t (by omega) s
+      ((hf _ (by simp [amTripRegs4])).trans hrsp) hm
+    have h8' : s.regs "%r8" = BitVec.ofNat 64 (k - t - 1 + 1) := by
+      rw [h8]; exact congrArg _ (by omega)
+    have hdi : s.regs "%rdi" = s0.regs "%rdi" := hf _ (by simp [amTripRegs4])
+    refine ⟨runBlockA s amU4FBody, reach4_body s, ?_, ?_, ?_, ?_, hkp.trans kp'⟩
+    · show (runBlockA s amU4FBody).view.flagB (·.zf) = _
+      rw [z', h8', cnt_dec]
+      exact decide_eq_decide.mpr ((ofNat_eq_zero_iff _ (by omega)).trans (by omega))
+    · intro r hr; exact (f' r hr).trans (hf r hr)
+    · rw [e8, h8', cnt_dec]; congr 1
+    · rw [am4Fold_succ]; rw [hdi] at M'; exact M'
+  have h0 : Inv 0 s0 :=
+    ⟨fun _ _ => rfl, by simpa using hr8, by simpa [am4Fold] using hM, Keeps4.refl _⟩
+  obtain ⟨s', hr, hf, -, hm, hkp⟩ :=
+    reaches_doWhile aMachine amU4FDec 22 167 amU4FDec_167 Inv k hbody 0 s0 hk h0
+  exact ⟨s', hr, hf, hm, hkp⟩
+
+/-! ## 7. Prologue and epilogue -/
+
+/-- The callee-saved words the prologue stores. -/
+def am4SavedOf (s0 : AState) : List (Int × BitVec 64) :=
+  [(152, s0.regs "%rbx"), (144, s0.regs "%rbp"), (136, s0.regs "%r12"), (128, s0.regs "%r13"),
+    (120, s0.regs "%r14"), (112, s0.regs "%r15")]
+
+theorem am4SavedOf_ok (s0 : AState) : SavedOK4 (am4SavedOf s0) := by
+  intro e he
+  simp only [am4SavedOf, List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+
+/-- The array part of the invariant at the entry. -/
+structure ArrOK4 (RP UP : BitVec 64) (n : Nat) (R U : Nat → BitVec 64) (m : AMem) : Prop where
+  upw : ∀ j, j < n → read64 m (ix UP (BitVec.ofNat 64 j)) = U j
+  rpw : ∀ i, i < n → read64 m (ix RP (BitVec.ofNat 64 i)) = R i
+
+theorem ArrOK4.slot {SP RP UP : BitVec 64} {n : Nat} {R U : Nat → BitVec 64} {m : AMem}
+    (hS : AMSep4 SP RP UP n) (o : Int) (ho : o ∈ amOffs4) (v : BitVec 64)
+    (h : ArrOK4 RP UP n R U m) : ArrOK4 RP UP n R U (write64 m (at' SP o) v) where
+  upw j hj := by rw [read64_write64_of_disjoint _ _ _ _ (hS.us j hj o ho).symm]; exact h.upw j hj
+  rpw i hi := by rw [read64_write64_of_disjoint _ _ _ _ (hS.rs i hi o ho).symm]; exact h.rpw i hi
+
+/-- **The prologue.** From the entry state, the frame base is `%rsp - 176`, `%r8` holds the
+    block count `k`, `%rdi` the multiplier `%rcx`, the invariant holds with the carry `0`, the
+    trip index `0`, the entry words of `up` and `rp` and the callee-saved registers saved, and the
+    zero flag says whether `k = 0`. -/
+theorem pre4_run (s0 : AState) (n k : Nat) (hrdx : s0.regs "%rdx" = BitVec.ofNat 64 k)
+    (hS : AMSep4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (s0.regs "%rsi") n) :
+    (runBlockA s0 amU4FPre).regs "%rsp" = at' (s0.regs "%rsp") (-176)
+    ∧ (runBlockA s0 amU4FPre).regs "%r8" = BitVec.ofNat 64 k
+    ∧ (runBlockA s0 amU4FPre).regs "%rdi" = s0.regs "%rcx"
+    ∧ AMMem4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (s0.regs "%rsi") n
+        (wordsOf s0.mem (s0.regs "%rdi")) (wordsOf s0.mem (s0.regs "%rsi")) (BitVec.ofNat 64 0)
+        (BitVec.ofNat 64 0) (am4SavedOf s0) (runBlockA s0 amU4FPre).mem
+    ∧ (runBlockA s0 amU4FPre).view.flagB (·.zf) = decide (BitVec.ofNat 64 k = 0)
+    ∧ Keeps4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") n s0.mem
+        (runBlockA s0 amU4FPre).mem := by
+  have arr0 : ArrOK4 (s0.regs "%rdi") (s0.regs "%rsi") n
+      (wordsOf s0.mem (s0.regs "%rdi")) (wordsOf s0.mem (s0.regs "%rsi")) s0.mem :=
+    ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  have hA : ArrOK4 (s0.regs "%rdi") (s0.regs "%rsi") n
+      (wordsOf s0.mem (s0.regs "%rdi")) (wordsOf s0.mem (s0.regs "%rsi"))
+        (runBlockA s0 amU4FPre).mem ∧
+      Keeps4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") n s0.mem
+        (runBlockA s0 amU4FPre).mem := by
+    simp only [amU4FPre, runBlockA_cons, runBlockA_nil, eA_mov_reg, eA_lea_self,
+      eA_loadMem, eA_storeMem, eA_storeMem_imm, eA_cmp, upd_apply, String.reduceEq, ↓reduceIte]
+    generalize at' (s0.regs "%rsp") (-176) = SP at hS ⊢
+    constructor
+    · iterate 13 refine ArrOK4.slot hS _ (by decide) _ ?_
+      exact arr0
+    · iterate 13 refine Keeps4.slot hS _ (by decide) _ ?_
+      exact Keeps4.refl _
+  refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_, fun j hj => hA.1.upw j hj,
+    fun i hi => hA.1.rpw i hi⟩, ?_, hA.2⟩
+  all_goals
+    have hsplit : amU4FPre = amU4FPre.dropLast ++ [.cmp "%r8" (.imm 0)] := rfl
+    rw [hsplit, runBlockA_append, runBlockA_cons, runBlockA_nil]
+  all_goals try rw [cmp0_zf]
+  all_goals
+    simp only [List.dropLast, amU4FPre, runBlockA_cons, runBlockA_nil, eA_mov_reg,
+      eA_lea_self, eA_loadMem, eA_storeMem, eA_storeMem_imm, eA_cmp, upd_apply,
+      String.reduceEq, ↓reduceIte]
+  all_goals generalize at' (s0.regs "%rsp") (-176) = SP at hS ⊢
+  all_goals first
+    | (simp (disch := decide) only [rd_at, Int.reduceEq, Int.reduceNeg, ↓reduceIte, hrdx]; done)
+    | (intro e he
+       simp only [am4SavedOf, List.mem_cons, List.not_mem_nil, or_false] at he
+       rcases he with rfl | rfl | rfl | rfl | rfl | rfl <;>
+         simp (disch := decide) only [rd_at, Int.reduceEq, Int.reduceNeg, ↓reduceIte])
+
+/-- **The epilogue.** The carry limb is loaded from the frame word `96` into `%rax`, the
+    callee-saved registers are reloaded and the frame is released; the memory is unchanged. -/
+theorem post4_run (s0 s : AState) (SP : BitVec 64) (hrsp : s.regs "%rsp" = SP)
+    (hsv : ∀ e ∈ am4SavedOf s0, read64 s.mem (at' SP e.1) = e.2) :
+    (runBlockA s amU4FPost).regs "%rsp" = at' SP 176
+    ∧ (∀ R ∈ calleeSavedL, (runBlockA s amU4FPost).regs R = s0.regs R)
+    ∧ (runBlockA s amU4FPost).regs "%rax" = read64 s.mem (at' SP 96)
+    ∧ (runBlockA s amU4FPost).mem = s.mem := by
+  simp only [amU4FPost, runBlockA_cons, runBlockA_nil, eA_loadMem, eA_lea_self, upd_apply,
+    String.reduceEq, ↓reduceIte]
+  refine ⟨by rw [hrsp], ?_, by rw [hrsp], trivial⟩
+  intro R hR
+  simp only [calleeSavedL, List.mem_cons, List.not_mem_nil, or_false] at hR
+  have h := fun o v (h : (o, v) ∈ am4SavedOf s0) => hsv (o, v) h
+  rcases hR with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [String.reduceEq, ↓reduceIte] <;>
+    rw [hrsp] <;> exact h _ _ (by simp [am4SavedOf])
+
+theorem at'_at'4 (E : BitVec 64) : at' (at' E (-176)) 176 = E := by
+  simp only [at']
+  rw [BitVec.add_assoc, ← BitVec.ofInt_add]
+  simp
+
+/-! ## 8. The run of the program -/
+
+/-- **`mpn_addmul_1_u4_loop_owned` halts with the model fold in `rp` and its carry limb in
+    `%rax`.** From an entry state with `rp`, `up`, the block count `k` and `v` in `%rdi`,
+    `%rsi`, `%rdx`, `%rcx` and the `4k` words separated (`AMSep4`, frame base `%rsp - 176`), the
+    machine runs the decoded program to its `ret` with the `4k` words of `rp` holding `am4Fold`
+    of the entry words from carry `0`, `%rax` its carry limb, `%rsp` and the callee-saved
+    registers as at the entry, and the memory outside the frame bytes and the `4k` words of
+    `rp` as at the entry. -/
+theorem am4_halts (s0 : AState) (k : Nat) (hrdx : s0.regs "%rdx" = BitVec.ofNat 64 k)
+    (hS : AMSep4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (s0.regs "%rsi") (4 * k)) :
+    ∃ s', Halts aMachine amU4FDec 0 s0 s'
+      ∧ (∀ i, i < 4 * k → wordsOf s'.mem (s0.regs "%rdi") i
+          = (am4Fold (wordsOf s0.mem (s0.regs "%rsi")) (s0.regs "%rcx") k
+              (wordsOf s0.mem (s0.regs "%rdi"), 0#64)).1 i)
+      ∧ s'.regs "%rax" = (am4Fold (wordsOf s0.mem (s0.regs "%rsi")) (s0.regs "%rcx") k
+              (wordsOf s0.mem (s0.regs "%rdi"), 0#64)).2
+      ∧ s'.regs "%rsp" = s0.regs "%rsp"
+      ∧ (∀ R ∈ calleeSavedL, s'.regs R = s0.regs R)
+      ∧ Keeps4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (4 * k) s0.mem s'.mem := by
+  have hb := hS.bound
+  obtain ⟨p1, p8, pdi, pM, pz, pk⟩ := pre4_run s0 (4 * k) k hrdx hS
+  generalize hs1 : runBlockA s0 amU4FPre = s1 at p1 p8 pdi pM pz pk
+  have hr1 : Reaches aMachine amU4FDec 0 s0 21 s1 := hs1 ▸ reach4_pre s0
+  obtain ⟨s2, hr2, e2, M2, K2⟩ : ∃ s2, Reaches aMachine amU4FDec 0 s0 168 s2
+      ∧ s2.regs "%rsp" = at' (s0.regs "%rsp") (-176)
+      ∧ AMMem4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (s0.regs "%rsi")
+          (4 * k) (am4Fold (wordsOf s0.mem (s0.regs "%rsi")) (s0.regs "%rcx") k
+              (wordsOf s0.mem (s0.regs "%rdi"), 0#64)).1 (wordsOf s0.mem (s0.regs "%rsi"))
+          (am4Fold (wordsOf s0.mem (s0.regs "%rsi")) (s0.regs "%rcx") k
+              (wordsOf s0.mem (s0.regs "%rdi"), 0#64)).2 (BitVec.ofNat 64 k) (am4SavedOf s0)
+          s2.mem
+      ∧ Keeps4 (at' (s0.regs "%rsp") (-176)) (s0.regs "%rdi") (4 * k) s0.mem s2.mem := by
+    by_cases hk : k = 0
+    · subst hk
+      refine ⟨s1, hr1.trans (.single ?_), p1, by simpa [am4Fold] using pM, pk⟩
+      rw [step_je aMachine amU4FDec 21 168 s1 amU4FDec_21]
+      show some (if s1.view.flagB (·.zf) = true then _ else _) = _
+      rw [pz]; simp
+    · have hstep : RInstrSemantics.step aMachine amU4FDec 21 s1 = some (.go 22 s1) := by
+        rw [step_je aMachine amU4FDec 21 168 s1 amU4FDec_21]
+        show some (if s1.view.flagB (·.zf) = true then _ else _) = _
+        have hne : ¬ BitVec.ofNat 64 k = 0#64 := fun h =>
+          hk ((ofNat_eq_zero_iff k (by omega)).mp h)
+        rw [pz]; simp [hne]
+      obtain ⟨s2, hr2, hf, M2, K2⟩ := am4_loop hS (am4SavedOf_ok s0)
+        (Nat.pos_of_ne_zero hk) s1 p1 p8 pM
+      rw [pdi] at M2
+      have e2 : s2.regs "%rsp" = at' (s0.regs "%rsp") (-176) := (hf _ (by decide)).trans p1
+      exact ⟨s2, hr1.trans (.next hstep hr2), e2, M2, pk.trans K2⟩
+  obtain ⟨q1, q2, q3, q4'⟩ := post4_run s0 s2 _ e2 M2.saved
+  refine ⟨runBlockA s2 amU4FPost, halts_of_reaches (hr2.trans (reach4_post s2)) amU4FDec_176, ?_,
+    by rw [q3]; exact M2.cy, by rw [q1, at'_at'4], q2, by rw [q4']; exact K2⟩
+  intro i hi
+  rw [wordsOf, q4']
+  exact M2.rpw i hi
+
 end CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FBytesValue
