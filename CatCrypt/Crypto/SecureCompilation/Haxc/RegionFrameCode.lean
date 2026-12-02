@@ -23,6 +23,8 @@ renamed code, with the checks a result of it passed (`regionBack_spec'`).
 * `regionFrameCode`, `regionFrameRes`: the web code and the returned operands of an export
   under the frame renaming of its allocation; the code and the operands at no frame root.
 * `regionFrameOkB`: the side conditions of the frame renaming at the gate.
+* `regionGateExp`, `regionGateOkB`: the export the gate checks (the export at the frame
+  renaming at no callee table) and the side conditions of the gate.
 * `regionBack'`: the back half with the gate at the renamed code.
 
 ## Main results
@@ -31,6 +33,7 @@ renamed code, with the checks a result of it passed (`regionBack_spec'`).
 * `regionVirt_run_of_regionExp_of_entry`: the run of the virtual body of an export from any
   entry state with the ABI entry facts and the run of the argument binding.
 * `regionVirt_run_frame`: the run of the virtual body at the renamed code.
+* `regionGateExp_of_roots_nil`: at no frame root the export the gate checks is the export.
 * `regionBack_spec'`: the checks a result of `regionBack'` passed.
 -/
 
@@ -631,6 +634,28 @@ theorem regionFrameOkB_of_roots_nil (σ : AbiLayout) {a : AbiNames} {callee : Op
     {t : JasminTy} {r : Exported} (h : regionFrameRoots a callee [t] r = []) :
     regionFrameOkB σ a callee t r = true := by
   simp [regionFrameOkB, h]
+
+/-- **The export the gate checks** of the exported code `r` of result type `t`: at no callee
+    table, `r` with its code and returned operands at the frame renaming of its allocation
+    (`regionFrameCode`, `regionFrameRes`); at a callee table, `r`. -/
+def regionGateExp (a : AbiNames) (callee : Option CalleeTab) (t : JasminTy) (r : Exported) :
+    Exported :=
+  match callee with
+  | none => { r with code := regionFrameCode a none [t] r, res := regionFrameRes a none [t] r }
+  | some _ => r
+
+/-- The side conditions of the gate on the exported code `r`: `regionFrameOkB` at no callee
+    table, none at a callee table. -/
+def regionGateOkB (σ : AbiLayout) (a : AbiNames) (callee : Option CalleeTab) (t : JasminTy)
+    (r : Exported) : Bool :=
+  match callee with
+  | none => regionFrameOkB σ a none t r
+  | some _ => true
+
+/-- **At no frame root the export the gate checks is the export.** -/
+theorem regionGateExp_of_roots_nil {a : AbiNames} {t : JasminTy} {r : Exported}
+    (h : regionFrameRoots a none [t] r = []) : regionGateExp a none t r = r := by
+  simp [regionGateExp, regionFrameCode_of_roots_nil h, regionFrameRes_of_roots_nil h]
 
 /-- **The stages of the back half with the gate at the frame renaming**: the stages of
     `regionBack`, with the checks `regionCoB` and `calleeCtB` taken at the web code and the

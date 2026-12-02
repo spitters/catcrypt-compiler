@@ -23,8 +23,12 @@ of the entry state (`regionVirt_run_copy_frame`), transferred along the renaming
 * `regionVirt_run_copy_frame`: the run of the virtual body with an array result copy at the
   renamed code.
 * `regionVirtRun_frame`: the run hypothesis `RegionVirtRun` at the renamed code and operands.
-* `regionCo_bytes_of_frame`: the decoded bytes of a body that passes the gate at the renamed
-  code halt with the result of the source program.
+* `regionVirtRun_gateExp`: the run hypothesis `RegionVirtRun` at the export the gate checks.
+* `regionCo_bytes_of_frame_virt`: the decoded bytes of a body that passes the gate at the
+  export the gate checks halt with the result of the source program, keep the stack register,
+  the callee-saved registers and the memory outside the frame, with the virtual run behind the
+  final state.
+* `regionCo_bytes_of_frame`: the same without the virtual run.
 -/
 
 @[expose] public section
@@ -517,18 +521,55 @@ theorem regionCo_bytes_of_frame_ok {σ : AbiLayout} {a : AbiNames}
     (regionVirtRun_frame hp hr F sa V hV fuel hv)
   exact ⟨prog, sa', hd, hh, hR⟩
 
+section GateBytes
+
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG (RunSafe)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrRun (runA)
+open CatCrypt.Crypto.SecureCompilation.SepLogic.Addr (AccessIn)
+open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (wordsLocs frameWords regionWords)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun (regionCo_bytes_run_virt
+  regionVirtRun_of_regionExp)
+
+/-- **The export the gate checks has the run of its virtual body**: under the side conditions
+    `regionFrameOkB`, the code and the returned operands of `regionGateExp a none t r` satisfy
+    `RegionVirtRun` at their array result copy `regionCopy`: `regionVirtRun_of_regionExp` at
+    no frame root, `regionVirtRun_frame` otherwise. -/
+theorem regionVirtRun_gateExp {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
+    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} (hp : RegionExportable p) {r : Exported}
+    (hr : RegionExp a.fname p (regionWebsEx σ exportReg) r)
+    (hok : regionFrameOkB σ a none t r = true) (sa : AState) (V : Ctxt.Valuation Γ)
+    (hV : AbiValOf σ sa V) (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denote fuel V = some v) :
+    RegionVirtRun σ exportReg a.fname t (regionGateExp a none t r).code
+      (regionGateExp a none t r).res
+      (regionCopy σ exportReg t none (regionGateExp a none t r).code
+        (regionGateExp a none t r).res) sa v := by
+  by_cases hnil : regionFrameRoots a none [t] r = []
+  · rw [regionGateExp_of_roots_nil hnil]
+    exact regionVirtRun_of_regionExp hp hr rfl sa V hV fuel hv
+  · have hne : (regionFrameRoots a none [t] r).isEmpty = false := by simpa using hnil
+    have hres : regionFrameRes a none [t] r
+        = r.res.map (renOperand (frameRen (regionFrameRoots a none [t] r))) := by
+      simp [regionFrameRes, hne]
+    change RegionVirtRun σ exportReg a.fname t (regionFrameCode a none [t] r)
+      (regionFrameRes a none [t] r)
+      (regionCopy σ exportReg t none (regionFrameCode a none [t] r)
+        (regionFrameRes a none [t] r)) sa v
+    rw [regionFrameCode_eq_map, hres]
+    exact regionVirtRun_frame hp hr (regionFrameOkB_spec hok hnil) sa V hV fuel hv
+
 /-- **A region export on the decoded bytes through the reference of the gate at the frame
-    renaming**: the statement of `regionCo_bytes_of_regionExp` with the gate `regionCoB` at
-    the code and the operands of `regionFrameCode`, `regionFrameRes`, under the side
-    conditions `regionFrameOkB`: `regionCo_bytes_of_regionExp` at no frame root
-    (`regionFrameCode_of_roots_nil`), `regionCo_bytes_of_frame_ok` otherwise. -/
-theorem regionCo_bytes_of_frame {σ : AbiLayout} {a : AbiNames}
+    renaming, with the virtual run**: the statement of `regionCo_bytes_of_regionExp_virt` with
+    the gate `regionCoB` at the code and the operands of the export the gate checks
+    (`regionGateExp`), under the side conditions `regionFrameOkB`; from
+    `regionCo_bytes_run_virt` and `regionVirtRun_gateExp`. -/
+theorem regionCo_bytes_of_frame_virt {σ : AbiLayout} {a : AbiNames}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r : Exported}
     (hr : RegionExp a.fname p (regionWebsEx σ exportReg) r) {body : Lcmd}
     {cert : List (String × String)} (hok : regionFrameOkB σ a none t r = true)
-    (hg : regionCoB σ exportReg body t (regionFrameCode a none [t] r)
-      (regionFrameRes a none [t] r) cert = true)
+    (hg : regionCoB σ exportReg body t (regionGateExp a none t r).code
+      (regionGateExp a none t r).res cert = true)
     (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
     (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
     (hv : p.denote fuel V = some v) :
@@ -536,12 +577,55 @@ theorem regionCo_bytes_of_frame {σ : AbiLayout} {a : AbiNames}
         (X86Backend.LprogBytes.encodeLfundefBytes body) = some prog
       ∧ X86Backend.RInstrSemantics.Halts Ascent.RInstrAddrMem.aMachine prog 0 sa sa'
       ∧ σ.ResultOf sa sa' (denVal t
-          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
-  by_cases hnil : regionFrameRoots a none [t] r = []
-  · rw [regionFrameCode_of_roots_nil hnil, regionFrameRes_of_roots_nil hnil] at hg
-    obtain ⟨prog, sa', hd, hh, hR, -⟩ :=
-      regionCo_bytes_of_regionExp hp hr hg sa V hV hreg fuel hv
-    exact ⟨prog, sa', hd, hh, hR⟩
-  · exact regionCo_bytes_of_frame_ok hp hr hok hnil hg sa V hV hreg fuel hv
+          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v))
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x ∈ X86Backend.DecodedCT.calleeSaved, sa'.regs x = sa.regs x)
+      ∧ (∀ x, SepLogic.X86.Loc.mem x
+          ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+        (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+        sa'.mem x = sa.mem x)
+      ∧ RegionVirtCells σ exportReg
+          (regionCoParts σ exportReg body t (regionGateExp a none t r).code
+            (regionGateExp a none t r).res cert).ps
+          (regionCoParts σ exportReg body t (regionGateExp a none t r).code
+            (regionGateExp a none t r).res cert).cells body
+          (regionCoParts σ exportReg body t (regionGateExp a none t r).code
+            (regionGateExp a none t r).res cert).ref a.fname sa sa'
+      ∧ ∃ frame fuel s zf, runA frame body fuel (entryA σ sa) false = some (s, zf)
+        ∧ RunSafe frame body (AccessIn (layoutMem σ sa) frame body) fuel (entryA σ sa) false :=
+  regionCo_bytes_run_virt hg sa hreg (regionVirtRun_gateExp hp hr hok sa V hV fuel hv)
+
+/-- **A region export on the decoded bytes through the reference of the gate at the frame
+    renaming**: the statement of `regionCo_bytes_of_regionExp` with the gate `regionCoB` at
+    the code and the operands of the export the gate checks (`regionGateExp`), under the side
+    conditions `regionFrameOkB`; `regionCo_bytes_of_frame_virt` without the virtual run. -/
+theorem regionCo_bytes_of_frame {σ : AbiLayout} {a : AbiNames}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    (hp : RegionExportable p) {r : Exported}
+    (hr : RegionExp a.fname p (regionWebsEx σ exportReg) r) {body : Lcmd}
+    {cert : List (String × String)} (hok : regionFrameOkB σ a none t r = true)
+    (hg : regionCoB σ exportReg body t (regionGateExp a none t r).code
+      (regionGateExp a none t r).res cert = true)
+    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
+    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denote fuel V = some v) :
+    ∃ prog sa', X86Backend.LprogBytesDecode.decodeLprog
+        (X86Backend.LprogBytes.encodeLfundefBytes body) = some prog
+      ∧ X86Backend.RInstrSemantics.Halts Ascent.RInstrAddrMem.aMachine prog 0 sa sa'
+      ∧ σ.ResultOf sa sa' (denVal t
+          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v))
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x ∈ X86Backend.DecodedCT.calleeSaved, sa'.regs x = sa.regs x)
+      ∧ (∀ x, SepLogic.X86.Loc.mem x
+          ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+        (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+        sa'.mem x = sa.mem x)
+      ∧ ∃ frame fuel s zf, runA frame body fuel (entryA σ sa) false = some (s, zf)
+        ∧ RunSafe frame body (AccessIn (layoutMem σ sa) frame body) fuel (entryA σ sa) false := by
+  obtain ⟨prog, sa', hd, hh, hR, hsp, hcs, hkeep, -, hA⟩ :=
+    regionCo_bytes_of_frame_virt hp hr hok hg sa V hV hreg fuel hv
+  exact ⟨prog, sa', hd, hh, hR, hsp, hcs, hkeep, hA⟩
+
+end GateBytes
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode

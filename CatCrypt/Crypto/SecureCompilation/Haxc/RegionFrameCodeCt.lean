@@ -773,9 +773,9 @@ theorem regionWide_bytes_ct_of_frame_ok (Pj : JLeakParams) {σ : AbiLayout} {a :
 
 /-- **Constant time of the decoded bytes of a printed body that passes the gate at the frame
     renaming**: the statement of `regionWide_bytes_ct_of_regionExp` with the gate `regionCoB`
-    and the check of the events `regionLeakB` at the code and the operands of
-    `regionFrameCode`, `regionFrameRes`, under the side conditions `regionFrameOkB`:
-    `regionWide_bytes_ct_of_regionExp'` at no frame root (`regionFrameCode_of_roots_nil`),
+    and the check of the events `regionLeakB` at the code and the operands of the export the
+    gate checks (`regionGateExp`), under the side conditions `regionFrameOkB`:
+    `regionWide_bytes_ct_of_regionExp'` at no frame root (`regionGateExp_of_roots_nil`),
     `regionWide_bytes_ct_of_frame_ok` otherwise. -/
 theorem regionWide_bytes_ct_of_frame (Pj : JLeakParams) {σ : AbiLayout} {a : AbiNames}
     (fn : String) (fuel : Nat) {Γ : Ctxt jasminDialect} {t : JasminTy}
@@ -790,23 +790,23 @@ theorem regionWide_bytes_ct_of_frame (Pj : JLeakParams) {σ : AbiLayout} {a : Ab
     (hx : RegionWebsLeak fn p (regionWebsEx σ exportReg) r)
     (hok : regionFrameOkB σ a none t r = true)
     {body : Lcmd} {cert : List (String × String)}
-    (hg : regionCoB σ exportReg body t (regionFrameCode a none [t] r)
-      (regionFrameRes a none [t] r) cert = true)
-    (hlk : regionLeakB σ exportReg body t (regionFrameCode a none [t] r)
-      (regionFrameRes a none [t] r) cert = true)
+    (hg : regionCoB σ exportReg body t (regionGateExp a none t r).code
+      (regionGateExp a none t r).res cert = true)
+    (hlk : regionLeakB σ exportReg body t (regionGateExp a none t r).code
+      (regionGateExp a none t r).res cert = true)
     (hprW : printedAddrWB body = true)
-    (hgW : imgGateCW (frameMarkC (regionCoParts σ exportReg body t (regionFrameCode a none [t] r)
-        (regionFrameRes a none [t] r) cert).cells body)
-      (regionSl σ exportReg body (regionCoParts σ exportReg body t (regionFrameCode a none [t] r)
-        (regionFrameRes a none [t] r) cert))
+    (hgW : imgGateCW (frameMarkC (regionCoParts σ exportReg body t
+        (regionGateExp a none t r).code (regionGateExp a none t r).res cert).cells body)
+      (regionSl σ exportReg body (regionCoParts σ exportReg body t
+        (regionGateExp a none t r).code (regionGateExp a none t r).res cert))
       (cellBody (regionSl σ exportReg body (regionCoParts σ exportReg body t
-        (regionFrameCode a none [t] r) (regionFrameRes a none [t] r) cert)) body) = true)
+        (regionGateExp a none t r).code (regionGateExp a none t r).res cert)) body) = true)
     (ok : AState → JInstr 64 → Prop) {prog : List RInstr}
     (hdec : decodeLprog (encodeLfundefBytes body) = some prog) :
     ConstantTimeRel (RegionBytePub σ fuel p L Pre)
       (fun sa u => ∃ sa', RunL .doitm ok prog 0 sa u sa') := by
   by_cases hnil : regionFrameRoots a none [t] r = []
-  · rw [regionFrameCode_of_roots_nil hnil, regionFrameRes_of_roots_nil hnil] at hg hlk hgW
+  · rw [regionGateExp_of_roots_nil hnil] at hg hlk hgW
     exact regionWide_bytes_ct_of_virtCT fn fuel (regionVirtCT_of_regionExp Pj fn fuel hp hc hct
       hr hx) hg hlk hprW hgW ok hdec
   · exact regionWide_bytes_ct_of_frame_ok Pj fn fuel hp hc hct hr hx hok hnil hg hlk hprW
