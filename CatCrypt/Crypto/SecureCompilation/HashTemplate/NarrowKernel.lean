@@ -542,12 +542,12 @@ theorem NarrowProgKernelData.check_of_frameCheck {d : NarrowProgKernelData} {σ 
   unfold narrowFrameCheck at h
   rw [Bool.and_eq_true] at h
   obtain ⟨h, hct⟩ := h
-  unfold frameCheck at h
+  unfold frameCheck frameCheckOf at h
   split at h
   · rename_i F P bs ro hc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨hcomp, q, hq, hro⟩ := frameCompile_spec hc
-    have hF' : d.frame = F := by rw [hF, codeFrame, hc]; rfl
+    have hF' : d.frame = F := by rw [hF, codeFrame, codeFrameOf, hc]; rfl
     have ha : nfAbiNames d.name d.layout = nfAbiNames d.name σ := by rw [hl]; rfl
     unfold NarrowProgKernelData.check NarrowProgKernelData.compile NarrowProgKernelData.roB
     rw [ha, hq, hl, hF', hcomp, hct]

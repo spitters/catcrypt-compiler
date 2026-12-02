@@ -777,31 +777,42 @@ theorem frameCompile_spec {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDiale
     exact ⟨compileRegion_eq_some.mpr ⟨hB, q, hq, hc⟩, q, hq, hro⟩
   · cases h
 
-/-- **The frame size of the code** of `p` under `σ`: the frame size of the first body of the
-    printed program of `frameCompile` (the size its first instruction `leaq -F(%rsp), %rsp`
-    reserves), `0` when it fails. -/
+/-- **The frame size of a result of `frameCompile`**: the frame size of the first body of its
+    printed program (the size the first instruction `leaq -F(%rsp), %rsp` reserves), `0` when
+    it is `none`. -/
+def codeFrameOf (r : Option (Nat × JasminLprogExport.Lprog × List (BitVec 8) × Bool)) : Nat :=
+  (r.map (·.1)).getD 0
+
+/-- **The frame size of the code** of `p` under `σ`: `codeFrameOf` of `frameCompile`, `0` when
+    it fails. -/
 def codeFrame (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (p : NFProg jasminDialect Γ [t]) : Nat :=
-  ((frameCompile σ a p).map (·.1)).getD 0
+  codeFrameOf (frameCompile σ a p)
 
-/-- **The check of a region kernel at the frame of its code**, decided by one evaluation of
-    `frameCompile`: the frame with the red zone fits below `2 ^ 64`, the layout
-    `redLayout σ F` with the frame `F` and the store policy `pol` passes `layoutFootRoB`, the
-    read-only flag holds, and the decoded block of the bytes passes `clobOkB` at `clob`. -/
-def frameCheck (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
-    (p : NFProg jasminDialect Γ [t]) (pol : StorePol) (clob : List String) : Bool :=
-  match frameCompile σ a p with
+/-- **The check of a region kernel at a result of `frameCompile`**: the frame with the red zone
+    fits below `2 ^ 64`, the layout `redLayout σ F` with the frame `F` and the store policy
+    `pol` passes `layoutFootRoB`, the read-only flag holds, and the decoded block of the bytes
+    passes `clobOkB` at `clob`. -/
+def frameCheckOf (σ : AbiLayout) (pol : StorePol) (clob : List String)
+    (r : Option (Nat × JasminLprogExport.Lprog × List (BitVec 8) × Bool)) : Bool :=
+  match r with
   | some (F, _, bs, ro) =>
       decide (F + redZone + 8 ≤ 2 ^ 64) && layoutFootRoB (redLayout σ F) F pol && ro
         && (decodeLprog bs).all fun q => clobOkB q fun x => clob.contains x
   | none => false
 
+/-- **The check of a region kernel at the frame of its code**, decided by one evaluation of
+    `frameCompile`: `frameCheckOf` of its result. -/
+def frameCheck (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
+    (p : NFProg jasminDialect Γ [t]) (pol : StorePol) (clob : List String) : Bool :=
+  frameCheckOf σ pol clob (frameCompile σ a p)
+
 /-- The frame of the code of a program that passes `frameCheck` fits with its red zone. -/
 theorem fit_of_frameCheck {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {pol : StorePol} {clob : List String}
     (h : frameCheck σ a p pol clob = true) : codeFrame σ a p + redZone + 8 ≤ 2 ^ 64 := by
-  unfold frameCheck at h
-  unfold codeFrame
+  unfold frameCheck frameCheckOf at h
+  unfold codeFrame codeFrameOf
   split at h
   · rename_i F _ _ _ hc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
@@ -815,12 +826,12 @@ theorem ProgKernelData.check_of_frameCheck {d : ProgKernelData} {σ : AbiLayout}
     (hl : d.layout = redLayout σ d.frame)
     (hF : d.frame = codeFrame σ (nfAbiNames d.name σ) d.prog)
     (h : frameCheck σ (nfAbiNames d.name σ) d.prog d.pol d.clob = true) : d.check = true := by
-  unfold frameCheck at h
+  unfold frameCheck frameCheckOf at h
   split at h
   · rename_i F P bs ro hc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨hcomp, q, hq, hro⟩ := frameCompile_spec hc
-    have hF' : d.frame = F := by rw [hF, codeFrame, hc]; rfl
+    have hF' : d.frame = F := by rw [hF, codeFrame, codeFrameOf, hc]; rfl
     have ha : nfAbiNames d.name d.layout = nfAbiNames d.name σ := by rw [hl]; rfl
     unfold ProgKernelData.check ProgKernelData.compile
     rw [d.backProg_eq hq, regionROB_castProg, ha, hl, hF', hcomp, hro]
