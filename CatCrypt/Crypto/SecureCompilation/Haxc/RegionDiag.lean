@@ -1173,8 +1173,7 @@ def bitsDeadWhy (frame : String → Option (BitVec 64)) (D : X86Backend.ImageAdd
 
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemFuseMulHi (fuseLoPre) in
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (virtImg) in
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (fuseRegs slotRen
-  slotArrOf) in
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (fuseRegs slotRen) in
 /-- The reason for a refusal of `regionCoB σ nm body t code res` at the stage `stage` of
     `regionCoStage`. `coClass`: the first instruction outside the covered classes.
     `coCfgB`: `coCfgWhy` on the arguments of the stage. `coEntryFix`: the array names live
@@ -1256,7 +1255,7 @@ def regionCoWhy (stage : String) (σ : AbiLayout) (nm : String → String) (body
   else if stage == "ownedCheckMC" then
     let d := regionCoParts σ nm body t code res cert
     let sl := X86Backend.ImageStraightCells.slotArrC d.cells
-      (slotRen (slotArrOf σ nm) (renOf d.ps))
+      (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))
     ownedWhy (d.outs ++ d.cellOuts) d.ref
       (virtImg sl (X86Backend.ImageAddrCells.cellBody sl body))
   else if stage == "regionPrintedB" then printedWhy body
@@ -1268,7 +1267,7 @@ def regionCoWhy (stage : String) (σ : AbiLayout) (nm : String → String) (body
     | none =>
         let d := regionCoParts σ nm body t code res cert
         imgWhy (X86Backend.ImageStraightCells.slotArrC d.cells
-          (slotRen (slotArrOf σ nm) (renOf d.ps))) d.cells (d.outs ++ d.cellOuts) body
+          (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))) d.cells (d.outs ++ d.cellOuts) body
     | some T =>
         let d := regionCoParts σ nm body t codeC res cert callee
         let c := callClassWhy T.frame body
@@ -1276,14 +1275,14 @@ def regionCoWhy (stage : String) (σ : AbiLayout) (nm : String → String) (body
           callGateWhy (X86Backend.ImageAddrFrame.frameMark
               (X86Backend.ImageAddrFrame.frameNames body))
             (X86Backend.ImageStraightCells.slotArrC d.cells
-              (slotRen (slotArrOf σ nm) (renOf d.ps))) body
+              (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps))) body
         else s!"class printedAddrCWB: {c}"
   else if stage == "calleeBodyB" then
     match callee with
     | none => ""
     | some T =>
         let d := regionCoParts σ nm body t codeC res cert callee
-        let sl := slotRen (slotArrOf σ nm) (renOf d.ps)
+        let sl := slotRen (FrameSlotMap.slotArrR σ nm body) (renOf d.ps)
         let img := X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl body) body
         bitsDeadWhy (X86Backend.ImageAddrFrame.frameMark
           (X86Backend.ImageAddrFrame.frameNames body)) (deadTab img d.outs) body

@@ -165,7 +165,7 @@ def gateTraceFine (σ : AbiLayout) (b : Lcmd) (t : JasminTy) (code : List Linstr
   .stage "regionCoBody" (some C1.length) fun _ =>
   let d := regionCoParts σ nm b t code res cert
   .stage "regionCoParts" (some d.ref.length) fun _ =>
-  let sl := slotArrC d.cells (slotRen (slotArrOf σ nm) (renOf d.ps))
+  let sl := slotArrC d.cells (slotRen (FrameSlotMap.slotArrR σ nm b) (renOf d.ps))
   let cb := cellBody sl b
   .stage "cellBody" (some cb.length) fun _ =>
   let outs := d.outs ++ d.cellOuts
