@@ -3,6 +3,7 @@ Copyright (c) 2026 CatCrypt Contributors. All rights reserved.
 Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
+import CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaCore
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNamePass
 import CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap
 
@@ -21,13 +22,12 @@ A printed body without a frame-array name has no frame array (`FrameSlotMap.faSl
 the slot map `FrameSlotMap.slotArrR` of the region route with frame arrays is `slotArrOf` and
 the entry bases `FrameSlotMap.baseRF` are `ImageAddrRouteW.baseR`.
 
-## Main definitions
-
-* `NoFaI` — no name of the instruction is a frame-array name.
+The predicate `NoFaI`, the fusion post-pass `noFa_postBody` and the names it needs are in
+`FrameNoFaCore`.
 
 ## Main results
 
-* `noFa_postBody`, `noFa_optimizeBasicBlocks`, `noFa_foldIndexedBody`, `noFa_reallocBody`,
+* `noFa_optimizeBasicBlocks`, `noFa_foldIndexedBody`, `noFa_reallocBody`,
   `noFa_twoAddrBody`, `noFa_cmpReload` — the passes keep `NoFaI`.
 * `noFa_printedBody`, `noFa_frameTrim_printedBody` — the printed body of an allocated body of
   `NoFaI` instructions is of `NoFaI` instructions.
@@ -47,23 +47,15 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRewrites (instrNames opNames)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (bodyNamesI)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete (mem_instrNames_lopn
-  forall_sublist names_legalizeInstr spillCmp?_eq names_of_subset mem_of_span foldl_inv
-  deadWriteRet_sublist frameTrim_sublist mem_instrNames_toL)
+  forall_sublist names_legalizeInstr spillCmp?_eq names_of_subset frameTrim_sublist
+  mem_instrNames_toL)
 
-/-! ## 1. Instructions without a frame-array name -/
-
-/-- **An instruction without a frame-array name**: no name it mentions is a frame-array name
-    `fa.<o>.<n>`. -/
-def NoFaI (j : Linstr) : Prop := ∀ n ∈ instrNames j.li_i, faB n = false
+/-! ## 1. Registers without a frame-array name -/
 
 /-- A general-purpose register is no frame-array name. -/
 theorem faB_of_isPhysGP {s : String} (h : X86Backend.LcmdCopyPropagate.isPhysGP s = true) :
     faB s = false :=
   X86Backend.PhysImgFold.faB_of_gpNameB (by rwa [X86Backend.PhysImgFold.isPhysGP_eq_gpNameB] at h)
-
-/-- A cell name is no frame-array name. -/
-theorem faB_memName (B : String) (off : Nat) : faB (memName B off) = false :=
-  X86Backend.PhysImgFold.faB_of_hasPrefix_mem (X86Backend.PhysImgFold.memName_prefix B off).1
 
 /-! ## 2. The load CSE and the optimiser -/
 
@@ -466,213 +458,7 @@ theorem noFa_cmpReload {abi : IsaAbi} (hab : faB abi.reload = false) {b : Lcmd}
 
 end Print
 
-/-! ## 6. The high-product fusion -/
-
-section Fuse
-
-open CatCrypt.Crypto.SecureCompilation.X86Backend.FuseMulHi
-
-/-- A scratch environment whose held names are no frame-array names. -/
-def EnvNoFa (env : ScratchEnv) : Prop := ∀ p ∈ env, faB p.2 = false
-
-/-- The removal of the entries of a name keeps `EnvNoFa`. -/
-theorem envNoFa_kill {env : ScratchEnv} (h : EnvNoFa env) (d : String) :
-    EnvNoFa (scratchKill env d) :=
-  fun p hp => h p (List.mem_of_mem_filter hp)
-
-/-- The removal of the entries of a list of names keeps `EnvNoFa`. -/
-theorem envNoFa_foldl_kill (ds : List String) {env : ScratchEnv} (h : EnvNoFa env) :
-    EnvNoFa (ds.foldl scratchKill env) := by
-  induction ds generalizing env with
-  | nil => exact h
-  | cons d ds ih => exact ih (envNoFa_kill h d)
-
-/-- A binding to a name that is no frame-array name keeps `EnvNoFa`. -/
-theorem envNoFa_bind {env : ScratchEnv} (h : EnvNoFa env) {d v : String} (hv : faB v = false) :
-    EnvNoFa (scratchBind env d v) := by
-  intro p hp
-  rcases List.mem_cons.mp hp with rfl | hp
-  · exact hv
-  · exact h p (List.mem_of_mem_filter hp)
-
-/-- The resolution of a name that is no frame-array name under an environment of `EnvNoFa`
-    is no frame-array name. -/
-theorem faB_scratchResolve {env : ScratchEnv} (h : EnvNoFa env) {r : String}
-    (hr : faB r = false) : faB (scratchResolve env r) = false := by
-  unfold scratchResolve
-  split
-  · rename_i a v hf
-    exact h _ (List.mem_of_find?_eq_some hf)
-  · exact hr
-
-/-- **The scratch step at an instruction of `NoFaI` keeps `EnvNoFa`.** -/
-theorem envNoFa_scratchStep {env : ScratchEnv} (h : EnvNoFa env) {i : Linstr} (hi : NoFaI i) :
-    EnvNoFa (scratchStep env i) := by
-  unfold scratchStep
-  split
-  · rename_i dsts opn srcs he
-    refine foldl_inv _ EnvNoFa _ env h ?_
-    intro e d _ he'
-    split
-    · split
-      · split
-        · rename_i dn sn
-          split
-          · refine envNoFa_bind he' (faB_scratchResolve h (hi sn ?_))
-            rw [he]
-            simp [instrNames, opNames]
-          · exact envNoFa_kill he' _
-        · exact envNoFa_kill he' _
-      · exact he'
-    · exact he'
-  · exact h
-
-/-- An operation whose destinations are registers and whose one source is a register, none
-    of them a frame-array name, keeps `NoFaI`. -/
-theorem noFa_emit {ii : Nat} {ds : List LOperand} {o y : String}
-    (hds : ∀ a ∈ ds, ∃ x, a = .reg x ∧ faB x = false) (hy : faB y = false) :
-    NoFaI ⟨ii, .Lopn ds o [.reg y]⟩ := by
-  intro n hn
-  rcases mem_instrNames_lopn.mp hn with ⟨a, ha, hn⟩ | ⟨a, ha, hn⟩
-  · obtain ⟨x, rfl, hx⟩ := hds a ha
-    simp only [opNames, List.mem_singleton] at hn
-    subst hn
-    exact hx
-  · simp only [List.mem_singleton] at ha
-    subst ha
-    simp only [opNames, List.mem_singleton] at hn
-    subst hn
-    exact hy
-
-/-- A conditional between two names that are no frame-array names is none. -/
-theorem faB_ite {c : Prop} [Decidable c] {x y : String} (hx : faB x = false)
-    (hy : faB y = false) : faB (if c then x else y) = false := by
-  split
-  · exact hx
-  · exact hy
-
-/-- The registers `RDX`, `R14`, `R15` and the reload scratches are no frame-array names. -/
-theorem faB_RDX :faB "RDX" = false := by decide +kernel
-theorem faB_R14 : faB "R14" = false := by decide +kernel
-theorem faB_R15 : faB "R15" = false := by decide +kernel
-theorem faB_reloadScratch : faB reloadScratch = false := by decide +kernel
-theorem faB_reloadScratch2 : faB reloadScratch2 = false := by decide +kernel
-
-/-- Closes a goal `faB n = false` for a name built by conditionals from such names. -/
-local macro "nofa_name" : tactic =>
-  `(tactic| repeat' (with_reducible first
-    | exact faB_RDX
-    | exact faB_R14
-    | exact faB_R15
-    | exact faB_reloadScratch
-    | exact faB_reloadScratch2
-    | apply faB_ite
-    | assumption))
-
-/-- Closes a goal `NoFaI j` for a move or `MULX` of registers without a frame-array name. -/
-local macro "nofa_emit" : tactic =>
-  `(tactic| (refine noFa_emit (fun a ha => ?_) ?_ <;>
-    first
-      | (simp only [List.mem_cons, List.not_mem_nil, or_false] at ha;
-          rcases ha with rfl | rfl <;> exact ⟨_, rfl, by nofa_name⟩)
-      | nofa_name))
-
-/-- **The high-product fusion keeps `NoFaI`**: it writes the operands of the high product,
-    `RDX`, the reserved scratches and the recorded homes of low products. -/
-theorem noFa_fuseMulHiAux : ∀ (b : Lcmd) (env : ScratchEnv) (pend : List (String × String)),
-    EnvNoFa env → (∀ p ∈ pend, faB p.1 = false) → (∀ j ∈ b, NoFaI j) →
-    ∀ j ∈ fuseMulHiAux true env pend b, NoFaI j
-  | [], env, pend, _, _, _ => by rw [fuseMulHiAux]; simp
-  | i :: rest, env, pend, he, hp, hb => by
-    have hi := hb i List.mem_cons_self
-    have hrest : ∀ j ∈ rest, NoFaI j := fun j hj => hb j (List.mem_cons_of_mem _ hj)
-    have he' := envNoFa_scratchStep he hi
-    intro j hj
-    rw [fuseMulHiAux] at hj
-    split at hj
-    · rename_i d opn s1 s2 heq
-      have hn : ∀ n, n = d ∨ n = s1 ∨ n = s2 → faB n = false := by
-        intro n hn
-        refine hi n ?_
-        rw [heq]
-        simp only [instrNames, opNames, List.cons_append, List.nil_append, List.flatMap_cons,
-          List.flatMap_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false]
-        tauto
-      have hd := hn d (Or.inl rfl)
-      have hs1 := hn s1 (Or.inr (Or.inl rfl))
-      have hs2 := hn s2 (Or.inr (Or.inr rfl))
-      split at hj
-      · rcases List.mem_cons.mp hj with rfl | hj
-        · exact hi
-        · refine noFa_fuseMulHiAux rest _ _ he' ?_ hrest j hj
-          intro p hp'
-          rcases List.mem_cons.mp hp' with rfl | hp'
-          · exact faB_ite (faB_scratchResolve he hd) hd
-          · exact hp p hp'
-      · split at hj
-        · dsimp only at hj
-          split at hj
-          · rename_i before loDst k after hspan
-            obtain ⟨hq, hba⟩ := mem_of_span hspan
-            have hlo : faB loDst = false := hp _ hq
-            have hpend : ∀ p ∈ before ++ after, faB p.1 = false := fun p h' => hp p (hba p h')
-            split at hj
-            · split at hj
-              · rcases List.mem_append.mp hj with hj | hj
-                · unfold squareSite at hj
-                  split at hj <;>
-                    simp only [List.cons_append, List.nil_append, List.mem_cons,
-                      List.not_mem_nil, or_false] at hj <;>
-                    rcases hj with rfl | rfl | rfl | rfl | rfl | rfl <;> nofa_emit
-                · exact noFa_fuseMulHiAux rest _ _ (envNoFa_foldl_kill _ he') hpend hrest j hj
-              · rcases List.mem_cons.mp hj with rfl | hj
-                · exact hi
-                · exact noFa_fuseMulHiAux rest _ _ he' hp hrest j hj
-            · split at hj
-              · rcases List.mem_cons.mp hj with rfl | hj
-                · exact hi
-                · exact noFa_fuseMulHiAux rest _ _ he' hp hrest j hj
-              · have hs2r : faB (if (true && s2 == "RDX") = true then reloadScratch
-                    else if (LOperand.reg s2).isSpill = true then reloadScratch2 else s2)
-                    = false :=
-                  faB_ite faB_reloadScratch (faB_ite faB_reloadScratch2 hs2)
-                simp only [List.mem_append, List.mem_cons] at hj
-                rcases hj with hj | rfl | hj | rfl | (hj | hj) | hj
-                · simp only [ite_true, List.mem_singleton] at hj
-                  subst hj
-                  nofa_emit
-                · nofa_emit
-                · split at hj
-                  · rw [List.mem_singleton] at hj
-                    subst hj
-                    nofa_emit
-                  · simp at hj
-                · nofa_emit
-                · split at hj
-                  · rw [List.mem_singleton] at hj
-                    subst hj
-                    nofa_emit
-                  · simp at hj
-                · split at hj
-                  · rw [List.mem_singleton] at hj
-                    subst hj
-                    nofa_emit
-                  · simp at hj
-                · exact noFa_fuseMulHiAux rest _ _ (envNoFa_foldl_kill _ he') hpend hrest j hj
-          · rcases List.mem_cons.mp hj with rfl | hj
-            · exact hi
-            · exact noFa_fuseMulHiAux rest _ _ he' hp hrest j hj
-        · rcases List.mem_cons.mp hj with rfl | hj
-          · exact hi
-          · exact noFa_fuseMulHiAux rest _ _ he' hp hrest j hj
-    · rcases List.mem_cons.mp hj with rfl | hj
-      · exact hi
-      · exact noFa_fuseMulHiAux rest _ _ he' hp hrest j hj
-  termination_by b => b.length
-
-end Fuse
-
-/-! ## 7. The printed body -/
+/-! ## 6. The printed body -/
 
 section Chain
 
@@ -682,11 +468,6 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotArrOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteW (baseR)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (faSlotsOf slotArrR baseRF)
-
-/-- **The fusion post-pass keeps `NoFaI`.** -/
-theorem noFa_postBody {b0 : Lcmd} (h : ∀ j ∈ b0, NoFaI j) : ∀ j ∈ postBody b0, NoFaI j :=
-  forall_sublist (deadWriteRet_sublist _)
-    (noFa_fuseMulHiAux b0 [] [] (by simp [EnvNoFa]) (by simp) h)
 
 /-- **No instruction of the printed body of an allocated body of `NoFaI` instructions names a
     frame array.** -/
@@ -750,7 +531,7 @@ theorem baseRF_frameTrim_printedBody (σ : AbiLayout) (sa : AState)
 
 end Chain
 
-/-! ## 8. The printed body of the region route -/
+/-! ## 7. The printed body of the region route -/
 
 section Route
 

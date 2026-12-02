@@ -281,15 +281,6 @@ theorem faB_bodyNamesI_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctx
 
 /-! ## 4. The reloads of the post-pass body -/
 
-/-- **No 64-bit reload of a body without frame-array names writes a frame-array name**: the
-    destination of a reload is a name of the instruction. -/
-theorem reloadDstNoFaB_of_noFa {B : Lcmd} (h : ∀ j ∈ B, NoFaI j) :
-    X86Backend.PhysImgSidePass.reloadDstNoFaB B = true := by
-  rw [X86Backend.PhysImgSidePass.reloadDstNoFaB_iff]
-  intro j hj d s mn hw
-  obtain ⟨he, -⟩ := CatCrypt.Crypto.Optimizer.LoadCSE.asWideReload_eq hw
-  exact h j hj d (by rw [he]; simp [instrNames, opNames])
-
 /-- **No 64-bit reload of the post-pass body of the allocated function with split intervals
     writes a frame-array name**, under the hypotheses of `noFa_regionAllocFnSplit`. -/
 theorem reloadDstNoFaB_postBody_split (fname : String) (σ : AbiLayout)

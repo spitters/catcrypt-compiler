@@ -10,6 +10,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideCmp
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideOpt
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaCore
 
 /-!
 # The side conditions of the region gate on the allocated function
@@ -931,11 +932,11 @@ theorem regionAllocFn_lfd_res (a : AbiNames) (ts : List JasminTy) (r : Exported)
     `regionAllocFn` and its result names `res`, at the slot map `sl` of the gate,
     `physImgSideB sl res b0` holds when the optimizer condition holds on every straight run of
     the post-pass body (`hopt`), no 64-bit move of the post-pass body is between two memory
-    names (`hhold`), no 64-bit reload of the post-pass body writes a frame-array name (`hf`),
-    the re-allocated and legalised body satisfies `noScratchBaseB` (`hcmp`),
+    names (`hhold`), the re-allocated and legalised body satisfies `noScratchBaseB` (`hcmp`),
     and every flag-only compare of `b0` with a register first source is tied (`hflag`). The
     site, home, cell-base, high-product and copy conditions on `b0` follow from the export
-    (`sideAlloc_regionAllocFn`), the result names are empty, and the conditions on the later
+    (`sideAlloc_regionAllocFn`), the frame-array-free reloads from
+    `FrameNoFaAlloc.reloadDstNoFaB_postBody`, the result names are empty, and the conditions on the later
     bodies follow from those on `b0` through the passes (`PhysImgSidePass`) and the sublist
     `deadWriteRet_sublist`. -/
 theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List JasminTy}
@@ -952,8 +953,6 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
       (optSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
       = true)
-    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
-      = true)
     (hcmp : noScratchBaseB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (twoAddrBody (reallocStage (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_res
         (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)) = true)
@@ -963,6 +962,7 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
       (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body = true := by
   obtain ⟨h1, h2, hcell, hmul, hcopy⟩ :=
     sideAlloc_regionAllocFn fname σ p hp hc hw hσ hr hzr hts fd0 hnd R ps
+  have hf := FrameNoFaAlloc.reloadDstNoFaB_postBody fname σ p hp hc hr hts fd0
   have hq := RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps)
   have hs := deadWriteRet_sublist
     (fuseMulHiBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body true)
@@ -999,8 +999,6 @@ theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t :
           (renOf (regionCoParts σ exportReg b t r.code r.res cert).ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
       = true)
-    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
-      = true)
     (hcmp : noScratchBaseB (slotArrC (regionCoParts σ exportReg b t r.code r.res cert).cells
         (slotRen (slotArrOf σ exportReg)
           (renOf (regionCoParts σ exportReg b t r.code r.res cert).ps)))
@@ -1009,7 +1007,7 @@ theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t :
     (hflag : flagTiedB (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
   regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hnil hb fn hfa
-    (physImgSideB_of_export fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hf hcmp
+    (physImgSideB_of_export fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hcmp
       hflag)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSide

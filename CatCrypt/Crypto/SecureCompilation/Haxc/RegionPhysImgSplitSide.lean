@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSplit
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSide
+import CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaAllocSplit
 
 /-!
 # The side conditions of the region gate on the allocated function with split intervals
@@ -530,8 +531,6 @@ theorem physImgSideB_of_exportSplit (fname : String) (σ : AbiLayout)
       (optSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body)
       = true)
-    (hf : X86Backend.PhysImgSidePass.reloadDstNoFaB
-      (postBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body) = true)
     (hcmp : noScratchBaseB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (twoAddrBody (reallocStage (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_res
         (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body)) = true)
@@ -541,6 +540,7 @@ theorem physImgSideB_of_exportSplit (fname : String) (σ : AbiLayout)
       (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body = true := by
   obtain ⟨h1, h2, hcell, hmul, hcopy⟩ :=
     sideAlloc_regionAllocFnSplit fname σ p hp hc hr hts fd0 hnd hacc harr hidx hne R ps
+  have hf := FrameNoFaAllocSplit.reloadDstNoFaB_postBody_split fname σ p hp hc hr hts fd0
   have hq := RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps)
   have hs := RegionPhysImgSide.deadWriteRet_sublist
     (fuseMulHiBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body true)

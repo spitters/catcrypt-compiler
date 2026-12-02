@@ -183,14 +183,6 @@ def OpG (o : LOperand) : Prop :=
   · rintro ⟨rfl, hi⟩
     exact ⟨⟨goodName_R14, hi⟩, fun _ _ _ h => h.1.symm⟩
 
-/-- The operands of an operation; none for any other instruction. -/
-def opsOf : LinstrR → List LOperand
-  | .Lopn ds _ ss => ds ++ ss
-  | _ => []
-
-@[simp] theorem opsOf_lopn {ds ss : List LOperand} {o : String} :
-    opsOf (.Lopn ds o ss) = ds ++ ss := rfl
-
 /-- **An instruction of good operands is good before the fold.** -/
 theorem foldOK_of_opsOf {j : Linstr} (h : ∀ a ∈ opsOf j.li_i, OpG a) : FoldOK j := by
   refine ⟨fun n hn => ?_, fun d B x sc he => ?_, fun d B x sc vn he => ?_,

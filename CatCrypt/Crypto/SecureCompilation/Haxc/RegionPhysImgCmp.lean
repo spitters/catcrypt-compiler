@@ -675,10 +675,10 @@ open RegionPhysImgSide (sideAlloc_regionAllocFn deadWriteRet_sublist regionAlloc
     the domain of `RegionPhysImgArg.physImgB_regionExport_words`. For the body `b0` of
     `regionAllocFn` and its result names, at the slot map of the gate, `physImgSideB` holds
     when the optimizer condition holds on every straight run of the post-pass body (`hopt`)
-    no 64-bit move of the post-pass body is between two memory names (`hhold`) and no
-    64-bit reload of the post-pass body writes a frame-array name (`hf`). The
+    and no 64-bit move of the post-pass body is between two memory names (`hhold`). The
     site, home, cell-base, high-product and copy conditions follow from the export
-    (`RegionPhysImgSide.sideAlloc_regionAllocFn`), the tied compares from
+    (`RegionPhysImgSide.sideAlloc_regionAllocFn`), the frame-array-free reloads from
+    `FrameNoFaAlloc.reloadDstNoFaB_postBody`, the tied compares from
     `RegionPhysImgFlag.flagTiedB_regionAllocFn` and the compare scratch from
     `cmpScratchFreeB_regionAllocFn`. -/
 theorem physImgSideB_of_loadCSE (fname : String) (σ : AbiLayout) {ts : List JasminTy}
@@ -694,14 +694,13 @@ theorem physImgSideB_of_loadCSE (fname : String) (σ : AbiLayout) {ts : List Jas
       (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)).all
       (optSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
-      = true)
-    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body)
       = true) :
     physImgSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_res
       (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body = true := by
   obtain ⟨h1, h2, hcell, hmul, hcopy⟩ :=
     sideAlloc_regionAllocFn fname σ p hp hc hw hσ hr hzr hts fd0 hnd R ps
+  have hf := FrameNoFaAlloc.reloadDstNoFaB_postBody fname σ p hp hc hr hts fd0
   have hq := RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps)
   have hs := deadWriteRet_sublist
     (fuseMulHiBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body true)
@@ -737,12 +736,10 @@ theorem regionCoStage_ne_physImgB_of_loadCSE (fname : String) (σ : AbiLayout) {
         (slotRen (slotArrOf σ exportReg)
           (renOf (regionCoParts σ exportReg b t r.code r.res cert).ps)))) = true)
     (hhold : memMovFreeB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
-      = true)
-    (hf : reloadDstNoFaB (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)
       = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
   regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hnil hb fn hfa
-    (physImgSideB_of_loadCSE fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hf)
+    (physImgSideB_of_loadCSE fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold)
 
 end LoadCSE
 
