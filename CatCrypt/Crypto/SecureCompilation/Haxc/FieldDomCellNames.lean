@@ -4,6 +4,7 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomFrame
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomSites
 
 /-!
@@ -149,42 +150,8 @@ theorem cert_allocCertOf_noFa (h : fieldDomB e σ = true) (hB : FieldBody e σ f
     rw [hr]
     exact regionExp_webs _ hr0
   have hLc := fieldDom_legalize_loadsChain h hq hq'
-  have hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) (legalizeRegion q')
-      (regionWebsEx σ exportReg) := by
-    refine FrameRootsNil.noFrameRootsC_of _ _ _ fun r0' hr0' => ?_
-    rw [show r0' = r0 from Option.some.inj (hr0'.symm.trans hr0)]
-    obtain ⟨x, -, -, -, hE, -⟩ := loadsChain_export_class (fn := fname) hLc le_rfl hr0
-    have hI := RegionPhysImgArg.exportR_immCode_copy (nfAbiNames fname σ) _ hcf hr0
-    have hP0 : ∀ i ∈ r0.code,
-        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
-      intro i hi
-      obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hi
-      have hp := (hE k i hk).1
-      have hm := hI i (List.mem_append_left _ hi)
-      refine ⟨fun ds o ss he => ⟨?_, ?_⟩,
-        (RegionAllocMapDom.exportR_mnemDom _ _ _ hEx hcf _ _ _ hr0 i hi).2.2⟩
-      · rintro rfl
-        obtain ⟨_, _, _, _, _, rfl⟩ := hm.1 ds ss he
-        exact absurd hp id
-      · rintro rfl
-        obtain ⟨_, _, _, _, _, _, rfl⟩ := hm.2 ds ss he
-        exact absurd hp id
-    have hW : ∀ i ∈ (regionWebsAt (regionWebsEx σ exportReg) none r0).code,
-        RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1 := by
-      rcases regionWebsAt_cases (regionWebsEx σ exportReg) r0 with he | ⟨tab, L, -, he⟩ <;>
-        rw [he]
-      · exact hP0
-      · exact X86Backend.ArrWebs.forall_mem_webRen
-          (P := fun i => RegionPhysImgArg.NoArrImm i.1 ∧ RegionAllocMapDom.ShapeB i.1)
-          (fun ρ i hi => ⟨fun ds o ss he => by
-              obtain ⟨ds0, ss0, hj, -⟩ := RegionPhysImgArg.renArr_lopn ρ he
-              exact hi.1 ds0 o ss0 hj,
-            RegionAllocMapDom.shapeB_renArr ρ hi.2⟩) _ _ hP0
-    intro i hi
-    rcases List.mem_append.mp hi with hi | hi
-    · exact hW i hi
-    · exact ⟨RegionPhysImgArg.noArrImm_regionLprogCopy _ _ _ _ i hi,
-        RegionAllocMapDom.shapeB_regionLprogCopy _ _ _ _ i hi⟩
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hLc hcf hEx
   obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
     RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
