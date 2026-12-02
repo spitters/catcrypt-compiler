@@ -37,7 +37,10 @@ source, the addition of `1`, of a register holding a constant or of a register w
 have a sum of at most `n` (`RegionSep.norm`), and
 `RegionSep.jccOut` is that of a branch. `RegionSep.cellAddrOK` checks that a store through a base other than `%rsp` writes a word of a pointer region of `σ`: the base
 holds the entry pointer of the region, and either the displacement is a word offset below
-the region length or the index register is below it by an `le` fact. `RegionSep.memCheck`
+the region length or the index register is below it by an `le` fact. The facts `MW.fp` name
+registers holding pointers into the frame (`RegionSep.fpGen`); `RegionSep.transF` and
+`RegionSep.safeWF` accept a store through such a pointer, drop the stack-word facts meeting its
+window and check the frame words to be apart from it. `RegionSep.memCheck`
 checks a certificate (an abstract state per index) and `RegionSep.inferM` computes one by
 forward iteration.
 
@@ -98,6 +101,9 @@ structure MW where
   /-- `(r, x, n)`: the register `r` holds the entry value of the register `x` plus `8 j` for
       some `j < n`. -/
   ptr : List (String × String × Nat) := []
+  /-- `(r, e, n)`: the register `r` holds the entry stack pointer plus `e + 8 j` for some
+      `j < n`. -/
+  fp : List (String × Int × Nat) := []
   deriving DecidableEq, Repr, Inhabited
 
 /-- The facts of `w` on the registers that satisfy `k`, with all the facts on stack words. -/
@@ -105,7 +111,8 @@ def MW.keepRegs (w : MW) (k : String → Bool) : MW :=
   { w with
     rle := w.rle.filter fun f => k f.1
     same := w.same.filter fun p => k p.1
-    ptr := w.ptr.filter fun p => k p.1 }
+    ptr := w.ptr.filter fun p => k p.1
+    fp := w.fp.filter fun p => k p.1 }
 
 /-- The facts of `w` on the stack words that satisfy `k`, with all the facts on registers
     alone. -/
@@ -124,12 +131,14 @@ def MW.union (a b : MW) : MW :=
     le := a.le ++ b.le
     rle := a.rle ++ b.rle
     same := a.same ++ b.same
-    ptr := a.ptr ++ b.ptr }
+    ptr := a.ptr ++ b.ptr
+    fp := a.fp ++ b.fp }
 
 /-- Every fact of `b` is a fact of `o`. -/
 def MW.leW (b o : MW) : Bool :=
   b.cst.all o.cst.contains && b.nz.all o.nz.contains && b.le.all o.le.contains
     && b.rle.all o.rle.contains && b.same.all o.same.contains && b.ptr.all o.ptr.contains
+    && b.fp.all o.fp.contains
 
 /-- The facts common to `a` and `b`. -/
 def MW.meet (a b : MW) : MW :=
@@ -138,7 +147,8 @@ def MW.meet (a b : MW) : MW :=
     le := a.le.filter b.le.contains
     rle := a.rle.filter b.rle.contains
     same := a.same.filter b.same.contains
-    ptr := a.ptr.filter b.ptr.contains }
+    ptr := a.ptr.filter b.ptr.contains
+    fp := a.fp.filter b.fp.contains }
 
 /-- An abstract machine state relative to the entry state of a run. -/
 structure MA where
@@ -181,6 +191,8 @@ structure InvW (σ : AbiLayout) (s0 : AState) (w : MW) (s : AState) : Prop where
     ((s.regs f.1).toNat : Int) + (wdAt s0 s f.2.1).toNat ≤ f.2.2
   same : ∀ p ∈ w.same, inW σ p.2 = true ∧ s.regs p.1 = wdAt s0 s p.2
   ptr : ∀ p ∈ w.ptr, ∃ j, j < p.2.2 ∧ s.regs p.1 = s0.regs p.2.1 + BitVec.ofNat 64 (8 * j)
+  fp : ∀ p ∈ w.fp, ∃ j : Nat, j < p.2.2 ∧
+    s.regs p.1 = s0.regs "%rsp" + BitVec.ofInt 64 (p.2.1 + 8 * (j : Int))
 
 /-- The abstract state `m` describes the machine state `s` of a run from the entry state
     `s0` under the layout `σ`. -/
@@ -205,9 +217,10 @@ def leM (b o : MA) : Bool :=
 theorem InvW.of_leW {σ : AbiLayout} {s0 : AState} {b o : MW} {s : AState}
     (h : MW.leW b o = true) (hI : InvW σ s0 o s) : InvW σ s0 b s := by
   simp only [MW.leW, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at h
-  obtain ⟨⟨⟨⟨⟨hc, hn⟩, hl⟩, hr⟩, hs⟩, hp⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨hc, hn⟩, hl⟩, hr⟩, hs⟩, hp⟩, hf⟩ := h
   exact ⟨fun p h => hI.cst p (hc p h), fun p h => hI.nz p (hn p h), fun p h => hI.le p (hl p h),
-    fun p h => hI.rle p (hr p h), fun p h => hI.same p (hs p h), fun p h => hI.ptr p (hp p h)⟩
+    fun p h => hI.rle p (hr p h), fun p h => hI.same p (hs p h), fun p h => hI.ptr p (hp p h),
+    fun p h => hI.fp p (hf p h)⟩
 
 theorem Inv.of_leM {σ : AbiLayout} {s0 : AState} {b o : MA} {s : AState} (h : leM b o = true)
     (hI : Inv σ s0 o s) : Inv σ s0 b s := by
@@ -491,9 +504,23 @@ def genW (σ : AbiLayout) (m : MA) : JInstr 64 → MW
     else {}
   | _ => {}
 
+/-- The pointers into the frame `i` computes: `lea d, k(%rsp)` gives `d` the stack offset
+    plus `k`; `lea d, (b, x, 8)` at a pointer `b` to one frame word and an index `x` below `n`
+    gives `d` a pointer into `n` words; a register move copies the facts of its source. -/
+def fpGen (m : MA) : JInstr 64 → List (String × Int × Nat)
+  | .lea d b x sc k =>
+    if b = "%rsp" ∧ sc = 0 then [(d, m.sp + k, 1)]
+    else if sc = 8 ∧ k = 0 then
+      (m.w.fp.filter fun p => p.1 = b && p.2.2 == 1).flatMap fun p =>
+        (idxBounds m x).map fun n => (d, p.2.1, n)
+    else []
+  | .mov d (.reg y) => (m.w.fp.filter fun p => p.1 = y).map fun p => (d, p.2.1, p.2.2)
+  | _ => []
+
 /-- The facts on stack words after `i`. -/
 def stepW (σ : AbiLayout) (m : MA) (i : JInstr 64) : MW :=
-  (genW σ m i).union ((m.kill (dstRegs i)).w.keepWords (wordKeep m.sp i))
+  ((genW σ m i).union { fp := fpGen m i }).union
+    ((m.kill (dstRegs i)).w.keepWords (wordKeep m.sp i))
 
 /-- The `cst` facts of a load of a stack word holding a constant, and of an addition, a
     subtraction without borrow and a right shift of constants. -/
@@ -583,6 +610,50 @@ def frameOK (σ : AbiLayout) (F : List Int) (m : MA) : Bool := F.all fun o => in
     frame words lie in the frame range. -/
 def safeW (σ : AbiLayout) (F : List Int) (m : MA) (i : JInstr 64) : Bool :=
   cellAddrOK σ m i && (!sepWrite i || frameOK σ F m)
+
+/-- The stack word at offset `e` is eight bytes apart from each of the `len` words from the
+    offset `lo`. -/
+def winFar (lo : Int) (len : Nat) (e : Int) : Bool :=
+  (List.range len).all fun j => far (lo + 8 * (j : Int)) e
+
+/-- The window `(lo, len)` of the frame of which a store of `i` through a pointer into the
+    frame writes a word. -/
+def fpWin (m : MA) : JInstr 64 → Option (Int × Nat)
+  | .storeMem b off _ | .addToMem b off _ =>
+    (m.w.fp.find? fun p => p.1 == b).map fun p => (p.2.1 + off, p.2.2)
+  | .storeMemIdx b x sc _ =>
+    if sc = 8 then
+      (m.w.fp.find? fun p => p.1 == b).bind fun p =>
+        (idxBounds m x).head?.map fun n => (p.2.1, p.2.2 + n - 1)
+    else none
+  | _ => none
+
+/-- The facts of `m` on the stack words apart from the window `(lo, len)`. -/
+def MA.killWin (m : MA) (lo : Int) (len : Nat) : MA :=
+  { m with
+    slot := m.slot.filter fun q => winFar lo len q.1
+    w := m.w.keepWords (winFar lo len) }
+
+/-- **The abstract effect of an instruction with stores into the frame**: `trans` at an
+    instruction `cellAddrOK` accepts, and at a store through a pointer into the frame the facts
+    of the unwritten registers on the stack words apart from its window. -/
+def transF (σ : AbiLayout) (m : MA) (i : JInstr 64) : Option MA :=
+  if cellAddrOK σ m i then trans σ m i
+  else
+    match fpWin m i with
+    | some w =>
+        if (dstRegs i).contains "%rsp" then none
+        else some ((m.kill (dstRegs i)).killWin w.1 w.2)
+    | none => none
+
+/-- The store check of `i`: `safeW` at an instruction `cellAddrOK` accepts, and at a store
+    through a pointer into the frame the frame words `F` apart from its window. -/
+def safeWF (σ : AbiLayout) (F : List Int) (m : MA) (i : JInstr 64) : Bool :=
+  if cellAddrOK σ m i then safeW σ F m i
+  else
+    match fpWin m i with
+    | some w => F.all fun o => winFar w.1 w.2 (m.sp + o)
+    | none => false
 
 /-! ## 4. The certificate check -/
 
@@ -1436,7 +1507,7 @@ theorem InvW.frame {w : MW} {s s' : AState} (h : InvW σ s0 w s) {kr : String �
     (hw : ∀ e, kw e = true → inW σ e = true → wdAt s0 s' e = wdAt s0 s e) :
     InvW σ s0 ((w.keepRegs kr).keepWords kw) s' := by
   refine ⟨fun p hp => ?_, fun e he => ?_, fun f hf => ?_, fun f hf => ?_, fun p hp => ?_,
-    fun p hp => ?_⟩
+    fun p hp => ?_, fun p hp => ?_⟩
   · simp only [MW.keepWords, MW.keepRegs, List.mem_filter] at hp
     obtain ⟨hin, hv⟩ := h.cst p hp.1
     exact ⟨hin, by rw [hw _ hp.2 hin, hv]⟩
@@ -1455,6 +1526,9 @@ theorem InvW.frame {w : MW} {s s' : AState} (h : InvW σ s0 w s) {kr : String �
   · simp only [MW.keepWords, MW.keepRegs, List.mem_filter] at hp
     obtain ⟨j, hj, hv⟩ := h.ptr p hp.1
     exact ⟨j, hj, by rw [hreg _ hp.2, hv]⟩
+  · simp only [MW.keepWords, MW.keepRegs, List.mem_filter] at hp
+    obtain ⟨j, hj, hv⟩ := h.fp p hp.1
+    exact ⟨j, hj, by rw [hreg _ hp.2, hv]⟩
 
 /-- The facts of `w` on registers satisfying `kr` describe a state with the same memory in
     which those registers are unchanged. -/
@@ -1468,13 +1542,14 @@ theorem InvW.frameRegs {w : MW} {s s' : AState} (h : InvW σ s0 w s) {kr : Strin
 theorem InvW.union {a b : MW} {s : AState} (ha : InvW σ s0 a s) (hb : InvW σ s0 b s) :
     InvW σ s0 (a.union b) s := by
   refine ⟨fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_,
-    fun p hp => ?_⟩ <;> simp only [MW.union, List.mem_append] at hp
+    fun p hp => ?_, fun p hp => ?_⟩ <;> simp only [MW.union, List.mem_append] at hp
   · exact hp.elim (ha.cst p) (hb.cst p)
   · exact hp.elim (ha.nz p) (hb.nz p)
   · exact hp.elim (ha.le p) (hb.le p)
   · exact hp.elim (ha.rle p) (hb.rle p)
   · exact hp.elim (ha.same p) (hb.same p)
   · exact hp.elim (ha.ptr p) (hb.ptr p)
+  · exact hp.elim (ha.fp p) (hb.fp p)
 
 /-- The stack words that `wordKeep` keeps in the frame range are unchanged by `i`. -/
 theorem wdAt_keep {m : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0) (hI : Inv σ s0 m s)
@@ -1695,7 +1770,7 @@ theorem idxBounds_sound {m : MA} {s : AState} (hI : Inv σ s0 m s) {x : String} 
 theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
     (hrsp : "%rsp" ∉ dstRegs i) : InvW σ s0 (genW σ m i) (evalInstrA s i) := by
   have hempty : ∀ s' : AState, InvW σ s0 ({} : MW) s' := fun _ =>
-    ⟨by simp, by simp, by simp, by simp, by simp, by simp⟩
+    ⟨by simp, by simp, by simp, by simp, by simp, by simp, by simp⟩
   cases i with
   | storeMem b off src =>
     simp only [genW]
@@ -1718,7 +1793,7 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
           rw [hval]
           simp [writeVal]
         refine ⟨?_, by simp [genStoreImm], ?_, by simp [genStoreImm], by simp [genStoreImm],
-          by simp [genStoreImm]⟩
+          by simp [genStoreImm], by simp [genStoreImm]⟩
         · intro p hp
           simp only [genStoreImm, List.mem_singleton] at hp
           subst hp
@@ -1732,7 +1807,8 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
             = s.regs y := by
           rw [hval]
           simp [writeVal, AState.view, JState.get]
-        refine ⟨?_, ?_, ?_, by simp [genStoreReg], ?_, by simp [genStoreReg]⟩
+        refine ⟨?_, ?_, ?_, by simp [genStoreReg], ?_, by simp [genStoreReg],
+          by simp [genStoreReg]⟩
         · intro p hp
           simp only [genStoreReg, List.mem_map, List.mem_filter, decide_eq_true_eq] at hp
           obtain ⟨q, ⟨hq, hqy⟩, rfl⟩ := hp
@@ -1768,7 +1844,7 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
       have hd : (evalInstrA s (.loadMem d "%rsp" off)).regs d = wdAt s0 s (m.sp + off) := by
         rw [eval_loadMem, read_rsp hI]
       have hw := fun e => wdAt_of_none (s0 := s0) (s := s) (i := .loadMem d "%rsp" off) rfl e
-      refine ⟨by simp, by simp, by simp, ?_, ?_, by simp⟩
+      refine ⟨by simp, by simp, by simp, ?_, ?_, by simp, by simp⟩
       · intro f hf
         simp only [List.mem_filterMap, loadLe] at hf
         obtain ⟨g, hg, hf⟩ := hf
@@ -1795,7 +1871,7 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
   | add d src =>
     simp only [genW]
     have hw := fun e => wdAt_of_none (s0 := s0) (s := s) (i := .add d src) rfl e
-    refine ⟨by simp, by simp, by simp, ?_, by simp, by simp⟩
+    refine ⟨by simp, by simp, by simp, ?_, by simp, by simp, by simp⟩
     intro f hf
     simp only [addRle, List.mem_append] at hf
     rcases hf with hf | hf
@@ -1836,7 +1912,7 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
     · rename_i h
       obtain ⟨rfl, hnz⟩ := h
       have hw := fun e => wdAt_of_none (s0 := s0) (s := s) (i := .sub d (.imm 1)) rfl e
-      refine ⟨by simp, by simp, by simp, ?_, by simp, by simp⟩
+      refine ⟨by simp, by simp, by simp, ?_, by simp, by simp, by simp⟩
       intro f hf
       simp only [List.mem_map, List.mem_filter, decide_eq_true_eq] at hf
       obtain ⟨g, ⟨hg, rfl⟩, rfl⟩ := hf
@@ -1852,7 +1928,7 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
     split
     · rename_i h
       obtain ⟨rfl, rfl⟩ := h
-      refine ⟨by simp, by simp, by simp, by simp, by simp, ?_⟩
+      refine ⟨by simp, by simp, by simp, by simp, by simp, ?_, by simp⟩
       intro p hp
       simp only [List.mem_flatMap, List.mem_map, List.mem_filter, decide_eq_true_eq] at hp
       obtain ⟨q, ⟨hq, hqb⟩, n, hn, rfl⟩ := hp
@@ -1867,11 +1943,62 @@ theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
     · exact hempty _
   | _ => exact hempty _
 
+/-- **Soundness of the pointers into the frame `i` computes.** -/
+theorem fpGen_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s) :
+    InvW σ s0 { fp := fpGen m i } (evalInstrA s i) := by
+  refine ⟨by simp, by simp, by simp, by simp, by simp, by simp, ?_⟩
+  intro p hp
+  cases i with
+  | lea d b x sc k =>
+    simp only [fpGen] at hp
+    split at hp
+    · rename_i h
+      obtain ⟨rfl, rfl⟩ := h
+      simp only [List.mem_singleton] at hp
+      subst hp
+      refine ⟨0, by simp, ?_⟩
+      have hd : (evalInstrA s (.lea d "%rsp" x 0 k)).regs d
+          = s.regs "%rsp" + BitVec.ofInt 64 k := by
+        simp [evalInstrA, evalInstr, JState.setReg, JState.get, x86_LEA, AState.view]
+      rw [hd, hI.sp, ofInt_add_assoc]
+      simp
+    · split at hp
+      · rename_i h
+        obtain ⟨rfl, rfl⟩ := h
+        simp only [List.mem_flatMap, List.mem_map, List.mem_filter, Bool.and_eq_true,
+          decide_eq_true_eq, beq_iff_eq] at hp
+        obtain ⟨q, ⟨hq, hqb, hq1⟩, n, hn, rfl⟩ := hp
+        obtain ⟨j, hj, hv⟩ := hI.w.fp q hq
+        have hj0 : j = 0 := by omega
+        subst hj0
+        refine ⟨(s.regs x).toNat, idxBounds_sound hI hn, ?_⟩
+        have hd : (evalInstrA s (.lea d b x 8 0)).regs d
+            = s.regs b + s.regs x * BitVec.ofNat 64 8 := by
+          simp [evalInstrA, evalInstr, JState.setReg, JState.get, x86_LEA, AState.view]
+        have hm : s.regs x * BitVec.ofNat 64 8
+            = BitVec.ofInt 64 (8 * ((s.regs x).toNat : Int)) := by
+          apply BitVec.eq_of_toNat_eq
+          simp [BitVec.toNat_mul, Nat.mul_comm]
+          omega
+        rw [hd, hm, ← hqb, hv]
+        simp [BitVec.add_assoc]
+        grind
+      · simp at hp
+  | mov d src =>
+    cases src with
+    | reg y =>
+      simp only [fpGen, List.mem_map, List.mem_filter, decide_eq_true_eq] at hp
+      obtain ⟨q, ⟨hq, rfl⟩, rfl⟩ := hp
+      obtain ⟨j, hj, hv⟩ := hI.w.fp q hq
+      exact ⟨j, hj, by rw [eval_mov_reg, hv]⟩
+    | imm n => simp [fpGen] at hp
+  | _ => simp [fpGen] at hp
+
 /-- **Soundness of the facts on stack words after `i`.** -/
 theorem stepW_sound {m : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0)
     (hI : Inv σ s0 m s) (hc : cellAddrOK σ m i = true) (hrsp : "%rsp" ∉ dstRegs i) :
     InvW σ s0 (stepW σ m i) (evalInstrA s i) := by
-  refine (genW_sound hI hrsp).union ?_
+  refine ((genW_sound hI hrsp).union (fpGen_sound hI)).union ?_
   refine hI.w.frame (fun x hx => ?_) fun e hk he => wdAt_keep hR hI hc hk he
   refine evalInstrA_regs_of_not_dst _ _ _ fun hm => ?_
   simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at hx
@@ -2010,6 +2137,140 @@ theorem trans_sound {m o : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0)
       subst ht
       exact norm_sound hR (step1_sound hR hI (by simpa using hrsp) hc)
 
+/-- A store through a pointer into the frame writes a word of its window. -/
+theorem fpWin_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
+    {w : Int × Nat} (hw : fpWin m i = some w) {x : BitVec 64} (hx : writeAddr s i = some x) :
+    ∃ j : Nat, j < w.2 ∧ x = s0.regs "%rsp" + BitVec.ofInt 64 (w.1 + 8 * (j : Int)) := by
+  have hstore : ∀ b off, (∃ p ∈ m.w.fp, (p.1 == b) = true ∧ w = (p.2.1 + off, p.2.2)) →
+      x = s.regs b + BitVec.ofInt 64 off →
+      ∃ j : Nat, j < w.2 ∧ x = s0.regs "%rsp" + BitVec.ofInt 64 (w.1 + 8 * (j : Int)) := by
+    rintro b off ⟨p, hp, hpb, rfl⟩ rfl
+    obtain ⟨j, hj, hv⟩ := hI.w.fp p hp
+    simp only [beq_iff_eq] at hpb
+    refine ⟨j, hj, ?_⟩
+    rw [← hpb, hv, ofInt_add_assoc]
+    congr 2
+    omega
+  cases i with
+  | storeMem b off src =>
+    simp only [fpWin] at hw
+    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp hw
+    simp only [writeAddr, Option.some.injEq] at hx
+    exact hstore b off ⟨p, List.mem_of_find?_eq_some hp, by simpa using List.find?_some hp, rfl⟩
+      hx.symm
+  | addToMem b off src =>
+    simp only [fpWin] at hw
+    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp hw
+    simp only [writeAddr, Option.some.injEq] at hx
+    exact hstore b off ⟨p, List.mem_of_find?_eq_some hp, by simpa using List.find?_some hp, rfl⟩
+      hx.symm
+  | storeMemIdx b x' sc src =>
+    simp only [fpWin] at hw
+    split at hw
+    · rename_i hsc
+      obtain ⟨p, hp, hw⟩ := Option.bind_eq_some_iff.mp hw
+      obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp hw
+      have hn' := idxBounds_sound hI (List.mem_of_mem_head? hn)
+      simp only [writeAddr, Option.some.injEq] at hx
+      obtain ⟨j, hj, hv⟩ := hI.w.fp p (List.mem_of_find?_eq_some hp)
+      have hpb := List.find?_some hp
+      simp only [beq_iff_eq] at hpb
+      refine ⟨j + (s.regs x').toNat, by simp only; omega, ?_⟩
+      subst hsc
+      rw [← hx, ← hpb, hv, ofInt_add_assoc]
+      simp only
+      congr 2
+      push_cast
+      omega
+    · simp at hw
+  | _ => simp [fpWin] at hw
+
+/-- **Soundness of the store arm.** The facts of `m` on the registers `i` does not write and
+    on the stack words apart from the window `(lo, len)` describe the state after an
+    instruction that writes a word of the window. -/
+theorem killWin_store_sound {m : MA} {s : AState} {i : JInstr 64} {lo : Int} {len : Nat}
+    (hI : Inv σ s0 m s) (hrsp : "%rsp" ∉ dstRegs i)
+    (hw : ∀ x, writeAddr s i = some x →
+      ∃ j : Nat, j < len ∧ x = s0.regs "%rsp" + BitVec.ofInt 64 (lo + 8 * (j : Int))) :
+    Inv σ s0 ((m.kill (dstRegs i)).killWin lo len) (evalInstrA s i) := by
+  have hk := kill_mem (m := m) (ds := dstRegs i)
+  have hreg := evalInstrA_regs_of_not_dst s i
+  have hword : ∀ e, winFar lo len e = true → wdAt s0 (evalInstrA s i) e = wdAt s0 s e := by
+    intro e he
+    simp only [wdAt, evalInstrA]
+    split
+    · rename_i x hx
+      obtain ⟨j, hj, rfl⟩ := hw x hx
+      have hf := List.all_eq_true.mp he j (List.mem_range.mpr hj)
+      simp only [far, Bool.and_eq_true, decide_eq_true_eq] at hf
+      exact read64_write64_of_disjoint _ _ _ _ (disjoint8_add_ofInt _ _ _ hf.1 hf.2)
+    · rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hreg _ hrsp]
+    exact hI.sp
+  · intro p hp
+    obtain ⟨hp, hn⟩ := hk.1 p hp
+    rw [hreg _ hn]
+    exact hI.ent p hp
+  · intro r hr
+    obtain ⟨hr, hn⟩ := hk.2.1 r hr
+    rw [hreg _ hn]
+    exact hI.zero r hr
+  · intro e he
+    simp only [MA.killWin, MA.kill, List.mem_filter] at he
+    exact ⟨(hI.slot e he.1).1, (hword e.1 he.2).trans (hI.slot e he.1).2⟩
+  · intro f hf
+    obtain ⟨hf, hn1, hn2⟩ := hk.2.2.1 f hf
+    rw [hreg _ hn1, hreg _ hn2]
+    exact hI.le f hf
+  · intro r hr
+    obtain ⟨hr, hn⟩ := hk.2.2.2 r hr
+    rw [hreg _ hn]
+    exact hI.nz r hr
+  · intro c hc
+    simp [MA.killWin, MA.kill] at hc
+  · intro p hp
+    simp only [MA.killWin, MA.kill, List.mem_filter, Bool.not_eq_true'] at hp
+    have hn : p.1 ∉ dstRegs i := fun hm => by
+      rw [List.contains_iff_mem.mpr hm] at hp
+      exact Bool.noConfusion hp.2
+    rw [hreg _ hn]
+    exact hI.cst p hp.1
+  · exact hI.w.frame (fun x hx => hreg x (by simpa using hx)) fun e hk _ => hword e hk
+
+/-- **Soundness of `transF`.** -/
+theorem transF_sound {m o : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0)
+    (hI : Inv σ s0 m s) (ht : transF σ m i = some o) : Inv σ s0 o (evalInstrA s i) := by
+  unfold transF at ht
+  split at ht
+  · rename_i hc
+    exact trans_sound hR hI hc ht
+  · split at ht
+    · rename_i w hw
+      split at ht
+      · simp at ht
+      · rename_i hrsp
+        simp only [Option.some.injEq] at ht
+        subst ht
+        exact killWin_store_sound hI (by simpa using hrsp) fun x hx => fpWin_sound hI hw hx
+    · simp at ht
+
+/-- **A step passing `safeWF` satisfies the separation condition.** -/
+theorem frameSep_of_safeWF {F : List Int} {m : MA} {s : AState} {i : JInstr 64}
+    (hR : σ.Regions s0) (hI : Inv σ s0 m s) (hs : safeWF σ F m i = true) : FrameSep F s i := by
+  unfold safeWF at hs
+  split at hs
+  · exact frameSep_of_safeW hR hI hs
+  · split at hs
+    · rename_i w hw
+      intro _ x hx o ho
+      obtain ⟨j, hj, rfl⟩ := fpWin_sound hI hw hx
+      have hf := List.all_eq_true.mp (List.all_eq_true.mp hs o ho) j (List.mem_range.mpr hj)
+      simp only [far, Bool.and_eq_true, decide_eq_true_eq] at hf
+      rw [hI.sp, ofInt_add_assoc]
+      exact disjoint8_add_ofInt _ _ _ hf.1 hf.2
+    · simp at hs
+
 theorem condB_ne_eq (s : AState) : s.view.condB .ne = !s.view.condB .e := by
   simp [JState.condB, x86_eval_cond]
 
@@ -2032,7 +2293,7 @@ theorem jccOut_sound {m : MA} {s : AState} {c : Condt} {b : Bool} (hI : Inv σ s
         · rw [he] at hb
           simp at hb
       refine ⟨hI.sp, hI.ent, hI.zero, hI.slot, hI.le, ?_, hI.zf, hI.cst,
-        ⟨hI.w.cst, ?_, hI.w.le, hI.w.rle, hI.w.same, hI.w.ptr⟩⟩
+        ⟨hI.w.cst, ?_, hI.w.le, hI.w.rle, hI.w.same, hI.w.ptr, hI.w.fp⟩⟩
       · intro x hx
         simp only [List.mem_cons] at hx
         rcases hx with rfl | hx
@@ -2122,7 +2383,7 @@ theorem inv_init (hR : σ.Regions s0) : Inv σ s0 (init σ) s0 :=
     simp only [List.mem_map] at hp
     obtain ⟨a, -, rfl⟩ := hp
     rfl, by simp, stackSlots_sound hR, by simp, by simp, by simp, by simp,
-    ⟨by simp, by simp, by simp, by simp, by simp, by simp⟩⟩
+    ⟨by simp, by simp, by simp, by simp, by simp, by simp, by simp⟩⟩
 
 /-- **Soundness of the certificate check.** Under a passing `memCheck σ F prog M`, every run
     of `prog` from index `0` and an entry state satisfying `σ.Regions` satisfies `FrameSep F`

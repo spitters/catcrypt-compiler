@@ -25,8 +25,11 @@ stack register, which neither the return-address word written by
 `LprogBytesDecode.callOps` nor the callee's footprint overlaps.
 
 The inference `RegionSep.inferMX` of the region certificate and `RegionSep.inferX` of the
-constant-time certificate carry the call arm. The certificate checks and the constant-time
-decision on them are in `Haxc.CTRegionsCallOut`.
+constant-time certificate carry the call arm; `inferMX` reads the destination of each call
+target (`RegionSep.transCallF`). `RegionSep.trimWins` drops from a constant-time certificate
+the frame words meeting a window of the frame written through a pointer (`RegionSep.winsF`).
+The certificate checks and the constant-time decision on them are in
+`Haxc.CTRegionsCallOut`.
 
 ## Main results
 
@@ -299,7 +302,8 @@ theorem transCallO_sound {G : Nat} {clob : String → Bool} {O : AState → BitV
   have hreg' : ∀ x, (!clob x) = true → (runBlockA sc retOps).regs x = sa.regs x :=
     fun x hx => hreg x (by simpa using hx)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨by simp [transCallO], by simp [transCallO],
-    by simp [transCallO], by simp [transCallO], by simp [transCallO], by simp [transCallO]⟩⟩
+    by simp [transCallO], by simp [transCallO], by simp [transCallO], by simp [transCallO],
+    by simp [transCallO]⟩⟩
   · rw [hsp]; exact hI.sp
   · intro p hp
     simp only [transCallO, List.mem_filter] at hp
@@ -351,13 +355,36 @@ end Soundness
 
 /-! ## 2. Inference of the region certificate with a call arm -/
 
-/-- One forward sweep of the region analysis with the call arm. -/
-def sweepMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (prog : List RInstr)
-    (M : Array (Option MA)) : Array (Option MA) × Bool :=
+/-- The register `rd` is not `%rsp` and holds, by the facts of `m`, the entry value of the
+    register of a pointer region of `σ` with at least `n` words. -/
+def outRegOK (σ : AbiLayout) (m : MA) (rd : String) (n : Nat) : Bool :=
+  rd != "%rsp" &&
+    m.ent.any fun p => p.1 == rd && σ.regions.any fun q => q.1 == p.2 && decide (n ≤ q.2)
+
+/-- The offset of the frame word the destination register `rd` points to. -/
+def outFP (m : MA) (rd : String) : Option Int :=
+  if rd = "%rsp" then none
+  else (m.w.fp.find? fun p => p.1 == rd && p.2.2 == 1).map (·.2.1)
+
+/-- **The abstract effect of a call** with the optional destination `dst`: `transCall` at no
+    destination and at a destination passing `outRegOK`, and at a destination in the frame
+    `transCall` without the stack-word facts meeting its window. -/
+def transCallF (σ : AbiLayout) (G : Nat) (clob : String → Bool) (dst : Option (String × Nat))
+    (m : MA) : Option MA :=
+  match dst with
+  | none => some (transCall G clob m)
+  | some d =>
+    if outRegOK σ m d.1 d.2 then some (transCall G clob m)
+    else (outFP m d.1).map fun e => (transCall G clob m).killWin e d.2
+
+/-- One forward sweep of the region analysis with the call arm, at the map `w` of
+    destinations. -/
+def sweepMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (w : Nat → Option (String × Nat))
+    (prog : List RInstr) (M : Array (Option MA)) : Array (Option MA) × Bool :=
   (List.range prog.length).foldl (fun (acc : Array (Option MA) × Bool) pc =>
     match acc.1.getD pc none, prog[pc]? with
     | some m, some (.op i) =>
-        match trans σ m i with
+        match transF σ m i with
         | some o => let r := meetIntoM acc.1 (pc + 1) o; (r.1, acc.2 || r.2)
         | none => acc
     | some m, some (.jcc cc t) =>
@@ -367,22 +394,24 @@ def sweepMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (prog : List RIn
             let r2 := meetIntoM r1.1 (pc + 1) (jccOut m c false)
             (r2.1, acc.2 || r1.2 || r2.2)
         | none => acc
-    | some m, some (.call _) =>
-        let r := meetIntoM acc.1 (pc + 1) (transCall G clob m); (r.1, acc.2 || r.2)
+    | some m, some (.call t) =>
+        match transCallF σ G clob (w t) m with
+        | some o => let r := meetIntoM acc.1 (pc + 1) o; (r.1, acc.2 || r.2)
+        | none => acc
     | _, _ => acc) (M, false)
 
 /-- Sweeps until no change, at most `n` times. -/
-def fixMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (prog : List RInstr) :
-    Nat → Array (Option MA) → Array (Option MA)
+def fixMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (w : Nat → Option (String × Nat))
+    (prog : List RInstr) : Nat → Array (Option MA) → Array (Option MA)
   | 0, M => M
   | n + 1, M =>
-    let r := sweepMX σ clob G prog M
-    if r.2 then fixMX σ clob G prog n r.1 else r.1
+    let r := sweepMX σ clob G w prog M
+    if r.2 then fixMX σ clob G w prog n r.1 else r.1
 
 /-- The inferred certificate of the region analysis with the call arm. -/
-def inferMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (prog : List RInstr) :
-    Array (Option MA) :=
-  fixMX σ clob G prog (prog.length + 2)
+def inferMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (w : Nat → Option (String × Nat))
+    (prog : List RInstr) : Array (Option MA) :=
+  fixMX σ clob G w prog (prog.length + 2)
     ((Array.replicate prog.length none).set! 0 (some (init σ)))
 
 /-! ## 3. Inference of the constant-time certificate with a call arm -/
@@ -442,6 +471,28 @@ def trimCertL (σ : AbiLayout) (sps : List Int) (A : List (Option PubA)) :
     List (Option PubA) :=
   A.map (Option.map fun a =>
     { a with cells := a.cells.filter (fun o => sps.all (fun sp => inW σ (sp + o))) })
+
+/-- The windows `(sp, lo, len)` of the certificate `M`: at a store through a pointer into the
+    frame and at a call with a destination in the frame, the stack offset and the window. -/
+def winsF (σ : AbiLayout) (w : Nat → Option (String × Nat)) (prog : List RInstr)
+    (M : Array (Option MA)) : List (Int × Int × Nat) :=
+  (List.range prog.length).filterMap fun pc =>
+    match prog[pc]?, M.getD pc none with
+    | some (RInstr.op i), some m =>
+        if cellAddrOK σ m i then none else (fpWin m i).map fun q => (m.sp, q.1, q.2)
+    | some (RInstr.call t), some m =>
+        match w t with
+        | some d =>
+            if outRegOK σ m d.1 d.2 then none
+            else (outFP m d.1).map fun e => (m.sp, e, d.2)
+        | none => none
+    | _, _ => none
+
+/-- The certificate `A` with each frame word kept when it is apart from every window of
+    `wins`. -/
+def trimWins (wins : List (Int × Int × Nat)) (A : List (Option PubA)) : List (Option PubA) :=
+  A.map (Option.map fun a =>
+    { a with cells := a.cells.filter fun o => wins.all fun q => winFar q.2.1 q.2.2 (q.1 + o) })
 
 /-- The registers of the certificate `A` outside `clob`. -/
 def keptRegsX (clob : String → Bool) (A : List (Option PubA)) : List String :=

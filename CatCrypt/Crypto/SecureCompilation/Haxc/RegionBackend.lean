@@ -6149,12 +6149,6 @@ theorem calleeBody_callerSep {σ : AbiLayout} {nm : String → String} {c : Call
   have hr := calleeBody_stackRoom h
   X86Backend.CalleeStackRoom.callerSep_of_regions hrs hreg hr.1 hr.2 hsl
 
-/-- The frame check of a calling body gives the frame check with frame arrays. -/
-theorem frameNonnegFB_of_frameNonnegB {body : Lcmd} {G : Nat}
-    (h : X86Backend.ImageAddrCall.frameNonnegB body G = true) :
-    X86Backend.CalleeStackRoomFrame.frameNonnegFB body G = true := by
-  grind [X86Backend.ImageAddrCall.frameNonnegB, X86Backend.CalleeStackRoomFrame.frameNonnegFB]
-
 /-- **The caller separation of a calling body with frame arrays.** Let the printed body
     `body` pass the checks `calleeBodyB` against the callee `c` at the slot map `sl` and the
     frame check `frameOkB`, let the regions `rs` pass `rsOK` at the layout `σ`, whose frame
@@ -6188,7 +6182,7 @@ theorem calleeBody_callerSepF {σ : AbiLayout} {nm : String → String} {c : Cal
       sl base (X86Backend.DecodePrintedCFG.frameRsp body sa0) c.frame :=
   have hr := calleeBody_stackRoom h
   X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk hrs hreg hspan hr.1
-    (frameNonnegFB_of_frameNonnegB hr.2) hf hsl hfa
+    hr.2 hf hsl hfa
 
 /-- **The destination of an out call at a position is an array of the slot map.** If the
     operands at the position `p` pass `callParamsAtB` against `c` with an out result

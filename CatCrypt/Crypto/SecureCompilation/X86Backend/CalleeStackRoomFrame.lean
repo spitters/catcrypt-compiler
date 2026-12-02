@@ -18,9 +18,6 @@ slots are regions. This module derives it for a slot map that also has frame-arr
 
 ## Main results
 
-* `frameNonnegFB`: the frame check of a calling body without the conjunct that refuses
-  frame-array names.
-* `frameAbove_of_frameNonnegFB`: soundness of that check.
 * `callerSep_of_frameOk`: `CallerSep` from the layout at a slot map with frame arrays.
 * `callerSep_slotRen`: `CallerSep` at a renamed slot map.
 -/
@@ -46,31 +43,6 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotRen slotRen_some)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoom
 
-/-- **The frame check of a calling body, with frame arrays**: every frame offset `o` of the
-    body, from the stack register after the prologue, is non-negative with `o + 16 + G` at
-    most `2 ^ 64`. This is `ImageAddrCall.frameNonnegB` without its second conjunct, which
-    refuses every frame-array name. -/
-def frameNonnegFB (body : Lcmd) (G : Nat) : Bool :=
-  (frameOffs body).all (fun o => decide (0 ≤ o ∧ o.toNat + 16 + G ≤ 2 ^ 64))
-
-/-- **Soundness of the frame check with frame arrays**: the restricted frame of a body
-    accepted by `frameNonnegFB` lies above the stack register after the prologue. -/
-theorem frameAbove_of_frameNonnegFB {body : Lcmd} {G : Nat}
-    (h : frameNonnegFB body G = true) (sa0 : AState) :
-    FrameAbove (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)))
-      (frameRsp body sa0) G := by
-  intro q a ha
-  unfold frameNonnegFB at h
-  obtain ⟨hq, o, ho, rfl⟩ := frameIn_some ha
-  have hb := List.all_eq_true.mp h o (mem_frameOffs hq ho)
-  simp only [decide_eq_true_eq] at hb
-  refine ⟨o.toNat, hb.2, ?_⟩
-  rw [← BitVec.ofInt_natCast, Int.toNat_of_nonneg hb.1]
-  simp only [frameRsp, BitVec.add_assoc, ← BitVec.ofInt_add]
-  congr 2
-  simp only [Int.ofNat_eq_natCast]
-  omega
-
 /-- **The separation of a caller from the layout, with frame arrays.**
     `CalleeStackRoom.callerSep_of_regions` at a slot map whose frame-array slots `fa.<o>.<n>`
     are their own arrays, with the base at their frame word, under the frame check `frameOkB`
@@ -79,7 +51,7 @@ theorem frameAbove_of_frameNonnegFB {body : Lcmd} {G : Nat}
 theorem callerSep_of_frameOk {σ : AbiLayout} {rs : List Region} (hrs : rsOK σ rs = true)
     {sa0 : AState} (h : σ.Regions sa0) (hspan : σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8)
     {body : Lcmd} {G : Nat} (hr : stackRoomB σ body G = true)
-    (hn : frameNonnegFB body G = true) (hf : frameOkB σ body = true)
+    (hn : frameNonnegB body G = true) (hf : frameOkB σ body = true)
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64}
     (hsl : ∀ q A n, slotArr q = some (A, n) → faB q = false →
       regLen rs A = n ∧ base A = abiBase (abiReg σ) sa0 A)
@@ -89,7 +61,7 @@ theorem callerSep_of_frameOk {σ : AbiLayout} {rs : List Region} (hrs : rsOK σ 
           ∧ base q = a) :
     CallerSep (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
       base (frameRsp body sa0) G := by
-  refine ⟨frameAbove_of_frameNonnegFB hn sa0, fun q A n j hq hj x hx => ?_⟩
+  refine ⟨ImageAddrCall.frameAbove_of_frameNonnegB hn sa0, fun q A n j hq hj x hx => ?_⟩
   have hfr : faRangesOkB σ body = true := by
     simp only [frameOkB, Bool.and_eq_true] at hf
     exact hf.2

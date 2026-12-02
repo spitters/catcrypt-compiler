@@ -429,7 +429,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.DeriveBoundsTest
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldChainCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomG14
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomG19
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImgSide
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPosShapeField
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldFrontP256

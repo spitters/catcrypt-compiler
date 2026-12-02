@@ -254,7 +254,7 @@ theorem ruttF_calleeBody {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lc
       exact (RF.unr j (List.getElem?_eq_some_iff.mp hj).1).2
     · exact hUfa _ (FrameSlotMap.mem_faSlotsOf hqb hp)
   have hS0 := X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk E.rs hreg hspan hroomB
-    (frameNonnegFB_of_frameNonnegB hnn) hfr (slotArr := slotArrR σ exportReg b)
+    hnn hfr (slotArr := slotArrR σ exportReg b)
     (base := X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa)
     (fun q A n hq hf => ⟨(S1 q A n hq hf).1, (S1 q A n hq hf).2.2⟩)
     (fun q A n hq hf => by

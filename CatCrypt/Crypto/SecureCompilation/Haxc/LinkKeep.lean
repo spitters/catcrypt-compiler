@@ -764,7 +764,7 @@ theorem regionBack_linked_keep {σ : AbiLayout} {a : AbiNames}
       exact hU i (List.getElem?_eq_some_iff.mp hi).1
     · exact hUfa _ (FrameSlotMap.mem_faSlotsOf hqb hp)
   have hS0 := X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk E.rs hreg hspan
-    hok.stackRoom (frameNonnegFB_of_frameNonnegB hok.frameNonneg) hfrok
+    hok.stackRoom hok.frameNonneg hfrok
     (slotArr := FrameSlotMap.slotArrR σ exportReg b)
     (base := X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa)
     (fun q A n hq hf => ⟨(S1 q A n hq hf).1, (S1 q A n hq hf).2.2⟩)

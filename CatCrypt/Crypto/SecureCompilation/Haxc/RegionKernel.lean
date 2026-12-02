@@ -507,7 +507,7 @@ theorem sep_of_frameOk {σ : AbiLayout} {rs : List Region} (hrs : rsOK σ rs = t
       ∧ CallerSep (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
         base (frameRsp body sa0) G :=
   ⟨imgSep_of_frameOk hrs hreg0 hspan hf hsl hslf hfa,
-    callerSep_of_frameOk hrs hreg0 hspan hroomB (frameNonnegFB_of_frameNonnegB hn) hf
+    callerSep_of_frameOk hrs hreg0 hspan hroomB hn hf
       (fun q A n hq hq' => ⟨(hsl q A n hq hq').1, (hsl q A n hq hq').2.2⟩)
       (fun q A n hq hq' => by
         obtain ⟨hA, hp, hb⟩ := hfa q A n hq hq'
