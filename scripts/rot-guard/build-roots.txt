@@ -414,7 +414,7 @@ CatCrypt.Crypto.SecureCompilation.FieldNtt8EmitMldsa
 CatCrypt.Crypto.SecureCompilation.FieldNtt8EmitQ
 CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
-CatCrypt.Crypto.SecureCompilation.HashTemplate.AesCipher
+CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
