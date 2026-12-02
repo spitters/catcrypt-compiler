@@ -6,8 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkContract
-public import PolyFun.ITree.Bisim.CrossSignature
-public import PolyFun.ITree.Free
+public import CatCryptCore.Container.HFreeRelITree
 
 /-!
 # Finite call trees embedded in the interaction trees of PolyFun
@@ -17,6 +16,11 @@ interaction tree `_root_.ITree (sigPF E) R` of PolyFun: an event signature is a 
 a leaf is a `pure` node and an event is a `query` node. The embedding `toITree` has no silent
 steps, commutes with sequencing and is injective.
 
+A call tree `CallTree E R` is the free monad `PFunctor.FreeM (sigPF E) R`. An event relation `RE`
+and an answer relation `RA` form the signature relation `toSigRel RE RA` between `sigPF E₁` and
+`sigPF E₂`, and `Rutt` at the empty failure predicate is the heterogeneous lift
+`HFreeRel (toSigRel RE RA)` of the leaf relation.
+
 On the images of finite trees the relation up to tau `ITree.CrossSignatureWeakBisim` is the
 fragment of `Rutt` without failed source leaves: `Rutt` at the empty failure predicate is
 equivalent to `CrossSignatureWeakBisim` of the images, at the event, answer and leaf relations
@@ -25,12 +29,14 @@ that `Rutt` carries. Bisimilar images give `RuttS` at every source handler and f
 ## Main definitions
 
 * `toITree`: the embedding of finite call trees in interaction trees.
-* `sigRel`: the relation of event signatures given by an event and an answer relation.
+* `toSigRel`: the signature relation given by an event and an answer relation.
+* `sigRel`: the relation of event signatures of `toSigRel`.
 
 ## Main results
 
 * `toITree_bind`: the embedding commutes with sequencing.
 * `toITree_injective`: the embedding is injective.
+* `rutt_false_iff_hFreeRel`: `Rutt` at the empty failure predicate is `HFreeRel`.
 * `rutt_iff_crossSignatureWeakBisim`: `Rutt` at the empty failure predicate is
   `CrossSignatureWeakBisim` of the images.
 * `ruttS_of_crossSignatureWeakBisim`: bisimilar images are related by `RuttS`.
@@ -45,7 +51,8 @@ namespace CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.TargetCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkContract
-open _root_.ITree (CrossSignatureWeakBisim EventSignatureRel TauSteps shape'_pure shape'_query)
+open _root_.ITree (CrossSignatureWeakBisim EventSignatureRel)
+open PFunctor (SigRel HFreeRel)
 
 /-! ## The embedding -/
 
@@ -74,76 +81,20 @@ theorem toITree_bind {E : EventSig} {α β : Type} (t : CallTree E α) (k : α �
     exact (congrArg (_root_.ITree.query (F := sigPF E) e) (funext ih)).trans
       (_root_.ITree.bind_query (F := sigPF E) e (fun a => toITree (c a)) _).symm
 
-/-- The relation of event signatures given by a relation on events and a relation on answers. -/
+/-- The signature relation between `sigPF E₁` and `sigPF E₂` given by a relation on events and
+    a relation on answers. -/
+def toSigRel {E₁ E₂ : EventSig} (RE : E₁.Event → E₂.Event → Prop)
+    (RA : (e₁ : E₁.Event) → (e₂ : E₂.Event) → E₁.Resp e₁ → E₂.Resp e₂ → Prop) :
+    SigRel (sigPF E₁) (sigPF E₂) where
+  pos := RE
+  dir := RA
+
+/-- The relation of event signatures given by a relation on events and a relation on answers:
+    the signature relation `toSigRel RE RA` as a relation of event signatures. -/
 def sigRel {E₁ E₂ : EventSig} (RE : E₁.Event → E₂.Event → Prop)
     (RA : (e₁ : E₁.Event) → (e₂ : E₂.Event) → E₁.Resp e₁ → E₂.Resp e₂ → Prop) :
-    EventSignatureRel (sigPF E₁) (sigPF E₂) where
-  event := RE
-  reply := fun e₁ e₂ _ a₁ a₂ => RA e₁ e₂ a₁ a₂
-
-/-! ## Inversion at observable heads -/
-
-section Inversion
-
-variable {E F : PFunctor.{0, 0}} {α β : Type} {er : EventSignatureRel E F} {RR : α → β → Prop}
-
-/-- Bisimilar `pure` trees have related leaves. -/
-theorem cswb_pure_pure_inv {a : α} {b : β}
-    (h : CrossSignatureWeakBisim er RR (_root_.ITree.pure a) (_root_.ITree.pure b)) : RR a b := by
-  obtain ⟨t', s', ht, hs, hm⟩ := h.dest
-  obtain rfl := TauSteps.rigid_of_pure a (shape'_pure a) ht
-  obtain rfl := TauSteps.rigid_of_pure b (shape'_pure b) hs
-  cases hm with
-  | pure x y hxy ht' hs' =>
-    rw [shape'_pure] at ht' hs'
-    cases ht'
-    cases hs'
-    exact hxy
-  | query _ _ _ _ _ ht' _ _ => rw [shape'_pure] at ht'; cases ht'
-  | tau _ _ ht' _ _ => rw [shape'_pure] at ht'; cases ht'
-
-/-- A `pure` tree is not bisimilar to a `query` tree. -/
-theorem cswb_pure_query_false {a : α} {b : F.A} {l : F.B b → _root_.ITree F β}
-    (h : CrossSignatureWeakBisim er RR (_root_.ITree.pure a) (_root_.ITree.query b l)) : False := by
-  obtain ⟨t', s', ht, hs, hm⟩ := h.dest
-  obtain rfl := TauSteps.rigid_of_pure a (shape'_pure a) ht
-  obtain rfl := TauSteps.rigid_of_query b l (shape'_query b l) hs
-  cases hm with
-  | pure _ _ _ _ hs' => rw [shape'_query] at hs'; cases hs'
-  | query _ _ _ _ _ ht' _ _ => rw [shape'_pure] at ht'; cases ht'
-  | tau _ _ ht' _ _ => rw [shape'_pure] at ht'; cases ht'
-
-/-- A `query` tree is not bisimilar to a `pure` tree. -/
-theorem cswb_query_pure_false {a : E.A} {k : E.B a → _root_.ITree E α} {b : β}
-    (h : CrossSignatureWeakBisim er RR (_root_.ITree.query a k) (_root_.ITree.pure b)) : False := by
-  obtain ⟨t', s', ht, hs, hm⟩ := h.dest
-  obtain rfl := TauSteps.rigid_of_query a k (shape'_query a k) ht
-  obtain rfl := TauSteps.rigid_of_pure b (shape'_pure b) hs
-  cases hm with
-  | pure _ _ _ ht' _ => rw [shape'_query] at ht'; cases ht'
-  | query _ _ _ _ _ _ hs' _ => rw [shape'_pure] at hs'; cases hs'
-  | tau _ _ ht' _ _ => rw [shape'_query] at ht'; cases ht'
-
-/-- Bisimilar `query` trees have related events and continuations bisimilar at related
-    replies. -/
-theorem cswb_query_query_inv {a : E.A} {k : E.B a → _root_.ITree E α} {b : F.A}
-    {l : F.B b → _root_.ITree F β}
-    (h : CrossSignatureWeakBisim er RR (_root_.ITree.query a k) (_root_.ITree.query b l)) :
-    ∃ hab : er.event a b, ∀ x y, er.reply a b hab x y →
-      CrossSignatureWeakBisim er RR (k x) (l y) := by
-  obtain ⟨t', s', ht, hs, hm⟩ := h.dest
-  obtain rfl := TauSteps.rigid_of_query a k (shape'_query a k) ht
-  obtain rfl := TauSteps.rigid_of_query b l (shape'_query b l) hs
-  cases hm with
-  | pure _ _ _ ht' _ => rw [shape'_query] at ht'; cases ht'
-  | query a' b' hab ct cs ht' hs' hc =>
-    rw [shape'_query] at ht' hs'
-    cases ht'
-    cases hs'
-    exact ⟨hab, hc⟩
-  | tau _ _ ht' _ _ => rw [shape'_query] at ht'; cases ht'
-
-end Inversion
+    EventSignatureRel (sigPF E₁) (sigPF E₂) :=
+  (toSigRel RE RA).toEventSignatureRel
 
 /-! ## The relations on images of finite trees -/
 
@@ -153,48 +104,39 @@ variable {E₁ E₂ : EventSig} {R₁ R₂ : Type} {RE : E₁.Event → E₂.Eve
   {RA : (e₁ : E₁.Event) → (e₂ : E₂.Event) → E₁.Resp e₁ → E₂.Resp e₂ → Prop}
   {RR : R₁ → R₂ → Prop}
 
-/-- `Rutt` at the empty failure predicate gives `CrossSignatureWeakBisim` of the images. -/
-theorem crossSignatureWeakBisim_of_rutt {t₁ : CallTree E₁ R₁} {t₂ : CallTree E₂ R₂}
-    (h : Rutt RE RA RR (fun _ => False) t₁ t₂) :
-    CrossSignatureWeakBisim (sigRel RE RA) RR (toITree t₁) (toITree t₂) := by
-  induction h with
-  | ret h =>
-    simp only [toITree_ret]
-    exact .pure h
-  | fail h => exact h.elim
-  | vis he _ ih =>
-    simp only [toITree_vis]
-    exact .query _ _ he _ _ ih
-
-/-- `CrossSignatureWeakBisim` of the images gives `Rutt` at the empty failure predicate. -/
-theorem rutt_of_crossSignatureWeakBisim {t₁ : CallTree E₁ R₁} {t₂ : CallTree E₂ R₂}
-    (h : CrossSignatureWeakBisim (sigRel RE RA) RR (toITree t₁) (toITree t₂)) :
-    Rutt RE RA RR (fun _ => False) t₁ t₂ := by
-  induction t₁ generalizing t₂ with
-  | ret r₁ =>
-    cases t₂ with
-    | ret r₂ =>
-      simp only [toITree_ret] at h
-      exact .ret (cswb_pure_pure_inv h)
-    | vis e c =>
-      simp only [toITree_ret, toITree_vis] at h
-      exact (cswb_pure_query_false h).elim
-  | vis e₁ k₁ ih =>
-    cases t₂ with
-    | ret r₂ =>
-      simp only [toITree_ret, toITree_vis] at h
-      exact (cswb_query_pure_false h).elim
-    | vis e₂ k₂ =>
-      simp only [toITree_vis] at h
-      obtain ⟨he, hk⟩ := cswb_query_query_inv h
-      exact .vis he fun a₁ a₂ ha => ih a₁ (hk a₁ a₂ ha)
+/-- **`Rutt` at the empty failure predicate is the heterogeneous lift** of the leaf relation
+    along `toSigRel RE RA`. -/
+theorem rutt_false_iff_hFreeRel {t₁ : CallTree E₁ R₁} {t₂ : CallTree E₂ R₂} :
+    Rutt RE RA RR (fun _ => False) t₁ t₂ ↔ HFreeRel (toSigRel RE RA) RR t₁ t₂ := by
+  constructor
+  · intro h
+    induction h with
+    | ret h => exact HFreeRel.pure h
+    | fail h => exact h.elim
+    | vis he _ ih => exact HFreeRel.liftBind he ih
+  · intro h
+    induction h with
+    | pure h => exact Rutt.ret h
+    | liftBind he _ ih => exact Rutt.vis he ih
 
 /-- **`Rutt` at the empty failure predicate is `CrossSignatureWeakBisim` of the images**, at the
     event, answer and leaf relations that `Rutt` carries. -/
 theorem rutt_iff_crossSignatureWeakBisim {t₁ : CallTree E₁ R₁} {t₂ : CallTree E₂ R₂} :
     Rutt RE RA RR (fun _ => False) t₁ t₂ ↔
       CrossSignatureWeakBisim (sigRel RE RA) RR (toITree t₁) (toITree t₂) :=
-  ⟨crossSignatureWeakBisim_of_rutt, rutt_of_crossSignatureWeakBisim⟩
+  rutt_false_iff_hFreeRel.trans PFunctor.hFreeRel_iff_crossSignatureWeakBisim_toITree
+
+/-- `Rutt` at the empty failure predicate gives `CrossSignatureWeakBisim` of the images. -/
+theorem crossSignatureWeakBisim_of_rutt {t₁ : CallTree E₁ R₁} {t₂ : CallTree E₂ R₂}
+    (h : Rutt RE RA RR (fun _ => False) t₁ t₂) :
+    CrossSignatureWeakBisim (sigRel RE RA) RR (toITree t₁) (toITree t₂) :=
+  rutt_iff_crossSignatureWeakBisim.1 h
+
+/-- `CrossSignatureWeakBisim` of the images gives `Rutt` at the empty failure predicate. -/
+theorem rutt_of_crossSignatureWeakBisim {t₁ : CallTree E₁ R₁} {t₂ : CallTree E₂ R₂}
+    (h : CrossSignatureWeakBisim (sigRel RE RA) RR (toITree t₁) (toITree t₂)) :
+    Rutt RE RA RR (fun _ => False) t₁ t₂ :=
+  rutt_iff_crossSignatureWeakBisim.2 h
 
 /-- **Bisimilar images are related by `RuttS`**, at every source handler and every failure
     predicate. -/
