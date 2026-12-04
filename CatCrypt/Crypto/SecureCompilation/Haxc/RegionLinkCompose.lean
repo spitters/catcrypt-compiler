@@ -53,6 +53,11 @@ general-purpose registers is a word callee of the image call step
 * `fnStable_withProcs`: the steps of `x86Isa.withProcs T` stay in the function.
 * `regionVirt_run_procs`: the run of the webbed exported code and the register copy at
   `x86Isa.withProcs T` for a table that agrees with the call environment.
+* `regionFreshB`, `regionFreshB_of_commonFreshT`, `regionFreshB_of_regionCoB`: the
+  common-name check of the exported code without the result move, with the source of the
+  move off the common names, and its derivation from the check of `regionCoB`.
+* `run_onCommonNamesT_ret`, `regionCommon_run`: the run on the common names of a table of
+  a body followed by a register copy, and of the exported code with the result move.
 * `regionCo_bytes_callee`: for a calling body accepted by `regionCoB` at a callee, a
   halting run of the reference at the table, the image entry facts and the read-back of the
   result; stated for bodies without a site of the multiplication fusion.
@@ -60,8 +65,7 @@ general-purpose registers is a word callee of the image call step
   the shadow instructions of the image of a calling body are the calls of its sites, and the
   image run at a table of callees.
 * `commonCallsT?_append`, `commonCallsT?_movesOf`, `regionCo_bytes_tab`: the rewriting onto
-  the common names of a table, and the reference of a calling body at a table of callees with
-  a word-array result.
+  the common names of a table, and the reference of a calling body at a table of callees.
 -/
 
 namespace CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
@@ -709,6 +713,182 @@ theorem regionVirt_run_procs (σ : AbiLayout) (nm : String → String) (fn : Str
         rw [hl, ite_eq_left rfl]
   exact ⟨n + 0, t, t0, t1, lsemFuelMemF_of_steps _ _ hst hhalt 0, hres, hlvm, harr, h1, h2⟩
 
+/-- **The common-name check of a calling body at the table `T`**: the exported code passes
+    `LprogCallCut.commonFreshT` at the names of `T`, and the source of the result move
+    `regionRet` is no common name of `T`. The target of the move may be a common name. -/
+def regionFreshB (σ : AbiLayout) (nm : String → String) (t : JasminTy) (T : CalleeTab)
+    (code : List LinstrRM) (res : List LOperand) : Bool :=
+  LprogCallCut.commonFreshT T.common T.names code
+    && (regionRet σ nm t res).toList.all fun p =>
+      !(LprogCallCut.commonNamesT T.common T.names).contains p.1
+
+/-- The check `LprogCallCut.commonFreshT` on the code with the result move implies
+    `regionFreshB`. -/
+theorem regionFreshB_of_commonFreshT {σ : AbiLayout} {nm : String → String} {t : JasminTy}
+    {T : CalleeTab} {code : List LinstrRM} {res : List LOperand}
+    (h : LprogCallCut.commonFreshT T.common T.names (regionCoCode σ nm t code res) = true) :
+    regionFreshB σ nm t T code res = true := by
+  have hsplit : regionCoCode σ nm t code res
+      = code ++ movesOf (regionRet σ nm t res).toList := rfl
+  rw [hsplit] at h
+  have hB : ∀ sh args r', LprogCallCut.commonFreshB sh args r'
+        (code ++ movesOf (regionRet σ nm t res).toList) = true →
+      LprogCallCut.commonFreshB sh args r' code = true := by
+    intro sh args r' h'
+    simp only [LprogCallCut.commonFreshB, LprogCallCut.commonCongrB, List.all_append,
+      Bool.and_eq_true] at h' ⊢
+    exact ⟨⟨h'.1.1, h'.1.2.1⟩, h'.2.1⟩
+  simp only [regionFreshB, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
+    List.contains_eq_mem, decide_eq_false_iff_not]
+  refine ⟨?_, fun p hp hN => ?_⟩
+  · have h' := h
+    simp only [LprogCallCut.commonFreshT, Bool.and_eq_true, List.all_eq_true] at h' ⊢
+    refine ⟨fun g hg => ?_, ?_⟩
+    · cases htab : T.common g with
+      | none => rfl
+      | some e =>
+          obtain ⟨sh, args, r'⟩ := e
+          exact hB _ _ _ (by simpa [htab] using h'.1 g hg)
+    · have h2 := h'.2
+      simp only [LprogCallCut.commonCongrB, List.all_append, Bool.and_eq_true] at h2 ⊢
+      exact h2.1
+  · obtain ⟨g, hg, sh, args, r', htab, hmem⟩ := LprogCallCut.commonNamesT_mem hN
+    have hfb := LprogCallCut.commonFreshT_entry h hg htab
+    simp only [LprogCallCut.commonFreshB, Bool.and_eq_true, List.all_eq_true] at hfb
+    have hm := hfb.1.2 (JasminLsemExportLower.movWire p.2 p.1 "MOV:64", .reg none)
+      (List.mem_append_right _ (List.mem_map.mpr ⟨p, hp, rfl⟩)) p.1
+      (by simp [JasminLsemExportLower.movWire, LprogCallCut.instrNames,
+        LprogCallCut.opNames])
+    simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
+      bne_iff_ne, ne_eq] at hm
+    rcases List.mem_cons.mp hmem with rfl | hm'
+    · exact hm.2 rfl
+    · exact hm.1 hm'
+
+/-- **A halting run of a checked body, followed by a register copy, on common names.** Under
+    the hypotheses of `LprogCallCut.run_onCommonNamesT` on the body `B` alone, let `ret` be a
+    copy whose source is no common name. A halting run on `B` to `t0` is matched by a halting
+    run on the rewriting `B'` followed by the copy, to a state with the arrays of `t0`, the
+    registers of `t0` off the common names and the target, and at the target the cell of the
+    source in `t0`. -/
+theorem run_onCommonNamesT_ret {T : ProcTable}
+    {tab : String → Option (LprogCallCut.CallShape × List String × String)}
+    (hT : ∀ g sh args res, tab g = some (sh, args, res) → ∃ pr, T g = some pr ∧
+      (∀ i, sh.arrArgs i = none → pr.arrArgs i = none) ∧ (sh.out = false → pr.RetWord))
+    {names : List String} (hn : ∀ g e, tab g = some e → g ∈ names) {fn : String}
+    {B B' : List LinstrRM} (hB : LprogCallCut.commonCallsT? tab B = some B')
+    (hf : LprogCallCut.commonFreshT tab names B = true) (ret : Option (String × String))
+    (hx : ∀ p ∈ ret.toList, p.1 ∉ LprogCallCut.commonNamesT tab names)
+    {fuel : Nat} {s t0 : LstateMF} (h0 : s.prog.base.reg.lpc = 0) (hfn : s.prog.lfn = fn)
+    (hrun : (x86Isa.withProcs T).lsemFuelMemF (singletonProgM fn B) fuel s = some t0) :
+    ∃ (fuel' : Nat) (t' : LstateMF),
+      (x86Isa.withProcs T).lsemFuelMemF (singletonProgM fn (B' ++ movesOf ret.toList)) fuel' s
+        = some t'
+      ∧ t'.prog.base.larr = t0.prog.base.larr
+      ∧ (∀ r, r ∉ LprogCallCut.commonNamesT tab names → r ∉ ret.toList.map Prod.snd →
+          t'.prog.base.reg.lvm r = t0.prog.base.reg.lvm r)
+      ∧ ∀ p ∈ ret.toList, t'.prog.base.reg.lvm p.2 = t0.prog.base.reg.lvm p.1 := by
+  obtain ⟨f1, t1, hrun1, L', hL', ht1⟩ := LprogCallCut.run_onCommonNamesT hT hn hB hf h0 hrun
+  obtain ⟨n0, -, -, hh0⟩ := Ascent.IsaCall.steps_of_lsemFuelMemF _ _ _ _ _ hrun
+  obtain ⟨n1, -, hst1, -⟩ := Ascent.IsaCall.steps_of_lsemFuelMemF _ _ _ _ _ hrun1
+  have hle : x86Isa.StepLe (x86Isa.withProcs T) :=
+    x86Isa.withProcs_stepLe (x86Isa_refusesProcs T)
+  have hz : ∀ x : LstateMF, Ascent.IsaCall.shiftPc 0 x = x := fun x => by
+    simp only [Ascent.IsaCall.shiftPc, Nat.zero_add]
+    rfl
+  have hs := Ascent.IsaCall.steps_relocate (x86Isa.withProcs T) fn (pre := [])
+    (movesOf ret.toList)
+    (X86Backend.ArrWebs.withProcs_stepRelocates T fn [] _ _) (fun _ _ _ => rfl) hst1
+  simp only [List.nil_append, List.length_nil, hz] at hs
+  have hlfn : t0.prog.lfn = fn :=
+    ((fnStable_withProcs T).lsemFuelMemF_lfn _ _ _ _ hrun).trans hfn
+  have hpc : B.length ≤ t0.prog.base.reg.lpc := by
+    unfold Halted JasminLsemMemLoop.findInstrMem at hh0
+    rw [ite_eq_left (show t0.prog.lfn = (singletonProgM fn B).lfn from hlfn)] at hh0
+    exact List.getElem?_eq_none_iff.mp hh0
+  have hat : atPc (singletonProgM fn (B' ++ movesOf ret.toList)) B'.length t1 := by
+    subst ht1
+    refine ⟨hlfn, ?_⟩
+    change LprogCallCut.expPosT tab B t0.prog.base.reg.lpc = B'.length
+    rw [LprogCallCut.expPosT_of_le _ hpc, ← LprogCallCut.commonCallsT?_length hB]
+  have harr1 : t1.prog.base.larr = t0.prog.base.larr := by
+    subst ht1
+    rfl
+  have hlvm1 : ∀ r, r ∉ LprogCallCut.commonNamesT tab names →
+      t1.prog.base.reg.lvm r = t0.prog.base.reg.lvm r := by
+    subst ht1
+    exact hL'
+  cases ret with
+  | none =>
+      refine ⟨n1 + 0, t1, lsemFuelMemF_of_steps _ _ hs
+        (halted_of_atPc hat (by simp [singletonProgM, movesOf])) 0, harr1,
+        fun r hr _ => hlvm1 r hr, nofun⟩
+  | some q =>
+      obtain ⟨x, y⟩ := q
+      obtain ⟨t3, hs1, hat3, harr3, hl⟩ := steps_movReg (dst := y) (src := x) hat (by
+        change (B' ++ movesOf [(x, y)])[_]? = _
+        rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+        rfl)
+      refine ⟨n1 + 1 + 0, t3, lsemFuelMemF_of_steps _ _ (hs.trans (steps_of_stepLe hle hs1))
+        (halted_of_atPc hat3 (by simp [singletonProgM, movesOf])) 0, harr3.trans harr1,
+        fun r hr hy => ?_, fun p hp => ?_⟩
+      · rw [hl, ite_eq_right (by simpa using hy)]
+        exact hlvm1 r hr
+      · obtain rfl : p = (x, y) := by simpa using hp
+        rw [hl, ite_eq_left rfl]
+        exact hlvm1 x (hx (x, y) (by simp))
+
+/-- **The run of the exported code on the common names of a table, with the result move.**
+    Under `regionFreshB` the code `regionCoCode` at the rewriting `codeC` of the code of the
+    webs halts from the entry state `entryV` in a state `t1`; the state `t0` at the end of the
+    exported code is that of `regionVirt_run_procs`, `t1` has its arrays and its registers
+    off the common names and the target of the result move, and the target holds the cell of
+    the returned register in `t0`. -/
+theorem regionCommon_run (σ : AbiLayout) (nm : String → String) (fn : String)
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    (hp : RegionExportable p) {r0 r : Exported}
+    (hr : exportR Γ.length fn p Γ.length 0 = some r0) (ex : List String) {T : CalleeTab}
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    {codeC : List LinstrRM} (hcode : LprogCallCut.commonCallsT? T.common r.code = some codeC)
+    (hfresh : regionFreshB σ nm t T r.code r.res = true)
+    {PT : ProcTable}
+    (hTab : ∀ g sh args res, T.common g = some (sh, args, res) → ∃ pr, PT g = some pr ∧
+      (∀ i, sh.arrArgs i = none → pr.arrArgs i = none) ∧ (sh.out = false → pr.RetWord))
+    (hnames : ∀ g e, T.common g = some e → g ∈ T.names)
+    {fr : String → Option (BitVec 64)} (E : EntryFacts σ nm fr) (un : String → String)
+    (hU : ∀ j, j < σ.args.length → un (argName j) = argName j) (sa : AState)
+    (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) {Ec : CallEnv jasminDialect}
+    (hT : ProcsAgree Ec PT)
+    (hcl : (x86Isa.withProcs PT).CallLocal x86Isa (calleeAAT (some T)) (calleeAOT (some T)))
+    (fuel : Nat) (v : Ctxt.Valuation (d := jasminDialect) [t])
+    (hden : p.denoteAt Ec fuel V = some v) :
+    ∃ (k : Nat) (t1 t0 t1v : LstateMF),
+      (x86Isa.withProcs PT).lsemFuelMemF
+          (singletonProgM fn (regionCoCode σ nm t codeC r.res)) k
+        { prog := { base := entryV σ fr sa un, lfn := fn }, zf := false } = some t1
+      ∧ ResAgrees Γ.length r0.depth t1v.prog.base r0.res v
+      ∧ t0.prog.base.reg.lvm = t1v.prog.base.reg.lvm
+      ∧ (∀ x ∈ regionWebsObs ex r0, t0.prog.base.larr x = t1v.prog.base.larr x)
+      ∧ t1.prog.base.larr = t0.prog.base.larr
+      ∧ (∀ y, y ∉ LprogCallCut.commonNamesT T.common T.names →
+          y ∉ (regionRet σ nm t r.res).toList.map Prod.snd →
+          t1.prog.base.reg.lvm y = t0.prog.base.reg.lvm y)
+      ∧ ∀ x y, regionRet σ nm t r.res = some (x, y) →
+          t1.prog.base.reg.lvm y = t0.prog.base.reg.lvm x := by
+  obtain ⟨k0, tv, t0, t1v, hrunV, hag, hlvm, harrO, hnone, -⟩ := regionVirt_run_procs σ nm fn
+    hp hr ex none E un hU sa V hV hT hcl fuel v hden
+  obtain rfl := hnone rfl
+  rw [hw] at hrunV
+  simp only [Option.toList_none, movesOf, List.map_nil, List.append_nil] at hrunV
+  simp only [regionFreshB, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
+    List.contains_eq_mem, decide_eq_false_iff_not] at hfresh
+  obtain ⟨f', t1, hrun1, harr, hoff, hret⟩ := run_onCommonNamesT_ret (fn := fn)
+    (s := { prog := { base := entryV σ fr sa un, lfn := fn }, zf := false }) hTab hnames hcode
+    hfresh.1 (regionRet σ nm t r.res) hfresh.2 rfl rfl hrunV
+  refine ⟨f', t1, tv, t1v, ?_, hag, hlvm, harrO, harr, hoff, fun x y h => ?_⟩
+  · simpa [regionCoCode] using hrun1
+  · exact hret (x, y) (by simp [h])
+
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop (IsLopn)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagPrefix (CtlOK)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg abiBase)
@@ -1104,29 +1284,42 @@ theorem regionCo_bytes_callee {σ : AbiLayout} {nm : String → String} {fn : St
       · cases hres
   | _ => simp [regionResultB] at hres
 
+/-- The check `regionCoB` at a table `T` implies `regionFreshB` at `T`. -/
+theorem regionFreshB_of_regionCoB {σ : AbiLayout} {nm : String → String} {body : Lcmd}
+    {t : JasminTy} {code : List LinstrRM} {res : List LOperand}
+    {cert : List (String × String)} {T : CalleeTab} {fn : String}
+    (hg : regionCoB σ nm body t code res cert (some T) fn = true) :
+    regionFreshB σ nm t T code res = true := by
+  simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg
+  obtain ⟨⟨⟨⟨⟨⟨-, -⟩, hfresh⟩, -⟩, -⟩, -⟩, -⟩ := hg
+  exact regionFreshB_of_commonFreshT hfresh
 
 /-- **The reference of a calling body at a table of callees.** `regionCo_bytes_callee` at a
-    table `T` of linked functions and a word-array result: let `p` be a program of
+    table `T` of linked functions: let `p` be a program of
     `RegionExportable` with the export `r0` and its webs
     `r = regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T))`, and let the code and
-    returned operands of `r` pass `regionCoB` at `T` and the function name `fn` against the
-    printed body `body`, with the parts `d` of the reference. Let the procedure table `PT`
+    returned operands of `r` pass `regionCoB` and `regionFreshB` at `T` and the function name
+    `fn` against the printed body `body`, with the parts `d` of the reference. Let the
+    procedure table `PT`
     agree with the call environment `Ec`, hold summaries of their declared result kinds whose
     array positions and result lengths are those of `T` (`calleeAAT`, `calleeAOT`), and give
     each symbol of `T` a summary. Then the reference halts at `x86Isa.withProcs PT`, the
     printed body passes the checks `calleeBodyBT` at `T`, the entry facts of
     `renImage_entry_nil` hold, and every machine state whose words at the entry base of each
-    array parameter `A` are the array of `renOf d.ps A` at the end of the reference reads
-    back the source value of the result through `σ`. The rewriting onto common names is
-    `LprogCallCut.run_onCommonNamesT` at the common names `CalleeTab.common` of `T`. -/
+    array parameter `A` are the array of `renOf d.ps A` at the end of the reference, and
+    whose machine register of each observed general-purpose name without a frame word holds
+    the value of that name, reads back the source value of the result through `σ`. The
+    rewriting onto common names is `regionCommon_run` at the common names `CalleeTab.common`
+    of `T`. -/
 theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 r : Exported}
-    (hr : exportR Γ.length fn p Γ.length 0 = some r0) (ht : ∃ w m, t = .stackArr w m)
+    (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r) {body : Lcmd}
     {cert : List (String × String)}
-    (hg : regionCoB σ nm body t r.code r.res cert (some T) fn = true) {d : CoParts}
+    (hg : regionCoB σ nm body t r.code r.res cert (some T) fn = true)
+    (hfr : regionFreshB σ nm t T r.code r.res = true) {d : CoParts}
     (hd : regionCoParts σ nm body t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
     {Ec : CallEnv jasminDialect} {PT : ProcTable} (hT : ProcsAgree Ec PT)
     (hk : ∀ f pr, PT f = some pr → pr.Kinded)
@@ -1168,12 +1361,12 @@ theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : Strin
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
   simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg
   rw [hd] at hg
-  obtain ⟨⟨⟨⟨⟨⟨-, hcs⟩, hfresh⟩, hcls0⟩, hco⟩, hfix⟩,
-    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcb, hce⟩, hren⟩, hobs⟩, -⟩, hres⟩, hmg⟩, hnop⟩, hsite⟩, -⟩, himg⟩⟩ := hg
+  obtain ⟨⟨⟨⟨⟨⟨-, hcs⟩, -⟩, hcls0⟩, hco⟩, hfix⟩,
+    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcb, hce⟩, hren⟩, hobs⟩, hret⟩, hres⟩, hmg⟩, hnop⟩, hsite⟩, -⟩, himg⟩⟩ := hg
   obtain ⟨codeC, hcode⟩ := Option.isSome_iff_exists.mp hcs
   have hcc : calleeCodeT (some T) r.code = codeC := by
     simp only [calleeCodeT, hcode, Option.getD_some]
-  rw [hcc] at hd hcls0 hco hfix hren hobs hres
+  rw [hcc] at hd hcls0 hco hfix hren hobs hret hres
   have hcells : d.cells = [] := List.isEmpty_iff.mp hce
   have hcellOuts : d.cellOuts = [] := by
     have h1 : d.cellOuts = d.cells.flatMap fun p =>
@@ -1218,21 +1411,14 @@ theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : Strin
     simpa using h1.symm
   have hdaa : d.aa = calleeAAT (some T) := by rw [← hd]; rfl
   have hdao : d.ao = calleeAOT (some T) := by rw [← hd]; rfl
-  -- The run of the exported code with the result copy.
+  have houts : d.outs = (regionRet σ nm t r.res).toList.map Prod.snd := by rw [← hd]; rfl
+  -- The run of the exported code on the common names of the table, with the result copy.
   have hres0 : r0.res = r.res := by rw [← hw]; simp
-  obtain ⟨k0, tv, t0, _, hrunV, hag, -, harrO, hnone, -⟩ := regionVirt_run_procs σ nm fn
-    hp hr ex (regionRet σ nm t r.res) E (unren d.ps) (fun j hj => (RF.unr j hj).1) sa V hV hT
-    hcl fuel v hv
-  rw [hw] at hrunV
-  rw [hres0] at hag
   have h0 : (entryV σ (frameE body sa) sa (unren d.ps)).lpc = 0 := rfl
-  -- The rewriting onto the common names of the callee.
-  have hB : LprogCallCut.commonCallsT? T.common (regionCoCode σ nm t r.code r.res)
-      = some (regionCoCode σ nm t codeC r.res) := by
-    simp only [regionCoCode, commonCallsT?_append, hcode, commonCallsT?_movesOf,
-      Option.bind_some, Option.map_some]
-  obtain ⟨f1, t1, hrun1, hrel1⟩ := LprogCallCut.run_onCommonNamesT hTab hnames hB hfresh h0
-    hrunV
+  obtain ⟨f1, t1, t0, t1v, hrun1, hag, hlvm, harrO, harr1, -, hmv⟩ := regionCommon_run σ nm fn
+    hp hr ex hw hcode hfr hTab hnames E (unren d.ps) (fun j hj => (RF.unr j hj).1) sa V hV hT
+    hcl fuel v hv
+  rw [hres0] at hag
   -- The copies of the parameter registers in front.
   have hclsC : ∀ i ∈ regionCoCode σ nm t codeC r.res, CtlOK i := fun i hi =>
     (clsB_ctl_cond (Bool.and_eq_true_iff.mp (List.all_eq_true.mp hcls0 i hi)).1
@@ -1242,7 +1428,7 @@ theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : Strin
     hcl fn (argBind σ nm) (regionCoCode σ nm t codeC r.res) hlopA hclsC _ _ false
     false h0 (argBind_entryV E.argF E.argG hSrc false) f1 t1 hrun1
   -- The coalesced and renamed reference.
-  obtain ⟨k1, s1, hrun3, harrs, -⟩ := regionRef_run_calls hle hcl E sa hSrc hclsC hco
+  obtain ⟨k1, s1, hrun3, harrs, hregs'⟩ := regionRef_run_calls hle hcl E sa hSrc hclsC hco
     (fun x hx => by simpa using List.all_eq_true.mp hfix x hx) RF _ t2 hrun2
   have hnopE : d.nop = selfNop d.pre.length
       (liveAt (tabAt d.liveM) (d.pre ++ d.merged).length) (d.pre ++ d.merged) := by
@@ -1333,7 +1519,7 @@ theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : Strin
     rw [List.contains_eq_mem, decide_eq_true_eq] at hy'
     rw [hrg2 y hy', hrg y hy]
   -- The multiplication fusion.
-  obtain ⟨kF, u, hu, hA2, -⟩ : ∃ (kF : Nat) (u : LstateMF),
+  obtain ⟨kF, u, hu, hA2, hY2⟩ : ∃ (kF : Nat) (u : LstateMF),
       (x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn d.ref) kF
         { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn },
           zf := false } = some u
@@ -1373,51 +1559,89 @@ theorem regionCo_bytes_tab {σ : AbiLayout} {nm : String → String} {fn : Strin
         · rw [← hY0 y hy]
           exact hag.reg y (by simpa [KeptN] using List.all_eq_true.mp hk2 y hy)
   -- The states before the reference: the copies in front and the common names.
-  obtain ⟨_, -, ht1⟩ := hrel1
-  have hArr : ∀ A w n, t2.prog.base.getArr A w n = tv.prog.base.getArr A w n := by
+  have hArr : ∀ A w n, t2.prog.base.getArr A w n = t0.prog.base.getArr A w n := by
     intro A w n
     unfold LstateM.getArr
-    rw [hsh2.base, ht1]
+    rw [hsh2.base, ← harr1]
+    rfl
+  have hLv : ∀ y, t2.prog.base.reg.lvm y = t1.prog.base.reg.lvm y := by
+    intro y
+    rw [hsh2.base]
     rfl
   obtain ⟨hsep, -, hacorr, hpc0, hbnd⟩ := renImage_entry_nil himg hU sa hreg fn []
   refine ⟨kF, u, hu, hcb, hsep,
     fun X => (renImage_entry_nil himg hU sa hreg fn X).2.1, hacorr,
-    hpc0, hbnd, fun sa' hcellsB _ => ?_⟩
-  obtain ⟨w, m, rfl⟩ := ht
-  obtain rfl : tv = t0 := hnone rfl
-  obtain ⟨op, hop, harr⟩ := hag.decodeArrM_single
-  replace harr := (getArr_of_larr_eq _ _
-    (harrO _ (by simp [regionWebsObs, hres0, hop]))).trans harr
-  have hmem : operandName op ∈ regionCoObs (.stackArr w m) r.res := by
-    simp [regionCoObs, hop]
-  have hN := List.all_eq_true.mp hobs _ hmem
-  rw [List.contains_eq_mem, decide_eq_true_eq] at hN
-  rw [hop] at hres
-  simp only [regionResultB, List.map] at hres
-  split at hres
-  · rename_i RA k' op' hσ hop'
-    obtain rfl := (List.cons.inj hop').1
-    simp only [Bool.and_eq_true, beq_iff_eq] at hres
-    obtain ⟨⟨⟨rfl, hk⟩, hA⟩, hslot⟩ := hres
-    obtain ⟨arr, harr', hw⟩ := hcellsB _ _ _ hslot
-    have hgo := (hA2 _ hmem 64 m).trans ((harrs _ hmem hN 64 m).trans (hArr _ 64 m))
-    rw [hop] at hgo
-    have h2 : tv.prog.base.getArr (operandName op) 64 m = some _ := harr
-    have harr2 : u.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
-        (regionCoCode σ nm (.stackArr 64 m) codeC [op]) (operandName op))) 64 m = some arr :=
-      harr'
-    rw [hgo, h2] at harr2
-    obtain rfl := Option.some.inj harr2
-    have hbase : abiBase (abiReg σ) sa
-        (chainAliasO (calleeOutsT (some T))
-          (regionCoCode σ nm (.stackArr 64 m) codeC [op]) (operandName op))
-          = sa.regs RA := by
-      have hA' : abiReg σ (chainAliasO (calleeOutsT (some T))
-          (regionCoCode σ nm (.stackArr 64 m) codeC [op]) (operandName op)) = some RA := hA
-      simp only [abiBase, hA']
-    exact resultOf_words (σ := σ) (sa' := sa') (by rw [hσ, hk])
-      fun j hj => by rw [← hbase]; exact hw j hj
-  · cases hres
+    hpc0, hbnd, fun sa' hcellsB hregsB => ?_⟩
+  cases t with
+  | stackArr w m =>
+      obtain ⟨op, hop, harr⟩ := hag.decodeArrM_single
+      replace harr := (getArr_of_larr_eq _ _
+        (harrO _ (by simp [regionWebsObs, hres0, hop]))).trans harr
+      have hmem : operandName op ∈ regionCoObs (.stackArr w m) r.res := by
+        simp [regionCoObs, hop]
+      have hN := List.all_eq_true.mp hobs _ hmem
+      rw [List.contains_eq_mem, decide_eq_true_eq] at hN
+      rw [hop] at hres
+      simp only [regionResultB, List.map] at hres
+      split at hres
+      · rename_i RA k' op' hσ hop'
+        obtain rfl := (List.cons.inj hop').1
+        simp only [Bool.and_eq_true, beq_iff_eq] at hres
+        obtain ⟨⟨⟨rfl, hk⟩, hA⟩, hslot⟩ := hres
+        obtain ⟨arr, harr', hw⟩ := hcellsB _ _ _ hslot
+        have hgo := (hA2 _ hmem 64 m).trans ((harrs _ hmem hN 64 m).trans (hArr _ 64 m))
+        rw [hop] at hgo
+        have h2 : t0.prog.base.getArr (operandName op) 64 m = some _ := harr
+        have harr2 : u.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
+            (regionCoCode σ nm (.stackArr 64 m) codeC [op]) (operandName op))) 64 m
+              = some arr :=
+          harr'
+        rw [hgo, h2] at harr2
+        obtain rfl := Option.some.inj harr2
+        have hbase : abiBase (abiReg σ) sa
+            (chainAliasO (calleeOutsT (some T))
+              (regionCoCode σ nm (.stackArr 64 m) codeC [op]) (operandName op))
+              = sa.regs RA := by
+          have hA' : abiReg σ (chainAliasO (calleeOutsT (some T))
+              (regionCoCode σ nm (.stackArr 64 m) codeC [op]) (operandName op)) = some RA := hA
+          simp only [abiBase, hA']
+        exact resultOf_words (σ := σ) (sa' := sa') (by rw [hσ, hk])
+          fun j hj => by rw [← hbase]; exact hw j hj
+      · cases hres
+  | reg w =>
+      obtain ⟨op, hop, hval⟩ := hag.getW_single
+      replace hval := (show t0.prog.base.reg.getW (operandName op) w
+          = t1v.prog.base.reg.getW (operandName op) w by
+        unfold LstateN.getW
+        rw [hlvm]).trans hval
+      rw [hop] at hres
+      simp only [regionResultB, List.map] at hres
+      split at hres
+      · rename_i RA op' hσ hop'
+        simp only [Bool.and_eq_true, beq_iff_eq] at hres
+        obtain ⟨⟨⟨rfl, hgp⟩, hph⟩, hfrm⟩ := hres
+        have hret' : regionRet σ nm (JasminTy.reg 64) r.res
+            = some (operandName op, nm RA) := by
+          simp only [regionRet, hσ, hop]
+        rw [hret'] at hret
+        simp only [Option.toList_some, List.all_cons, List.all_nil, Bool.and_true,
+          Bool.and_eq_true, beq_iff_eq, List.contains_eq_mem, decide_eq_true_eq] at hret
+        have houtR : nm RA ∈ d.outs := by
+          rw [houts, hret']
+          simp
+        have hlvRA : u.prog.base.reg.lvm (nm RA) = t0.prog.base.reg.lvm (operandName op) := by
+          have h3 := hregs' (nm RA) hret.1
+          rw [hret.2] at h3
+          rw [hY2 _ houtR, h3, hLv, hmv _ _ hret']
+        have hR := hregsB (nm RA) houtR hgp hfrm
+        unfold LstateN.getW at hR hval
+        rw [hlvRA, hval, hph] at hR
+        unfold AbiLayout.ResultOf
+        rw [hσ]
+        simp only [Haxc.ResultKind.read, ← Option.some.inj hR]
+        rfl
+      · cases hres
+  | _ => simp [regionResultB] at hres
 
 end Calling
 

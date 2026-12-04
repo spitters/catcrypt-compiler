@@ -1440,7 +1440,8 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
       exact (hK c hcm).1.facts.2.2.2.1
     | none => exact LprogIsa.ProcSummary.kinded_of_retWord (hwo f pr (hnames f hl) hf).2
   obtain ⟨k, u, hu, hcb, hsep, hrelF, hacorr, hpc0, hbnd, hread⟩ :=
-    RegionLinkCompose.regionCo_bytes_tab (regionExportableB_sound hB) hr0 ⟨w, m, rfl⟩ hwb hg hd
+    RegionLinkCompose.regionCo_bytes_tab (regionExportableB_sound hB) hr0 hwb hg
+      (RegionLinkCompose.regionFreshB_of_regionCoB hg) hd
       hT hkd haa hao (fun f c hc => by rw [hTf f c hc]; rfl) sa V hV hreg fuel
       ((legalizeRegion_denoteAt Ec fuel p V).trans hv)
   -- The conjuncts of the gate.
