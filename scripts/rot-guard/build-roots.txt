@@ -419,6 +419,7 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
+CatCrypt.Crypto.SecureCompilation.Haxc.CTRegionsCallOut
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
 CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTDeclass
@@ -460,7 +461,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.RCReactiveLinkedDet
 CatCrypt.Crypto.SecureCompilation.Haxc.RCReactiveLinkedStateful
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionCalleeNames
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoIfFrame
-CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCodeCt
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionLprogComplete
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionLprogSplit
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgLoad
@@ -534,7 +534,7 @@ CatCrypt.Crypto.SecureCompilation.SecretIndexLinearScan
 CatCrypt.Crypto.SecureCompilation.SecureCompileChainDemo
 CatCrypt.Crypto.SecureCompilation.SepLogic.FootprintBridge
 CatCrypt.Crypto.SecureCompilation.SepLogic.Transfer
-CatCrypt.Crypto.SecureCompilation.SepLogic.VC.AddrM
+CatCrypt.Crypto.SecureCompilation.SepLogic.VC.Frame
 CatCrypt.Crypto.SecureCompilation.SipHashRoundGoldenPath
 CatCrypt.Crypto.SecureCompilation.SourceSecrecyTransfer
 CatCrypt.Crypto.SecureCompilation.Speck128GoldenPath
@@ -629,6 +629,8 @@ CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExportChaCha
 CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExportNtru
 CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExportSntrup
 CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportPhysAnd
+CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRegAllocLeak
+CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemFuseMulHiFast
 CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemGeneralFaithfulMem
 CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripAddmul
 CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripDivRem
@@ -784,6 +786,7 @@ CatCrypt.Crypto.SecureCompilation.Width32EmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.X86Backend.Aes128CtrVsimdEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AesEcbBlockObjectEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCheck.CheckKernels
+CatCrypt.Crypto.SecureCompilation.X86Backend.ArrWebsLeak
 CatCrypt.Crypto.SecureCompilation.X86Backend.Avx2YmmNttUnifiedEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.BackTranslation
 CatCrypt.Crypto.SecureCompilation.X86Backend.BaseReloadImage
@@ -795,6 +798,7 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Bls12381PairingMap
 CatCrypt.Crypto.SecureCompilation.X86Backend.Bn254Fp2AddSubKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.ButterflyBlockComEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeLeafKeep
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 CatCrypt.Crypto.SecureCompilation.X86Backend.CellStoreWindowImage
 CatCrypt.Crypto.SecureCompilation.X86Backend.Chacha4WayQrObjectEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.Chacha4WayTransposeObjectEmit
@@ -832,6 +836,7 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519ScalarmultCovered
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttButterflyProbe
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttLoopEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.FlagClassCmovLowering
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrEntry
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameFuelMemFCfg
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrontCTBridge
@@ -844,6 +849,8 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.HawkNttEmitMain
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxBaseGateKats
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckFrame
 CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckIsa
+CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
+CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrStore
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrWBack
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImgGateOfLegal
 CatCrypt.Crypto.SecureCompilation.X86Backend.ImpFrontWiden
