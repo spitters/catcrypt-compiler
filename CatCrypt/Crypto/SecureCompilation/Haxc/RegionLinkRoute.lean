@@ -77,6 +77,8 @@ states the runs of the bytes of `compileA` and the compiler theorems over them.
 * `CalleeKind.Top`, `outCallee_facts`, `regCallee_facts`, `wordCallee_arrArgs`,
   `CalleeKind.Top.facts`, `CalleeKind.Top.ok`: the top hypotheses of a callee of a kind, and
   the summary, the interface and the hypotheses of the calls of a symbol of a table they give.
+* `lsemFuelMemF_x86IsaK_lpc_eq`, `tabAt_liveRegTab_length`: a halting run of the image ends
+  at the end of its body, where the register liveness table holds the observed names.
 * `CalleeTab.eq_one_of_sublist`, `regionBack_correct_linked_multi`: the correctness of a
   calling body with a table of linked kernels, under the oracle of the callees and through the
   calls.
@@ -1310,6 +1312,71 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.CalleeTab.eq_one_of_sublis
   rw [h1]
   rfl
 
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop (singletonProgM) in
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem (LinstrRM) in
+/-- A halting run of the checked instruction set with procedure summaries on a one-function
+    program, from a state of that function at a position at or before the end of the body,
+    ends at the end of the body. -/
+theorem lsemFuelMemF_x86IsaK_lpc_eq {PT : ProcTable} {fn : String} {B : List LinstrRM} :
+    ∀ (fuel : Nat) {s t : LstateMF}, s.prog.lfn = fn → s.prog.base.reg.lpc ≤ B.length →
+      (X86Backend.CheckedIsaCall.x86IsaK.withProcs PT).lsemFuelMemF (singletonProgM fn B)
+        fuel s = some t → t.prog.base.reg.lpc = B.length := by
+  intro fuel s t hf hle h
+  refine (Ascent.IsaCall.lsemFuelMemF_atPc_length _ (fun i _ hi s u hu => ?_) fuel s t h hf
+    hle).2
+  cases hq : LprogIsa.procCall? PT i.fst with
+  | none =>
+    rw [LprogIsa.Isa.withProcs_step_of_none _ _ _ _ _ hq] at hu
+    have hu' := JasminLsemMemChecked.evalInstrPMemF_of_k hu
+    exact ⟨evalInstrPMemF_lfn hu',
+      Ascent.IsaCall.evalInstrPMemF_lpc_succ_of_not_ctl _ hi hu'⟩
+  | some q =>
+    simp only [LprogIsa.Isa.withProcs, hq] at hu
+    unfold LprogIsa.procStep at hu
+    split at hu
+    · obtain ⟨vs, -, hx⟩ := Option.bind_eq_some_iff.mp hu
+      obtain ⟨x, -, rfl⟩ := Option.map_eq_some_iff.mp hx
+      exact ⟨LprogIsa.lfn_retRes _ _ _, LprogIsa.lpc_retRes _ _ _⟩
+    · cases hu
+
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem (LinstrRM) in
+/-- The register liveness table `liveRegTab body outs` at the end of `body` is `outs`. -/
+theorem tabAt_liveRegTab_length (body : List LinstrRM) (outs : List String) :
+    tabAt (liveRegTab body outs) body.length = outs := by
+  have hfold : ∀ (f : Nat → Array (List String) → Array (List String)),
+      (∀ k A, k < body.length → (f k A).getD body.length [] = A.getD body.length []) →
+      ∀ (l : List Nat), (∀ k ∈ l, k < body.length) → ∀ A,
+        (l.foldr f A).getD body.length [] = A.getD body.length [] := by
+    intro f hf l
+    induction l with
+    | nil => intro _ A; rfl
+    | cons k l ih =>
+      intro hl A
+      rw [List.foldr_cons, hf k _ (hl k List.mem_cons_self),
+        ih (fun j hj => hl j (List.mem_cons_of_mem _ hj))]
+  have hpass : ∀ A : Array (List String),
+      (liveRegPass body A).getD body.length [] = A.getD body.length [] := by
+    intro A
+    unfold liveRegPass
+    refine hfold _ (fun k A hk => ?_) _ (fun k hk => List.mem_range.mp hk) A
+    split
+    · simp [Array.getD_eq_getD_getElem?, Nat.ne_of_lt hk]
+    · rfl
+  have hiter : ∀ (fuel : Nat) (A : Array (List String)),
+      (liveRegIter body fuel A).getD body.length [] = A.getD body.length [] := by
+    intro fuel
+    induction fuel with
+    | zero => intro A; rfl
+    | succ n ih =>
+      intro A
+      simp only [liveRegIter]
+      split
+      · rfl
+      · rw [ih, hpass]
+  unfold tabAt liveRegTab
+  rw [hiter]
+  simp [Array.getD_eq_getD_getElem?]
+
 /-- **Correctness of a calling body with a table of linked kernels.** For a result
     `(P, bytes)` of `regionBack σ a p linked` on a program `p` with a `call`, the back half
     finds a nonempty table `T` of linked functions (the table `regionCallee` finds at the export
@@ -1379,7 +1446,7 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
                 (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) 0 sa sa'
               ∧ σ.ResultOf sa sa' (denVal t
                 (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
-  obtain ⟨T, r0, hr0, hcT, hst, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
+  obtain ⟨T, r0, hr0, hcT, -, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
   have hnd : T.names.Nodup := by
     have hg' := hg
     simp only [regionCoB, Option.all, Bool.and_eq_true] at hg'
@@ -1388,8 +1455,7 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
   refine ⟨T, ⟨r0, hr0, hcT⟩, regionCallee_sublist hcT, regionCallee_fns_ne_nil hcT, hnd,
     callsToAny_of_regionCallee hr0 hcT, (regionCoB_callee hg).2, ?_⟩
   intro kind X hK Ec PT hT hwo hTc sa V hV hreg fuel v hv
-  obtain ⟨w, m, rfl⟩ := hst
-  generalize hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res
+  generalize hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res
     cert (some T) = d
   -- The summaries of the procedure table at the symbols of the table and elsewhere.
   have hTf : ∀ f c, T.lookup f = some c → PT f = some (kind f).summary := by
@@ -1573,24 +1639,42 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
     obtain ⟨c, hc⟩ := hcall hb hbi
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     exact (hK c hcm).1.ok hsep hgateI hS hparB hcode hc (CalleeTab.frame_le hcm)
-  -- The end of the run: the words of the arrays of the slot map at their bases.
-  let Fin : LstateMF → AState → Prop := fun t sA => ∀ q A n,
+  -- The end of the run: the words of the arrays of the slot map at their bases, and the
+  -- machine register of each observed general-purpose name without a frame word that is
+  -- live at the position of the state.
+  let Fin : LstateMF → AState → Prop := fun t sA => (∀ q A n,
     slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps) q = some (A, n) →
       ∃ arr, t.prog.base.getArr A 64 n = some arr
         ∧ ∀ j (hj : j < n), read64 sA.mem
-          (cellAt (FrameSlotMap.baseRF σ sa d.ps b A) j) = arr ⟨j, hj⟩
+          (cellAt (FrameSlotMap.baseRF σ sa d.ps b A) j) = arr ⟨j, hj⟩)
+    ∧ ∀ y ∈ d.outs, y ∉ (deadTab (X86Backend.ImageAddrCall.callImg
+        (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+        (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) b)
+        d.outs).dead t.prog.base.reg.lpc → gpOk y = true →
+      (X86Backend.ImageAddrFrame.frameMark
+        (X86Backend.ImageAddrFrame.frameNames b) y).isNone = true →
+      t.prog.base.reg.getW y 64 = some (sA.regs (phys y))
   have hfin : ∀ t0 sa0 zf sA, X86Backend.ImageAddrSim.ImgRel
       (X86Backend.ImageAddrRoute.frameE b sa)
       (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
       (FrameSlotMap.baseRF σ sa d.ps b) b t0 sa0 zf →
       X86Backend.LprogBytesLinkReloc.FinLea (X86Backend.DecodePrintedCFG.frameRsp b sa)
         (X86Backend.LprogBytesDecode.Params.ofBody b).frame sa0 sA → Fin t0 sA := by
-    rintro t0 sa0 zf sA hrel ⟨sB, hcB, rfl⟩ q A n hq
-    obtain ⟨arr, h1, h2⟩ := hrel.cells q A n hq
-    refine ⟨arr, h1, fun j hj => ?_⟩
-    rw [(X86Backend.DecodePrinted.evalInstrA_leaFrame sB _).2,
-      ← X86Backend.DecodePrintedAddr.read64_eq_of_agree hcB.mem (hsep.red q A n j hq hj)]
-    exact h2 j hj
+    rintro t0 sa0 zf sA hrel ⟨sB, hcB, rfl⟩
+    refine ⟨fun q A n hq => ?_, fun y _ _ hgp hfm => ?_⟩
+    · obtain ⟨arr, h1, h2⟩ := hrel.cells q A n hq
+      refine ⟨arr, h1, fun j hj => ?_⟩
+      rw [(X86Backend.DecodePrinted.evalInstrA_leaFrame sB _).2,
+        ← X86Backend.DecodePrintedAddr.read64_eq_of_agree hcB.mem (hsep.red q A n j hq hj)]
+      exact h2 j hj
+    · have hl : t0.prog.base.reg.lvm y = sa0.reg.lvm y :=
+        hrel.regs y (X86Backend.ImageAddrRoute.frameE_none sa hfm)
+      have hne := (X86Backend.DecodePrinted.gpFacts hgp).physNe
+      rw [(X86Backend.DecodePrinted.evalInstrA_leaFrame sB _).1]
+      simp only [hne, ↓reduceIte]
+      rw [← hcB.regs y hgp]
+      unfold JasminLsemWidthN.LstateN.getW
+      rw [hl]
   have hFin : ∀ t1 t2 sA, X86Backend.ImageAddrCall.AgreeOffF
       ((deadTab (X86Backend.ImageAddrCall.callImg
         (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
@@ -1598,9 +1682,14 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
         d.outs).dead
         t1.prog.base.reg.lpc) t1 t2 →
       Fin t2 sA → Fin t1 sA := by
-    intro t1 t2 sA hag hF2 q A n hq
-    obtain ⟨arr, h1, h2⟩ := hF2 q A n hq
-    exact ⟨arr, by rw [X86Backend.ImageAddrSim.getArr_congr hag.arr]; exact h1, h2⟩
+    intro t1 t2 sA hag ⟨hF2, hR2⟩
+    refine ⟨fun q A n hq => ?_, fun y hy hnd hgp hfm => ?_⟩
+    · obtain ⟨arr, h1, h2⟩ := hF2 q A n hq
+      exact ⟨arr, by rw [X86Backend.ImageAddrSim.getArr_congr hag.arr]; exact h1, h2⟩
+    · have h2 := hR2 y hy (by rw [← hag.pc]; exact hnd) hgp hfm
+      unfold JasminLsemWidthN.LstateN.getW at h2 ⊢
+      rw [hag.regs y hnd]
+      exact h2
   have hbne : b ≠ [] := by
     intro hb
     simp [X86Backend.ImageAddrCallW.printedAddrCWB, hb] at hcls
@@ -1656,20 +1745,30 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
     rcases hq : prog with _ | ⟨x, xs⟩
     · rw [hq] at hp0; cases hp0
     · simp
-  -- The read-back of the result: the arrays of the slot map, no observed register.
-  have houts : d.outs = (regionRet σ exportReg (.stackArr w m) r.res).toList.map Prod.snd := by
-    rw [← hd]; rfl
-  have hR : ∀ sA, Fin t' sA → σ.ResultOf sa sA (denVal (.stackArr w m)
-      (Ctxt.Var.lookup (d := jasminDialect) (Γ := [.stackArr w m]) (t := .stackArr w m) .here
-        v)) := by
+  -- The read-back of the result: the arrays of the slot map and the observed registers, which
+  -- are live at the end of the image, the end of its body.
+  have hpcE : t'.prog.base.reg.lpc = (X86Backend.ImageAddrCall.callImg
+      (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+      (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b)
+      b).length :=
+    lsemFuelMemF_x86IsaK_lpc_eq (fn := a.fname) fuel' rfl (Nat.zero_le _) himgrun
+  have hliveE : ∀ y ∈ d.outs, y ∉ (deadTab (X86Backend.ImageAddrCall.callImg
+      (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps))
+      (siteFn T.lookup (slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)) b) b)
+      d.outs).dead t'.prog.base.reg.lpc := by
+    intro y hy
+    rw [hpcE]
+    simp [deadTab, tabAt_liveRegTab_length, hy]
+  have hR : ∀ sA, Fin t' sA → σ.ResultOf sa sA (denVal t
+      (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
     intro sA hfinal
-    refine hread sA (fun q A n hq => ?_) (fun y hy => ?_)
+    refine hread sA (fun q A n hq => ?_) (fun y hy hgp hfm => ?_)
     · have hqR : FrameSlotMap.slotArrR σ exportReg b q = some (A, n) :=
         slotArrR_of_slotArrOf hq
       have hq' : slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps) q
           = some (renOf d.ps A, n) := by
         simp [slotRen, hqR]
-      obtain ⟨arr, h1, h2⟩ := hfinal q _ n hq'
+      obtain ⟨arr, h1, h2⟩ := hfinal.1 q _ n hq'
       refine ⟨arr, ?_, fun j hj => ?_⟩
       · rw [X86Backend.ImageAddrSim.getArr_congr hobs.2.1.symm]
         exact h1
@@ -1677,8 +1776,10 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
         simp only [FrameSlotMap.baseRF, hun q A n hqR,
           (S1 q A n hqR (X86Backend.ImageAddrRoute.slotArrOf_not_fa q A n hq)).2.2] at h2'
         exact h2'
-    · rw [houts] at hy
-      simp [regionRet] at hy
+    · have h1 := hfinal.2 y hy (hliveE y hy) hgp hfm
+      unfold JasminLsemWidthN.LstateN.getW at h1 ⊢
+      rw [← hobs.1 y hy]
+      exact h1
   refine ⟨prog, ⟨b, hbs, hcls, hprog⟩, ⟨sO, .go ?_ hhaltO, hR sO hfinalO⟩,
     fun q hdecq hnoc hXq => ?_⟩
   · simp only [X86Backend.RInstrSemantics.step, hp0]
