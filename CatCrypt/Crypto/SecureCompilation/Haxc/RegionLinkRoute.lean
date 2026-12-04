@@ -130,6 +130,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotRen slotAr
   slotArrOf_some)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCells (cellBody cellMove
   cellBody_getElem?)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateOkB)
 
 /-! ## 1. The cell body of a calling body with no cell array -/
 
@@ -396,7 +397,7 @@ theorem regionBack_spec_linked {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasmin
           split at h
           · rename_i P0 cert hP
             obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
-            rw [Bool.and_eq_true] at hg
+            simp only [regionGateOkB, Bool.true_and, Bool.and_eq_true] at hg
             exact ⟨regionCallee_some_stackArr hc, hB, r, _, b, cert, hr, rfl, hbs, hg.1, P0, hP⟩
           · cases h
       · cases h
@@ -566,7 +567,7 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
           split at h
           · rename_i P0 cert hP
             obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
-            rw [Bool.and_eq_true] at hg
+            simp only [regionGateOkB, Bool.true_and, Bool.and_eq_true] at hg
             exact ⟨T, r, hr, hc, regionCallee_some_stackArr hc, hB, _, b, cert, rfl, hbs, hg.1,
               hg.2, P0, hP⟩
           · cases h

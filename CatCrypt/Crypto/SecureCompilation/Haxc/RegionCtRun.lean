@@ -5,13 +5,13 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionGate
 
 /-!
 # Constant time of the gate at a code given by its virtual body
 
-The constant-time theorem of the gate `regionCtB`, `regionWide_bytes_ct_of_regionExp`, reads
-of the exported code `r` of `RegionExp` only one fact: the virtual body
+The constant-time theorem of the gate `regionCtB` at an exported code `r` of `RegionExp`,
+`regionWide_bytes_ct_of_regionExp`, reads of `r` only one fact: the virtual body
 `argBind σ nm ++ regionCoCodeN σ nm t r.code r.res` is constant time on the traced flag machine
 between the entry states of `RegionVirtPub`, and has a terminating traced run from each of
 them, at every frame map and every map of array names that fixes the argument names. This
@@ -20,7 +20,7 @@ states the theorems of the gate from the fused code to the decoded bytes under i
 (`regionFused_memFCT_of_virtCT`, `regionRef_memFCT_of_virtCT`, `regionImgPub_tvPub_of_virtCT`,
 `regionImage_memFCT_of_virtCT`, `regionWide_bytes_ct_of_virtCT`), proves `RegionVirtCT` at an
 exported code (`regionVirtCT_of_regionExp`), and derives the theorem at an exported code from
-them (`regionWide_bytes_ct_of_regionExp'`).
+them (`regionWide_bytes_ct_of_regionExp`).
 
 ## Main definitions
 
@@ -32,6 +32,8 @@ them (`regionWide_bytes_ct_of_regionExp'`).
 * `regionVirtCT_of_regionExp`: an exported code of `RegionExp` satisfies `RegionVirtCT`.
 * `regionWide_bytes_ct_of_virtCT`: the decoded bytes of a body that passes the gate and the
   event check at a code with `RegionVirtCT` are constant-time.
+* `regionWide_bytes_ct_of_regionExp`: the same at an exported code of `RegionExp` that passes
+  `RegionWebsLeak`.
 -/
 
 @[expose] public section
@@ -746,11 +748,15 @@ theorem regionWide_bytes_ct_of_virtCT {σ : AbiLayout}
       (by simpa only [ARun, X86Backend.DecodePrintedAddrLeak.runALeak_congr hfr] using h₂))
     ok ok u₁ u₂ sa₁' sa₂' hb₁ hb₂
 
-/-- **Constant time of the decoded bytes at an exported code**, the statement of
-    `regionWide_bytes_ct_of_regionExp`: `regionWide_bytes_ct_of_virtCT` at the code and the
+/-- **Constant time of the decoded bytes at an exported code**: for a program of
+    `RegionExportable` without a `call`, constant time at the source events, with an exported
+    code `r` of `RegionExp` that passes `RegionWebsLeak`, and a printed body that passes
+    `regionCoB`, the event check `regionLeakB`, the printed class `printedAddrWB` and the image
+    gate `imgGateCW` at `r`, the decoded bytes of the body are constant time between the
+    states of `RegionBytePub`. It is `regionWide_bytes_ct_of_virtCT` at the code and the
     returned operands of `r`, whose virtual body satisfies `RegionVirtCT` by
     `regionVirtCT_of_regionExp`. -/
-theorem regionWide_bytes_ct_of_regionExp' (Pj : JLeakParams) {σ : AbiLayout}
+theorem regionWide_bytes_ct_of_regionExp (Pj : JLeakParams) {σ : AbiLayout}
     {nm : String → String} (fn : String) (fuel : Nat)
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) (hc : p.callFree = true) {L : Labels Γ} {Pre : AState → Prop}

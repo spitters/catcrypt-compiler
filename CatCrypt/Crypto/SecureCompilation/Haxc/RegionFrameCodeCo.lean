@@ -11,7 +11,8 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun
 /-!
 # The byte theorem of a region export with the gate at the frame renaming
 
-`regionCo_bytes_of_frame` is the statement of `regionCo_bytes_of_regionExp` with the gate
+`regionCo_bytes_of_frame` is the statement of `RegionCoRefRun.regionCo_bytes_of_regionExp`
+with the gate
 `regionCoB` taken at the web code and the returned operands under the frame renaming of the
 allocation (`regionFrameCode`, `regionFrameRes`) and the side conditions `regionFrameOkB`.
 The run of the virtual body at the renamed code and operands (`regionVirtRun_frame`) is the
@@ -559,8 +560,10 @@ theorem regionVirtRun_gateExp {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminD
     exact regionVirtRun_frame hp hr (regionFrameOkB_spec hok hnil) sa V hV fuel hv
 
 /-- **A region export on the decoded bytes through the reference of the gate at the frame
-    renaming, with the virtual run**: the statement of `regionCo_bytes_of_regionExp_virt` with
-    the gate `regionCoB` at the code and the operands of the export the gate checks
+    renaming, with the virtual run**: the statement of
+    `RegionCoRefRun.regionCo_bytes_of_regionExp`, with the run of the virtual body behind the
+    final state (`RegionVirtCells`), with the gate `regionCoB` at the code and the operands of
+    the export the gate checks
     (`regionGateExp`), under the side conditions `regionFrameOkB`; from
     `regionCo_bytes_run_virt` and `regionVirtRun_gateExp`. -/
 theorem regionCo_bytes_of_frame_virt {σ : AbiLayout} {a : AbiNames}
@@ -596,7 +599,8 @@ theorem regionCo_bytes_of_frame_virt {σ : AbiLayout} {a : AbiNames}
   regionCo_bytes_run_virt hg sa hreg (regionVirtRun_gateExp hp hr hok sa V hV fuel hv)
 
 /-- **A region export on the decoded bytes through the reference of the gate at the frame
-    renaming**: the statement of `regionCo_bytes_of_regionExp` with the gate `regionCoB` at
+    renaming**: the statement of `RegionCoRefRun.regionCo_bytes_of_regionExp` with the gate
+    `regionCoB` at
     the code and the operands of the export the gate checks (`regionGateExp`), under the side
     conditions `regionFrameOkB`; `regionCo_bytes_of_frame_virt` without the virtual run. -/
 theorem regionCo_bytes_of_frame {σ : AbiLayout} {a : AbiNames}

@@ -68,6 +68,8 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.FieldWideInline (wideTemplateOf)
 open CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontFields (ctx1 ctx2)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW (printedAddrWB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCidx (imgGateCW)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionGateOkB
+  regionFrameOkB regionFrameRoots)
 open CatCrypt.Crypto.Hax (HaxModule)
 open _root_.Hax (ImpExpr ImpType)
 open _root_.Hax.FieldTag (FieldMethod fieldHead fieldTag? fieldLimbs)
@@ -306,8 +308,10 @@ theorem regionCoStage_eq_none_of_ne {σ : AbiLayout} {nm : String → String} {b
 /-- **The back half accepts when each of its stages does**: on a program `p` that passes
     `regionExportableB`, has no `call`, and whose narrow-word stages return `q`, when the
     legalised `q` passes `regionExportableB`, its export is `r0`, its allocation is `(P, cert)`,
-    the first printed body of `P` is `b`, the gated encoder accepts `b`, the gate names no
-    refusing stage and the constant-time gate passes, `compileRegion` returns a result. -/
+    the first printed body of `P` is `b`, the gated encoder accepts `b`, the side conditions
+    `regionFrameOkB` of the frame renaming of the webs of `r0` hold, and at the export the gate
+    checks (`regionGateExp`) the gate names no refusing stage and the constant-time gate passes,
+    `compileRegion` returns a result. -/
 theorem compileRegion_isSome_of_stages {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     {q : NFProg jasminDialect (Γ.map NarrowWords.wideTy) [NarrowWords.wideTy t]} {r0 : Exported}
@@ -320,20 +324,26 @@ theorem compileRegion_isSome_of_stages {σ : AbiLayout} {a : AbiNames} {Γ : Ctx
     (hP : regionLprogC a (legalizeRegion q) none (regionWebsEx σ exportReg) = some (P, cert))
     (hb : firstBody (regionPrinted P) = some b)
     (hbs : (X86Backend.LprogBytes.encodeLfundefBytesChecked b).isSome = true)
+    (hok : regionFrameOkB σ a none (NarrowWords.wideTy t)
+      (regionWebsAt (regionWebsEx σ exportReg) none r0) = true)
     (hco : regionCoStage σ exportReg b (NarrowWords.wideTy t)
-      (regionWebsAt (regionWebsEx σ exportReg) none r0).code
-      (regionWebsAt (regionWebsEx σ exportReg) none r0).res cert none a.fname = none)
+      (regionGateExp a none (NarrowWords.wideTy t)
+        (regionWebsAt (regionWebsEx σ exportReg) none r0)).code
+      (regionGateExp a none (NarrowWords.wideTy t)
+        (regionWebsAt (regionWebsEx σ exportReg) none r0)).res cert none a.fname = none)
     (hct : regionCtB σ exportReg b (NarrowWords.wideTy t)
-      (regionWebsAt (regionWebsEx σ exportReg) none r0).code
-      (regionWebsAt (regionWebsEx σ exportReg) none r0).res cert = true) :
+      (regionGateExp a none (NarrowWords.wideTy t)
+        (regionWebsAt (regionWebsEx σ exportReg) none r0)).code
+      (regionGateExp a none (NarrowWords.wideTy t)
+        (regionWebsAt (regionWebsEx σ exportReg) none r0)).res cert = true) :
     (compileRegion σ a p).isSome = true := by
   have hcq : q.callFree = true := (NarrowWords.callFree_narrowPrep hq).trans hcf
   obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp hbs
   unfold compileRegion regionBack
   simp only [hE, hq, hL, hr0, ite_true, Option.bind_some,
     regionCallee_of_callFree (legalizeRegion_callFree hcq), hP, regionEncode, hb,
-    calleeBytes_none, hbs, regionCoB_of_regionCoStage_eq_none hco, calleeCtB, hct,
-    Bool.and_self, Option.isSome_some]
+    calleeBytes_none, hbs, regionGateOkB, hok, regionCoB_of_regionCoStage_eq_none hco,
+    calleeCtB, hct, Bool.and_self, Option.isSome_some]
 
 /-! ## 3. The front stages on the field domain -/
 
@@ -460,6 +470,14 @@ structure FieldDomStages : Prop where
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     (X86Backend.LprogBytes.encodeLfundefBytesChecked b).isSome = true
+  /-- The frame roots: the allocation of the webs of the export has no frame root
+      (`regionFrameRoots`), so the export the gate checks is the webs
+      (`regionGateExp_of_roots_nil`) and the side conditions of the frame renaming hold
+      (`regionFrameOkB_of_roots_nil`). Not proved. -/
+  frameRoots {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
+    {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
+    (hB : FieldBody e σ fname b t r cert) :
+    regionFrameRoots (nfAbiNames fname σ) none [t] r = []
   /-- The class check `coClass`: the code with the result copies is in the class `clsB` and free of
       `mulx`. Proved by row R3, from `regionCoStage_ne_coClass`. -/
   coClass {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
@@ -635,8 +653,9 @@ end Gate
     pipeline order: the entry step (`fieldDom_compileA_eq`), the translation, chain and export
     tests of the front, the narrow-word preparation (`NarrowWords.narrowPrep_of_exportable`),
     the legalised gate, the export, the empty callee table, the allocation, the first printed
-    body, the encoder, the gate (`fieldDom_regionCoStage`) and the constant-time gate
-    (`fieldDom_regionCtB`), assembled by `compileRegion_isSome_of_stages`. -/
+    body, the encoder, the frame roots (none, so the export the gate checks is the webs), the
+    gate (`fieldDom_regionCoStage`) and the constant-time gate (`fieldDom_regionCtB`),
+    assembled by `compileRegion_isSome_of_stages`. -/
 theorem compileA_isSome_of_fieldDom (S : FieldDomStages) {e : _root_.Hax.TExpr}
     {σ : AbiLayout} (fname : String)
     (h : fieldDomB' e σ = true) : (compileA e σ fname).isSome = true := by
@@ -656,8 +675,12 @@ theorem compileA_isSome_of_fieldDom (S : FieldDomStages) {e : _root_.Hax.TExpr}
   have hB : FieldBody e σ fname b (NarrowWords.wideTy t0)
       (regionWebsAt (regionWebsEx σ exportReg) none r0) cert :=
     ⟨t0, q, q', r0, P, hq, hq', hr0, rfl, hP, hb, rfl⟩
+  have hfr := S.frameRoots h hB
+  have hco := fieldDom_regionCoStage S h hB
+  have hct := fieldDom_regionCtB S h hB
+  rw [← RegionFrameCode.regionGateExp_of_roots_nil hfr] at hco hct
   exact compileRegion_isSome_of_stages hE (S.callFree h hq) hq' hL hr0 hP hb
-    (S.encode h hB) (fieldDom_regionCoStage S h hB) (fieldDom_regionCtB S h hB)
+    (S.encode h hB) (RegionFrameCode.regionFrameOkB_of_roots_nil σ hfr) hco hct
 
 /-! ## 6. The field rows of `LeanFrontFields` -/
 

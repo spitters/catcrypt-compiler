@@ -664,14 +664,18 @@ theorem redLayout_frame_fit {σ : AbiLayout} {F : Nat} {wins : List (String × I
   rw [Int.neg_neg, Int.toNat_natCast, Nat.max_self]
   exact h
 
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionGateOkB
+  regionFrameOkB)
+
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
   (exportR regionExportableB) in
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionArrKeep (roKeepB) in
 /-- **The stages `regionBack` at the frame of the code**, in one pass: the stages of
-    `regionBack` without linked functions, the webs of the export among them, up to the first body `b` of
-    the printed program, whose stages do
-    not read the stack words of the layout; then, at the layout `redLayout σ (frameSize b)`,
-    the gated encoder, the gate of `regionBack` and the read-only check `roKeepB` of
+    `regionBack` without linked functions, the export the gate checks among them
+    (`regionGateExp`, the webs of the export at the frame renaming), up to the first body
+    `b` of the printed program, whose stages do not read the stack words of the layout; then,
+    at the layout `redLayout σ (frameSize b)`, the gated encoder, the gate of `regionBack`
+    with its side conditions `regionFrameOkB` and the read-only check `roKeepB` of
     `regionROB`. The frame size, the printed program, the bytes and the read-only flag, or
     `none` when a stage declines or the gate refuses. -/
 def frameBack (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
@@ -682,15 +686,17 @@ def frameBack (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : Jas
     | some r0 =>
         match regionCallee [] (legalizeRegion p) r0.code with
         | some _ =>
-            let r := regionWebsAt (regionWebsEx σ exportReg) none r0
+            let w := regionWebsAt (regionWebsEx σ exportReg) none r0
+            let r := regionGateExp a none t w
             match regionLprogC a (legalizeRegion p) none (regionWebsEx σ exportReg) with
             | some (P, cert) =>
                 match firstBody (regionPrinted P) with
                 | some b =>
                     match X86Backend.LprogBytes.encodeLfundefBytesChecked b with
                     | some bs =>
-                        if regionCoB (redLayout σ (frameSize b)) exportReg b t r.code r.res cert
-                              none a.fname
+                        if regionFrameOkB (redLayout σ (frameSize b)) a none t w
+                            && regionCoB (redLayout σ (frameSize b)) exportReg b t r.code r.res
+                              cert none a.fname
                             && regionCtB (redLayout σ (frameSize b)) exportReg b t r.code r.res
                               cert then
                           let q := regionCoParts (redLayout σ (frameSize b)) exportReg b t r.code
@@ -737,7 +743,7 @@ theorem frameBack_spec {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
                 constructor
                 · unfold regionBack regionEncode
                   rw [ite_eq_left hB]
-                  simp only [hr, hc, hw, hP, hb, calleeBytes_none, hbs,
+                  simp only [hr, hc, hw, hP, hb, calleeBytes_none, hbs, regionGateOkB,
                     calleeCtB_none, hg, ite_true]
                 · unfold regionROB
                   rw [hr, Option.map_some, hw, hP]

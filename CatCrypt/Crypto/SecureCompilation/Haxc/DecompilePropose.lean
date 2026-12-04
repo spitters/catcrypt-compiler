@@ -115,6 +115,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (DInstr decod
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes
   (encodeLinstrR encodeLfundefBytesChecked jccOpcode spillQsaveOff)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin (JInstr JOperand)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionFrameOkB)
 
 /-- The sixteen general-purpose registers under their export names. -/
 def gpNames : List String :=
@@ -649,29 +650,32 @@ def proposeCand (σ : AbiLayout) (_fn : String) (Γ : Ctxt jasminDialect) (t : J
 
 /-- The conjuncts of `decompileB` on a candidate, each with its name, in the order of the
     check. -/
-def candConjuncts (σ : AbiLayout) (fn : String) {Γ : Ctxt jasminDialect} {t : JasminTy}
+def candConjuncts (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (c : DecompCand Γ t) (bytes : List (BitVec 8)) : List (String × Bool) :=
-  let r := (exportR Γ.length fn c.p Γ.length 0).map
+  let w := (exportR Γ.length a.fname c.p Γ.length 0).map
     (regionWebsAt (regionWebsEx σ exportReg) none)
+  let r := w.map (regionGateExp a none t)
   [("regionExportableB", regionExportableB c.p), ("callFree", c.p.callFree),
    ("exportR", r.isSome),
    ("regionCoB", match r with
       | some r => regionCoB σ exportReg c.body t r.code r.res c.cert | none => false),
    ("regionCtB", match r with
       | some r => regionCtB σ exportReg c.body t r.code r.res c.cert | none => false),
+   ("regionFrameOkB", match w with
+      | some w => regionFrameOkB σ a none t w | none => false),
    ("encodeLfundefBytesChecked", decide (encodeLfundefBytesChecked c.body = some bytes))]
 
 /-- **The check of the proposer's candidate**: `accept` when `decompileB` accepts the
     candidate of `proposeCand`, otherwise the failing step of the proposer or the first
     conjunct of `decompileB` that refuses. -/
-def checkCand (σ : AbiLayout) (fn : String) (Γ : Ctxt jasminDialect) (t : JasminTy)
+def checkCand (σ : AbiLayout) (a : AbiNames) (Γ : Ctxt jasminDialect) (t : JasminTy)
     (bytes : List (BitVec 8)) : String :=
-  match proposeCand σ fn Γ t bytes with
+  match proposeCand σ a.fname Γ t bytes with
   | .error e => "propose: " ++ e
   | .ok c =>
-      if decompileB σ fn c bytes then "accept"
+      if decompileB σ a c bytes then "accept"
       else
-        match (candConjuncts σ fn c bytes).find? (fun q => !q.2) with
+        match (candConjuncts σ a c bytes).find? (fun q => !q.2) with
         | some q => "refused at " ++ q.1
         | none => "refused"
 

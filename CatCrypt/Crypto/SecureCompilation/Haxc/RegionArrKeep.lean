@@ -77,6 +77,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics (Halts)
 open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState AMem read64 write64 InRange8)
 open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (Loc wordsLocs frameWords regionWords)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionFrameOkB)
 
 /-! ## 1. A run that writes no array of a name keeps it -/
 
@@ -476,12 +477,13 @@ theorem renImage_bytes_ro {σ : AbiLayout} {nm : String → String}
 
 /-- **The read-only check of the back half**: `roKeepB` at the pairs, the cell arrays and
     the reference of the parts `regionCoParts` that the gate of `regionBack` computes from
-    the webs of the export of the legalised program, the first body of the printed program of its
-    allocation and the allocation certificate; `false` when a stage declines. -/
+    the export the gate checks (`regionGateExp`, the webs of the export of the legalised
+    program at the frame renaming), the first body of the printed program of its allocation
+    and the allocation certificate; `false` when a stage declines. -/
 def regionROB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (p : NFProg jasminDialect Γ [t]) : Bool :=
   match (exportR Γ.length a.fname (legalizeRegion p) Γ.length 0).map
-        (regionWebsAt (regionWebsEx σ exportReg) none),
+        (fun r0 => regionGateExp a none t (regionWebsAt (regionWebsEx σ exportReg) none r0)),
       regionLprogC a (legalizeRegion p) none (regionWebsEx σ exportReg) with
   | some r, some (P, cert) =>
       match firstBody (regionPrinted P) with
@@ -495,19 +497,20 @@ def regionROB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : Jas
   | _, _ => false
 
 /-- **The facts of `regionBack_spec` with the read-only check.** A result of
-    `regionBack σ a p` on a program that passes `regionROB` has the export, its webs, the
-    printed body, the certificate and the checks of `regionBack_spec`, and the parts of the
-    gate at that body pass `roKeepB`. -/
+    `regionBack σ a p` on a program that passes `regionROB` has the export, the export the
+    gate checks, the printed body, the certificate and the checks of `regionBack_spec`, and
+    the parts of the gate at that body pass `roKeepB`. -/
 theorem regionBack_spec_ro {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
     {bytes : List (BitVec 8)} (h : regionBack σ a p = some (P, bytes))
     (hro : regionROB σ a p = true) :
     regionExportableB (legalizeRegion p) = true ∧ ∃ r0 r b cert,
       exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-      ∧ r = regionWebsAt (regionWebsEx σ exportReg) none r0
+      ∧ r = regionGateExp a none t (regionWebsAt (regionWebsEx σ exportReg) none r0)
       ∧ X86Backend.LprogBytes.encodeLfundefBytesChecked b = some bytes
       ∧ regionCoB σ exportReg b t r.code r.res cert = true
       ∧ regionCtB σ exportReg b t r.code r.res cert = true
+      ∧ regionFrameOkB σ a none t (regionWebsAt (regionWebsEx σ exportReg) none r0) = true
       ∧ (∃ P0, regionLprogC a (legalizeRegion p) none (regionWebsEx σ exportReg)
         = some (P0, cert))
       ∧ roKeepB σ exportReg (regionCoParts σ exportReg b t r.code r.res cert).ps
@@ -534,13 +537,13 @@ theorem regionBack_spec_ro {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDial
               split at h
               · rename_i hg
                 obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-                rw [Bool.and_eq_true] at hg
+                simp only [Bool.and_eq_true] at hg
                 unfold regionROB at hro
                 rw [hr, Option.map_some, hP] at hro
                 simp only [hb] at hro
-                refine ⟨hB, r, _, b, cert, hr, rfl, hbs, ?_, hg.2, ⟨P0, hP⟩, hro⟩
+                refine ⟨hB, r, _, b, cert, hr, rfl, hbs, ?_, hg.2, hg.1.1, ⟨P0, hP⟩, hro⟩
                 rw [← regionCoB_none_fn σ exportReg b t _ _ cert a.fname]
-                exact hg.1
+                exact hg.1.2
               · cases h
             · cases h
           · cases h

@@ -32,7 +32,7 @@ public relation `σ.PubAgree`.
 * `regionPre`, `regionPost`, `regionSig`: the interface of a region-compiled callee.
 * `regionPre_bytes_ct`: the decoded block is constant time under `ctRegime` between
   publicly related entry states that satisfy `regionPre`, from the source constant time of
-  the program and `regionWide_bytes_ct`.
+  the program and `regionWide_bytes_ct_of_frame`.
 * `calleeSpec_of_regionBack`: the leaky run of the decoded block meets `regionSig`, from
   the keep check, `regionBack_correct` and `regionPre_bytes_ct`.
 * `LinkedFn.ofRegion`: the linked function of a region-compiled kernel, with the value-level
@@ -77,6 +77,7 @@ open CatCrypt.Crypto.SecureCompilation.CT (ConstantTimeRel)
 open CatCrypt.Crypto.SecureCompilation.VIR.ComLevelCheck (Labels)
 open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak (NFCT)
 open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLeakModel)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionWide_bytes_ct_of_frame)
 
 /-! ## 1. The interface of a region-compiled callee -/
 
@@ -124,10 +125,9 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes (encodeLfundefBytes
     that is constant time at the source events for labels `L` that agree with the public
     data of `σ`, at every fuel. Then the leaky runs of `q` under `ctRegime`, with no side
     condition on the steps, from entry states that agree on the public data of `σ` and
-    satisfy `regionPre σ p` have equal traces. The proof is `regionWide_bytes_ct_of_regionExp`
+    satisfy `regionPre σ p` have equal traces. The proof is `regionWide_bytes_ct_of_frame`
     at the webs of the export and the printed body of `regionBack_spec`, with the valuations of
-    both entry
-    states from the precondition. -/
+    both entry states from the precondition. -/
 theorem regionPre_bytes_ct {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog} {bytes : List (BitVec 8)}
     (h : regionBack σ a p = some (P, bytes)) (L : Labels Γ)
@@ -137,14 +137,14 @@ theorem regionPre_bytes_ct {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDial
       (fun s₁ s₂ => σ.PubAgree s₁ s₂ ∧ regionPre σ p s₁ ∧ regionPre σ p s₂)
       (fun s tr => ∃ s', RunL ctRegime (fun _ _ => True) q 0 s tr s') := by
   have hcf := callFree_of_regionBack h
-  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, hck, -⟩ := regionBack_spec h
+  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, hck, hok, -⟩ := regionBack_spec h
   obtain ⟨hlk, hprW, hgW⟩ := regionCtB_spec hck
   rw [encodeLfundefBytesChecked_eq hb] at hq
   rintro sa₁ sa₂ u₁ u₂ ⟨hag, ⟨h₁, V₁, fuel, v₁, hV₁, hv₁⟩, ⟨h₂, V₂, -, -, hV₂, -⟩⟩ hb₁ hb₂
-  exact regionWide_bytes_ct_of_regionExp JLeakParams.owned a.fname fuel
+  exact regionWide_bytes_ct_of_frame JLeakParams.owned a.fname fuel
     (regionExportableB_sound hB) (legalizeRegion_callFree hcf)
     (nfCT_restrict _ σ (fun _ => True) (nfct_legalizeRegion (fun _ => rfl) (hsrc fuel)))
-    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hco
+    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hok hco
     hlk hprW hgW (fun _ _ => True) hq
     sa₁ sa₂ u₁ u₂
     ⟨V₁, V₂, pubEqV_of_pubAgree hL hag hV₁ hV₂, hV₁, hV₂, h₁, h₂, trivial, trivial, hag.1,

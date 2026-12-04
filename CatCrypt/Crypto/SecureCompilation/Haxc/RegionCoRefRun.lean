@@ -5,22 +5,21 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionGate
 
 /-!
 # The byte theorems of the gate over a run of the virtual body
 
-The byte theorems `coRef_bytes_of_regionExp`, `coRef_bytes_copy_of_regionExp` and
-`regionCo_bytes_of_regionExp` read the exported code `r` of `RegionExp` only through a run of
-its virtual body from the entry state `entryV`. This file states that run as a property
+The byte theorems of the gate at an exported code `r` of `RegionExp` read `r` only through a
+run of its virtual body from the entry state `entryV`. This file states that run as a property
 `RegionVirtRun` of an arbitrary code and returned operands: from every entry state of the
 layout, the argument binding followed by the code with its result copies (`regionCoCode`)
 halts in a state that holds the result at the returned operands (`RegionRunOut`). The byte
 theorems hold at every code and operands that pass the gate and have such a run
 (`coRef_bytes_run`, `coRef_bytes_copy_run`, `regionCo_bytes_run`). An exported code of
-`RegionExp` has the run (`regionVirtRun_of_regionExp`), and the byte theorems of
-`RegionBackend` follow (`coRef_bytes_of_regionExp'`, `coRef_bytes_copy_of_regionExp'`,
-`regionCo_bytes_of_regionExp'`).
+`RegionExp` has the run (`regionVirtRun_of_regionExp`), and the byte theorems at an exported
+code follow (`coRef_bytes_of_regionExp`, `coRef_bytes_copy_of_regionExp`,
+`regionCo_bytes_of_regionExp`).
 
 ## Main definitions
 
@@ -33,6 +32,8 @@ theorems hold at every code and operands that pass the gate and have such a run
 * `coRef_bytes_run`, `coRef_bytes_copy_run`: the byte references of the gate over the run.
 * `regionCo_bytes_run`: the decoded bytes of a body that passes the gate and has the run halt
   with the result of the source program.
+* `coRef_bytes_of_regionExp`, `coRef_bytes_copy_of_regionExp`, `regionCo_bytes_of_regionExp`:
+  the same at an exported code of `RegionExp`.
 -/
 
 @[expose] public section
@@ -512,7 +513,8 @@ theorem coRef_bytes_run {σ : AbiLayout} {nm : String → String} {fn : String}
   | _ => simp [regionResultB] at hres
 
 /-- **A code on the decoded bytes through the reference of the gate, over the run of its
-    virtual body.** The statement of `regionCo_bytes_of_regionExp_virt` at a code `code` with
+    virtual body.** The statement of `regionCo_bytes_of_regionExp`, with the run of `B`
+    behind the final state (`RegionVirtCells`) at the parts of the gate, at a code `code` with
     returned operands `res` that pass `regionCoB`, with the run of the virtual body
     `RegionVirtRun` at the array result copy `regionCopy` in place of the exported code of
     `RegionExp`. -/
@@ -766,28 +768,190 @@ theorem regionCo_bytes_run {σ : AbiLayout} {nm : String → String} {fn : Strin
 
 /-! ## 3. The byte theorems of an exported code as corollaries -/
 
-/-- **`coRef_bytes_copy_of_regionExp` from the run**: the statement of
-    `coRef_bytes_copy_of_regionExp`, from `coRef_bytes_copy_run` and
+/-- **The byte reference of the gate at an array result copy.** Let `p` be region-exportable
+    with an exported code `r` of `RegionExp fn p (regionWebsEx σ nm) r`, and let its code and
+    returned operands, with the array result copy `cp = some (src, D, m)` of `regionCopy`,
+    pass the conjuncts of `regionCoB` at pairs `ps`, the virtual body `B` pass `renImageB`
+    against `body`, and every halting run of the renamed reference be matched by a halting
+    run of `B` (`hB`). From every entry state `sa` satisfying `σ.Regions`, at every valuation
+    `V` that `σ` reads off `sa` at which `p` denotes `v`, the decoded bytes of `body` halt on
+    the machine in a state from which `σ` reads back the source value of the result, with the
+    stack register, the memory and the run of the address machine of `renImage_bytes` and the
+    run of `B` behind the final state (`RegionVirtCells`): `coRef_bytes_copy_run` at the run
     `regionVirtRun_of_regionExp`. -/
-theorem coRef_bytes_copy_of_regionExp' : type_of% @coRef_bytes_copy_of_regionExp :=
-  fun {_ _ _ _ _ _} hp {_} hr {_ _ _ _ _ _} hcp {_ _ _} hcs hcl hco hfix hren hobs hres himg
-      houtC hB sa V hV hreg fuel {_} hv =>
-    coRef_bytes_copy_run hcp hcs hcl hco hfix hren hobs hres himg houtC hB sa hreg
-      (regionVirtRun_of_regionExp hp hr hcp sa V hV fuel hv)
+theorem coRef_bytes_copy_of_regionExp {σ : AbiLayout} {nm : String → String} {fn : String}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    (hp : RegionExportable p) {r : Exported}
+    (hr : RegionExp fn p (regionWebsEx σ nm) r) {body : Lcmd}
+    {ps : List (String × String)} {R : Slots} {outs : List String} {B : List LinstrRM}
+    {cp : Option (String × String × Nat)} (hcp : regionCopy σ nm t none r.code r.res = cp)
+    {src D : String} {m : Nat} (hcs : cp = some (src, D, m))
+    (hcl : (regionCoCode σ nm t r.code r.res cp).all (fun i => clsB i && mulxFree i) = true)
+    (hco : coCfgB (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp))
+      (regionCoCode σ nm t r.code r.res cp)
+      (liveArrCert (regionCoCode σ nm t r.code r.res cp) (regionCoObs t (regionOut cp r.res)))
+      (regionCoObs t (regionOut cp r.res)) = true)
+    (hfix : (liveArrCert (regionCoCode σ nm t r.code r.res cp)
+      (regionCoObs t (regionOut cp r.res)) 0).all
+      (fun x => regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) x == x) = true)
+    (hren : renB σ nm [] (regionCoBodyC σ nm t r.code r.res cp) ps = true)
+    (hobs : (regionCoObs t (regionOut cp r.res)).all (fun A =>
+      (loopNames (regionCoBodyC σ nm t r.code r.res cp)).contains
+        (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) = true)
+    (hres : regionResultB σ nm body t ((regionOut cp r.res).map fun op =>
+      .reg (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp)
+        (operandName op))) = true)
+    (himg : renImageB σ nm ps R outs body B = true)
+    (houtC : ∀ A ∈ regionCoObs t (regionOut cp r.res), ∀ p ∈ R,
+      p.1 = renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A) →
+      ∀ j, j < p.2 → memName p.1 (8 * j) ∈ outs)
+    (hB : ∀ (sa : AState), σ.Regions sa → ∀ (k : Nat) (s : LstateMF),
+      lsemFuelMemF (singletonProgM fn (argBind σ nm ++ movesOf ps
+          ++ (regionCoBodyC σ nm t r.code r.res cp).map (renRM (renOf ps)))) k
+        { prog := { base := entryV σ (frameE body sa) sa (unren ps), lfn := fn }, zf := false }
+          = some s →
+      ∃ (k' : Nat) (s' : LstateMF),
+        lsemFuelMemF (singletonProgM fn B) k'
+          { prog := { base := emptiedEntry σ ps R body sa, lfn := fn }, zf := false } = some s'
+        ∧ (∀ A ∈ regionCoObs t (regionOut cp r.res),
+          isArrB R (renOf ps
+            (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) = false →
+          ∀ w n, s'.prog.base.getArr
+              (renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) w n
+            = s.prog.base.getArr
+              (renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) w n)
+        ∧ (∀ A ∈ regionCoObs t (regionOut cp r.res), ∀ p ∈ R,
+          p.1 = renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A) →
+          ∃ arr : Fin p.2 → BitVec 64, s.prog.base.getArr p.1 64 p.2 = some arr
+            ∧ ∀ j (hj : j < p.2),
+              s'.prog.base.reg.lvm (memName p.1 (8 * j)) = ⟨64, arr ⟨j, hj⟩⟩)
+        ∧ ∀ y ∈ (regionRet σ nm t r.res).toList.map Prod.snd, isCellB R y = false →
+          s'.prog.base.reg.lvm y = s.prog.base.reg.lvm y)
+    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
+    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denote fuel V = some v) :
+    ∃ prog sa', decodeLprog (encodeLfundefBytes body) = some prog
+      ∧ Halts aMachine prog 0 sa sa'
+      ∧ σ.ResultOf sa sa' (denVal t
+          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v))
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x ∈ X86Backend.DecodedCT.calleeSaved, sa'.regs x = sa.regs x)
+      ∧ (∀ x, SepLogic.X86.Loc.mem x
+          ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+        (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+        sa'.mem x = sa.mem x)
+      ∧ RegionVirtCells σ nm ps R body B fn sa sa'
+      ∧ ∃ frame fuel s zf, runA frame body fuel (entryA σ sa) false = some (s, zf)
+        ∧ RunSafe frame body (AccessIn (layoutMem σ sa) frame body) fuel (entryA σ sa) false :=
+  coRef_bytes_copy_run hcp hcs hcl hco hfix hren hobs hres himg houtC hB sa hreg
+    (regionVirtRun_of_regionExp hp hr hcp sa V hV fuel hv)
 
-/-- **`coRef_bytes_of_regionExp` from the run**: the statement of `coRef_bytes_of_regionExp`,
-    from `coRef_bytes_run` and `regionVirtRun_of_regionExp`. -/
-theorem coRef_bytes_of_regionExp' : type_of% @coRef_bytes_of_regionExp :=
-  fun {_ _ _ _ _ _} hp {_} hr {_ _ _ _ _ _} hcp hcl hco hfix hren hobs hret hres himg houtR
-      houtC hB sa V hV hreg fuel {_} hv =>
-    coRef_bytes_run hcp hcl hco hfix hren hobs hret hres himg houtR houtC hB sa hreg
-      (regionVirtRun_of_regionExp hp hr hcp sa V hV fuel hv)
-
-/-- **`regionCo_bytes_of_regionExp` from the run**: the statement of
-    `regionCo_bytes_of_regionExp`, from `regionCo_bytes_run` and
+/-- **The byte reference of the gate.** Under the hypotheses of
+    `coRef_bytes_copy_of_regionExp` without the array result copy, where `outs` holds the
+    target of the result copy (`houtR`) and the target is a loop name of the reference that
+    the renaming fixes (`hret`), the decoded bytes of `body` halt on the machine with the
+    source value of the result read back, with the facts of `renImage_bytes` and the run of
+    `B` behind the final state (`RegionVirtCells`): `coRef_bytes_run` at the run
     `regionVirtRun_of_regionExp`. -/
-theorem regionCo_bytes_of_regionExp' : type_of% @regionCo_bytes_of_regionExp :=
-  fun {_ _ _ _ _ _} hp {_} hr {_ _} hg sa V hV hreg fuel {_} hv =>
-    regionCo_bytes_run hg sa hreg (regionVirtRun_of_regionExp hp hr rfl sa V hV fuel hv)
+theorem coRef_bytes_of_regionExp {σ : AbiLayout} {nm : String → String} {fn : String}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    (hp : RegionExportable p) {r : Exported}
+    (hr : RegionExp fn p (regionWebsEx σ nm) r) {body : Lcmd}
+    {ps : List (String × String)} {R : Slots} {outs : List String} {B : List LinstrRM}
+    {cp : Option (String × String × Nat)} (hcp : regionCopy σ nm t none r.code r.res = cp)
+    (hcl : (regionCoCode σ nm t r.code r.res cp).all (fun i => clsB i && mulxFree i) = true)
+    (hco : coCfgB (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp))
+      (regionCoCode σ nm t r.code r.res cp)
+      (liveArrCert (regionCoCode σ nm t r.code r.res cp) (regionCoObs t (regionOut cp r.res)))
+      (regionCoObs t (regionOut cp r.res)) = true)
+    (hfix : (liveArrCert (regionCoCode σ nm t r.code r.res cp)
+      (regionCoObs t (regionOut cp r.res)) 0).all
+      (fun x => regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) x == x) = true)
+    (hren : renB σ nm [] (regionCoBodyC σ nm t r.code r.res cp) ps = true)
+    (hobs : (regionCoObs t (regionOut cp r.res)).all (fun A =>
+      (loopNames (regionCoBodyC σ nm t r.code r.res cp)).contains
+        (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) = true)
+    (hret : (regionRet σ nm t r.res).toList.all (fun q =>
+      (loopNames (regionCoBodyC σ nm t r.code r.res cp)).contains q.2
+        && renOf ps q.2 == q.2) = true)
+    (hres : regionResultB σ nm body t ((regionOut cp r.res).map fun op =>
+      .reg (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp)
+        (operandName op))) = true)
+    (himg : renImageB σ nm ps R outs body B = true)
+    (houtR : ∀ y ∈ (regionRet σ nm t r.res).toList.map Prod.snd, y ∈ outs)
+    (houtC : ∀ A ∈ regionCoObs t (regionOut cp r.res), ∀ p ∈ R,
+      p.1 = renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A) →
+      ∀ j, j < p.2 → memName p.1 (8 * j) ∈ outs)
+    (hB : ∀ (sa : AState), σ.Regions sa → ∀ (k : Nat) (s : LstateMF),
+      lsemFuelMemF (singletonProgM fn (argBind σ nm ++ movesOf ps
+          ++ (regionCoBodyC σ nm t r.code r.res cp).map (renRM (renOf ps)))) k
+        { prog := { base := entryV σ (frameE body sa) sa (unren ps), lfn := fn }, zf := false }
+          = some s →
+      ∃ (k' : Nat) (s' : LstateMF),
+        lsemFuelMemF (singletonProgM fn B) k'
+          { prog := { base := emptiedEntry σ ps R body sa, lfn := fn }, zf := false } = some s'
+        ∧ (∀ A ∈ regionCoObs t (regionOut cp r.res),
+          isArrB R (renOf ps
+            (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) = false →
+          ∀ w n, s'.prog.base.getArr
+              (renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) w n
+            = s.prog.base.getArr
+              (renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A)) w n)
+        ∧ (∀ A ∈ regionCoObs t (regionOut cp r.res), ∀ p ∈ R,
+          p.1 = renOf ps (regionAliasN σ nm t r.res (regionCoCode σ nm t r.code r.res cp) A) →
+          ∃ arr : Fin p.2 → BitVec 64, s.prog.base.getArr p.1 64 p.2 = some arr
+            ∧ ∀ j (hj : j < p.2),
+              s'.prog.base.reg.lvm (memName p.1 (8 * j)) = ⟨64, arr ⟨j, hj⟩⟩)
+        ∧ ∀ y ∈ (regionRet σ nm t r.res).toList.map Prod.snd, isCellB R y = false →
+          s'.prog.base.reg.lvm y = s.prog.base.reg.lvm y)
+    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
+    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denote fuel V = some v) :
+    ∃ prog sa', decodeLprog (encodeLfundefBytes body) = some prog
+      ∧ Halts aMachine prog 0 sa sa'
+      ∧ σ.ResultOf sa sa' (denVal t
+          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v))
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x ∈ X86Backend.DecodedCT.calleeSaved, sa'.regs x = sa.regs x)
+      ∧ (∀ x, SepLogic.X86.Loc.mem x
+          ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+        (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+        sa'.mem x = sa.mem x)
+      ∧ RegionVirtCells σ nm ps R body B fn sa sa'
+      ∧ ∃ frame fuel s zf, runA frame body fuel (entryA σ sa) false = some (s, zf)
+        ∧ RunSafe frame body (AccessIn (layoutMem σ sa) frame body) fuel (entryA σ sa) false :=
+  coRef_bytes_run hcp hcl hco hfix hren hobs hret hres himg houtR houtC hB sa hreg
+    (regionVirtRun_of_regionExp hp hr hcp sa V hV fuel hv)
+
+/-- **A region export on the decoded bytes through the reference of the gate.** Let `p` be
+    region-exportable with an exported code `r` of `RegionExp fn p (regionWebsEx σ nm) r`,
+    and let a printed body `body` pass the gate `regionCoB` at the code and returned operands
+    of `r` and a certificate `cert`. From every entry state `sa` satisfying `σ.Regions`, at
+    every valuation `V` that `σ` reads off `sa` at which `p` denotes `v`, the decoded bytes of
+    `body` halt on the machine in a state from which `σ` reads back the source value of the
+    result, with the stack register, the callee-saved registers, the memory outside the frame
+    and the pointer regions, and a safe run of the address machine on `body`:
+    `regionCo_bytes_run` at the run `regionVirtRun_of_regionExp`. -/
+theorem regionCo_bytes_of_regionExp {σ : AbiLayout} {nm : String → String} {fn : String}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    (hp : RegionExportable p) {r : Exported}
+    (hr : RegionExp fn p (regionWebsEx σ nm) r) {body : Lcmd}
+    {cert : List (String × String)} (hg : regionCoB σ nm body t r.code r.res cert = true)
+    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
+    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denote fuel V = some v) :
+    ∃ prog sa', decodeLprog (encodeLfundefBytes body) = some prog
+      ∧ Halts aMachine prog 0 sa sa'
+      ∧ σ.ResultOf sa sa' (denVal t
+          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v))
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x ∈ X86Backend.DecodedCT.calleeSaved, sa'.regs x = sa.regs x)
+      ∧ (∀ x, SepLogic.X86.Loc.mem x
+          ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+        (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+        sa'.mem x = sa.mem x)
+      ∧ ∃ frame fuel s zf, runA frame body fuel (entryA σ sa) false = some (s, zf)
+        ∧ RunSafe frame body (AccessIn (layoutMem σ sa) frame body) fuel (entryA σ sa) false :=
+  regionCo_bytes_run hg sa hreg (regionVirtRun_of_regionExp hp hr rfl sa V hV fuel hv)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun

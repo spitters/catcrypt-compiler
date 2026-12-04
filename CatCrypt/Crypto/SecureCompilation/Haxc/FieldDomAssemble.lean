@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomFoldPos
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomHiFree
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNop
 import CatCrypt.Crypto.SecureCompilation.X86Backend.PrintedAddrWEncodable
 
@@ -435,9 +436,12 @@ theorem compileA_isSome_of_fieldDom_open (O : FieldDomOpen) {e : _root_.Hax.TExp
   have hB : FieldBody e σ fname b (NarrowWords.wideTy t0)
       (regionWebsAt (regionWebsEx σ exportReg) none r0) cert :=
     ⟨t0, q, q', r0, P, hq, hq', hr0, rfl, hP, hb, rfl⟩
+  have hfr := fieldDom_frameRoots h0 hB
+  have hco := fieldDom_regionCoStage_open O h hB
+  have hct := fieldDom_regionCtB_open O h hB
+  rw [← RegionFrameCode.regionGateExp_of_roots_nil hfr] at hco hct
   exact compileRegion_isSome_of_stages hE (fieldDom_callFree h0 hq) hq' hL hr0 hP hb
-    (fieldDom_encode_open O h hB) (fieldDom_regionCoStage_open O h hB)
-    (fieldDom_regionCtB_open O h hB)
+    (fieldDom_encode_open O h hB) (RegionFrameCode.regionFrameOkB_of_roots_nil σ hfr) hco hct
 
 /-! ## 5. The field rows of `LeanFrontFields` -/
 

@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionGate
 
 /-!
 # The web code of a region export at the frame renaming
@@ -15,8 +15,8 @@ The allocation stage `regionAllocC` names each frame root of its code by a frame
 under that renaming (`regionFrameCode`, `regionFrameRes`), which are the code and the operands
 of the export when it has no frame root, a decided check `frameRenOkB` under which the renaming
 is injective on the names that are no frame-array name, the transfer of a run of the flag
-machine along the renaming, and a copy `regionBack'` of the back half whose gate takes the
-renamed code, with the checks a result of it passed (`regionBack_spec'`).
+machine along the renaming, and the export the gate of `regionBack` checks, with its side
+conditions (`regionGateExp`, `regionGateOkB`).
 
 ## Main definitions
 
@@ -25,7 +25,6 @@ renamed code, with the checks a result of it passed (`regionBack_spec'`).
 * `regionFrameOkB`: the side conditions of the frame renaming at the gate.
 * `regionGateExp`, `regionGateOkB`: the export the gate checks (the export at the frame
   renaming at no callee table) and the side conditions of the gate.
-* `regionBack'`: the back half with the gate at the renamed code.
 
 ## Main results
 
@@ -34,7 +33,6 @@ renamed code, with the checks a result of it passed (`regionBack_spec'`).
   entry state with the ABI entry facts and the run of the argument binding.
 * `regionVirt_run_frame`: the run of the virtual body at the renamed code.
 * `regionGateExp_of_roots_nil`: at no frame root the export the gate checks is the export.
-* `regionBack_spec'`: the checks a result of `regionBack'` passed.
 -/
 
 @[expose] public section
@@ -550,7 +548,7 @@ theorem regionVirt_run_frame (σ : AbiLayout) (nm : String → String) (fn : Str
   obtain ⟨t', ht', hR⟩ := lsemFuelMemF_frameCode hτ fn _ _ _ hpre hn hc k hrun
   exact ⟨k, t', t, t0, t1, ht', hR, hag, h01, harr, hnone, hmv, hk⟩
 
-/-! ## 4. The back half with the gate at the frame renaming -/
+/-! ## 4. The export the gate checks at the frame renaming -/
 
 /-- The result copy of the single returned operand of `res` into the result buffer of `σ`;
     no instruction when `σ` has no result buffer or `res` is not one operand. -/
@@ -656,91 +654,5 @@ def regionGateOkB (σ : AbiLayout) (a : AbiNames) (callee : Option CalleeTab) (t
 theorem regionGateExp_of_roots_nil {a : AbiNames} {t : JasminTy} {r : Exported}
     (h : regionFrameRoots a none [t] r = []) : regionGateExp a none t r = r := by
   simp [regionGateExp, regionFrameCode_of_roots_nil h, regionFrameRes_of_roots_nil h]
-
-/-- **The stages of the back half with the gate at the frame renaming**: the stages of
-    `regionBack`, with the checks `regionCoB` and `calleeCtB` taken at the web code and the
-    returned operands under the frame renaming of the allocation (`regionFrameCode`,
-    `regionFrameRes`), and the side conditions `regionFrameOkB` of that renaming. -/
-def regionBack' (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
-    (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData := []) :
-    Option (Lprog × List (BitVec 8)) :=
-  if regionExportableB (legalizeRegion p) = true then
-    match exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 with
-    | some r0 =>
-        match regionCallee linked (legalizeRegion p) r0.code with
-        | some callee =>
-            let r := regionWebsAt (regionWebsEx σ exportReg) callee r0
-            match regionLprogC a (legalizeRegion p) callee (regionWebsEx σ exportReg) with
-            | some (P, cert) =>
-                regionEncode P (fun b =>
-                    regionFrameOkB σ a callee t r
-                      && regionCoB σ exportReg b t (regionFrameCode a callee [t] r)
-                        (regionFrameRes a callee [t] r) cert callee a.fname
-                      && calleeCtB σ exportReg callee b t (regionFrameCode a callee [t] r)
-                        (regionFrameRes a callee [t] r) cert)
-                  callee
-            | none => none
-        | none => none
-    | none => none
-  else none
-
-/-- **At no frame root the back half with the gate at the frame renaming is the back
-    half.** -/
-theorem regionBack'_eq_of_roots_nil (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
-    {t : JasminTy} (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData)
-    (h : ∀ r0 callee, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0 →
-      regionFrameRoots a callee [t] (regionWebsAt (regionWebsEx σ exportReg) callee r0) = []) :
-    regionBack' σ a p linked = regionBack σ a p linked := by
-  unfold regionBack' regionBack
-  cases hr0 : exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 with
-  | none => simp only
-  | some r0 =>
-      cases hc : regionCallee linked (legalizeRegion p) r0.code with
-      | none => simp only [hc]
-      | some callee =>
-          simp only [hc, regionFrameOkB_of_roots_nil σ (h r0 callee hr0),
-            regionFrameCode_of_roots_nil (h r0 callee hr0),
-            regionFrameRes_of_roots_nil (h r0 callee hr0), Bool.true_and]
-          rfl
-
-/-- Every result of `regionBack'` on `p` comes from a legalised program that passes
-    `regionExportableB`, with an export `r0`, its webs `r`, a printed body whose gated
-    encoder's bytes are the result's bytes, and an allocation certificate `cert` of
-    `regionLprogC`, such that the side conditions `regionFrameOkB` hold of `r`, and the code
-    and the returned operands of `r` at the frame renaming pass `regionCoB` against the
-    printed body at `cert` and the printed body passes `regionCtB` at them and `cert`. -/
-theorem regionBack_spec' {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
-    {bytes : List (BitVec 8)} (h : regionBack' σ a p = some (P, bytes)) :
-    regionExportableB (legalizeRegion p) = true ∧ ∃ r0 r b cert,
-      exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-      ∧ r = regionWebsAt (regionWebsEx σ exportReg) none r0
-      ∧ X86Backend.LprogBytes.encodeLfundefBytesChecked b = some bytes
-      ∧ regionFrameOkB σ a none t r = true
-      ∧ regionCoB σ exportReg b t (regionFrameCode a none [t] r) (regionFrameRes a none [t] r)
-          cert = true
-      ∧ regionCtB σ exportReg b t (regionFrameCode a none [t] r) (regionFrameRes a none [t] r)
-          cert = true
-      ∧ ∃ P0, regionLprogC a (legalizeRegion p) none (regionWebsEx σ exportReg)
-        = some (P0, cert) := by
-  unfold regionBack' at h
-  split at h
-  · rename_i hB
-    split at h
-    · rename_i r hr
-      split at h
-      · rename_i callee hc
-        obtain rfl := regionCallee_nil hc
-        split at h
-        · rename_i P0 cert hP
-          obtain ⟨b, hbs, hg⟩ := regionEncode_spec h
-          simp only [Bool.and_eq_true] at hg
-          refine ⟨hB, r, _, b, cert, hr, rfl, hbs, hg.1.1, ?_, hg.2, P0, hP⟩
-          rw [← regionCoB_none_fn σ exportReg b t _ _ cert a.fname]
-          exact hg.1.2
-        · cases h
-      · cases h
-    · cases h
-  · cases h
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode

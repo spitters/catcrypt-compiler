@@ -17,6 +17,8 @@ have no `ZEROARR`, no `STOREIMM` and the shape `ShapeB`.
 
 * `noFrameRootsC_field`: the hypothesis `NoFrameRootsC` of the allocation of the region route
   on a program of the shape `LoadsChain`.
+* `fieldDom_frameRoots`: a member of the field domain has no frame root, which discharges the
+  field `frameRoots` of `FieldDomStages`.
 -/
 
 set_option autoImplicit false
@@ -67,5 +69,26 @@ theorem noFrameRootsC_field (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List 
   · exact hW i hi
   · exact ⟨RegionPhysImgArg.noArrImm_regionLprogCopy _ _ _ _ i hi,
       RegionAllocMapDom.shapeB_regionLprogCopy _ _ _ _ i hi⟩
+
+/-- **The frame roots of a member of the field domain** (the field `frameRoots` of
+    `FieldDomStages`): the allocation of the webs of its export has no frame root. -/
+theorem fieldDom_frameRoots {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
+    {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB e σ = true)
+    (hB : FieldBody e σ fname b t r cert) :
+    RegionFrameCode.regionFrameRoots (nfAbiNames fname σ) none [t] r = [] := by
+  obtain ⟨t0, q, q', r0, P, hq, hq', hr0, rfl, -, -, rfl⟩ := hB
+  have hE0 : regionExportableB q = true := fieldDom_exportable (fieldDom_refusal h) hq
+  obtain ⟨q'', hq'', hE1⟩ := NarrowWords.narrowPrep_of_exportable q hE0
+  rw [hq'] at hq''
+  cases hq''
+  have hcf : (legalizeRegion q').callFree = true :=
+    legalizeRegion_callFree ((NarrowWords.callFree_narrowPrep hq').trans (fieldDom_callFree h hq))
+  have hEx : regionExportableB (legalizeRegion q') = true := fieldDom_legalize hE1
+  have hL := fieldDom_legalize_loadsChain h hq hq'
+  exact noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hL hcf hEx r0 hr0
+
+example (S : FieldDomStages) : type_of% @S.frameRoots :=
+  fun h hB => fieldDom_frameRoots (fieldDomB_of_fieldDomB' h) hB
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete

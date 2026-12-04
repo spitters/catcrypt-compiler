@@ -95,6 +95,7 @@ open CatCrypt.Crypto.SecureCompilation.SepLogic.Addr (AccessIn loadsA storeR? st
   cellLdAddr? stepReads stepWrites readsA writesA)
 open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (wordsLocs frameWords)
 open CatCrypt.Crypto.SecureCompilation.CT (CTLeak DoitRegime)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionCo_bytes_of_frame_virt)
 
 /-! ## 1. The predicate on decoded programs -/
 
@@ -552,11 +553,11 @@ theorem regionBack_haltsIn {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDial
     (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
     (hv : p.denote fuel V = some v) :
     ∃ prog sa', decodeLprog bytes = some prog ∧ HaltsIn (layoutMem σ sa) prog 0 sa sa' := by
-  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, -⟩ := regionBack_spec h
+  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, -, hok, -⟩ := regionBack_spec h
   rw [← legalizeRegion_denote] at hv
   obtain ⟨-, -, -, -, -, -, -, -, ⟨k, u, hu, -⟩, -⟩ :=
-    regionCo_bytes_of_regionExp_virt (regionExportableB_sound hB) (regionExp_webs _ hr) hco sa V
-      hV hreg fuel hv
+    regionCo_bytes_of_frame_virt (regionExportableB_sound hB) (regionExp_webs _ hr) hok hco sa
+      V hV hreg fuel hv
   obtain ⟨⟨outs, himg⟩, hU⟩ := regionCoB_renImage hco
   rw [X86Backend.LprogBytes.encodeLfundefBytesChecked_eq hb]
   exact renImage_haltsIn himg hU sa hreg _ k u hu
