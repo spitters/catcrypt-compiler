@@ -44,8 +44,8 @@ HACL_CFLAGS := -I$(HACL_SRC) -I$(HACL_INC) -I$(HACL_INT) -I$(HACL_KRM) -I$(HACL_
 XKCP_DIR ?= $(abspath $(COMPILER)/../faest-ref-v3/sha3)
 XKCP_CFLAGS := -I$(XKCP_DIR)/opt64 -I$(XKCP_DIR)
 # XKCP KeccakP-1600 AVX2 and AVX-512 (CRYPTOGAMS assembly), from the XKCP submodule of
-# formosa-keccak in the development checkout's reference installs.
-XKCP_REPO ?= $(HOME)/Claude/SSProve-lean/bench/reference_install/formosa-mlkem/formosa-keccak/submodules/XKCP
+# a formosa-keccak checkout beside this repository.
+XKCP_REPO ?= $(abspath $(COMPILER)/../formosa-keccak/submodules/XKCP)
 XKCP_P1600 := $(XKCP_REPO)/lib/low/KeccakP-1600
 OPENSSL_LIBS ?= -lcrypto
 # HACL* 256-bit vector code: AVX2 and the feature flags libcrux's build.rs sets on x86-64.
