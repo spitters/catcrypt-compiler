@@ -9,19 +9,15 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.BackHalfBase
 public import CatCrypt.Crypto.SecureCompilation.Haxc.AndnLegal
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegionsAbi
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCoalesceCfg
-public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallOutChain
-public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoom
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegionsLeak
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRegAllocLeak
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageLoopWLeak
 public import CatCrypt.Crypto.SecureCompilation.Haxc.CTRegionsCallOut
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemFuseMulHiFast
-public import CatCrypt.Crypto.SecureCompilation.X86Backend.ArrWebs
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ArrWebsLeak
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrStore
-public import CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrLeak
 public import CatCrypt.Crypto.SecureCompilation.SepLogic.Abi
 public import CatCrypt.Crypto.SecureCompilation.VIR.NFProgNarrowPrep
 public import CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap
@@ -7346,6 +7342,22 @@ def faArgPairs (cert : List (String × String)) (fas : List (String × Nat × Na
     List (String × String) :=
   fas.filterMap fun e => (cert.lookup e.1).map fun x => (x, faName e.2.1 e.2.2)
 
+/-- The reload map of a list of pairs `(location, frame-array name)`: the frame-array name of
+    the first pair at a location. -/
+def faReload (pairs : List (String × String)) : String → Option String :=
+  fun b => (pairs.find? (·.1 == b)).map Prod.snd
+
+/-- **The frame-array reload of an allocated function**: the constant-shape base reload
+    `reloadArrImmBody` of its body at the pairs `pairs`, which addresses a `ZEROARR` or
+    `STOREIMM` whose register base a pair names through the address load of the frame-array
+    name of that pair; the function itself at no pair. -/
+def reloadFa (pairs : List (String × String)) (fd : Lfundef) : Lfundef :=
+  if pairs.isEmpty then fd
+  else { fd with lfd_body := reloadArrImmBody (faReload pairs) fd.lfd_body }
+
+/-- Unfolding lemma of `reloadFa` at no pair: the frame-array reload is the identity. -/
+@[simp] theorem reloadFa_nil (fd : Lfundef) : reloadFa [] fd = fd := rfl
+
 /-- The locations of the argument names `argName j`, `j < k`, in the certificate `cert`: the
     names that hold another value from the entry. -/
 def argLocs (cert : List (String × String)) (k : Nat) : List String :=
@@ -7478,8 +7490,9 @@ def regionLprogCopy (a : AbiNames) (callee : Option CalleeTab) (ts : List Jasmin
     program with a `call`. The body of the virtual function is `regionAllocCode` of the
     exported code, followed by a return. For one register result the allocation is
     `comToLfundefPhysAbiFromVirt` with the argument registers pinned live and the result
-    moved into `RAX`; for every other result it is `lfundefPhysAbiOfVirt` with each array
-    base paired with the register of its own argument slot, on the body preceded by
+    moved into `RAX`, followed by the frame-array reload `reloadFa` at the pairs
+    `faArgPairs` of its certificate; for every other result it is `lfundefPhysAbiOfVirt` with
+    each array base paired with the register of its own argument slot, on the body preceded by
     `arrBasePins`. The gate `regionCoB` of
     `regionBack` checks the printed body against the reference `CoParts.ref`, in which
     `selfNop` has replaced the array moves and the high multiplications are fused as in
@@ -7527,9 +7540,10 @@ def regionAllocC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     let fc : Lfundef × List (String × String) :=
       match ts with
       | [.reg _] =>
-          comToLfundefPhysAbiFromVirtCert fd (abiArgs := a.abiArgs)
+          let fr := comToLfundefPhysAbiFromVirtCert fd (abiArgs := a.abiArgs)
             (abiTyin := a.abiArgs.map fun _ => 64) (forceLivePin := true)
             (retToRax := true) (frameArrs := fas)
+          (reloadFa (faArgPairs fr.2 fas) fr.1, fr.2)
       | _ =>
           calleeAllocCert callee { fd with lfd_body := arrBasePins a ac ++ fd.lfd_body }
             a.outArg a.inArgs a.abiArgs splitCfg fas
@@ -9428,8 +9442,11 @@ theorem leakCert_of_regLeakB {τ : String → String} {pre C : List LinstrRM}
     `body`: the slot map `FrameSlotMap.slotArrR` of the layout and the frame arrays of the
     body, with its array names renamed by the pairs `d.ps` and the cell arrays `d.cells` at
     length `0` (`slotArrC`). The image check `renImageB` of the gate `regionCoB` reads the
-    printed body at this slot map. -/
-abbrev regionSl (σ : AbiLayout) (nm : String → String) (body : Lcmd) (d : CoParts) :
+    printed body at this slot map. The code generator expands each application in place
+    (`macro_inline`), so that an application to the parts alone computes the frame arrays of
+    the body once. -/
+@[reducible, macro_inline]
+def regionSl (σ : AbiLayout) (nm : String → String) (body : Lcmd) (d : CoParts) :
     String → Option (String × Nat) :=
   slotArrC d.cells (slotRen (slotArrR σ nm body) (renOf d.ps))
 

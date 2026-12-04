@@ -63,7 +63,10 @@ def slotArrFa (fas : List (String × Nat × Nat)) (sl : String → Option (Strin
   simp [slotArrFa]
 
 /-- **The slot map of the region route**: the slots of the word-array parameters
-    (`slotArrOf`) and the frame arrays of the printed body. -/
+    (`slotArrOf`) and the frame arrays of the printed body. The code generator expands each
+    application in place (`macro_inline`), so that an application to the body alone computes
+    `faSlotsOf body` once, as an argument of the partial application of `slotArrFa`. -/
+@[macro_inline]
 def slotArrR (σ : AbiLayout) (nm : String → String) (body : Lcmd) :
     String → Option (String × Nat) :=
   slotArrFa (faSlotsOf body) (slotArrOf σ nm)
