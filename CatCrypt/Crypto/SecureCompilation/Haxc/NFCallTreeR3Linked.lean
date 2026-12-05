@@ -20,8 +20,7 @@ translates (`crateBody`), and no operation of a callee body takes an integer arg
 
 ## Main results
 
-* `goodCall_of_bodies`: the hypothesis `hgood` of `r3FA_of_shape_linkedHandlers` and of
-  `NFCallTreeR3TypedAns.r3FG_of_shape_int`.
+* `goodCall_of_bodies`: the hypothesis `hgood` of `r3FA_of_shape_linkedHandlers`.
 * `r3FA_of_shape_linked`: the conclusion of `r3FA_of_shape_linkedHandlers` with `hgood`
   replaced by the three conditions on the bodies.
 -/
@@ -65,7 +64,7 @@ open Ctxt (Valuation)
 /-- **The operations of the callee bodies of a compiled module are good calls** when no
     function of the module has a parameter of type `int`, each callee body translates, and no
     operation of a callee body takes an integer argument. This is the hypothesis `hgood` of
-    `NFCallTreeR3TypedAns.r3FG_of_shape_int` and `r3FA_of_shape_linkedHandlers`. -/
+    `r3FA_of_shape_linkedHandlers`. -/
 theorem goodCall_of_bodies {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hn : narrowOk m σ = false) (hpt : pairTailOf m σ = none)

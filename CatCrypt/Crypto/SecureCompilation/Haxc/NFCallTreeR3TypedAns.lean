@@ -99,9 +99,8 @@ theorem repeatCallsA_retsA_linkTreeTable_of_linkNameOk {m : HaxModule}
   exact .ret _
 
 /-- **The conclusion of `R3StatementFA TypedAns` at a module, from its shape, with calls without
-    an argument of type `int`.** The statement of `NFCallTreeGoodCall.r3FG_of_shape_int` with the
-    conclusion at the skip predicate `SkipAns TypedAns m` and the answer relation
-    `contractRACA TypedAns m`, with no hypothesis on the parameters and results of the linked
+    an argument of type `int`.** The conclusion is at the skip predicate
+    `SkipAns TypedAns m` and the answer relation `contractRACA TypedAns m`, with no hypothesis on the parameters and results of the linked
     functions beyond those `compileA` checks. -/
 theorem r3FA_of_shape_int {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
