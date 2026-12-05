@@ -4062,10 +4062,6 @@ lean_exe «qrisp-export» where
   -- The OpenQASM 2 export of the example programs of the Qrisp-like environments.
   root := `CatCrypt.Quantum.Benchmark.QrispProgramsExport
 
-lean_exe «qrisp-export» where
-  -- The OpenQASM 2 export of the example programs of the Qrisp-like environments.
-  root := `CatCrypt.Quantum.Benchmark.QrispProgramsExport
-
 lean_exe «catq-sk-measure» where
   -- Solovay-Kitaev measurement: one row (precision, net length, depth) per process; word
   -- lengths, certified bounds and times of the Float generator under the checked pass.
