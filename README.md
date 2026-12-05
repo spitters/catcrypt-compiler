@@ -101,9 +101,10 @@ is pasting of refinements
 
 [The circuit compiler](QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
 bound or an equality on the matrix of its output. A [Python adapter](bridge/README.md) sends the
-circuits of Qrisp programs through it, and a [Qrisp-like layer](QRUNCH.md#programs-in-the-qrisp-like-layer)
-in Lean provides control on registers and uncomputation with theorems about the resulting unitaries,
-as in these [example programs](CatCrypt/Quantum/Programs/QrispPrograms.lean).
+circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it, and a
+[Qrisp-like layer](QRUNCH.md#programs-in-the-qrisp-like-layer) in Lean provides Qrisp's control on
+registers and [uncomputation](https://arxiv.org/abs/2307.11417) with theorems about the resulting
+unitaries, as in these [example programs](CatCrypt/Quantum/Programs/QrispPrograms.lean).
 
 ## Applications
 

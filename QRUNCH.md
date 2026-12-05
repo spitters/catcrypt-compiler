@@ -149,12 +149,30 @@ that run `catq-compile`, and the executable
 [`compileFile`](CatCrypt/Quantum/Benchmark/QrunchCompile.lean), which reads and writes the files
 and prints the exact phase in floating point; the composition of the stages within a round is
 proved ([`norm_round_sub_le`](CatCrypt/Quantum/QrunchRound.lean)). Without `--check` the fits
-are not checked and the bound is reported as `unchecked`.
+are not checked and the bound is reported as `unchecked`. For a program written in Qrisp the
+trusted base also contains Qrisp's compilation and decomposition and the conversion to Qiskit.
 
 ## Programs in the Qrisp-like layer
 
-Programs can also be written in Lean, in XQPL with the constructs of Qrisp, and exported to
-`catq-compile`. A program's operations come with exact gate lists
+Programs reach `catq-compile` from [Qrisp](https://github.com/eclipse-qrisp/Qrisp) in two ways. A
+program written in Qrisp is compiled by Qrisp and converted by the
+[adapter](bridge/catq/qrisp_adapter.py) of the bridge, and the theorems above relate the output of
+`catq-compile` to the converted circuit. A program can also be written in Lean, in XQPL with
+Qrisp's constructs, and exported.
+
+The Lean layer takes from Qrisp the environments for control on registers, equality tests,
+conjugation and uncomputation, and the two properties under which an ancilla can be uncomputed,
+qfree and permeable
+([Seidel, Tcholtchev, Bock and Hauswirth](https://arxiv.org/abs/2307.11417)). The same discipline of
+safe uncomputation is that of [Silq](https://doi.org/10.1145/3385412.3386007) (Bichsel, Baader,
+Gehr and Vechev) and [Unqomp](https://doi.org/10.1145/3453483.3454040) (Paradis, Bichsel, Steffen
+and Vechev), and the compute, use, uncompute pattern is verified for reversible circuits in
+[ReQWIRE](https://arxiv.org/abs/1901.10118) (Rand, Paykin, Lee and Zdancewic). XQPL extends a
+language in the style of Selinger's
+[QPL](https://doi.org/10.1017/S0960129504004256), and the relative-phase Toffoli of the AND ladder
+is [Maslov's](https://doi.org/10.1103/PhysRevA.93.022311).
+
+A program's operations come with exact gate lists
 ([`OpGateList`, `OpGates`](CatCrypt/Quantum/XQPLGates.lean)); every such program lowers to QPL
 with its denotation kept ([`lowerXQPL_denote`](CatCrypt/Quantum/XQPLGates.lean)), and HQPL's
 register operations are one instance. On measurement-free programs:
@@ -190,11 +208,7 @@ doubly controlled Fourier addition stage
 [`unitary_groverOracleLadder`](CatCrypt/Quantum/Programs/QrispPrograms.lean)), and phase estimation
 ([`unitary_qpeT`](CatCrypt/Quantum/Programs/QrispPrograms.lean)). `lake exe qrisp-export` writes
 them to [`bench/qasm/qrisp-programs/`](bench/qasm/qrisp-programs/), with their measurements against
-Qiskit in [`results.tsv`](bench/qasm/qrisp-programs/results.tsv). The ladder, with two more ancillae,
-reduces the oracle of a 4-qubit register from 2641 to 19 CNOTs after optimization.
-
-Qrisp programs themselves reach `catq-compile` through the adapter of the bridge
-([`bridge/catq/qrisp_adapter.py`](bridge/catq/qrisp_adapter.py)).
+Qiskit in [`results.tsv`](bench/qasm/qrisp-programs/results.tsv).
 
 ## Programs and foundations
 
@@ -247,8 +261,7 @@ cd bridge && uv run python -I ../bench/qrunch/compare.py
 ```
 
 [`bridge/README.md`](bridge/README.md) describes the adapter to Qrunch's `Compiler` protocol
-and the adapter for Qrisp programs, whose trusted base adds Qrisp's decomposition and
-conversion to Qiskit; [`bench/qrunch/qrisp/`](bench/qrunch/qrisp/) measures Qrisp's QPE, Shor,
-QAOA, VQE, Grover, QFT and Dicke-state circuits.
+and the adapter for Qrisp programs; [`bench/qrunch/qrisp/`](bench/qrunch/qrisp/) measures Qrisp's
+QPE, Shor, QAOA, VQE, Grover, QFT and Dicke-state circuits and programs of its tutorials.
 The Q-Synth and QASMBench circuits are in [`bench/qasm/`](bench/qasm/);
 [`bench/qrunch/fetch-nam.sh`](bench/qrunch/fetch-nam.sh) downloads the Nam circuits.
