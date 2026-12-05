@@ -226,6 +226,12 @@ pool of clean qubits by a decidable judgement
   qubits passes through conjugation by it ([`frame_den`](CatCrypt/Quantum/QrispLangFrame.lean)),
   and on a clean pool through conjugation by the elaborated gate list
   ([`frame_elabGates_clean`](CatCrypt/Quantum/QrispLangFrame.lean)).
+- For a well-typed program without real-angle rotations the exported OpenQASM text reads back,
+  and on a clean pool the matrix of the compiled output, with its output permutation and phases,
+  is within the run's bound of the denotation
+  ([`norm_compile_export_sub_den_le`](CatCrypt/Quantum/QrispLangCompile.lean)), for the
+  stages with a proved bound; the condition on rotations follows from a Boolean check on the
+  program ([`noRz_elabGates`](CatCrypt/Quantum/QrispLangCompile.lean)).
 - The four example programs below, written in this syntax, are well typed and elaborate to their
   gate lists ([`QrispLangPrograms`](CatCrypt/Quantum/Programs/QrispLangPrograms.lean)).
 
