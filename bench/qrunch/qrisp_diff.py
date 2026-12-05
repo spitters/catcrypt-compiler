@@ -5,9 +5,8 @@ Each side is a circuit with clean ancillae. For every basis input of the data qu
 at |0>, both circuits are simulated; the test requires that the ancillae return to |0> and that
 the two matrices on the data qubits agree up to one global phase.
 
-Qrisp's compiler may use a freshly allocated variable as workspace before its first use, so its
-circuit is specified only for such a variable at |0>. The target of the oracle is one: its input
-|1> is obtained by an `x` at the start of the Qrisp program.
+The oracle circuit that Qrisp compiles acts as the program only on inputs with the target at |0>:
+the columns for the target at |1> come from the program that first sets it by an `x`.
 
 Qubit order: the Lean register takes position 0 as most significant and Qrisp takes it as least
 significant, so a Lean register [q0, ..., qk] is handed to Qrisp reversed.
@@ -82,8 +81,8 @@ def qpe_t():
 
 def qrisp_matrix(program, fresh: bool) -> tuple[np.ndarray, float, object]:
     """The matrix of a Qrisp program on its data qubits, the leak and its Qiskit circuit. With
-    `fresh` the last data qubit is a fresh variable: the columns where it is |1> are those of
-    the program that sets it first."""
+    `fresh` the last data qubit is a newly allocated variable: the columns where it is |1> are
+    those of the program that sets it first."""
     columns, leak, circuits = [], 0.0, []
     for set_last in ([False, True] if fresh else [None]):
         session, qubits = program() if set_last is None else program(set_last)

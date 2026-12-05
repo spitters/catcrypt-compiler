@@ -116,9 +116,9 @@ catq-compile refused none.
 
 [`qrisp_diff.py`](../qrisp_diff.py) writes the four programs of
 [`bench/qasm/qrisp-programs/`](../../qasm/qrisp-programs/) in Qrisp and compares the matrices on
-the data qubits, with ancillae at |0⟩, up to one global phase; the four pairs agree. Qrisp uses a
-variable it has not yet touched as workspace, so the target of the oracle enters at |0⟩ and its
-input |1⟩ is set by an `x` in the program. From `bridge/`:
+the data qubits, with ancillae at |0⟩, up to one global phase; the four pairs agree. The oracle
+circuit that Qrisp compiles acts as the program only on inputs with the target at |0⟩, so the
+columns for the target at |1⟩ are taken from the program that first sets it by an `x`. From `bridge/`:
 
 ```
 uv run python -I ../bench/qrunch/qrisp_diff.py
