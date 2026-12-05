@@ -135,8 +135,7 @@ theorem r3FA_of_shape_linked {m : HaxModule} {σ : AbiLayout} {fname : String}
             (nfTree (moduleTreeTable m CatCrypt.Crypto.Hax.hax64WExit fuelC) fuel
               m.entry.erase env)
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) :=
-  NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers hc hnd hk hn hpt hcf tE htE hpar hword hin
-    (NFCallTreeR3Ev.allEv_evOK_of_linkedWords hpar hword) hspine hfs
+  NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers hc hnd hk hn hpt hcf tE htE hin hspine hfs
     (goodCall_of_bodies hc hn hpt hfp hbody hintB)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Linked
