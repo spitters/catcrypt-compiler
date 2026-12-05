@@ -535,7 +535,11 @@ simulator are at distance `ε` in every context. The statements below instantiat
   parameter, every body translates and no translated body applies a builtin to an integer
   argument (`goodCall_of_bodies`, from `goodCallB` in `Haxc/NFCallTreeGoodBody.lean`). The
   three conditions are one Bool check `goodBodiesB` (`goodBodiesB_sound`,
-  `r3FA_of_shape_goodBodies` in `Haxc/NFCallTreeGoodCheck.lean`).
+  `r3FA_of_shape_goodBodies` in `Haxc/NFCallTreeGoodCheck.lean`). These statements are at
+  the calling branch. `r3FA_callFreeK_all` (`Haxc/R3UPair.lean`) gives the conclusion at the
+  call-free branch, with or without linked functions, and `r3FA_compileA`
+  (`Haxc/NFCallTreeR3Universal.lean`) gives it at every result of `compileA` when the linked
+  functions have distinct names, each is a `LinkedKernel`, and `goodBodiesB` holds.
 
 ### Reference semantics of prime-ir calls
 
