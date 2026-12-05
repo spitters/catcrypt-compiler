@@ -52,7 +52,7 @@ noncomputable section
 
 namespace CatCrypt.Quantum.HQPL.ConcreteLowering
 
-open CatCrypt.Quantum.HQPL CatCrypt.Quantum.QPLExtended CatCrypt.Quantum.QCircuit
+open CatCrypt.Quantum.HQPL CatCrypt.Quantum.QCircuit
 open CatCrypt.Quantum.QPL.QPL
 
 /-! ## 2-Qubit Gate Sequences -/

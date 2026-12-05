@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.QPLExtended
+public import CatCrypt.Quantum.QPL
 public import CatCrypt.Quantum.Instrument
 public import CatCrypt.Quantum.QFT.Inverse
 public import CatCrypt.Quantum.ControlledGates
@@ -88,7 +88,7 @@ noncomputable section
 
 namespace CatCrypt.Quantum.HQPL
 
-open CatCrypt.Quantum CatCrypt.Quantum.QPL CatCrypt.Quantum.QPLExtended CatCrypt.Quantum.QCircuit
+open CatCrypt.Quantum CatCrypt.Quantum.QPL CatCrypt.Quantum.QCircuit
 
 /-! ## Register-Level Operations -/
 
