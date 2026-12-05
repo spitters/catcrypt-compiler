@@ -59,7 +59,8 @@ translates them into the basis.
 
 `--tutorials` runs the programs of the tutorials in Qrisp's documentation
 (`documentation/source/general/tutorial/` of github.com/eclipse-qrisp/Qrisp), with the
-notebooks' code, into `results-tutorials.tsv`:
+notebooks' code, into `results-tutorials.tsv`. Their code is in
+[`../qrisp_tutorials.py`](../qrisp_tutorials.py), which keeps Qrisp's EPL-2.0 licence:
 
 ```
 uv run python -I ../bench/qrunch/qrisp_compare.py --tutorials --check

@@ -9,6 +9,17 @@ repository states it. Paths are relative to the root of this package.
 
 ## Ported or transcribed material
 
+### Qrisp
+
+- Upstream: <https://github.com/eclipse-qrisp/Qrisp>
+- Licence: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0, "Copyright (c) 2026
+  the Qrisp authors".
+- Derived material: benchmark input programs taken from the tutorial notebooks and
+  the order-finding loop of `shor._find_order`, wrapped in functions at fixed sizes
+  and parameters. The file keeps Qrisp's licence.
+- Files:
+  - `bench/qrunch/qrisp_tutorials.py`
+
 ### AUCurves
 
 - Upstream: <https://github.com/AU-COBRA/AUCurves>
