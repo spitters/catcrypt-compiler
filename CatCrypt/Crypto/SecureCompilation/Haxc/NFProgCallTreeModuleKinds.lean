@@ -11,12 +11,10 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3EvKinds
 /-!
 # The statement at the separation contracts for a module of linked kernels with array parameters
 
-`NFProgCallTreeModuleAns.r3FA_of_front` relates the call trees of a module at the separation
-contracts when every parameter of a linked function is a word or an integer, every function of
-the table of callees has no array argument (`hword`), and every event of the narrowed program
-meets `EvOK` at every sub-table (`hev`). This module gives the same statement at linked kernels
-whose parameters are words, integers or arrays of `64`-bit words and whose result is a `64`-bit
-word or an array of `64`-bit words (`hparA`), with neither `hword` nor `hev`:
+This module relates the call trees of a module of linked kernels at the separation contracts, for
+linked kernels whose parameters are words, integers or arrays of `64`-bit words and whose result is
+a `64`-bit word or an array of `64`-bit words (`hparA`), with no condition on the array arguments of the
+table of callees and none on the events of the narrowed program:
 
 * the back half is `ruttF_regionRef_kindsR`, at the event relation `BackREK`, whose argument
   words are the summary input `readIns` of the parameters, and at the answer relation `BackRAR`
@@ -146,7 +144,7 @@ theorem LinkedKernel.res_reg_of_word {l : LinkedFn} (K : LinkedKernel l) {c : Ca
 /-! ## 2. The back half at a result of `regionBack` -/
 
 /-- **The back half at a result of `regionBack`, with the decoding of the bytes, at linked
-    kernels.** As `NFProgCallTreeModuleAns.ruttF_regionBack_targetA` without the hypothesis that
+    kernels.** With no hypothesis that
     the functions of the table `T` have no array argument, at the kinds `kernelKind` of linked
     kernels with word or word-array results, the event relation `BackREK lf T` and the answer
     relation `BackRAR` at the result readers `resReadK` of `ruttF_regionRef_kindsR`. Every call
@@ -210,8 +208,7 @@ theorem ruttF_regionBack_targetK {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasm
 
 /-! ## 3. The chain and the front composed with the back half -/
 
-/-- **The chain composed with the back half at kernels with array parameters.** As
-    `NFProgCallTreeModuleAns.ruttF_extChain_targetA` at the back half of
+/-- **The chain composed with the back half at kernels with array parameters.** At the back half of
     `ruttF_regionBack_targetK`: no hypothesis on the array arguments of the functions of `T`,
     the event relation `BackREK lf T`, the answer relation `BackRAR` at the result readers
     `resReadK`, and every call of the narrowed program names an inner head or a symbol of `T`. -/
@@ -287,7 +284,7 @@ theorem ruttF_extChain_targetK (tE : TreeCallEnv leafSig nfDialect)
     exact eq_none_of_outRel h1 (eq_none_of_outRel h2 (eq_none_of_outRel h3 rfl))
 
 /-- **The front composed with the chain and the back half at kernels with array parameters.**
-    As `NFProgCallTreeModuleAns.ruttF_front_targetDA` at the back half of
+    At the back half of
     `ruttF_extChain_targetK`: no hypothesis on the array arguments of the functions of `T`, the
     event relation `BackREK lf T`, the answer relation `BackRAR` at the result readers `resReadK`,
     and every call of the narrowed program names an inner head or a symbol of `T`. -/
@@ -358,8 +355,7 @@ theorem ruttF_front_targetDK {m : HaxModule} {σ : AbiLayout}
 
 /-! ## 4. The separation contracts at an answer predicate -/
 
-/-- **The answers of the separation contracts at an answer predicate at `BackREK`.** As
-    `NFProgCallTreeModuleAns.compRA_of_contractRACA`, at linked kernels whose parameters are
+/-- **The answers of the separation contracts at an answer predicate at `BackREK`.** At linked kernels whose parameters are
     words, integers or word arrays and whose result is a `64`-bit word or an array of `64`-bit
     words (`hparA`), without the hypothesis that the functions of `T` have no array argument, at
     the event relation `BackREK lf T` and the kinds `kernelKind` of the linked kernels. Answers
@@ -624,8 +620,7 @@ theorem compRA_of_contractRACK {A : AnsPred} {m : HaxModule} {T : CalleeTab}
           rfl
 
 /-- **The composed call trees of a module of linked kernels with array parameters at the
-    separation contracts at an answer predicate, with the decoding of the bytes.** As
-    `NFProgCallTreeModuleAns.ruttF_contracts_targetDA`, at linked kernels whose parameters are
+    separation contracts at an answer predicate, with the decoding of the bytes.** At linked kernels whose parameters are
     words, integers or word arrays and whose result is a `64`-bit word or an array of `64`-bit
     words (`hparA`), with no hypothesis on the array arguments of the functions of the table
     `T`: every call of the narrowed program names an inner head or a symbol of `T`, and every
@@ -729,7 +724,7 @@ theorem ruttF_contracts_targetDK {m : HaxModule} {σ : AbiLayout}
 
 /-- **The relation of the call trees of a module of linked kernels with array parameters and
     word or word-array results at the separation contracts at an answer predicate, from the
-    front.** As `NFProgCallTreeModuleAns.r3FA_of_front`, with the parameters of the linked
+    front.** With the parameters of the linked
     functions words, integers or arrays of `64`-bit words and their results `64`-bit words or
     arrays of `64`-bit words (`hparA`), no
     hypothesis that the data of the linked functions have no array argument, and no hypothesis on
@@ -937,7 +932,7 @@ theorem ret_of_typedSkK {m : HaxModule} (hres : ∀ l ∈ m.linked, linkResOk l.
   exact hres l hl
 
 /-- **The chain at the typed skip predicate at linked functions with a word or word-array
-    result.** As `NFProgCallTreeModuleAns.chainSA_typed`, with no condition on the parameters of
+    result.** With no condition on the parameters of
     the linked functions. -/
 theorem chainSA_typedK {m : HaxModule}
     (hlk : ∀ l ∈ m.linked, linkNameOk l.name = true)
@@ -988,8 +983,7 @@ theorem chainSA_typedK {m : HaxModule}
 /-- **The relation of the call trees of a module of linked kernels with array parameters and
     word or word-array results at the typing predicate, from the front.** `r3FA_of_frontK` at
     `Sk₁ := TypedSk m` and `Sk₀ := SkipAns TypedAns m`, with the chain discharged by
-    `chainSA_typedK`; the statement of `NFProgCallTreeModuleAns.r3FA_typed` with `hparA` in place
-    of `hpar` and without `hword` and `hev`. -/
+    `chainSA_typedK`. -/
 theorem r3FA_typedK {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hnd : (m.linked.map (·.name)).Nodup) (hk : ∀ l ∈ m.linked, LinkedKernel l)

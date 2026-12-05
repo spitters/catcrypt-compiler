@@ -22,7 +22,7 @@ The relation of the call trees is the composition of three relations:
 
 * the front (`NFCallTreeFrontModule.front_relTA`), from the source call tree of the entry to
   the call tree of the program of `haxToNF`;
-* the chain `extChain` followed by `narrowPrep` (`NFProgCallTreeModuleAns.chainSA_typed`) at
+* the chain `extChain` followed by `narrowPrep` (`NFProgCallTreeModuleKinds.chainSA_typedK`) at
   the handlers `linkedHandlerC m` and `linkedHandlerJ m` of `NFCallTreeR3Handlers`;
 * the back half on a program without `call`: the tree `mfTree` of the narrowed program is the
   leaf of its denotation, and `regionBack_correct` gives a halting run of the decoded bytes
@@ -127,7 +127,7 @@ theorem r3FA_callFree {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lpr
     (NFCallTreeR3TypedAns.repeatCallsA_retsA_linkTreeTable_of_linkNameOk (by simp [hl]) _)
     q hq sa hreg env henv fuelC fuel
   -- The chain.
-  have hch := NFProgCallTreeModuleAns.chainSA_typed (m := m) (by simp [hl]) (by simp [hl]) hin
+  have hch := NFProgCallTreeModuleKinds.chainSA_typedK (m := m) (by simp [hl]) (by simp [hl]) hin
     _ tE htE (linkedHandlerC m) (linkedHandlerJ m)
     (fun e₁ e₂ h hX => linkedHandler_extRA hin e₁ e₂ h hX)
     (fun _ e₁ e₂ _ _ hm => linkedHandler_mapRA m e₁ e₂ hm)

@@ -30,23 +30,21 @@ of the destination array at `.outC`.
 
 * `BackRAR`: the relation of the answers of a call event and of a linked call event of the
   image, at a reader `ρ` of the call result from the entry and the return state.
-* `BackRAA`: `BackRAR` at a reader of the word result of a return state.
 
 ## Main results
 
 * `callRet_of_glueR`: the step at a call result at a call site is a state after the call of a
-  source answer that the result writes; `callRet_of_glueA` at a word.
+  source answer that the result writes.
 * `answers_of_backRAR`: at `BackRAR`, every pair of answers is the failed answer or a callee
   answer whose source answer the step `GlueR` at the call result read off the states writes.
 * `backRAR_iff_backRA`: at a symbol whose summary computes, at every return state of the callee
-  run, the call result that `ρ` reads, `BackRAR` is `BackRA`; `backRAA_iff_backRA` at words.
+  run, the call result that `ρ` reads, `BackRAR` is `BackRA`.
 * `refCarriedA_of_tsim`, `refCarriedA_regionRef`: the relation `RefUpT` is carried by the cut
   programs of the reference at the call results of the callees that a predicate `K` admits
   (`RefCarriedA`).
 * `ruttF_regionRef_segA`: the call tree of the program of a calling body against the target
   trees, at the simulation `CalleeSegCheckAns.segSimK_of_checks` of the segment check.
-* `ruttF_regionRef_backA`: the same at the answer relation `BackRAR`; `ruttF_regionRef_backA_ins`
-  at `BackRAA` for callees of the kinds `.ins`.
+* `ruttF_regionRef_backA`: the same at the answer relation `BackRAR`.
 -/
 
 @[expose] public section
@@ -65,7 +63,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagGuard
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
 open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCut
   (CutRun IsSite SegTo entryPos)
-open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueA GlueR CutSimIA)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueR CutSimIA)
 open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (CallRes)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (AbiValOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute
@@ -126,16 +124,6 @@ theorem callRet_of_glueR {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasm
   obtain ⟨-, -, -, rfl, -⟩ := hq
   exact ⟨dst, srcs, tag, k, r, hat, hf, rfl, hout dst u⟩
 
-/-- **The step at a word answer at a call site is a state after the call**: `callRet_of_glueR`
-    at a word. -/
-theorem callRet_of_glueA {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasminDialect}
-    {r : Ctxt.Valuation (d := jasminDialect) ev.resTys} {w : BitVec 64}
-    (hout : ∀ (dst : String) (u : LstateMF),
-      CallOut dst ev.resTys r u (LprogIsa.retWord dst w u))
-    {p : Nat} {u v : LstateMF} (hsi : NFProgCallTreeExport.CallSite P ev u) (hpu : atPc P p u)
-    (hg : GlueA T P p u w v) : CallRet P ev u (some r) v :=
-  callRet_of_glueR (x := .word w) hout hsi hpu hg
-
 /-- **The relation of the answers at a call, at the call results of the callees**, at the
     callee runs `X` and a reader `ρ` of the call result (a word or an array of words) from the
     entry state and the return state of the callee of a symbol: the source answer fails, or it
@@ -149,14 +137,6 @@ def BackRAR (ρ : String → AState → AState → CallRes) (X : String → Call
   a₁ = none ∨ ∃ r sc tr, a₁ = some r ∧ a₂ = some sc ∧ X ev.name e₂.entry tr sc
     ∧ ∀ (dst : String) (u : LstateMF),
       CallOut dst ev.resTys r u (LprogIsa.retRes dst (ρ ev.name e₂.entry sc) u)
-
-/-- **The relation of the answers at a call, at the word answers of the callees**: `BackRAR`
-    at the word `ρ f sc` that a reader `ρ` reads off the return state `sc`. An event with a
-    word-array result has no related answer but the failed one. -/
-def BackRAA (ρ : String → AState → BitVec 64) (X : String → CalleeRun) :
-    (ev : NFCall jasminDialect) → (e₂ : (kSig AState).Event) →
-    (nfCallSig jasminDialect).Resp ev → (kSig AState).Resp e₂ → Prop :=
-  BackRAR (fun f _ sc => .word (ρ f sc)) X
 
 /-- **The answers at `BackRAR`.** Every pair of answers of a call event `ev` at a call site `u`
     of `P` at `p` and of a linked call event that `BackRAR` relates is the failed answer, or a
@@ -197,18 +177,6 @@ theorem backRAR_iff_backRA {PT : LprogIsa.ProcTable} {ρ : String → AState →
   · rintro (h | ⟨r, sc, tr, rfl, hsc, hX, hout⟩)
     · exact Or.inl h
     · exact Or.inr ⟨r, rfl, ⟨pr, _, hpr, har, haa, hρ tr sc hX, hout⟩, sc, tr, hsc, hX⟩
-
-/-- **`BackRAA` is `BackRA` at the summary answer**: `backRAR_iff_backRA` at the word
-    `ρ ev.name sc`. -/
-theorem backRAA_iff_backRA {PT : LprogIsa.ProcTable} {ρ : String → AState → BitVec 64}
-    {X : String → CalleeRun} {ev : NFCall jasminDialect} {e₂ : (kSig AState).Event}
-    {pr : LprogIsa.ProcSummary} (hpr : PT ev.name = some pr)
-    (har : pr.arity = ev.argTys.length) (haa : pr.arrArgs = arrArgsOf ev.argTys)
-    (hρ : ∀ tr sc, X ev.name e₂.entry tr sc →
-      pr.result (wordsOf ev.args) = some (.word (ρ ev.name sc)))
-    {a₁ : (nfCallSig jasminDialect).Resp ev} {a₂ : (kSig AState).Resp e₂} :
-    BackRA PT X ev e₂ a₁ a₂ ↔ BackRAA ρ X ev e₂ a₁ a₂ :=
-  backRAR_iff_backRA hpr har haa hρ
 
 /-! ## 2. The reference carries the call tree at the answers of the callees -/
 
@@ -660,65 +628,5 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
   obtain rfl : k = p := hat'.2.symm.trans hat.2
   obtain rfl := NFProgCallTreeRefArgs.callSym_eq hseg hok.callSites hf hq hb hbi
   exact answers_of_backRAR ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ hat hra
-
-/-- **The calling body against the target trees at the answer relation `BackRAA`, at callees of
-    the kinds `.ins`**: `ruttF_regionRef_backA` with each function `c` of `T` of the kind
-    `CalleeKind.ins (lf c.name) (insK c.name) (resK c.name)`, at the reader of the word of the
-    result register `resK f` of the return state. -/
-theorem ruttF_regionRef_backA_ins {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
-    (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
-    {d : CoParts}
-    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
-      (some T) = d)
-    (kind : String → CalleeKind) (lf : String → LinkedFn)
-    (insK : String → List (String × ArgKind)) (resK : String → String) (X : String → CalleeRun)
-    (hK : ∀ c ∈ T.fns, (kind c.name).Top c
-      ∧ kind c.name = .ins (lf c.name) (insK c.name) (resK c.name)
-      ∧ CalleeSpec (X c.name)
-        ((lf c.name).frameSig ((insK c.name).map (·.1)) (some (resK c.name))))
-    {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
-    (sa : AState) (hreg : σ.Regions sa)
-    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
-    (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
-    {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
-    (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
-    (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
-    ∃ (pc : List RInstr) (ds : List X86Backend.PhysAbiShape.DShape),
-      calleeProg T b = some pc
-      ∧ X86Backend.DecodeGen.shapesOf (X86Backend.LprogBytesDecode.Params.ofBody b) b = some ds
-      ∧ ∀ (Sk : (e : (nfCallSig jasminDialect).Event) → (nfCallSig jasminDialect).Resp e → Prop)
-        (RE : (nfCallSig jasminDialect).Event → (kSig AState).Event → Prop)
-        (sym : Nat → String) (rd : String → AState → List _root_.Hax.Value),
-        (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
-          NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
-          atPc (singletonProgM a.fname d.ref) p u →
-          ∀ u' q, Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
-          u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
-          ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
-              (baseRF σ sa d.ps b) b
-              ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
-            ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
-            RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
-              (pc.length + T.entryIdx (T.symPos f)) sA)) →
-        RuttFA Sk RE (BackRAA (fun f sc => sc.regs (phys (resK f))) X)
-          (NFProgCallTreeExt.OutRel fun v sA =>
-            σ.ResultOf sa sA (denVal t
-              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
-                .here v)))
-          (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
-          fun n => targetTree aMachine pc sym rd n 0 sa :=
-  ruttF_regionRef_backA hbs hg hd kind X (fun f _ sc => .word (sc.regs (phys (resK f))))
-    (fun c hc => by
-      obtain ⟨hT, hk, hX⟩ := hK c hc
-      refine ⟨hT, ?_, ?_, ?_⟩ <;> rw [hk]
-      · trivial
-      · exact hX
-      · rfl)
-    hTc sa hreg hp hr hw hGT V hV fuel hG
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns
