@@ -5,31 +5,25 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Handlers
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodBody
 
 /-!
 # R3 at the linked handlers from shape conditions on the bodies
 
-`NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers` takes two hypotheses about the programs
-of the chain: `hev`, on the events of the narrowed chain program, and `hgood`, on the
-operations of the callee bodies. Both follow from conditions on the module:
-
-* `hev` from `hpar` and `hword` (`NFCallTreeR3Ev.allEv_evOK_of_linkedWords`);
-* `hgood` from the signatures of the linked functions, which `compileA` checks
-  (`linkSigOk_of_compileA`), and three decidable conditions on the functions of the module:
-  no parameter of type `int`, each callee body translates (`crateBody`), and no operation of a
-  callee body takes an integer argument (`NFCallTreeGoodBody.goodCallB`).
+`NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers` takes the hypothesis `hgood` on the
+operations of the callee bodies. It follows from the signatures of the linked functions, which
+`compileA` checks (`NFProgCallTreeModuleKinds.linkSigOk_of_compileA`), and three decidable
+conditions on the functions of the module: no parameter of type `int`, each callee body
+translates (`crateBody`), and no operation of a callee body takes an integer argument
+(`NFCallTreeGoodBody.goodCallB`).
 
 ## Main results
 
-* `linkSigOk_of_compileA`: the linked functions of a module `compileA` compiles pass
-  `linkSigOk`.
 * `goodCall_of_bodies`: the hypothesis `hgood` of `r3FA_of_shape_linkedHandlers` and of
   `NFCallTreeR3TypedAns.r3FG_of_shape_int`.
-* `r3FA_of_shape_linked`: the conclusion of `r3FA_of_shape_linkedHandlers` without `hev`, with
-  `hgood` replaced by the three conditions on the bodies.
+* `r3FA_of_shape_linked`: the conclusion of `r3FA_of_shape_linkedHandlers` with `hgood`
+  replaced by the three conditions on the bodies.
 -/
 
 @[expose] public section
@@ -68,21 +62,6 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCall (IntArgFree)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open Ctxt (Valuation)
 
-/-- **The linked functions of a compiled module pass `linkSigOk`.** Without narrow parameters
-    and a pair tail, `compileA` runs `haxToNF`, which checks the signatures of the linked
-    functions (`haxToNF_eq_some_sig`). -/
-theorem linkSigOk_of_compileA {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
-    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
-    (hn : narrowOk m σ = false) (hpt : pairTailOf m σ = none) :
-    ∀ l ∈ m.linked, linkSigOk l = true := by
-  have hca : compileARegion m σ fname = some (P, bytes) := by
-    rw [← pairTailOf_none_compileA_eq hpt fname hn]
-    exact hc
-  have hca' := (NFEntry.compileR_eq_bind haxEntry m σ fname
-    (m.linked.filterMap LinkedFn.calleeData)).symm.trans hca
-  obtain ⟨q, hq, -⟩ := Option.bind_eq_some_iff.mp hca'
-  exact (haxToNF_eq_some_sig hq).1
-
 /-- **The operations of the callee bodies of a compiled module are good calls** when no
     function of the module has a parameter of type `int`, each callee body translates, and no
     operation of a callee body takes an integer argument. This is the hypothesis `hgood` of
@@ -97,12 +76,12 @@ theorem goodCall_of_bodies {m : HaxModule} {σ : AbiLayout} {fname : String} {P 
       ∀ o, b.HasOp o → OpOk IntArgFree o) :
     ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → OpOk (GoodCall m) o :=
-  NFCallTreeGoodBody.goodCallB (linkSigOk_of_compileA hc hn hpt) hfp hbody hintB
+  NFCallTreeGoodBody.goodCallB (NFProgCallTreeModuleKinds.linkSigOk_of_compileA hc hn hpt) hfp
+    hbody hintB
 
 /-- **The conclusion of `R3StatementFA TypedAns` at a module, from its shape, at the handlers of
     its linked functions.** The statement of
-    `NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers` without the event hypothesis `hev`
-    (`NFCallTreeR3Ev.allEv_evOK_of_linkedWords`), and with `hgood` replaced by the conditions
+    `NFCallTreeR3Handlers.r3FA_of_shape_linkedHandlers` with `hgood` replaced by the conditions
     `hfp`, `hbody` and `hintB` on the functions of the module (`goodCall_of_bodies`). -/
 theorem r3FA_of_shape_linked {m : HaxModule} {σ : AbiLayout} {fname : String}
     {P : Lprog} {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
@@ -115,9 +94,6 @@ theorem r3FA_of_shape_linked {m : HaxModule} {σ : AbiLayout} {fname : String}
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
