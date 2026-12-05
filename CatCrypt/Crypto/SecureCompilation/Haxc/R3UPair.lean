@@ -6,8 +6,6 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.R3UNarrow
-public import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
-public import CatCrypt.Crypto.SecureCompilation.Haxc.TupleTail
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeANorm3
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeSubstTable
 

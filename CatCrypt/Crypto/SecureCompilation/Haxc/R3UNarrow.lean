@@ -6,7 +6,6 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.R3UCallFree
-public import CatCrypt.Crypto.SecureCompilation.Haxc.NarrowStage
 
 /-!
 # The conclusion of `R3StatementFA TypedAns` at a module without linked functions, with narrow
