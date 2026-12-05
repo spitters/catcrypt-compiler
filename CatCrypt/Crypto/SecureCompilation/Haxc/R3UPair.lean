@@ -27,10 +27,11 @@ reads back that pair from a state from which the array part reads back `x`
 
 * `nfTree_stripArrTail`: the call tree of a body with a pair tail and the call tree of the
   stripped body are related by `RuttSA` at `TailRel`.
-* `r3FA_callFree_pairTail`: the conclusion of `R3StatementFA TypedAns` at a module without
-  linked functions, without narrow parameters and with a pair tail.
-* `r3FA_callFree_all`: the conclusion of `R3StatementFA TypedAns` at a module without linked
-  functions, with or without narrow parameters and with or without a pair tail.
+* `r3FA_of_pairTailStage`, `r3FA_of_pairStage`: the conclusion of `R3StatementFA TypedAns` at
+  the stages before the front gives the conclusion at the module, for any linked functions.
+* `r3FA_callFreeK_all`: the conclusion at a module whose staged chain output has no `call`,
+  with or without narrow parameters and with or without a pair tail.
+* `r3FA_callFree_pairTail`, `r3FA_callFree_all`: the same at a module without linked functions.
 -/
 
 @[expose] public section
@@ -43,6 +44,9 @@ open _root_.Hax (TExpr Value Env ImpExpr Builtins Outcome)
 open _root_.Hax.InlineLocalClosures (IsErr frameOk)
 open CatCrypt.Crypto.SecureCompilation.VIR
 open CatCrypt.Crypto.SecureCompilation.VIR.NFDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.CatCryptDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.CryptoToJasminCom (mapTy)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (RInstr decodeLprog)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink (shiftProg)
@@ -259,39 +263,39 @@ theorem ruttFA_pairTail {m : HaxModule} {σ : AbiLayout} {sa : AState} {r i : St
   obtain ⟨s', hs', hR⟩ := h2 x hx hxc
   exact ⟨s', hs', resultOf_arrWordTail hσ hR hw⟩
 
-/-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions, without
-    narrow parameters and with a pair tail.** Let `compileA` return `(P, bytes)` on a module `m`
-    without linked functions, without narrow parameters read at their widths, with a pair tail
-    (`pairTailOf`), and let the bodies of the calls of the functions of `m` satisfy
-    `GoodCall m`. Then the conclusion of `R3UCallFree.r3FA_callFree` holds at `m`
-    and `σ`. -/
-theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
-    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
-    (hl : m.linked = []) (hn : narrowOk m σ = false) {d : String × String}
-    (hpt : pairTailOf m σ = some d)
-    (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
-      ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
-    ∃ (pc Q : List RInstr) (sym : Nat → String),
-      decodeLprog bytes = some (pc ++ shiftProg pc.length Q) ∧
-      ∀ (sa : AState), σ.Regions sa → ∀ env, σ.EnvOf (narrowEntry m σ sa) env →
-        ∀ fuelC fuel,
-          RuttFA (SkipAns TypedAns m) (contractREG m) (contractRACA TypedAns m) (resRel σ sa)
-            srcFail
-            (nfTree (moduleTreeTable m CatCrypt.Crypto.Hax.hax64WExit fuelC) fuel
-              m.entry.erase env)
-            (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) := by
-  obtain ⟨hdat, hfree⟩ := pairTailOf_spec hpt
-  obtain ⟨r, n, a, hσ, htail, hka, hkeep⟩ := arrWordTailOf_spec hdat
+/-- **The stripped module of a pair tail.** Without narrow parameters read at their widths and
+    with a pair tail, the module and the layout of the pair tail stage have no narrow parameter
+    read at its width and no pair tail, and `compileA` at them is `compileA` at `m` and `σ`. -/
+theorem pairTailStage_some {m : HaxModule} {σ : AbiLayout} (hn : narrowOk m σ = false)
+    {d : String × String} (hpt : pairTailOf m σ = some d) :
+    pairTailStage m σ = ({ m with entry := stripArrTailT m.entry }, σ.arrPart) ∧
+    pairTailOf { m with entry := stripArrTailT m.entry } σ.arrPart = none ∧
+    narrowOk { m with entry := stripArrTailT m.entry } σ.arrPart = false ∧
+    ∀ fname, compileA { m with entry := stripArrTailT m.entry } σ.arrPart fname
+      = compileA m σ fname := by
+  obtain ⟨hdat, -⟩ := pairTailOf_spec hpt
+  obtain ⟨r, n, a, hσ, -⟩ := arrWordTailOf_spec hdat
   have hpt₂ : pairTailOf { m with entry := stripArrTailT m.entry } σ.arrPart = none := by
     simp [pairTailOf, AbiLayout.arrPart, hσ]
   have hn₂ : narrowOk { m with entry := stripArrTailT m.entry } σ.arrPart = false := by
     unfold AbiLayout.arrPart
     split <;> exact hn
-  have hc₂ : compileA { m with entry := stripArrTailT m.entry } σ.arrPart fname
-      = some (P, bytes) := by
-    rw [pairTailOf_none_compileA_eq hpt₂ fname hn₂, ← pairTailOf_some_compileA_eq hpt fname hn]
-    exact hc
-  obtain ⟨pc, Q, sym, hd, hR⟩ := R3UCallFree.r3FA_callFree hc₂ hl hn₂ hpt₂ hgood
+  refine ⟨by simp [pairTailStage, hpt], hpt₂, hn₂, fun fname => ?_⟩
+  rw [pairTailOf_none_compileA_eq hpt₂ fname hn₂, ← pairTailOf_some_compileA_eq hpt fname hn]
+
+/-- **The conclusion of `R3StatementFA TypedAns` from the pair tail stage.** Without narrow
+    parameters read at their widths and with a pair tail, the conclusion at the module and the
+    layout of the pair tail stage gives the conclusion at `m` and `σ`. The linked functions of
+    `m` are arbitrary. -/
+theorem r3FA_of_pairTailStage {m : HaxModule} {σ : AbiLayout} {bytes : List (BitVec 8)}
+    (hn : narrowOk m σ = false) {d : String × String} (hpt : pairTailOf m σ = some d)
+    (h : R3UNarrow.R3Concl (pairTailStage m σ).1 (pairTailStage m σ).2 bytes) :
+    R3UNarrow.R3Concl m σ bytes := by
+  obtain ⟨hdat, hfree⟩ := pairTailOf_spec hpt
+  obtain ⟨r, n, a, hσ, htail, hka, hkeep⟩ := arrWordTailOf_spec hdat
+  obtain ⟨hs, -, hn₂, -⟩ := pairTailStage_some hn hpt
+  rw [hs] at h
+  obtain ⟨pc, Q, sym, hd, hR⟩ := h
   refine ⟨pc, Q, sym, hd, fun sa hreg env henv fuelC fuel => ?_⟩
   have hne : narrowEntry m σ sa = sa := by simp [narrowEntry, hn]
   rw [hne] at henv
@@ -305,28 +309,109 @@ theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String}
   rw [← erase_stripArrTailT] at hs
   exact ruttFA_pairTail hσ hs h
 
+/-- **The conclusion of `R3StatementFA TypedAns` from the stages before the front.** The
+    conclusion at the module and the layout of `pairStage m σ` (the narrow stage, then the pair
+    tail stage) gives the conclusion at `m` and `σ`. The linked functions of `m` are
+    arbitrary. -/
+theorem r3FA_of_pairStage {m : HaxModule} {σ : AbiLayout} {bytes : List (BitVec 8)}
+    (h : R3UNarrow.R3Concl (pairStage m σ).1 (pairStage m σ).2 bytes) :
+    R3UNarrow.R3Concl m σ bytes := by
+  have h₁ : R3UNarrow.R3Concl (narrowStage m σ).1 (narrowStage m σ).2 bytes := by
+    cases hpt : pairTailOf (narrowStage m σ).1 (narrowStage m σ).2 with
+    | none =>
+        have hs : pairStage m σ = narrowStage m σ := by simp [pairStage, pairTailStage, hpt]
+        rw [hs] at h
+        exact h
+    | some d => exact r3FA_of_pairTailStage (R3UNarrow.narrowOk_narrowStage m σ) hpt h
+  cases hok : narrowOk m σ
+  · have hs : narrowStage m σ = (m, σ) := by simp [narrowStage, hok]
+    rw [hs] at h₁
+    exact h₁
+  · exact R3UNarrow.r3FA_of_narrowStage hok h₁
+
+/-- **The conclusion of `R3StatementFA TypedAns` at a module without narrow parameters whose
+    staged chain output has no `call`.** Let `compileA` return `(P, bytes)` on a module `m`
+    without narrow parameters read at their widths, let the output of the chain on the program of
+    `haxToNF` at the pair tail stage have no `call`, and let the bodies of the calls of the
+    functions of `m` satisfy `GoodCall m`. Then `R3Concl m σ bytes` holds. -/
+theorem r3FA_callFreeK_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
+    (hn : narrowOk m σ = false)
+    (hcfT : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry (pairTailStage m σ).2)) [t])
+      (p : NFProg jasminDialect (nfCtx (pairTailStage m σ).2) [mapTy (catTy q.1)]),
+      haxToNF (pairTailStage m σ).2 (pairTailStage m σ).1 = some q →
+      (extChain (linkedDecls (pairTailStage m σ).1 hax64WExit) _ q.1).run q.2 = some p →
+      p.callFree = true)
+    (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
+      ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
+    R3UNarrow.R3Concl m σ bytes := by
+  cases hpt : pairTailOf m σ with
+  | none =>
+      have hs : pairTailStage m σ = (m, σ) := by simp [pairTailStage, hpt]
+      rw [hs] at hcfT
+      exact R3UCallFree.r3FA_callFreeK hc hn hpt hcfT hgood
+  | some d =>
+      obtain ⟨hs, hpt₂, hn₂, hc₂⟩ := pairTailStage_some hn hpt
+      refine r3FA_of_pairTailStage hn hpt ?_
+      rw [hs] at hcfT ⊢
+      exact R3UCallFree.r3FA_callFreeK ((hc₂ fname).trans hc) hn₂ hpt₂ hcfT hgood
+
+/-- **The conclusion of `R3StatementFA TypedAns` at a module whose staged chain output has no
+    `call`.** Let `compileA` return `(P, bytes)` on a module `m`, let the output of the chain on
+    the program of `haxToNF` at the stages `pairStage m σ` have no `call`, and let the bodies of
+    the calls of the functions of `m` satisfy `GoodCall m`. Then `R3Concl m σ bytes` holds, with
+    or without narrow parameters and with or without a pair tail. -/
+theorem r3FA_callFreeK_all {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
+    (hcfT : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry (pairStage m σ).2)) [t])
+      (p : NFProg jasminDialect (nfCtx (pairStage m σ).2) [mapTy (catTy q.1)]),
+      haxToNF (pairStage m σ).2 (pairStage m σ).1 = some q →
+      (extChain (linkedDecls (pairStage m σ).1 hax64WExit) _ q.1).run q.2 = some p →
+      p.callFree = true)
+    (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
+      ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
+    R3UNarrow.R3Concl m σ bytes := by
+  have hc₁ := (R3UNarrow.compileA_narrowStage m σ fname).trans hc
+  have hn₁ := R3UNarrow.narrowOk_narrowStage m σ
+  rw [pairStage] at hcfT
+  cases hok : narrowOk m σ
+  · have hs : narrowStage m σ = (m, σ) := by simp [narrowStage, hok]
+    rw [hs] at hc₁ hn₁ hcfT
+    exact r3FA_callFreeK_pairTail hc₁ hn₁ hcfT hgood
+  · have hs : narrowStage m σ
+        = ({ m with entry := maskArgs σ σ.args m.entry }, { σ with widths := [] }) :=
+        ite_eq_left hok
+    refine R3UNarrow.r3FA_of_narrowStage hok ?_
+    rw [hs] at hc₁ hn₁ hcfT ⊢
+    exact r3FA_callFreeK_pairTail hc₁ hn₁ hcfT hgood
+
+/-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions, without
+    narrow parameters and with a pair tail.** Let `compileA` return `(P, bytes)` on a module `m`
+    without linked functions, without narrow parameters read at their widths, with a pair tail
+    (`pairTailOf`), and let the bodies of the calls of the functions of `m` satisfy
+    `GoodCall m`. Then `R3Concl m σ bytes` holds. -/
+theorem r3FA_callFree_pairTail {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
+    (hl : m.linked = []) (hn : narrowOk m σ = false) {d : String × String}
+    (hpt : pairTailOf m σ = some d)
+    (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
+      ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
+    R3UNarrow.R3Concl m σ bytes := by
+  obtain ⟨hs, hpt₂, hn₂, hc₂⟩ := pairTailStage_some hn hpt
+  refine r3FA_of_pairTailStage hn hpt ?_
+  rw [hs]
+  exact R3UCallFree.r3FA_callFree ((hc₂ fname).trans hc) hl hn₂ hpt₂ hgood
+
 /-- **The conclusion of `R3StatementFA TypedAns` at a module without linked functions.** Let
     `compileA` return `(P, bytes)` on a module `m` without linked functions, and let the bodies
-    of the calls of the functions of `m` satisfy `GoodCall m`.
-    Then the bytes decode to a program without `call`, and from every entry state the source call
-    tree of the entry of `m` from an environment that `σ` reads off the entry state
-    `narrowEntry m σ sa` is related by `RuttFA (SkipAns TypedAns m)` at `contractREG m`,
-    `contractRACA TypedAns m`, `resRel σ sa` and `srcFail` to the target trees of the decoded
-    program. -/
+    of the calls of the functions of `m` satisfy `GoodCall m`. Then `R3Concl m σ bytes` holds,
+    with or without narrow parameters and with or without a pair tail. -/
 theorem r3FA_callFree_all {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hl : m.linked = [])
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
-    ∃ (pc Q : List RInstr) (sym : Nat → String),
-      decodeLprog bytes = some (pc ++ shiftProg pc.length Q) ∧
-      ∀ (sa : AState), σ.Regions sa → ∀ env, σ.EnvOf (narrowEntry m σ sa) env →
-        ∀ fuelC fuel,
-          RuttFA (SkipAns TypedAns m) (contractREG m) (contractRACA TypedAns m) (resRel σ sa)
-            srcFail
-            (nfTree (moduleTreeTable m CatCrypt.Crypto.Hax.hax64WExit fuelC) fuel
-              m.entry.erase env)
-            (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) := by
+    R3UNarrow.R3Concl m σ bytes := by
   cases hpt : pairTailOf (narrowStage m σ).1 (narrowStage m σ).2 with
   | none => exact R3UNarrow.r3FA_callFree_narrow hc hl hpt hgood
   | some d =>
@@ -342,22 +427,8 @@ theorem r3FA_callFree_all {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
           have h := R3UNarrow.compileA_narrowStage m σ fname
           rw [hs] at h
           exact h.trans hc
-        rw [hs] at hpt
-        obtain ⟨pc, Q, sym, hd, hR⟩ := r3FA_callFree_pairTail hc' hl (by simp [narrowOk]) hpt
-          hgood
-        refine ⟨pc, Q, sym, hd, fun sa hreg env henv fuelC fuel => ?_⟩
-        rw [narrowEntry, ite_eq_left hok] at henv
-        obtain ⟨env₀, henv₀, hrel⟩ := R3UNarrow.exists_envOf_maskRel hok henv
-        obtain ⟨hwid, hnd, -, hf, hlm⟩ := narrowOk_spec hok
-        have hw64 : ∀ a ∈ σ.args, ∀ w, σ.widthOf a.reg = some w → w ≤ 64 :=
-          fun _ _ _ h => (hwid _ (mem_widths_of_widthOf h)).1
-        have h := hR sa hreg env₀ (by rw [narrowEntry_of_widths_nil rfl]; exact henv₀) fuelC fuel
-        have ht := R3UNarrow.nfTree_maskArgs
-          (R3UNarrow.moduleTreeTable_mask hf hlm hax64WExit fuelC) fuel m.entry σ.args hnd hw64
-          env₀ env hrel
-        change RuttFA _ _ _ _ _ (nfTree (moduleTreeTable m hax64WExit fuelC) fuel
-          (maskArgs σ σ.args m.entry).erase env₀) _ at h
-        rw [ht] at h
-        exact h
+        refine R3UNarrow.r3FA_of_narrowStage hok ?_
+        rw [hs] at hpt ⊢
+        exact r3FA_callFree_pairTail hc' hl (by simp [narrowOk]) hpt hgood
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.R3UPair
