@@ -182,6 +182,17 @@ register operations are one instance. On measurement-free programs:
 - The exported text of a program reads back as its matrix times an exact phase
   ([`qelibListMatrix_export_xqpl`](CatCrypt/Quantum/XQPLEnv.lean)).
 
+Four [example programs](CatCrypt/Quantum/Programs/QrispPrograms.lean) use these environments: a
+doubly controlled Fourier addition stage
+([`unitary_controlledDraper`](CatCrypt/Quantum/Programs/QrispPrograms.lean)), an oracle written
+`with x == 5`, without and with an AND ladder
+([`unitary_groverOracle`](CatCrypt/Quantum/Programs/QrispPrograms.lean),
+[`unitary_groverOracleLadder`](CatCrypt/Quantum/Programs/QrispPrograms.lean)), and phase estimation
+([`unitary_qpeT`](CatCrypt/Quantum/Programs/QrispPrograms.lean)). `lake exe qrisp-export` writes
+them to [`bench/qasm/qrisp-programs/`](bench/qasm/qrisp-programs/), with their measurements against
+Qiskit in [`results.tsv`](bench/qasm/qrisp-programs/results.tsv). The ladder, with two more ancillae,
+reduces the oracle of a 4-qubit register from 2641 to 19 CNOTs after optimization.
+
 Qrisp programs themselves reach `catq-compile` through the adapter of the bridge
 ([`bridge/catq/qrisp_adapter.py`](bridge/catq/qrisp_adapter.py)).
 

@@ -99,6 +99,12 @@ exactly when it preserves channels
 is pasting of refinements
 ([`runPasses_passRefines`](CatCrypt/Quantum/Optimization/PassRefinesWP.lean)).
 
+[The circuit compiler](QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
+bound or an equality on the matrix of its output. A [Python adapter](bridge/README.md) sends the
+circuits of Qrisp programs through it, and a [Qrisp-like layer](QRUNCH.md#programs-in-the-qrisp-like-layer)
+in Lean provides control on registers and uncomputation with theorems about the resulting unitaries,
+as in these [example programs](CatCrypt/Quantum/Programs/QrispPrograms.lean).
+
 ## Applications
 
 - [lean4lean](https://github.com/spitters/lean4lean) is a Lean kernel with verified limb arithmetic

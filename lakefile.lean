@@ -3599,6 +3599,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.AndLadder,
     Lake.Glob.one `CatCrypt.Quantum.AngleQ,
     Lake.Glob.one `CatCrypt.Quantum.AngleSnap,
+    Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrispProgramsExport,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompile,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchExportMain,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.SKMeasure,
@@ -3666,16 +3667,17 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Programs.EntanglementDistillation,
     Lake.Glob.one `CatCrypt.Quantum.Programs.GroverN,
     Lake.Glob.one `CatCrypt.Quantum.Programs.NoCloning,
+    Lake.Glob.one `CatCrypt.Quantum.Programs.QrispPrograms,
     Lake.Glob.one `CatCrypt.Quantum.Programs.Qubit,
     Lake.Glob.one `CatCrypt.Quantum.Programs.SuperdenseCoding,
     Lake.Glob.one `CatCrypt.Quantum.Programs.Teleportation,
     Lake.Glob.one `CatCrypt.Quantum.Programs.TiltedCHSH,
     Lake.Glob.one `CatCrypt.Quantum.PurificationFreedom,
     Lake.Glob.one `CatCrypt.Quantum.QCircuit,
-    Lake.Glob.one `CatCrypt.Quantum.QFT.Circuit,
-    Lake.Glob.one `CatCrypt.Quantum.QFT.Inverse,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.QFT.Circuit,
+    Lake.Glob.one `CatCrypt.Quantum.QFT.Inverse,
     Lake.Glob.one `CatCrypt.Quantum.QFT.Spec,
     Lake.Glob.one `CatCrypt.Quantum.QPL,
     Lake.Glob.one `CatCrypt.Quantum.QPLToCircuit,
@@ -4056,6 +4058,10 @@ lean_exe «catq-export» where
   -- The OpenQASM 2 export over {rx, ry, cx, p} of the QFT, phase estimation and amplitude
   -- amplification gate lists, one file each, with the exact global phases.
   root := `CatCrypt.Quantum.Benchmark.QrunchExportMain
+
+lean_exe «qrisp-export» where
+  -- The OpenQASM 2 export of the example programs of the Qrisp-like environments.
+  root := `CatCrypt.Quantum.Benchmark.QrispProgramsExport
 
 lean_exe «qrisp-export» where
   -- The OpenQASM 2 export of the example programs of the Qrisp-like environments.

@@ -1048,6 +1048,7 @@ CatCrypt.Hax.RustM
 CatCrypt.Hax.TypedToRawCode
 CatCrypt.Hax.VacuityAudit
 CatCrypt.Quantum.AffAngle
+CatCrypt.Quantum.Benchmark.QrispProgramsExport
 CatCrypt.Quantum.Benchmark.QrunchCompile
 CatCrypt.Quantum.Benchmark.QrunchExportMain
 CatCrypt.Quantum.Benchmark.SKMeasure
@@ -1070,7 +1071,6 @@ CatCrypt.Quantum.Synthesis.SKReplace
 CatCrypt.Quantum.Synthesis.SynthesisError
 CatCrypt.Quantum.Synthesis.ToffoliBarenco
 CatCrypt.Quantum.TwoLevelUniversality
-CatCrypt.Quantum.XQPLEnv
 CatCrypt.Relational.BadEventAlgebra
 CatCrypt.Relational.Basic
 CatCrypt.Relational.ForLoop
