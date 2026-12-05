@@ -6,8 +6,6 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Handlers
-public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsBack
-public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeBack
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
 
 /-!

@@ -7,6 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeArgsArr
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns
 
 /-!
 # The back events at linked kernels with array parameters
