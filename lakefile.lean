@@ -3674,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Programs.TiltedCHSH,
     Lake.Glob.one `CatCrypt.Quantum.PurificationFreedom,
     Lake.Glob.one `CatCrypt.Quantum.QCircuit,
-    Lake.Glob.one `CatCrypt.Quantum.QFT.Circuit,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.QFT.Circuit,
     Lake.Glob.one `CatCrypt.Quantum.QFT.Inverse,
     Lake.Glob.one `CatCrypt.Quantum.QFT.Spec,
     Lake.Glob.one `CatCrypt.Quantum.QPL,
@@ -3686,6 +3686,8 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QTree,
     Lake.Glob.one `CatCrypt.Quantum.QasmAngle,
     Lake.Glob.one `CatCrypt.Quantum.Qelib,
+    Lake.Glob.one `CatCrypt.Quantum.QrispLang,
+    Lake.Glob.one `CatCrypt.Quantum.QrispLangLadder,
     Lake.Glob.one `CatCrypt.Quantum.QrunchBasis,
     Lake.Glob.one `CatCrypt.Quantum.QrunchCommute,
     Lake.Glob.one `CatCrypt.Quantum.QrunchConnect,
@@ -3721,8 +3723,6 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelUniversality,
     Lake.Glob.one `CatCrypt.Quantum.Uncomputation,
     Lake.Glob.one `CatCrypt.Quantum.UnitaryChannel,
-    Lake.Glob.one `CatCrypt.Quantum.QrispLang,
-    Lake.Glob.one `CatCrypt.Quantum.QrispLangLadder,
     Lake.Glob.one `CatCrypt.Quantum.XQPLEnv,
     Lake.Glob.one `CatCrypt.Quantum.XQPLGates,
     Lake.Glob.one `CatCrypt.Quantum.ZXCalculus,

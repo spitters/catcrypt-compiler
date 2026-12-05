@@ -450,7 +450,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeTransEv
 CatCrypt.Crypto.SecureCompilation.Haxc.NFTreeFuelMono
 CatCrypt.Crypto.SecureCompilation.Haxc.NttInstances
 CatCrypt.Crypto.SecureCompilation.Haxc.ProducerBytes
-CatCrypt.Crypto.SecureCompilation.Haxc.R3UGate
 CatCrypt.Crypto.SecureCompilation.Haxc.R3UPair
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerLazyKey
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerRealize
@@ -1059,10 +1058,12 @@ CatCrypt.Quantum.Programs.BellCHSH
 CatCrypt.Quantum.Programs.EntanglementDistillation
 CatCrypt.Quantum.Programs.GroverN
 CatCrypt.Quantum.Programs.NoCloning
+CatCrypt.Quantum.Programs.QrispLangPrograms
 CatCrypt.Quantum.Programs.SuperdenseCoding
 CatCrypt.Quantum.Programs.TiltedCHSH
 CatCrypt.Quantum.PurificationFreedom
 CatCrypt.Quantum.QRegisterMeas
+CatCrypt.Quantum.QrispLangLadder
 CatCrypt.Quantum.QrunchConnect
 CatCrypt.Quantum.QrunchRefinesUpTo
 CatCrypt.Quantum.QuantumErrorCorrection
