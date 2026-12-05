@@ -1062,6 +1062,7 @@ CatCrypt.Quantum.Programs.SuperdenseCoding
 CatCrypt.Quantum.Programs.TiltedCHSH
 CatCrypt.Quantum.PurificationFreedom
 CatCrypt.Quantum.QRegisterMeas
+CatCrypt.Quantum.QrispLangCompile
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
 CatCrypt.Quantum.QrunchConnect
