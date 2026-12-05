@@ -111,3 +111,15 @@ gate count on the Sudoku differs by 3 from the first run. The QMCI row (25 qubit
 gates against 4832 before); its check over two random statevectors peaked at 2.6 GiB. The checker's
 summed bound `eps` is at most 2.3·10⁻¹² on every row. Qrisp built every program, and
 catq-compile refused none.
+
+## The example programs of the Lean layer against Qrisp
+
+[`qrisp_diff.py`](../qrisp_diff.py) writes the four programs of
+[`bench/qasm/qrisp-programs/`](../../qasm/qrisp-programs/) in Qrisp and compares the matrices on
+the data qubits, with ancillae at |0⟩, up to one global phase; the four pairs agree. Qrisp uses a
+variable it has not yet touched as workspace, so the target of the oracle enters at |0⟩ and its
+input |1⟩ is set by an `x` in the program. From `bridge/`:
+
+```
+uv run python -I ../bench/qrunch/qrisp_diff.py
+```
