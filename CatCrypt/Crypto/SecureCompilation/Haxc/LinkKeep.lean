@@ -620,15 +620,14 @@ theorem regionBack_linked_keep {σ : AbiLayout} {a : AbiNames}
     ∃ prog sa', decodeLprog bytes = some prog ∧ HaltsC aMachine prog 0 sa sa'
       ∧ sa'.regs "%rsp" = sa.regs "%rsp"
       ∧ ∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x := by
-  obtain ⟨T', r0, hr0, hcT, hst, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
+  obtain ⟨T', r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
   obtain ⟨r0', hr0', hcT'⟩ := hT0
   rw [hr0, Option.some.injEq] at hr0'
   subst hr0'
   rw [hcT, Option.some.injEq, Option.some.injEq] at hcT'
   subst hcT'
   have hnoc := fun c hc => (regionCoB_callee hg).2 c hc (q c) (hdecq c hc)
-  obtain ⟨w, m, rfl⟩ := hst
-  generalize hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T') r.code) r.res
+  generalize hd : regionCoParts σ exportReg b t (calleeCodeT (some T') r.code) r.res
     cert (some T') = d
   -- The summaries of the procedure table at the symbols of the table and elsewhere.
   have hTf : ∀ f c, T'.lookup f = some c → PT f = some (kind f).summary := by

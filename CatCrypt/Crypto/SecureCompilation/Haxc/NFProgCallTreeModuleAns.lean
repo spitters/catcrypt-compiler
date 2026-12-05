@@ -282,7 +282,7 @@ theorem ruttF_regionBack_targetA {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasm
               (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨T, r0, hr0, hcT, -, hB, r, b, cert, hwb, hbs, hg, -, -⟩ :=
+  obtain ⟨T, r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ :=
     regionBack_spec_tab h hcf
   have hp : RegionExportable p := regionExportableB_sound hB
   obtain ⟨-, hneB, ds, pc, -, -, -, hpc, -⟩ := calleeBytes_tab hbs

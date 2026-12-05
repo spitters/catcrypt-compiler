@@ -72,8 +72,8 @@ stages `regionBack` on the widened program. The stages of `regionBack` are, in o
 ## A calling body
 
 `compileRegion` takes a list of linked functions (`CalleeData`), empty by default. A program
-with a `call` whose shadow instructions name symbols of the list, with a word-array result,
-is compiled at the table of the linked functions of these symbols (`regionCallee`), and each
+with a `call` whose shadow instructions name symbols of the list, with a word-array or a word
+result, is compiled at the table of the linked functions of these symbols (`regionCallee`), and each
 stage is a function of the optional table that is the stage above without one:
 
 * the allocation `calleeAlloc`: the pool of the names the callee keeps, the shadow
@@ -88,8 +88,8 @@ stage is a function of the optional table that is the stage above without one:
   conjuncts of `regionImgB` that every call names a symbol of the table (`callsTabB`) and
   admits calls of these symbols in the class and the gate;
 * two conjuncts of `regionCoB` of the form `callee.all _`: the rewriting onto the common
-  names with its freshness check, and the checks `calleeBodyB` of the printed body (the
-  check `calleeCodeB` of the code of the callee, the cut programs, the call sites, the table `deadTab` of dead names and live flags with the
+  names with its freshness check `regionFreshB`, and the checks `calleeBodyB` of the printed
+  body (the check `calleeCodeB` of the code of the callee, the cut programs, the call sites, the table `deadTab` of dead names and live flags with the
   operands of the call (`calleeDeadB`), and the
   bounds check with calls of the reference, and the checks of the segments at the export
   name); the cut checks run at the empty function name and give the soundness of the
@@ -297,6 +297,7 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   check of its liveness table.
 * `fuseSites`, `regionFuse`, `regionSitesB`: the test for a site of the multiplication
   fusion, the fusion as a step of the reference, and the check of the fusion of the parts.
+* `regionFreshB`: the common-name check of a calling body at a table.
 * `regionCoB`, `regionCoStage`: the check of the reference of a region export, and the
   first conjunct of the check that is `false`.
 * `regionResultB`: the returned operand is an array parameter of the result's length whose
@@ -443,7 +444,7 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
 * `CalleeTab.regionEntries`, `CalleeTab.regionBlocks`, `CalleeTab.regionCode_lookup`: the code
   of a table is a region of the blocks of its functions, at the entry offsets and indices of
   the table.
-* `codeCallSyms`, `regionCallee_tab`, `regionCallee_some_stackArr`, `regionCallee_sublist`,
+* `codeCallSyms`, `regionCallee_tab`, `regionCallee_sublist`,
   `regionCallee_self`, `regionCallee_singleton`: the called symbols of an exported code and the
   table `regionCallee` finds, the linked functions of these symbols.
 * `symTgt_linkMap_regionTgt`, `calleeBytes_decode`, `calleeBytes_decode_one`: the bytes of a
@@ -6820,6 +6821,15 @@ def regionSitesB (E : List String) (d : CoParts) : Bool :=
         (d.pre ++ d.nop.drop d.pre.length)
       && d.obs.all (fun A => A != "R15") && d.outs.all (fun y => y != "R15"))
 
+/-- **The common-name check of a calling body at the table `T`**: the exported code passes
+    `LprogCallCut.commonFreshT` at the names of `T`, and the source of the result move
+    `regionRet` is no common name of `T`. The target of the move may be a common name. -/
+def regionFreshB (σ : AbiLayout) (nm : String → String) (t : JasminTy) (T : CalleeTab)
+    (code : List LinstrRM) (res : List LOperand) : Bool :=
+  LprogCallCut.commonFreshT T.common T.names code
+    && (regionRet σ nm t res).toList.all fun p =>
+      !(LprogCallCut.commonNamesT T.common T.names).contains p.1
+
 /-- **The check of the reference** of a region export with the code `code` and the
     returned operands `res`, at the result type `t`, against the printed body `body`. With
     `C := regionCoCode`, the alias map `ρ` of the alias table `regionAliasTab` (the map
@@ -6845,12 +6855,10 @@ def regionSitesB (E : List String) (d : CoParts) : Bool :=
     names of `T` (`calleeCodeT`), the parts and the image check are taken at the image
     `calleeImgT` of a calling body, and two conjuncts are added: the symbols of `T` are
     distinct, the rewriting `LprogCallCut.commonCallsT?` accepts the exported code and the code
-    with the result copy passes `LprogCallCut.commonFreshT` at the names of `T`; and the printed
-    body
+    passes the common-name check `regionFreshB` at `T`; and the printed body
     passes the checks `calleeBodyBT` of a calling body against the reference at the function
     name `fn` and has no cell array. Each is of the form `callee.all _`, which holds without
-    a table, at every `fn`. A body that passes the gate at a table is covered by no
-    correctness theorem: `regionCo_bytes_of_frame` is stated without a table.
+    a table, at every `fn`.
 
     The code `C` carries the array result copy `cp := regionCopy`, and the returned names
     are those after it (`regionOut`): with a copy into the result buffer, the last version
@@ -6866,7 +6874,7 @@ def regionCoB (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : Jasmi
   let LA := liveArrTab C obs (calleeAAT callee) (calleeAOT callee)
   callee.all (fun T => decide T.names.Nodup
       && (LprogCallCut.commonCallsT? T.common code).isSome
-      && LprogCallCut.commonFreshT T.common T.names (regionCoCode σ nm t code res))
+      && regionFreshB σ nm t T code res)
     && C.all (fun i => clsB i && mulxFree i)
     && coCfgB ρ C (tabAt LA) obs (calleeAAT callee) (calleeAOT callee)
     && (tabAt LA 0).all (fun x => ρ x == x)
@@ -7019,7 +7027,7 @@ def regionCoStage (σ : AbiLayout) (nm : String → String) (body : Lcmd) (t : J
   let LA := liveArrTab C obs (calleeAAT callee) (calleeAOT callee)
   if callee.all (fun T => decide T.names.Nodup
       && (LprogCallCut.commonCallsT? T.common code).isSome
-      && LprogCallCut.commonFreshT T.common T.names (regionCoCode σ nm t code res))
+      && regionFreshB σ nm t T code res)
         = false then
     some "commonCalls"
   else if C.all (fun i => clsB i && mulxFree i) = false then some "coClass"
@@ -7483,6 +7491,22 @@ def regionLprogCopy (a : AbiNames) (callee : Option CalleeTab) (ts : List Jasmin
       | none => []
   | _, _ => []
 
+/-- **The return move of a calling body with a word result**: the move `MOVQ RAX, x` from the
+    location `x` the allocation certificate `cert` gives the result name `rn`, placed before
+    the callee-saved restore `calleeSaveRestoreEpilogue` and the return at the end of the
+    body. No move when `x` is `RAX`, when `cert` gives `rn` no location, or when the body
+    does not end in the restore and the return. -/
+def retMoveRax (cert : List (String × String)) (rn : String) (fd : Lfundef) : Lfundef :=
+  let tl := calleeSaveRestoreEpilogue ++ [(⟨0, .Lret⟩ : Linstr)]
+  let n := fd.lfd_body.length - tl.length
+  match cert.lookup rn with
+  | some x =>
+      if x != "RAX" && (fd.lfd_body.drop n).map (·.li_i) == tl.map (·.li_i) then
+        { fd with lfd_body := fd.lfd_body.take n
+            ++ [(⟨0, .Lopn [.reg "RAX"] "MOVQ" [.reg x]⟩ : Linstr)] ++ fd.lfd_body.drop n }
+      else fd
+  | none => fd
+
 /-- **The allocation stage of a region export**: the export `exportR`, its webs
     `regionWebsAt`, and the one-function program whose function is a physical-ABI allocation
     of the virtual
@@ -7504,9 +7528,9 @@ def regionLprogCopy (a : AbiNames) (callee : Option CalleeTab) (ts : List Jasmin
     the allocated body. The code given to the allocation is renamed at the out symbols
     `calleeOutsT` of the table, so that the destination of an out call is the array of its
     operand at the destination position.
-    The register-result path expands the shadow instructions before it allocates
-    (`comToLfundefPhysAbiFromVirt`), and `regionBack` refuses a calling body with a
-    register result.
+    A calling body with one register result is allocated in the same way, on the body
+    followed by the result pin `resLivePin`, and the location of the result is moved into
+    `RAX` before the callee-saved restore (`retMoveRax`).
 
     Without a table, the exported code is followed by the array result copy
     `regionLprogCopy` into the output array `a.outArg`, the copy the gate takes at the result
@@ -7540,10 +7564,22 @@ def regionAllocC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     let fc : Lfundef × List (String × String) :=
       match ts with
       | [.reg _] =>
-          let fr := comToLfundefPhysAbiFromVirtCert fd (abiArgs := a.abiArgs)
-            (abiTyin := a.abiArgs.map fun _ => 64) (forceLivePin := true)
-            (retToRax := true) (frameArrs := fas)
-          (reloadFa (faArgPairs fr.2 fas) fr.1, fr.2)
+          match callee with
+          | none =>
+              let fr := comToLfundefPhysAbiFromVirtCert fd (abiArgs := a.abiArgs)
+                (abiTyin := a.abiArgs.map fun _ => 64) (forceLivePin := true)
+                (retToRax := true) (frameArrs := fas)
+              (reloadFa (faArgPairs fr.2 fas) fr.1, fr.2)
+          | some _ =>
+              let rn := match r.res with
+                | [op] => if roots.isEmpty then operandName op
+                    else renOf (frameRenPairs roots) (operandName op)
+                | _ => ""
+              let fc := calleeAllocCert callee { fd with
+                  lfd_body := arrBasePins a ac ++ ac.map (fun i => (⟨0, i.1⟩ : Linstr))
+                    ++ resLivePin true [] [rn] ++ [⟨0, .Lret⟩] }
+                a.outArg a.inArgs a.abiArgs splitCfg fas
+              (retMoveRax fc.2 rn fc.1, fc.2)
       | _ =>
           calleeAllocCert callee { fd with lfd_body := arrBasePins a ac ++ fd.lfd_body }
             a.outArg a.inArgs a.abiArgs splitCfg fas
@@ -8023,24 +8059,19 @@ def codeCallSyms (code : List LinstrRM) : List String :=
 
 /-- **The callee table of a structured program** `p` with the exported code `code`, among the
     linked functions `linked`: no table for a program without `call` (`NFProg.callFree`); for
-    a program with a `call` and a word-array result, the table of the linked functions whose
-    symbols the shadow instructions call (`codeCallSyms`), in the order of `linked`. The outer
-    `none` is a refusal, in two cases.
-
-    * The result is a register: the register-result allocation
-      `comToLfundefPhysAbiFromVirt` expands the shadow instructions before it allocates,
-      which gives a value live across the call a register the callee may change.
-    * A called symbol is the symbol of no linked function. -/
+    a program with a `call`, the table of the linked functions whose symbols the shadow
+    instructions call (`codeCallSyms`), in the order of `linked`. The outer `none` is a
+    refusal: a called symbol is the symbol of no linked function. -/
 def regionCallee (linked : List CalleeData) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (p : NFProg jasminDialect Γ [t]) (code : List LinstrRM) : Option (Option CalleeTab) :=
   if p.callFree = true then some none
   else
-    match t, codeCallSyms code with
-    | .stackArr _ _, f :: fs =>
+    match codeCallSyms code with
+    | f :: fs =>
         if (f :: fs).all fun g => linked.any (·.name == g) then
           some (some ⟨linked.filter fun c => (f :: fs).contains c.name⟩)
         else none
-    | _, _ => none
+    | [] => none
 
 /-- A program without `call` has no callee, at every list of linked functions. -/
 theorem regionCallee_of_callFree {Γ : Ctxt jasminDialect} {t : JasminTy}
@@ -8074,18 +8105,6 @@ theorem regionCallee_tab {linked : List CalleeData} {Γ : Ctxt jasminDialect} {t
       · cases h
     · cases h
 
-/-- A program for which `regionCallee` finds a callee table has a word-array result. -/
-theorem regionCallee_some_stackArr {linked : List CalleeData} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {code : List LinstrRM}
-    {T : CalleeTab} (h : regionCallee linked p code = some (some T)) :
-    ∃ w m, t = .stackArr w m := by
-  unfold regionCallee at h
-  split at h
-  · cases h
-  · split at h
-    · exact ⟨_, _, rfl⟩
-    · cases h
-
 /-- The functions of the table `regionCallee` finds are a sublist of the linked functions. -/
 theorem regionCallee_sublist {linked : List CalleeData} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {code : List LinstrRM} {T : CalleeTab}
@@ -8099,7 +8118,6 @@ theorem regionCallee_self {linked : List CalleeData} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {code : List LinstrRM} {T : CalleeTab}
     (h : regionCallee linked p code = some (some T)) :
     regionCallee T.fns p code = some (some T) := by
-  obtain ⟨w, m, rfl⟩ := regionCallee_some_stackArr h
   obtain ⟨hcf, hne, hall, rfl⟩ := regionCallee_tab h
   unfold regionCallee
   rw [ite_eq_right (by simp [hcf])]

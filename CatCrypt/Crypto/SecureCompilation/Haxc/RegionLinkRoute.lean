@@ -365,8 +365,8 @@ theorem callParamsB_forall₂W {c : CalleeData} {sl : String → Option (String 
 /-! ## 3. The back half at a table of linked functions -/
 
 /-- **A result of the back half at one linked function on a program with `call`.** For a
-    result of `regionBack σ a p [c]` on a program `p` with a `call`, the result type is a
-    word array, the program passes `regionExportableB`, has an export `r0` with the webs
+    result of `regionBack σ a p [c]` on a program `p` with a `call`, the program passes
+    `regionExportableB`, has an export `r0` with the webs
     `r = regionWebs (regionWebsEx σ exportReg) r0 (calleeAA (some c)) (calleeAO (some c))`,
     and a printed body `b` whose bytes at the callee `c` (`calleeBytes`) are the result's
     bytes and that passes the gate `regionCoB` at `c` and the function name `a.fname` at the
@@ -376,7 +376,7 @@ theorem regionBack_spec_linked {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasmin
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {c : CalleeData} {P : Lprog}
     {bytes : List (BitVec 8)} (h : regionBack σ a p [c] = some (P, bytes))
     (hcf : p.callFree = false) :
-    (∃ w m, t = .stackArr w m) ∧ regionExportableB (legalizeRegion p) = true
+    regionExportableB (legalizeRegion p) = true
       ∧ ∃ r0 r b cert, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
       ∧ regionWebs (regionWebsEx σ exportReg) r0 (calleeAA (some c)) (calleeAO (some c)) = r
       ∧ calleeBytes (some (CalleeTab.one c)) b = some bytes
@@ -400,7 +400,7 @@ theorem regionBack_spec_linked {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasmin
           · rename_i P0 cert hP
             obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
             simp only [regionGateOkB, Bool.true_and, Bool.and_eq_true] at hg
-            exact ⟨regionCallee_some_stackArr hc, hB, r, _, b, cert, hr, rfl, hbs, hg.1, P0, hP⟩
+            exact ⟨hB, r, _, b, cert, hr, rfl, hbs, hg.1, P0, hP⟩
           · cases h
       · cases h
     · cases h
@@ -534,8 +534,8 @@ theorem regionCallee_fns_ne_nil {linked : List CalleeData} {Γ : Ctxt jasminDial
 
 /-- **A result of the back half on a program with `call`, at its table.** For a result of
     `regionBack σ a p linked` on a program `p` with a `call`, the legalised program has an
-    export `r0` at whose code `regionCallee` finds the table `T`, the result type is a word
-    array, the program passes `regionExportableB`, and a printed body `b` has the bytes
+    export `r0` at whose code `regionCallee` finds the table `T`, the program passes
+    `regionExportableB`, and a printed body `b` has the bytes
     `calleeBytes` at `T`, passes the gate `regionCoB` at `T` and the function name `a.fname`
     at the code and returned operands of the webs `r` and the allocation certificate `cert` of
     `regionLprogC`, and passes the constant-time check `calleeCtB` at `T`. -/
@@ -546,7 +546,7 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
     ∃ (T : CalleeTab) (r0 : Exported),
       exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
       ∧ regionCallee linked (legalizeRegion p) r0.code = some (some T)
-      ∧ (∃ w m, t = .stackArr w m) ∧ regionExportableB (legalizeRegion p) = true
+      ∧ regionExportableB (legalizeRegion p) = true
       ∧ ∃ r b cert,
         regionWebs (regionWebsEx σ exportReg) r0 (calleeAAT (some T)) (calleeAOT (some T)) = r
         ∧ calleeBytes (some T) b = some bytes
@@ -570,7 +570,7 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
           · rename_i P0 cert hP
             obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
             simp only [regionGateOkB, Bool.true_and, Bool.and_eq_true] at hg
-            exact ⟨T, r, hr, hc, regionCallee_some_stackArr hc, hB, _, b, cert, rfl, hbs, hg.1,
+            exact ⟨T, r, hr, hc, hB, _, b, cert, rfl, hbs, hg.1,
               hg.2, P0, hP⟩
           · cases h
       · cases h
@@ -1446,7 +1446,7 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
                 (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) 0 sa sa'
               ∧ σ.ResultOf sa sa' (denVal t
                 (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
-  obtain ⟨T, r0, hr0, hcT, -, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
+  obtain ⟨T, r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
   have hnd : T.names.Nodup := by
     have hg' := hg
     simp only [regionCoB, Option.all, Bool.and_eq_true] at hg'
@@ -2042,7 +2042,7 @@ theorem regionBack_correct_linked_out
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
   obtain ⟨pc, -, -, -, -, hdec, sa', hO, hR⟩ := regionBack_correct_linked_outO hc hL hins
     hpar hX hroom h hcf hT hwo hrw hTc sa V hV hreg fuel hv
-  obtain ⟨-, -, -, r, b, cert, -, -, -, hg, -⟩ := regionBack_spec_linked h hcf
+  obtain ⟨-, -, r, b, cert, -, -, -, hg, -⟩ := regionBack_spec_linked h hcf
   obtain ⟨-, hnc⟩ := regionCoB_callee hg
   have hcb : c.bytes = l.bytes := (CatCrypt.Crypto.Hax.LinkedFn.calleeData_eq hc).2.2.2.2.2.1
   exact ⟨pc, hdec qk hqk, sa', X86Backend.Callee.haltsC_append_of_haltsO_runOf ctRegime pc qk
