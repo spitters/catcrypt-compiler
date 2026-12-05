@@ -295,5 +295,22 @@ jobs:
         # build covered.
         run: lake build CatCryptCompiler CatCryptCompilerExamples
 
+      - name: Build the circuit compiler and the example exporter
+        run: lake build catq-compile qrisp-export
+
+      - name: The exported example circuits are current
+        run: |
+          lake exe qrisp-export bench/qasm/qrisp-programs
+          git diff --exit-code -- bench/qasm/qrisp-programs
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Tests of the Python bridge, Qrisp adapter included
+        working-directory: bridge
+        run: |
+          uv sync --locked --extra qrisp
+          uv run --no-sync pytest -q
+
       - name: Reproduce the axiom ledger
         run: lake env lean AxiomAudit.lean
