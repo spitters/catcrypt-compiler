@@ -218,8 +218,8 @@ theorem haxc_rcH_of_runs (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLay
             (haxcTgtRes σ (pc ++ shiftProg pc.length Q)))
           (idealObs (pubOf σ))) ∧
       HandlerRCRuns m σ pc sym := by
-  obtain ⟨pc, Q, sym, hd, hg, hH⟩ := haxc_rcH s hc hnd hk hn hpt hcf tE htE hpar hword hin d
-    tr₀ hev hspine hfs hfp hbody hintB hck F fuelC hterm hL hnds
+  obtain ⟨pc, Q, sym, hd, hg, hH⟩ := haxc_rcH s hc hnd hk hn hpt hcf tE htE hin
+    hspine hfs hfp hbody hintB hck F fuelC hterm hL hnds
   exact ⟨pc, Q, sym, hd, hg, HandlerRC.runs hH⟩
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerSourceRun

@@ -282,9 +282,6 @@ theorem haxc_rcHKeyed {σ : AbiLayout} {fname : String} {P : Lprog}
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
@@ -296,7 +293,7 @@ theorem haxc_rcHKeyed {σ : AbiLayout} {fname : String} {P : Lprog}
     ∃ (pc Q : List RInstr) (sym : Nat → String),
       decodeLprog bytes = some (pc ++ shiftProg pc.length Q) ∧
       ∀ O : KeyedOracle m, HandlerRCKeyed m σ pc sym O := by
-  obtain ⟨pc, Q, sym, hd, h⟩ := haxc_rcHSt hc hnd hk hn hpt hcf tE htE hpar hword hin
+  obtain ⟨pc, Q, sym, hd, h⟩ := haxc_rcHSt hc hnd hk hn hpt hcf tE htE hin
     hspine hfs hfp hbody hintB
   exact ⟨pc, Q, sym, hd, fun O => handlerRCKeyed_of_handlerRCSt (h (keyedSt O))⟩
 
