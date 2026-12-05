@@ -200,6 +200,28 @@ register operations are one instance. On measurement-free programs:
 - The exported text of a program reads back as its matrix times an exact phase
   ([`qelibListMatrix_export_xqpl`](CatCrypt/Quantum/XQPLEnv.lean)).
 
+These environments are also the constructors of a language,
+[`QProg`](CatCrypt/Quantum/QrispLang.lean): gates, sequencing, control on a register and on a
+register value, inversion, conjugation, and compute, use, uncompute. A program is typed against a
+pool of clean qubits by a decidable judgement
+([`WellTyped`](CatCrypt/Quantum/QrispLang.lean)), has an exact matrix as its denotation
+([`den`](CatCrypt/Quantum/QrispLang.lean)) and elaborates to a gate list.
+
+- For a well-typed program the denotation is unitary, and on states where the pool is clean the
+  elaborated gate list acts as the denotation
+  ([`elab_sound`](CatCrypt/Quantum/QrispLang.lean)); the pool is returned clean
+  ([`cleanProj_elab`](CatCrypt/Quantum/QrispLang.lean)), and the XQPL program of the gate list has
+  the same property ([`unitary_toXQPL_sound`](CatCrypt/Quantum/QrispLang.lean)).
+- A second elaboration computes the control conditions with the AND ladder, under its own typing
+  judgement. It is sound for the same denotation
+  ([`elabLadder_sound`](CatCrypt/Quantum/QrispLangLadder.lean)), the two agree on states where both
+  pools are clean ([`elabLadder_eq_elabGates`](CatCrypt/Quantum/QrispLangLadder.lean)). Its gate
+  count is bounded by a function of the syntax in which a control on `w` qubits costs
+  `18 (w - 1)` gates plus nineteen times the cost of its body
+  ([`length_elabLadder_le`](CatCrypt/Quantum/QrispLangLadder.lean)).
+- The four example programs below, written in this syntax, are well typed and elaborate to their
+  gate lists ([`QrispLangPrograms`](CatCrypt/Quantum/Programs/QrispLangPrograms.lean)).
+
 Four [example programs](CatCrypt/Quantum/Programs/QrispPrograms.lean) use these environments: a
 doubly controlled Fourier addition stage
 ([`unitary_controlledDraper`](CatCrypt/Quantum/Programs/QrispPrograms.lean)), an oracle written
