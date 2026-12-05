@@ -7,6 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeMont
+import Mathlib.Tactic.Linter.Style
 
 /-!
 # The calling body against the target trees, from its call tree

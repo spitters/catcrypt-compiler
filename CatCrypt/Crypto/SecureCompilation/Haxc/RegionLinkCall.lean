@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep
+import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
 

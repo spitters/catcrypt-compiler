@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CoalesceComplete
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ExportChainOps
+import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
 

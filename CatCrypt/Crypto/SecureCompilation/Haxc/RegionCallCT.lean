@@ -6,7 +6,6 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
-public import CatCrypt.Crypto.SecureCompilation.Haxc.CTRegionsCall
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkRoute
 
 @[expose] public section

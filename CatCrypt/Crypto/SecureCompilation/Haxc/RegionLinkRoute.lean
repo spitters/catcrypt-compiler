@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets
+import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
 

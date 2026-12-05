@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionKernel
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CallTableCongr
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.LinkedFnCallee
+import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
 

@@ -25,6 +25,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrameSep
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
+import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
 
