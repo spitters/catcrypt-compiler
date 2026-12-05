@@ -16,15 +16,18 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns
 `NFProgCallTreeCallsSite.ImgUp` relates a source call tree, after a call of the image, to the
 image state after the step `Glue` of the summary of the callee, so the state after the call
 carries the value of the summary. This module states the same relation at the answer of the
-callee: after a call of the symbol `f`, ending in the return state `sc` of a run of the run
-relation `X f`, the source continuation is related to the image state after the step
-`LprogCallCutAns.GlueA` at the word `ρ f sc` that the result reader `ρ` reads off `sc`. The
-steps of the call sites are the steps `ImageAddrCallAns.SiteStepA` at that reader, and the
-relation with the target trees is `NFProgCallTreeOracle.RuttFA` at a skip predicate `Sk`: a
-source event that the image does not perform is continued at every answer that `Sk` admits.
+callee: after a call of the symbol `f` from the entry state `se`, ending in the return state
+`sc` of a run of the run relation `X f`, the source continuation is related to the image state
+after the step `LprogCallCutAns.GlueR` at the call result `ρ f se sc` (a word or an array of
+words) that the result reader `ρ` reads off `se` and `sc`. The steps of the call sites are the
+steps `ImageAddrCallAns.SiteStepR` at that reader, and the relation with the target trees is
+`NFProgCallTreeOracle.RuttFA` at a skip predicate `Sk`: a source event that the image does not
+perform is continued at every answer that `Sk` admits. On the reference body the steps are
+restricted to the call results that a predicate `K` admits, as in the simulations of
+`CalleeSegCheckAns`.
 
 At the kind `CalleeKind.ins` of every called symbol, the steps of the call sites hold at the
-interface `LinkedFn.frameSig` of the frame contract and the reader of the result register
+interface `LinkedFn.frameSig` of the frame contract and the word of the result register
 (`ruttF_of_contractsA`); no summary value and no meaning of a callee enter the relation.
 
 ## Main definitions
@@ -34,7 +37,7 @@ interface `LinkedFn.frameSig` of the frame contract and the reader of the result
 * `ImgUpA`: a relation between source call trees and image states carried by the segments of
   the image and the steps of its call sites at the answers of the callees.
 * `RefCarriedA`, `RefImgUpA`: a relation carried by the cut programs of a reference body under a
-  simulation `CutSimIA` at the steps `GlueA`, and the relation with image states it induces.
+  simulation `CutSimIA` at the steps `GlueR`, and the relation with image states it induces.
 
 ## Main results
 
@@ -42,8 +45,10 @@ interface `LinkedFn.frameSig` of the frame contract and the reader of the result
 * `segSimA_iff_segSim`: at the answers of a pure handler, `SegSimA` is `SegSim`.
 * `segSim_of_imgUpA`, `ruttF_of_imgUpA`: a relation carried by the image gives the simulation
   cut at the calls and the relation `RuttFA` with the target trees.
-* `imgUpA_of_imgUp`: a relation `ImgUp` whose summary steps are the steps `GlueA` at the answers
+* `imgUpA_of_imgUp`: a relation `ImgUp` whose summary steps are the steps `GlueR` at the answers
   of the callees is a relation `ImgUpA` at the answers of the source handler.
+* `glueR_of_isSite`, `exists_resKind`: the step at every call result at a site, and a call result
+  of the declared length at every position.
 * `ruttF_of_contractsA`: the relation from the checks of the image with callees of the kind
   `CalleeKind.ins` at the frame contract.
 * `imgUp_of_refCarriedA`: a relation carried by the cut programs of the reference induces a
@@ -69,7 +74,10 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemChecked (evalInstrPMemFk)
 open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCut
   (SegTo Glue CutRun IsSite IsCut IsCutRev PcFree FnStable entryPos segTo_of_cutRun)
-open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueA CutSimIA glueLaws_glueA)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns
+  (GlueA GlueR CutSimIA glueLaws_glueR)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (CallRes)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns (ResKind)
 open CatCrypt.Crypto.SecureCompilation.Ascent.IsaCfg (Halted atPc goto)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin
 open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics
@@ -82,7 +90,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCidx
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (bodyNamesI)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallW
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallAns (SiteStepA siteStepA_ins)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallAns (SiteStepR siteStepA_ins)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind CallAt)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (entryOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (CalleeRun CalleeSig CalleeSpec)
@@ -177,7 +185,7 @@ variable {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Event) → E₁.Resp e 
   (RR : R₁ → Option AState → Prop) (Fail : R₁ → Prop)
   (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
   (base : String → BitVec 64) (rsp : BitVec 64) (body : Lcmd) (E : Nat → List String)
-  (X : String → CalleeRun) (ρ : String → AState → BitVec 64) (I : LprogIsa.Isa)
+  (X : String → CalleeRun) (ρ : String → AState → AState → CallRes) (I : LprogIsa.Isa)
   (T : LprogIsa.ProcTable) (P : LprogM)
   (prog : List RInstr) (pos : Nat → Nat) (tgt : String → Nat) (sym : Nat → String)
   (rd : String → AState → List _root_.Hax.Value) (Fin : LstateMF → AState → Prop)
@@ -186,10 +194,10 @@ variable {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Event) → E₁.Resp e 
     answers of the callees.** The clauses of `ImgUp`, with two changes. After a segment of the
     image to a call at `p` of a symbol `f`, at every answer that `RA` relates to a source
     answer, the source continuation is a failed leaf, or the answer is a return state `sc` of a
-    run of `X f` from the entry state of the call and the source continuation is related by
-    `Up` to a state after the step `GlueA` at `p` at the word `ρ f sc`. A source event that the
-    image does not perform is continued at every answer that `Sk` admits, related to the same
-    image state. -/
+    run of `X f` from the entry state `se` of the call and the source continuation is related by
+    `Up` to a state after the step `GlueR` at `p` at the call result `ρ f se sc`. A source event
+    that the image does not perform is continued at every answer that `Sk` admits, related to
+    the same image state. -/
 def ImgUpA (Up : CallTree E₁ R₁ → LstateMF → Prop) : Prop :=
   ∀ t₁ s, Up t₁ s →
     (∃ r₁, t₁ = .ret r₁ ∧
@@ -204,23 +212,23 @@ def ImgUpA (Up : CallTree E₁ R₁ → LstateMF → Prop) : Prop :=
               (∃ r, k₁ a₁ = .ret r ∧ Fail r)
               ∨ ∃ sc tr, a₂ = some sc
                 ∧ X f (entryOf (pos p + 1) sA) tr sc
-                ∧ ∃ v, GlueA T P p u (ρ f sc) v ∧ Up (k₁ a₁) v)
+                ∧ ∃ v, GlueR T P p u (ρ f (entryOf (pos p + 1) sA) sc) v ∧ Up (k₁ a₁) v)
         ∨ ∀ a, Sk e₁ a → Up (k₁ a) s)
 
 /-- **A relation carried by the image at the answers of the callees gives the simulation cut at
     the calls of the decoded program.** The hypotheses of `segSim_of_imgUp`, with each step
-    `GlueA T P` at a call of a symbol `f` at the word `w` the write of `w` to a destination
-    `dst` with the step of the site (`SiteStepA`) of `X f`, `c f` and the reader `ρ f` at the
-    names `E p` and `E (p + 1)`. A relation `Up` carried by the image (`ImgUpA`) gives the
-    simulation `SegSimA` of the source trees by `prog` at the invariant `UpInv`. -/
+    `GlueR T P` at a call of a symbol `f` at the call result `x` the write of `x` to a
+    destination `dst` with the step of the site (`SiteStepR`) of `X f`, `c f` and the reader
+    `ρ f` at the names `E p` and `E (p + 1)`. A relation `Up` carried by the image (`ImgUpA`)
+    gives the simulation `SegSimA` of the source trees by `prog` at the invariant `UpInv`. -/
 theorem segSim_of_imgUpA {c : String → CalleeSig} {L : Nat → Bool}
     (hLc : ∀ p bi ra t, body[p]? = some bi → bi.li_i = .Lcall ra t → L (p + 1) = false)
     (hcl : ∀ p bi ra t, body[p]? = some bi → bi.li_i = .Lcall ra t → p + 1 < body.length)
     (hsim : SegSimR frame slotArr base rsp body P.lfn E L prog pos tgt (SegTo I T P) Fin)
-    (hStep : ∀ p u w v, GlueA T P p u w v → u.prog.base.reg.lpc = p →
+    (hStep : ∀ p u x v, GlueR T P p u x v → u.prog.base.reg.lpc = p →
       ∀ bi ra f l, body[p]? = some bi → bi.li_i = .Lcall ra (f, l) →
-      ∃ dst, v = LprogIsa.retWord dst w u
-        ∧ SiteStepA frame slotArr base rsp body (X f) (c f) (ρ f) (E p) (E (p + 1)) dst u)
+      ∃ dst, v = LprogIsa.retRes dst x u
+        ∧ SiteStepR frame slotArr base rsp body (X f) (c f) (ρ f) (E p) (E (p + 1)) dst u)
     {Up : CallTree E₁ R₁ → LstateMF → Prop}
     (hUp : ImgUpA Sk RE RA RR Fail frame slotArr base rsp body E X ρ I T P pos tgt sym rd Fin
       Up) :
@@ -243,17 +251,17 @@ theorem segSim_of_imgUpA {c : String → CalleeSig} {L : Nat → Bool}
     · exact .inl hf
     refine .inr ?_
     obtain ⟨dst, rfl, hst⟩ := hStep _ _ _ _ hg hpu bi ra f l hb hbi
-    have hfv : (LprogIsa.retWord dst (ρ f sc) u).prog.lfn = P.lfn :=
-      (LprogIsa.lfn_retRes dst (.word (ρ f sc)) u).trans hfu
+    have hfv : (LprogIsa.retRes dst (ρ f (entryOf (pos p + 1) sA1) sc) u).prog.lfn = P.lfn :=
+      (LprogIsa.lfn_retRes dst _ u).trans hfu
     obtain ⟨u', zf, hag, hrel⟩ := hI1
     obtain ⟨-, hall⟩ := hst.1 u' hag sa1 zf sA1 hrel hc1
       ⟨bi, ra, (f, l), by rw [hpc1]; exact hb, hbi⟩ (pos p + 1)
     obtain ⟨sa2, hpc2, hA2, w, zf', hag2, hrel2⟩ := hall tr sc hX
-    refine ⟨sc, rfl, LprogIsa.retWord dst (ρ f sc) u, sa2, hU', hfv, ?_, ?_, ?_, hA2, ?_⟩
+    refine ⟨sc, rfl, _, sa2, hU', hfv, ?_, ?_, ?_, hA2, ?_⟩
     · rw [hpc2, hpc1]; exact hcl _ bi ra _ hb hbi
     · rw [hpc2, hpc1]; exact hLc _ bi ra _ hb hbi
     · rw [hpc2, hpc1]
-      exact ⟨w, zf', ((hag.retWord dst (ρ f sc)).trans hag2).mono hst.2, hrel2⟩
+      exact ⟨w, zf', ((hag.retRes dst _).trans hag2).mono (hst.2 _ sc), hrel2⟩
     · rw [hpc2, hpc1, hsim.pos_call _ bi ra _ hb hbi]
   · exact .inr ⟨e₁, k₁, rfl, .inr fun a ha => ⟨s, sa, hk a ha, hfn, hlen, hL, hI, hA, rfl⟩⟩
 
@@ -264,10 +272,10 @@ theorem ruttF_of_imgUpA {c : String → CalleeSig} {L : Nat → Bool}
     (hLc : ∀ p bi ra t, body[p]? = some bi → bi.li_i = .Lcall ra t → L (p + 1) = false)
     (hcl : ∀ p bi ra t, body[p]? = some bi → bi.li_i = .Lcall ra t → p + 1 < body.length)
     (hsim : SegSimR frame slotArr base rsp body P.lfn E L prog pos tgt (SegTo I T P) Fin)
-    (hStep : ∀ p u w v, GlueA T P p u w v → u.prog.base.reg.lpc = p →
+    (hStep : ∀ p u x v, GlueR T P p u x v → u.prog.base.reg.lpc = p →
       ∀ bi ra f l, body[p]? = some bi → bi.li_i = .Lcall ra (f, l) →
-      ∃ dst, v = LprogIsa.retWord dst w u
-        ∧ SiteStepA frame slotArr base rsp body (X f) (c f) (ρ f) (E p) (E (p + 1)) dst u)
+      ∃ dst, v = LprogIsa.retRes dst x u
+        ∧ SiteStepR frame slotArr base rsp body (X f) (c f) (ρ f) (E p) (E (p + 1)) dst u)
     {Up : CallTree E₁ R₁ → LstateMF → Prop}
     (hUp : ImgUpA Sk RE RA RR Fail frame slotArr base rsp body E X ρ I T P pos tgt sym rd Fin
       Up)
@@ -280,13 +288,14 @@ theorem ruttF_of_imgUpA {c : String → CalleeSig} {L : Nat → Bool}
       rd Fin hLc hcl hsim hStep hUp) t₁ _ sA ⟨s, sa, hU, hfn, hlen, hL, hI, hA, rfl⟩
 
 /-- **A relation carried by the image at the summary steps is carried at the answers of the
-    callees** when each summary step at a call of `f` is the step `GlueA` at the word that `ρ f`
-    reads off every return state of `X f`: a relation `ImgUp` at the source handler `h₁` is a
-    relation `ImgUpA` at the skip predicate of the answers of `h₁`. -/
+    callees** when each summary step at a call of `f` is the step `GlueR` at the call result
+    that `ρ f` reads off the entry state and every return state of `X f`: a relation `ImgUp`
+    at the source handler `h₁` is a relation `ImgUpA` at the skip predicate of the answers of
+    `h₁`. -/
 theorem imgUpA_of_imgUp (h₁ : ∀ e : E₁.Event, E₁.Resp e)
     (hρ : ∀ p u v, Glue T P p u v → ∀ bi ra f l, body[p]? = some bi →
       bi.li_i = .Lcall ra (f, l) → ∀ sA tr sc, X f (entryOf (pos p + 1) sA) tr sc →
-        GlueA T P p u (ρ f sc) v)
+        GlueR T P p u (ρ f (entryOf (pos p + 1) sA) sc) v)
     {Up : CallTree E₁ R₁ → LstateMF → Prop}
     (h : ImgUp h₁ RE RA RR Fail frame slotArr base rsp body E X I T P pos tgt sym rd Fin Up) :
     ImgUpA (fun e a => a = h₁ e) RE RA RR Fail frame slotArr base rsp body E X ρ I T P pos tgt
@@ -311,7 +320,7 @@ end Up
     every called symbol `f` of the kind `CalleeKind.ins (lf f) (insK f) (resK f)` and its run
     relation `X f` meeting the interface `LinkedFn.frameSig` of the frame contract of `lf f`. A
     source tree related by a relation `Up` carried by the image at the answers of the callees
-    (`ImgUpA` at the reader of the result register of `resK f`) to an image state related up to
+    (`ImgUpA` at the word of the result register of `resK f`) to an image state related up to
     the dead names of its position to an address state at a position where `liveW` is false,
     which corresponds to the byte state `sA`, is related by `RuttFA Sk` to the family of the
     target trees of `prog` from the index of that position and `sA`. No summary value and no
@@ -362,7 +371,7 @@ theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Even
       AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
     {Up : CallTree E₁ R₁ → LstateMF → Prop}
     (hUp : ImgUpA Sk RE RA RR Fail frame slotArr base rsp body D.dead X
-      (fun f sc => sc.regs (phys (resK f))) I T
+      (fun f _ sc => .word (sc.regs (phys (resK f)))) I T
       (singletonProgM fn (callImg slotArr site body)) (X86Backend.DecodePrintedCFG.posOf ds) K
       sym rd Fin Up)
     {t₁ : CallTree E₁ R₁} {s : LstateMF} (hU : Up t₁ s)
@@ -378,8 +387,9 @@ theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Even
   have hsim := segSimR_of_segExactR hD (fun _ h => (liveW_false_spec h).1) hbits
     (segExactR_callImg hsep hphys hgate hsites hcond hB hI site T fn) hB.halt hfin hFin
   refine ruttF_of_imgUpA Sk RE RA RR Fail frame slotArr base rsp body D.dead X
-    (fun f sc => sc.regs (phys (resK f))) I T (singletonProgM fn (callImg slotArr site body))
-    prog (X86Backend.DecodePrintedCFG.posOf ds) K sym rd Fin
+    (fun f _ sc => .word (sc.regs (phys (resK f)))) I T
+    (singletonProgM fn (callImg slotArr site body)) prog (X86Backend.DecodePrintedCFG.posOf ds)
+    K sym rd Fin
     (c := fun f => (lf f).frameSig ((insK f).map (·.1)) (some (resK f)))
     (fun _ _ _ _ hb hbi => liveW_succ_call hflags hCF.carry hb hbi)
     (lt_of_call_imgGateCBW hgate) hsim ?_ hUp hU hfn hlen hL hI0 hA
@@ -396,19 +406,39 @@ theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Even
     apply hsub0
     simp only [hkind f hcf, deadOut, CalleeKind.isOut, CalleeKind.sig] at hr ⊢
     exact hr
-  exact ⟨(site p).1, rfl, siteStepA_ins hsep hphys (hX f hcf) hS hk ⟨bi, ra, l, hb, hbi⟩
-    hsub hpc⟩
+  exact ⟨(site p).1, rfl, (siteStepA_ins hsep hphys (hX f hcf) hS hk ⟨bi, ra, l, hb, hbi⟩
+    hsub hpc).toR⟩
 
 /-! ## 4. A reference body cut at its calls, at the answers of the callees -/
 
-/-- **A shadow instruction of a call of a symbol of `T` has the step at every answer**, from every
-    state. -/
-theorem glueA_of_isSite {T : LprogIsa.ProcTable} {fn : String} {B : List LinstrRM} {p : Nat}
-    (h : IsSite T B (some p)) (u : LstateMF) (w : BitVec 64) :
-    ∃ v, GlueA T (singletonProgM fn B) p u w v := by
+/-- **A shadow instruction of a call of a symbol of `T` has the step at every call result**,
+    from every state. -/
+theorem glueR_of_isSite {T : LprogIsa.ProcTable} {fn : String} {B : List LinstrRM} {p : Nat}
+    (h : IsSite T B (some p)) (u : LstateMF) (x : CallRes) :
+    ∃ v, GlueR T (singletonProgM fn B) p u x v := by
   obtain ⟨i, hi, hp⟩ := h
   obtain ⟨⟨pr, dst, srcs⟩, hq⟩ := Option.isSome_iff_exists.mp hp
   exact ⟨_, i, pr, dst, srcs, hi, hq, rfl⟩
+
+/-- **A shadow instruction of a call of a symbol of `T` has the step at every answer**, from every
+    state: `glueR_of_isSite` at a word. -/
+theorem glueA_of_isSite {T : LprogIsa.ProcTable} {fn : String} {B : List LinstrRM} {p : Nat}
+    (h : IsSite T B (some p)) (u : LstateMF) (w : BitVec 64) :
+    ∃ v, GlueA T (singletonProgM fn B) p u w v :=
+  glueR_of_isSite h u (.word w)
+
+/-- **Every position has a call result of the declared length**: a word where the summary of
+    the symbol of the shadow instruction has a word result, and an array of zeros of the
+    declared length where it has a word-array result. -/
+theorem exists_resKind (T : LprogIsa.ProcTable) (B : List LinstrRM) (p : Nat) :
+    ∃ x, ResKind T B p x := by
+  rcases h : X86Backend.CalleeSegCheck.shadowAt B p with _ | ⟨d, f, srcs⟩
+  · exact ⟨.word 0, fun d' f' srcs' pr' hs hT => by grind⟩
+  · rcases hf : T f with _ | pr
+    · exact ⟨.word 0, fun d' f' srcs' pr' hs hT => by grind⟩
+    · rcases ho : pr.out with _ | n
+      · exact ⟨.word 0, fun d' f' srcs' pr' hs hT => by grind [CallRes.len]⟩
+      · exact ⟨.arr fun _ : Fin n => 0, fun d' f' srcs' pr' hs hT => by grind [CallRes.len]⟩
 
 section Ref
 
@@ -419,22 +449,26 @@ variable {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Event) → E₁.Resp e 
   (RR : R₁ → Option AState → Prop) (Fail : R₁ → Prop)
   (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
   (base : String → BitVec 64) (rsp : BitVec 64) (body : Lcmd) (E : Nat → List String)
-  (X : String → CalleeRun) (ρ : String → AState → BitVec 64) (pos : Nat → Nat)
+  (X : String → CalleeRun) (ρ : String → AState → AState → CallRes) (pos : Nat → Nat)
   (tgt : String → Nat) (sym : Nat → String)
   (rd : String → AState → List _root_.Hax.Value) (Fin : LstateMF → AState → Prop)
   {I : LprogIsa.Isa} {T : LprogIsa.ProcTable} {outs : List String} {fn : String}
   {B B' : List LinstrRM} {cut cut' : Option Nat → Option Nat → List LinstrRM}
-  (sim : CutSimIA I T outs fn B B' cut cut' (GlueA T (singletonProgM fn B))
-    (GlueA T (singletonProgM fn B')))
+  {K : Nat → CallRes → Prop}
+  (sim : CutSimIA I T outs fn B B' cut cut'
+    (fun p u x v => GlueR T (singletonProgM fn B) p u x v ∧ K p x)
+    (GlueR T (singletonProgM fn B')))
 
 /-- **A relation between source call trees and states of `B` carried by its cut programs at the
     answers of the callees.** The clauses of `NFProgCallTreeCallsRef.RefCarried` under a
-    simulation `CutSimIA` at the steps `GlueA`, with two changes. After a halting run of the cut
-    program from `e` to the shadow instruction at `p`, at every image state at the call `q` that
-    the simulation relates to the call state of `B`, the conditions of `ImgUpA` hold with each
-    source continuation a failed leaf or related, at the entry `some p`, to a state of `B` after
-    the step `GlueA` at `p` at the word `ρ f sc` of the return state `sc` of the callee. A
-    source event that `B` does not perform is continued at every answer that `Sk` admits. -/
+    simulation `CutSimIA` at the steps `GlueR` at the call results admitted by `K` on `B`, with
+    two changes. After a halting run of the cut program from `e` to the shadow instruction at
+    `p`, at every image state at the call `q` that the simulation relates to the call state of
+    `B`, the conditions of `ImgUpA` hold with each source continuation a failed leaf or related,
+    at the entry `some p`, to a state of `B` after the step `GlueR` at `p` at the call result
+    `ρ f se sc` of the entry state `se` and the return state `sc` of the callee, a result that
+    `K` admits at `p`. A source event that `B` does not perform is continued at every answer
+    that `Sk` admits. -/
 def RefCarriedA (RefUp : CallTree E₁ R₁ → Option Nat → LstateMF → Prop) : Prop :=
   ∀ t₁ e s, RefUp t₁ e s →
     (∃ r₁, t₁ = .ret r₁ ∧ (Fail r₁ ∨ ∃ t, CutRun I fn (cut e none) s t
@@ -450,7 +484,8 @@ def RefCarriedA (RefUp : CallTree E₁ R₁ → Option Nat → LstateMF → Prop
               (∃ r, k₁ a₁ = .ret r ∧ Fail r)
               ∨ ∃ sc tr, a₂ = some sc
                 ∧ X f (entryOf (pos q + 1) sA) tr sc
-                ∧ ∃ v, GlueA T (singletonProgM fn B) p u (ρ f sc) v
+                ∧ ∃ v, GlueR T (singletonProgM fn B) p u (ρ f (entryOf (pos q + 1) sA) sc) v
+                  ∧ K p (ρ f (entryOf (pos q + 1) sA) sc)
                   ∧ RefUp (k₁ a₁) (some p) v)
         ∨ ∀ a, Sk e₁ a → RefUp (k₁ a) e s)
 
@@ -466,12 +501,14 @@ def RefImgUpA (RefUp : CallTree E₁ R₁ → Option Nat → LstateMF → Prop) 
 /-- **A relation carried by the cut programs of `B` at the answers of the callees induces a
     relation carried by the image.** Under the hypotheses of
     `NFProgCallTreeCallsRef.imgUp_of_refCarried` with a simulation `CutSimIA` at the steps
-    `GlueA`, a relation `RefUp` carried by the cut programs of `B` (`RefCarriedA`) induces the
-    relation `RefImgUpA` carried by the image (`ImgUpA`). -/
+    `GlueR` at the call results admitted by `K` on `B`, where `K` admits a call result at every
+    site of `B`, a relation `RefUp` carried by the cut programs of `B` (`RefCarriedA`) induces
+    the relation `RefImgUpA` carried by the image (`ImgUpA`). -/
 theorem imgUp_of_refCarriedA {pos' : Option Nat → Option Nat → Nat → Nat} (hI : PcFree I)
     (hR : I.RefusesProcs T) (hS : FnStable I)
     (hcut' : ∀ e x, IsSite T B' e → IsSite T B' x →
       IsCut T fn B' e x (cut' e x) (pos' e x) ∧ IsCutRev T B' x (cut' e x) (pos' e x))
+    (hK : ∀ p, IsSite T B (some p) → ∃ x, K p x)
     {RefUp : CallTree E₁ R₁ → Option Nat → LstateMF → Prop}
     (hC : RefCarriedA Sk RE RA RR Fail frame slotArr base rsp body E X ρ pos tgt sym rd Fin sim
       RefUp) :
@@ -495,9 +532,10 @@ theorem imgUp_of_refCarriedA {pos' : Option Nat → Option Nat → Nat → Nat} 
     exact .inl ⟨r₁, rfl, .inr ⟨_, hseg, hfin _ ⟨ho.1, ho.2.1, ho.2.2⟩⟩⟩
   · obtain ⟨p, u, hp, hrun, hcall⟩ := hc
     obtain ⟨u', hrun', hQ⟩ := sim.seg e (some p) s s₀ u hB hp hfn hRs hrun
-    obtain ⟨v0, hg0⟩ := glueA_of_isSite (fn := fn) hp u 0
-    obtain ⟨q, v0', hsite, hglue0, -⟩ := sim.glue p u u' 0 v0 hQ hg0
-    have hq : IsSite T B' (some q) := (glueLaws_glueA T fn B').site _ _ _ _ hglue0
+    obtain ⟨x0, hx0⟩ := hK p hp
+    obtain ⟨v0, hg0⟩ := glueR_of_isSite (fn := fn) hp u x0
+    obtain ⟨q, v0', hsite, hglue0, -⟩ := sim.glue p u u' x0 v0 hQ ⟨hg0, hx0⟩
+    have hq : IsSite T B' (some q) := (glueLaws_glueR T fn B').site _ _ _ _ hglue0
     rw [hsite] at hrun'
     obtain ⟨hc, hv⟩ := hcut' (sim.site e) (some q) he hq
     obtain ⟨q', hseg⟩ := segTo_of_cutRun hI hR hS hc hv hfn (hle _ he) hrun'
@@ -510,9 +548,9 @@ theorem imgUp_of_refCarriedA {pos' : Option Nat → Option Nat → Nat → Nat} 
       fun bi ra f l hb hbi sa sA hIr hA hpc => ?_⟩⟩
     obtain ⟨hRE, hRA⟩ := hcall u' q' hQ hsite bi ra f l hb hbi sa sA hIr hA hpc
     refine ⟨hRE, fun a₁ a₂ ha => ?_⟩
-    rcases hRA a₁ a₂ ha with hf | ⟨sc, tr, h1, h2, v, hg, hU'⟩
+    rcases hRA a₁ a₂ ha with hf | ⟨sc, tr, h1, h2, v, hg, hKx, hU'⟩
     · exact .inl hf
-    obtain ⟨q2, v', hsite2, hglue', hR'⟩ := sim.glue p u u' (ρ f sc) v hQ hg
+    obtain ⟨q2, v', hsite2, hglue', hR'⟩ := sim.glue p u u' _ v hQ ⟨hg, hKx⟩
     rw [hsite] at hsite2
     obtain rfl := Option.some.inj hsite2
     have hg' := hglue'.goto q'
@@ -569,7 +607,8 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.TargetCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeOracle (RuttFA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked
-open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueA CutSimIA)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueR CutSimIA)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns (ResKind)
 open CatCrypt.Crypto.Hax (LinkedFn)
 
 /-- **The calling body of the back half against the target trees, at the frame contracts of its
@@ -578,7 +617,7 @@ open CatCrypt.Crypto.Hax (LinkedFn)
     relation `X c.name` meeting the interface `LinkedFn.frameSig` of the frame contract of
     `lf c.name`. From every entry state `sa` satisfying `σ.Regions`, the calling body has a
     caller program `pc` and shapes `ds` such that every source call tree related, by a relation
-    `Up` carried by the image of `b` at the answers of the callees (`ImgUpA` at the reader of the
+    `Up` carried by the image of `b` at the answers of the callees (`ImgUpA` at the word of the
     result register of `resK f`), to the entry state of the image is related by `RuttFA Sk` to
     the family of the target trees of `pc` from index `0` and `sa`. -/
 theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
@@ -610,7 +649,7 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
           (baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa)
           b (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b)
             (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b)
-            d.outs).dead X (fun f sc => sc.regs (phys (resK f)))
+            d.outs).dead X (fun f _ sc => .word (sc.regs (phys (resK f))))
           X86Backend.CheckedIsaCall.x86IsaK PT
           (singletonProgM a.fname (X86Backend.ImageAddrCall.callImg
             (slotRen (slotArrR σ exportReg b) (renOf d.ps))
@@ -797,10 +836,11 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
 /-- **The calling body of the back half against the target trees, from its reference, at the
     frame contracts of its callees.** Under the hypotheses of `ruttF_calleeBodyA`, at every
     simulation `sim` of the cut programs of the reference `d.ref` of the calling body by those of
-    its image at the steps `GlueA` (`CalleeSegCheckAns.segSimA_of_checks`), on the checked x86
-    instruction set with the procedures of `PT`, at the label `freshLabel` of both: every source
-    call tree related to the entry state of the reference by a relation carried by the cut
-    programs of the reference at the answers of the callees (`RefCarriedA`) is related by
+    its image at the steps `GlueR` at the call results of the declared length on the reference
+    (`ResKind`, `CalleeSegCheckAns.segSimK_of_checks`), on the checked x86 instruction set with
+    the procedures of `PT`, at the label `freshLabel` of both: every source call tree related to
+    the entry state of the reference by a relation carried by the cut programs of the reference
+    at the word of the result register of `resK f` (`RefCarriedA`) is related by
     `RuttFA Sk` to the family of the target trees of the caller program from index `0` and
     `sa`. -/
 theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
@@ -838,8 +878,9 @@ theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
               (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b))
             (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b) (renOf d.ps))
               (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b))
-          (GlueA PT (singletonProgM a.fname d.ref))
-          (GlueA PT (singletonProgM a.fname
+          (fun p u x v => GlueR PT (singletonProgM a.fname d.ref) p u x v
+            ∧ ResKind PT d.ref p x)
+          (GlueR PT (singletonProgM a.fname
             (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b) (renOf d.ps))
               (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b))))
         (RefUp : CallTree E₁ R₁ → Option Nat → LstateMF → Prop),
@@ -848,7 +889,7 @@ theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
           (baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa)
           b (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b)
             (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b)
-            d.outs).dead X (fun f sc => sc.regs (phys (resK f)))
+            d.outs).dead X (fun f _ sc => .word (sc.regs (phys (resK f))))
           (X86Backend.DecodePrintedCFG.posOf ds)
           (fun f => pc.length + T.entryIdx (T.symPos f)) sym rd (FinT σ b sa d.ps d.outs) sim
           RefUp →
@@ -880,7 +921,8 @@ theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
   refine hR Sk RE RA RR Fail sym rd (RefImgUpA sim RefUp)
     (imgUp_of_refCarriedA Sk RE RA RR Fail _ _ _ _ b _ X _ _ _ sym rd _ sim
       X86Backend.CheckedIsaCall.x86IsaK_pcFree (X86Backend.CheckedIsaCall.x86IsaK_refusesProcs PT)
-      X86Backend.CheckedIsaCall.fnStable_x86IsaK hcut' hC) t₁
+      X86Backend.CheckedIsaCall.fnStable_x86IsaK hcut' (fun p _ => exists_resKind PT d.ref p)
+      hC) t₁
     ⟨none, _, _, hU, sim.init _, rfl, trivial, by rw [sim.site_none]; trivial, ?_⟩
   rw [sim.site_none]
   rfl

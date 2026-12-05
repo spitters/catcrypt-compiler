@@ -14,31 +14,35 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBack
 `NFProgCallTreeRefBack` relates the call tree of the program of a calling body to the target
 trees at the answer relation `BackRA`, in which the source answer at a call is the value that
 the summary of the procedure table computes on the argument words of the event. This module
-states the same relation at the answers of the callees, for callees with a word result: after a
-call of the symbol `f` ending in the return state `sc` of a run of the run relation `X f`, the
-source answer is the value that the step `LprogCallCutAns.GlueA` writes at the word
-`sc.regs (phys (resK f))` of the result register. The relation with the target trees is
-`NFProgCallTreeOracle.RuttFA` at an arbitrary skip predicate `Sk`; no summary value enters the
-relation of the answers, and no condition on the summaries at the call sites remains, since the
-step `GlueA` is defined at every word.
+states the same relation at the answers of the callees: after a call of the symbol `f` from the
+entry state `se`, ending in the return state `sc` of a run of the run relation `X f`, the source
+answer is the value that the step `LprogCallCutAns.GlueR` writes at the call result `ρ f se sc`
+(a word or an array of words) that a reader `ρ` reads off `se` and `sc`. The relation with the
+target trees is `NFProgCallTreeOracle.RuttFA` at an arbitrary skip predicate `Sk`; no summary
+value enters the relation of the answers, and no condition on the summaries at the call sites
+remains, since the step `GlueR` is defined at every call result. The relation with the target
+trees is stated for callees of the kinds `.ins`, at the word `sc.regs (phys (resK f))` of the
+result register.
 
 ## Main definitions
 
-* `BackRAA`: the relation of the answers of a call event and of a linked call event of the
-  image, at a reader `ρ` of the word result of a return state.
+* `BackRAR`: the relation of the answers of a call event and of a linked call event of the
+  image, at a reader `ρ` of the call result from the entry and the return state.
+* `BackRAA`: `BackRAR` at a reader of the word result of a return state.
 
 ## Main results
 
-* `callRet_of_glueA`: the step at a word answer at a call site is a state after the call of a
-  source answer that the word writes.
-* `answers_of_backRAA`: at `BackRAA`, every pair of answers is the failed answer or a callee
-  answer whose source answer the step `GlueA` at the word read off the return state writes.
-* `backRAA_iff_backRA`: at a symbol whose summary computes, at every return state of the callee
-  run, the word that `ρ` reads off it, `BackRAA` is `BackRA`.
+* `callRet_of_glueR`: the step at a call result at a call site is a state after the call of a
+  source answer that the result writes; `callRet_of_glueA` at a word.
+* `answers_of_backRAR`: at `BackRAR`, every pair of answers is the failed answer or a callee
+  answer whose source answer the step `GlueR` at the call result read off the states writes.
+* `backRAR_iff_backRA`: at a symbol whose summary computes, at every return state of the callee
+  run, the call result that `ρ` reads, `BackRAR` is `BackRA`; `backRAA_iff_backRA` at words.
 * `refCarriedA_of_tsim`, `refCarriedA_regionRef`: the relation `RefUpT` is carried by the cut
-  programs of the reference at the answers of the callees (`RefCarriedA`).
+  programs of the reference at the call results of the callees that a predicate `K` admits
+  (`RefCarriedA`).
 * `ruttF_regionRef_segA`: the call tree of the program of a calling body against the target
-  trees, at the simulation `CalleeSegCheckAns.segSimA_of_checks` of the segment check.
+  trees, at the simulation `CalleeSegCheckAns.segSimK_of_checks` of the segment check.
 * `ruttF_regionRef_backA`: the same at the answer relation `BackRAA`.
 -/
 
@@ -58,7 +62,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagGuard
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
 open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCut
   (CutRun IsSite SegTo entryPos)
-open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueA CutSimIA)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns (GlueA GlueR CutSimIA)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (CallRes)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (AbiValOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall (ImgRelF)
@@ -68,7 +73,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameNames fra
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (RInstr)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (Obs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck (segOutsAt siteMap)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns (segSimA_of_checks)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns (segSimK_of_checks)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (CalleeRun CalleeSpec)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg abiBase)
@@ -91,7 +96,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBack (BackRA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (FinT entryImg
   cuts_of_calleeCutB regs_of_obs_finT)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsSiteAns (RefCarriedA
-  glueA_of_isSite ruttF_calleeBody_refA)
+  glueR_of_isSite ruttF_calleeBody_refA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeOracle (RuttFA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
@@ -99,16 +104,16 @@ open CatCrypt.Crypto.Hax (LinkedFn)
 
 /-! ## 1. The answers at a call -/
 
-/-- **The step at a word answer at a call site is a state after the call.** If the word `w`
-    gives a state after the call of the answer `r` of the event `ev` at every destination and
-    state, the step `GlueA` at `w` from a state at a call site of `ev` is a state after the call
-    of `ev` at `some r`. Word results only: `GlueA` writes a word. -/
-theorem callRet_of_glueA {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasminDialect}
-    {r : Ctxt.Valuation (d := jasminDialect) ev.resTys} {w : BitVec 64}
+/-- **The step at a call result at a call site is a state after the call.** If the call result
+    `x` gives a state after the call of the answer `r` of the event `ev` at every destination
+    and state, the step `GlueR` at `x` from a state at a call site of `ev` is a state after the
+    call of `ev` at `some r`. -/
+theorem callRet_of_glueR {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasminDialect}
+    {r : Ctxt.Valuation (d := jasminDialect) ev.resTys} {x : CallRes}
     (hout : ∀ (dst : String) (u : LstateMF),
-      CallOut dst ev.resTys r u (LprogIsa.retWord dst w u))
+      CallOut dst ev.resTys r u (LprogIsa.retRes dst x u))
     {p : Nat} {u v : LstateMF} (hsi : NFProgCallTreeExport.CallSite P ev u) (hpu : atPc P p u)
-    (hg : GlueA T P p u w v) : CallRet P ev u (some r) v := by
+    (hg : GlueR T P p u x v) : CallRet P ev u (some r) v := by
   obtain ⟨dst, srcs, tag, k, hat, hf, -, -⟩ := hsi
   obtain rfl : k = p := hat.2.symm.trans hpu.2
   obtain ⟨i, pr, dst', srcs', hi, hq, rfl⟩ := hg
@@ -118,48 +123,66 @@ theorem callRet_of_glueA {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasm
   obtain ⟨-, -, -, rfl, -⟩ := hq
   exact ⟨dst, srcs, tag, k, r, hat, hf, rfl, hout dst u⟩
 
-/-- **The relation of the answers at a call, at the answers of the callees**, at the callee
-    runs `X` and a reader `ρ` of the word result of a return state of the callee of a symbol:
-    the source answer fails, or it is a result `r`, the target answer is a return state `sc` of
-    the callee run of the symbol of the event from the entry state of the linked call, and the
-    word `ρ ev.name sc` gives a state after the call of `r` at every destination and state.
-    Word results only: an event with a word-array result has no related answer but the failed
-    one. -/
-def BackRAA (ρ : String → AState → BitVec 64) (X : String → CalleeRun)
+/-- **The step at a word answer at a call site is a state after the call**: `callRet_of_glueR`
+    at a word. -/
+theorem callRet_of_glueA {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasminDialect}
+    {r : Ctxt.Valuation (d := jasminDialect) ev.resTys} {w : BitVec 64}
+    (hout : ∀ (dst : String) (u : LstateMF),
+      CallOut dst ev.resTys r u (LprogIsa.retWord dst w u))
+    {p : Nat} {u v : LstateMF} (hsi : NFProgCallTreeExport.CallSite P ev u) (hpu : atPc P p u)
+    (hg : GlueA T P p u w v) : CallRet P ev u (some r) v :=
+  callRet_of_glueR (x := .word w) hout hsi hpu hg
+
+/-- **The relation of the answers at a call, at the call results of the callees**, at the
+    callee runs `X` and a reader `ρ` of the call result (a word or an array of words) from the
+    entry state and the return state of the callee of a symbol: the source answer fails, or it
+    is a result `r`, the target answer is a return state `sc` of the callee run of the symbol of
+    the event from the entry state of the linked call, and the call result
+    `ρ ev.name e₂.entry sc` gives a state after the call of `r` at every destination and
+    state. -/
+def BackRAR (ρ : String → AState → AState → CallRes) (X : String → CalleeRun)
     (ev : NFCall jasminDialect) (e₂ : (kSig AState).Event)
     (a₁ : (nfCallSig jasminDialect).Resp ev) (a₂ : (kSig AState).Resp e₂) : Prop :=
   a₁ = none ∨ ∃ r sc tr, a₁ = some r ∧ a₂ = some sc ∧ X ev.name e₂.entry tr sc
     ∧ ∀ (dst : String) (u : LstateMF),
-      CallOut dst ev.resTys r u (LprogIsa.retWord dst (ρ ev.name sc) u)
+      CallOut dst ev.resTys r u (LprogIsa.retRes dst (ρ ev.name e₂.entry sc) u)
 
-/-- **The answers at `BackRAA`.** Every pair of answers of a call event `ev` at a call site `u`
-    of `P` at `p` and of a linked call event that `BackRAA` relates is the failed answer, or a
+/-- **The relation of the answers at a call, at the word answers of the callees**: `BackRAR`
+    at the word `ρ f sc` that a reader `ρ` reads off the return state `sc`. An event with a
+    word-array result has no related answer but the failed one. -/
+def BackRAA (ρ : String → AState → BitVec 64) (X : String → CalleeRun) :
+    (ev : NFCall jasminDialect) → (e₂ : (kSig AState).Event) →
+    (nfCallSig jasminDialect).Resp ev → (kSig AState).Resp e₂ → Prop :=
+  BackRAR (fun f _ sc => .word (ρ f sc)) X
+
+/-- **The answers at `BackRAR`.** Every pair of answers of a call event `ev` at a call site `u`
+    of `P` at `p` and of a linked call event that `BackRAR` relates is the failed answer, or a
     return state `sc` of the callee run of the symbol of `ev` whose source answer the step
-    `GlueA` at `p` at the word `ρ ev.name sc` writes. -/
-theorem answers_of_backRAA {ρ : String → AState → BitVec 64} {X : String → CalleeRun}
+    `GlueR` at `p` at the call result `ρ ev.name e₂.entry sc` writes. -/
+theorem answers_of_backRAR {ρ : String → AState → AState → CallRes} {X : String → CalleeRun}
     {T : LprogIsa.ProcTable} {P : LprogM} {ev : NFCall jasminDialect} {u : LstateMF} {p : Nat}
     (hsi : NFProgCallTreeExport.CallSite P ev u) (hat : atPc P p u)
     {e₂ : (kSig AState).Event} {a₁ : (nfCallSig jasminDialect).Resp ev}
-    {a₂ : (kSig AState).Resp e₂} (h : BackRAA ρ X ev e₂ a₁ a₂) :
+    {a₂ : (kSig AState).Resp e₂} (h : BackRAR ρ X ev e₂ a₁ a₂) :
     a₁ = none ∨ ∃ sc tr, a₂ = some sc ∧ X ev.name e₂.entry tr sc
-      ∧ ∀ v, GlueA T P p u (ρ ev.name sc) v → CallRet P ev u a₁ v := by
+      ∧ ∀ v, GlueR T P p u (ρ ev.name e₂.entry sc) v → CallRet P ev u a₁ v := by
   rcases h with h | ⟨r, sc, tr, rfl, hsc, hX, hout⟩
   · exact Or.inl h
-  · exact Or.inr ⟨sc, tr, hsc, hX, fun v hg => callRet_of_glueA hout hsi hat hg⟩
+  · exact Or.inr ⟨sc, tr, hsc, hX, fun v hg => callRet_of_glueR hout hsi hat hg⟩
 
-/-- **`BackRAA` is `BackRA` at the summary answer.** Let the summary `pr` of the symbol of `ev`
+/-- **`BackRAR` is `BackRA` at the summary answer.** Let the summary `pr` of the symbol of `ev`
     in `PT` have the arity and the array positions of `ev`, and compute on the argument words of
     `ev`, at every return state `sc` of the callee run of the symbol from the entry state of
-    `e₂`, the word `ρ ev.name sc`. Then the answers that `BackRA PT X` relates are those that
-    `BackRAA ρ X` relates. -/
-theorem backRAA_iff_backRA {PT : LprogIsa.ProcTable} {ρ : String → AState → BitVec 64}
+    `e₂`, the call result `ρ ev.name e₂.entry sc`. Then the answers that `BackRA PT X` relates
+    are those that `BackRAR ρ X` relates. -/
+theorem backRAR_iff_backRA {PT : LprogIsa.ProcTable} {ρ : String → AState → AState → CallRes}
     {X : String → CalleeRun} {ev : NFCall jasminDialect} {e₂ : (kSig AState).Event}
     {pr : LprogIsa.ProcSummary} (hpr : PT ev.name = some pr)
     (har : pr.arity = ev.argTys.length) (haa : pr.arrArgs = arrArgsOf ev.argTys)
     (hρ : ∀ tr sc, X ev.name e₂.entry tr sc →
-      pr.result (wordsOf ev.args) = some (.word (ρ ev.name sc)))
+      pr.result (wordsOf ev.args) = some (ρ ev.name e₂.entry sc))
     {a₁ : (nfCallSig jasminDialect).Resp ev} {a₂ : (kSig AState).Resp e₂} :
-    BackRA PT X ev e₂ a₁ a₂ ↔ BackRAA ρ X ev e₂ a₁ a₂ := by
+    BackRA PT X ev e₂ a₁ a₂ ↔ BackRAR ρ X ev e₂ a₁ a₂ := by
   constructor
   · rintro (h | ⟨r, rfl, ⟨pr', x, hpr', -, -, hx, hout⟩, sc, tr, hsc, hX⟩)
     · exact Or.inl h
@@ -167,22 +190,34 @@ theorem backRAA_iff_backRA {PT : LprogIsa.ProcTable} {ρ : String → AState →
       obtain rfl := Option.some.inj hpr'
       rw [hρ tr sc hX] at hx
       obtain rfl := Option.some.inj hx
-      exact Or.inr ⟨r, sc, tr, rfl, hsc, hX, fun dst u => by simpa using hout dst u⟩
+      exact Or.inr ⟨r, sc, tr, rfl, hsc, hX, hout⟩
   · rintro (h | ⟨r, sc, tr, rfl, hsc, hX, hout⟩)
     · exact Or.inl h
-    · exact Or.inr ⟨r, rfl, ⟨pr, _, hpr, har, haa, hρ tr sc hX,
-        fun dst u => by simpa using hout dst u⟩, sc, tr, hsc, hX⟩
+    · exact Or.inr ⟨r, rfl, ⟨pr, _, hpr, har, haa, hρ tr sc hX, hout⟩, sc, tr, hsc, hX⟩
+
+/-- **`BackRAA` is `BackRA` at the summary answer**: `backRAR_iff_backRA` at the word
+    `ρ ev.name sc`. -/
+theorem backRAA_iff_backRA {PT : LprogIsa.ProcTable} {ρ : String → AState → BitVec 64}
+    {X : String → CalleeRun} {ev : NFCall jasminDialect} {e₂ : (kSig AState).Event}
+    {pr : LprogIsa.ProcSummary} (hpr : PT ev.name = some pr)
+    (har : pr.arity = ev.argTys.length) (haa : pr.arrArgs = arrArgsOf ev.argTys)
+    (hρ : ∀ tr sc, X ev.name e₂.entry tr sc →
+      pr.result (wordsOf ev.args) = some (.word (ρ ev.name sc)))
+    {a₁ : (nfCallSig jasminDialect).Resp ev} {a₂ : (kSig AState).Resp e₂} :
+    BackRA PT X ev e₂ a₁ a₂ ↔ BackRAA ρ X ev e₂ a₁ a₂ :=
+  backRAR_iff_backRA hpr har haa hρ
 
 /-! ## 2. The reference carries the call tree at the answers of the callees -/
 
 /-- **A relation of call trees and states at the entries of the cuts of a body is carried by its
     cut programs at the answers of the callees.** The hypotheses of
     `NFProgCallTreeRefCarried.refCarried_of_tsim` with a simulation `CutSimIA` at the steps
-    `GlueA`, without the condition on the summaries at the call sites: at every image call, every
-    pair of answers that `RA` relates is the failed answer or a return state `sc` of the callee
-    run `X` whose source answer the step `GlueA` at the word `ρ f sc` writes. Then `RefUpT` is
-    carried by the cut programs of `B` (`RefCarriedA`) at every skip predicate `Sk`, at the
-    failed leaves `none`. Word results only. -/
+    `GlueR` at the call results that `K` admits on `B`, without the condition on the summaries
+    at the call sites: at every image call, every pair of answers that `RA` relates is the
+    failed answer or a return state `sc` of the callee run `X` from the entry state `se` of the
+    call whose source answer the step `GlueR` at the call result `ρ f se sc` writes, a result
+    that `K` admits at the site. Then `RefUpT` is carried by the cut programs of `B`
+    (`RefCarriedA`) at every skip predicate `Sk`, at the failed leaves `none`. -/
 theorem refCarriedA_of_tsim
     (Sk : (e : (nfCallSig jasminDialect).Event) → (nfCallSig jasminDialect).Resp e → Prop)
     (RE : (nfCallSig jasminDialect).Event → (kSig AState).Event → Prop)
@@ -190,14 +225,16 @@ theorem refCarriedA_of_tsim
       (nfCallSig jasminDialect).Resp e₁ → (kSig AState).Resp e₂ → Prop)
     (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
     (base : String → BitVec 64) (rsp : BitVec 64) (body : Lcmd) (E : Nat → List String)
-    (X : String → CalleeRun) (ρ : String → AState → BitVec 64) (pos : Nat → Nat)
+    (X : String → CalleeRun) (ρ : String → AState → AState → CallRes) (pos : Nat → Nat)
     (tgt : String → Nat) (sym : Nat → String) (rd : String → AState → List _root_.Hax.Value)
     (Fin : LstateMF → AState → Prop)
     {PT : LprogIsa.ProcTable} {outs : List String} {fn : String}
     {A B B' : List LinstrRM} {cut' : Option Nat → Option Nat → List LinstrRM}
+    {K : Nat → CallRes → Prop}
     (sim : CutSimIA X86Backend.CheckedIsaCall.x86IsaK PT outs fn B B'
-      (LprogCallCut.cutAt fn (freshLabel A) B) cut' (GlueA PT (singletonProgM fn B))
-      (GlueA PT (singletonProgM fn B')))
+      (LprogCallCut.cutAt fn (freshLabel A) B) cut'
+      (fun p u x v => GlueR PT (singletonProgM fn B) p u x v ∧ K p x)
+      (GlueR PT (singletonProgM fn B')))
     {α : Type} {RR : Option α → Option AState → Prop} {Post : α → LstateMF → Prop}
     (hcut : calleeCutB PT (freshLabel A) B = true) (hsub : ∀ i ∈ B, i ∈ A)
     (hPT : ∀ (k : Nat) (dst f : String) (srcs : List LOperand) (tag : MemTag),
@@ -216,8 +253,10 @@ theorem refCarriedA_of_tsim
         ∧ ∀ a₁ a₂, RA ev (callEvent aMachine sym rd (pos q) (tgt f) sA) a₁ a₂ →
           a₁ = none ∨ ∃ sc tr, a₂ = some sc
             ∧ X f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) tr sc
-            ∧ ∀ v, GlueA PT (singletonProgM fn B) p u (ρ f sc) v →
-              CallRet (singletonProgM fn B) ev u a₁ v) :
+            ∧ (∀ v, GlueR PT (singletonProgM fn B) p u
+                (ρ f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) sc) v →
+              CallRet (singletonProgM fn B) ev u a₁ v)
+            ∧ K p (ρ f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) sc)) :
     RefCarriedA Sk RE RA RR (fun r => r = none) frame slotArr base rsp body E X ρ pos tgt sym rd
       Fin sim (RefUpT PT fn B G Post) := by
   have hcuts := cuts_of_calleeCutB (fn := fn) hcut hsub
@@ -258,20 +297,23 @@ theorem refCarriedA_of_tsim
       obtain ⟨hRE, hRA⟩ := hsite ev u p hG.1 ⟨dst, srcs, tag, p, hat, hf, hlen, hrd⟩ hat u' q
         hQ hq bi ra f l hbi hcall sa sA hrel hac hpcq
       refine ⟨hRE, fun a₁ a₂ hra => ?_⟩
-      rcases hRA a₁ a₂ hra with rfl | ⟨sc, tr, hsc, hX, hret⟩
+      rcases hRA a₁ a₂ hra with rfl | ⟨sc, tr, hsc, hX, hret, hKx⟩
       · exact Or.inl ⟨none, hnf.1, rfl⟩
-      · obtain ⟨v, hv⟩ := glueA_of_isSite (fn := fn) hsite' u (ρ f sc)
+      · obtain ⟨v, hv⟩ := glueR_of_isSite (fn := fn) hsite' u
+          (ρ f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) sc)
         have hat' := hv.atPc_succ hat
-        exact Or.inr ⟨sc, tr, hsc, hX, v, hv, hat'.1, hat'.2, hsite',
+        exact Or.inr ⟨sc, tr, hsc, hX, v, hv, hKx, hat'.1, hat'.2, hsite',
           Nat.succ_le_of_lt hplt, hG.2 a₁, hnf.2 a₁, hc a₁ _ (hret v hv)⟩
 
 /-- **The reference of a calling body carries the call tree of its program at the answers of
     the callees.** As `NFProgCallTreeRefBody.refCarried_regionRef`, with a simulation `CutSimIA`
-    of the cut programs of `d.ref` by those of its image at the steps `GlueA`, and without the
-    condition on the summaries at the call sites: at every image call related to a call state of
-    `d.ref`, the source event and the call event of the image are related by `RE`, and every pair
-    of answers that `RA` relates is the failed answer or a return state `sc` of the callee run `X`
-    whose source answer the step `GlueA` at the word `ρ f sc` writes. Word results only. -/
+    of the cut programs of `d.ref` by those of its image at the steps `GlueR` at the call results
+    that `K` admits on `d.ref`, and without the condition on the summaries at the call sites: at
+    every image call related to a call state of `d.ref`, the source event and the call event of
+    the image are related by `RE`, and every pair of answers that `RA` relates is the failed
+    answer or a return state `sc` of the callee run `X` from the entry state `se` of the call
+    whose source answer the step `GlueR` at the call result `ρ f se sc` writes, a result that
+    `K` admits at the site. -/
 theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 r : Exported}
@@ -290,13 +332,14 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
     (RE : (nfCallSig jasminDialect).Event → (kSig AState).Event → Prop)
     (RA : (e₁ : (nfCallSig jasminDialect).Event) → (e₂ : (kSig AState).Event) →
       (nfCallSig jasminDialect).Resp e₁ → (kSig AState).Resp e₂ → Prop)
-    (E : Nat → List String) (X : String → CalleeRun) (ρ : String → AState → BitVec 64)
+    (E : Nat → List String) (X : String → CalleeRun) (ρ : String → AState → AState → CallRes)
     (pos : Nat → Nat) (tgt : String → Nat)
     (sym : Nat → String) (rd : String → AState → List _root_.Hax.Value)
-    {cut' : Option Nat → Option Nat → List LinstrRM}
+    {cut' : Option Nat → Option Nat → List LinstrRM} {K : Nat → CallRes → Prop}
     (sim : CutSimIA X86Backend.CheckedIsaCall.x86IsaK PT d.outs fn d.ref (imgOf σ T b d.ps)
       (LprogCallCut.cutAt fn (freshLabel (d.ref ++ imgOf σ T b d.ps)) d.ref) cut'
-      (GlueA PT (singletonProgM fn d.ref)) (GlueA PT (singletonProgM fn (imgOf σ T b d.ps))))
+      (fun p u x v => GlueR PT (singletonProgM fn d.ref) p u x v ∧ K p x)
+      (GlueR PT (singletonProgM fn (imgOf σ T b d.ps))))
     (hsite : ∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
       NFProgCallTreeExport.CallSite (singletonProgM fn d.ref) ev u →
       atPc (singletonProgM fn d.ref) p u →
@@ -309,8 +352,10 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
         ∧ ∀ a₁ a₂, RA ev (callEvent aMachine sym rd (pos q) (tgt f) sA) a₁ a₂ →
           a₁ = none ∨ ∃ sc tr, a₂ = some sc
             ∧ X f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) tr sc
-            ∧ ∀ v, GlueA PT (singletonProgM fn d.ref) p u (ρ f sc) v →
-              CallRet (singletonProgM fn d.ref) ev u a₁ v) :
+            ∧ (∀ v, GlueR PT (singletonProgM fn d.ref) p u
+                (ρ f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) sc) v →
+              CallRet (singletonProgM fn d.ref) ev u a₁ v)
+            ∧ K p (ρ f (X86Backend.ImageCallProbe.entryOf (pos q + 1) sA) sc)) :
     let Post : Ctxt.Valuation (d := jasminDialect) [t] → LstateMF → Prop := fun v u =>
       (∀ sa' : AState,
         (∀ q A n, slotArrOf σ exportReg q = some (A, n) →
@@ -380,11 +425,12 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
     `c` of `T` of the kind `CalleeKind.ins (lf c.name) (insK c.name) (resK c.name)` and its run
     relation `X c.name` meeting the interface `LinkedFn.frameSig` of the frame contract (the
     hypotheses of `NFProgCallTreeCallsSiteAns.ruttF_calleeBody_refA`), at the simulation
-    `CalleeSegCheckAns.segSimA_of_checks` of the segment check, and at the relation `RuttFA` at
-    every skip predicate `Sk`. At an image call, the condition on the answers is that every pair
-    the answer relation relates is the failed answer, or a return state `sc` of the callee run
-    whose source answer the step `GlueA` at the word of the result register `resK f` of `sc`
-    writes. No condition on the summaries at the call sites remains. Word results only. -/
+    `CalleeSegCheckAns.segSimK_of_checks` of the segment check at the call results of the
+    declared length, and at the relation `RuttFA` at every skip predicate `Sk`. At an image
+    call, the condition on the answers is that every pair the answer relation relates is the
+    failed answer, or a return state `sc` of the callee run whose source answer the step `GlueA`
+    at the word of the result register `resK f` of `sc` writes. No condition on the summaries at
+    the call sites remains. The kinds `.ins` have word results only. -/
 theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
@@ -462,17 +508,41 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     hok.callSites hsymB
   have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
     (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
+  -- The summary of the symbol of every shadow instruction of the reference has a word result.
+  have hout0 : ∀ (p : Nat) (d' f : String) (srcs : List LOperand) (pr : LprogIsa.ProcSummary),
+      X86Backend.CalleeSegCheck.shadowAt d.ref p = some (d', f, srcs) → PT f = some pr →
+      pr.out = none := by
+    intro p d' f srcs pr hsh hpr
+    obtain ⟨i, hi, hs⟩ : ∃ i, d.ref[p]? = some i
+        ∧ LprogIsa.shadowCall? i.fst = some (d', f, srcs) :=
+      Option.bind_eq_some_iff.mp hsh
+    have h1 := List.all_eq_true.mp hok.symsRef i (List.mem_of_getElem? hi)
+    simp only [hs, Option.all_some] at h1
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp ((congrFun T.lookup_isSome f).trans h1)
+    obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
+    rw [hTc c hcm, (hK c hcm).2.1] at hpr
+    obtain rfl := Option.some.inj hpr
+    rfl
+  let sim := segSimK_of_checks (fun p d' f xs pr hsh hpr => Or.inl (hout0 p d' f _ pr hsh hpr))
+    hseg
   obtain ⟨hC, hU⟩ := refCarriedA_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG
-    hT' Sk RE RA _ X (fun f sc => sc.regs (phys (resK f))) _ _ sym rd (segSimA_of_checks hseg)
-    fun ev u p hev hsi hat u' q hQ hq => hsite ev u p hev hsi hat u' q hQ.1 hQ.2 hq
-  exact hR Sk RE RA _ _ sym rd (segSimA_of_checks hseg) _ hC _ hU
+    hT' Sk RE RA _ X (fun f _ sc => .word (sc.regs (phys (resK f)))) _ _ sym rd sim
+    fun ev u p hev hsi hat u' q hQ hq bi ra f l hb hbi sa₁ sA hrel hac hpcq => by
+      obtain ⟨hRE, hRA⟩ := hsite ev u p hev hsi hat u' q hQ.1 hQ.2 hq bi ra f l hb hbi sa₁ sA
+        hrel hac hpcq
+      refine ⟨hRE, fun a₁ a₂ hra => ?_⟩
+      rcases hRA a₁ a₂ hra with h | ⟨sc, tr, hsc, hX, hret⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨sc, tr, hsc, hX, hret,
+          fun d' f' srcs pr hsh hpr => (hout0 p d' f' srcs pr hsh hpr).symm⟩
+  exact hR Sk RE RA _ _ sym rd sim _ hC _ hU
 
 /-- **The calling body against the target trees at the answer relation `BackRAA`.** As
     `ruttF_regionRef_segA` at `RA := BackRAA ρ X` with `ρ f sc` the word of the result register
-    `resK f` of `sc`: the answers at the calls are those of `answers_of_backRAA`, and the symbol
+    `resK f` of `sc`: the answers at the calls are those of `answers_of_backRAR`, and the symbol
     of the image call is that of the event (`NFProgCallTreeRefArgs.callSym_eq`). The condition at
     the image calls of events of `G` is the relation `RE` of the event and the call event of the
-    image alone. Word results only. -/
+    image alone. The kinds `.ins` have word results only. -/
 theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
@@ -548,6 +618,6 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
   obtain ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ := hcs
   obtain rfl : k = p := hat'.2.symm.trans hat.2
   obtain rfl := NFProgCallTreeRefArgs.callSym_eq hseg hok.callSites hf hq hb hbi
-  exact answers_of_backRAA ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ hat hra
+  exact answers_of_backRAR ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ hat hra
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns
