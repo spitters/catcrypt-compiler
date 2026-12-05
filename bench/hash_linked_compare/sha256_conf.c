@@ -61,7 +61,7 @@ static void ours_compress(uint32_t H[8], const uint32_t M[16]) {
   for (int i = 0; i < 8; i++) hm[i] = H[i];
   for (int j = 0; j < 16; j++) hm[8 + j] = M[j];
   memcpy(keep, hm, sizeof hm);
-  for (int i = 0; i < 8; i++) out[i] = 0xdeadbeefcafef00dULL;
+  for (int i = 0; i < 8; i++) out[i] = 0xdeadbeefULL;
   ours_sha256_compress(out, hm);
   if (memcmp(keep, hm, sizeof hm)) { printf("INPUT-CHANGED\n"); bad = 1; }
   for (int i = 0; i < 8; i++) {
