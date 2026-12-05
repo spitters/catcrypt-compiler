@@ -7,7 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeOracle
-public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallAns
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallAnsOut
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns
 
 /-!
@@ -26,14 +26,18 @@ perform is continued at every answer that `Sk` admits. On the reference body the
 restricted to the call results that a predicate `K` admits, as in the simulations of
 `CalleeSegCheckAns`.
 
-At the kind `CalleeKind.ins` of every called symbol, the steps of the call sites hold at the
-interface `LinkedFn.frameSig` of the frame contract and the word of the result register
-(`ruttF_of_contractsA`); no summary value and no meaning of a callee enter the relation.
+At a frame kind of every called symbol (`CalleeKind.ins` or `CalleeKind.outC`), the steps of
+the call sites hold at the interface `LinkedFn.frameSig` of the frame contract and the result
+reader of the kind: the word of the result register at `.ins`, the words of the return state at
+the entry value of the pointer register at `.outC` (`ruttF_of_contractsA`); no summary value and
+no meaning of a callee enter the relation.
 
 ## Main definitions
 
 * `SegSimA`: `NFProgCallTreeCallsBack.SegSim` with skipped source events continued at every
   answer of a skip predicate.
+* `FrameKind`, `frameSigK`, `resReadK`: the frame kinds, the interface of the frame contract and
+  the result reader at a kind.
 * `ImgUpA`: a relation between source call trees and image states carried by the segments of
   the image and the steps of its call sites at the answers of the callees.
 * `RefCarriedA`, `RefImgUpA`: a relation carried by the cut programs of a reference body under a
@@ -49,8 +53,11 @@ interface `LinkedFn.frameSig` of the frame contract and the word of the result r
   of the callees is a relation `ImgUpA` at the answers of the source handler.
 * `glueR_of_isSite`, `exists_resKind`: the step at every call result at a site, and a call result
   of the declared length at every position.
-* `ruttF_of_contractsA`: the relation from the checks of the image with callees of the kind
-  `CalleeKind.ins` at the frame contract.
+* `resReadK_len`: at a frame kind, the result reader has the length of the summary result.
+* `ruttF_of_contractsA`: the relation from the checks of the image with callees of a frame kind
+  at the frame contract.
+* `segRes_of_outC`: the destination of an array result at a site of the reference is among its
+  operands, the hypothesis of `CalleeSegCheckAns.segSimK_of_checks`.
 * `imgUp_of_refCarriedA`: a relation carried by the cut programs of the reference induces a
   relation carried by the image.
 * `ruttF_calleeBodyA`, `ruttF_calleeBody_refA`: the calling body of the back half against the
@@ -91,6 +98,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (bodyNamesI)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallW
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallAns (SiteStepR siteStepA_ins)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallAnsOut (siteStepR_outC)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind CallAt)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (entryOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (CalleeRun CalleeSig CalleeSpec)
@@ -315,16 +323,50 @@ end Up
 
 /-! ## 3. The image of a calling body at the frame contracts of its callees -/
 
+/-- **The frame kinds**: `CalleeKind.ins` and `CalleeKind.outC`, the kinds of a linked function
+    whose call sites are simulated at the interface `LinkedFn.frameSig` of its frame contract. -/
+def FrameKind : CalleeKind → Prop
+  | .ins .. => True
+  | .outC .. => True
+  | _ => False
+
+/-- **The interface of the frame contract at a kind**: `LinkedFn.frameSig` with the result
+    register at `CalleeKind.ins` and without a result register at `CalleeKind.outC`, and the
+    interface `CalleeKind.sig` at the other kinds. -/
+def frameSigK : CalleeKind → CalleeSig
+  | .ins l ps res => l.frameSig (ps.map (·.1)) (some res)
+  | .outC l ps _ _ => l.frameSig (ps.map (·.1)) none
+  | k => k.sig
+
+/-- **The result reader of a kind**, from the entry state `se` and the return state `sc` of the
+    callee: the word of the result register at `CalleeKind.ins`, the `n` words of `sc` at the
+    entry value of the pointer register at `CalleeKind.outC l ps po n`, and the word `0` at the
+    other kinds. -/
+def resReadK : CalleeKind → AState → AState → CallRes
+  | .ins _ _ res => fun _ sc => .word (sc.regs (phys res))
+  | .outC _ _ po n => fun se sc =>
+      .arr fun j : Fin n => read64 sc.mem (cellAt (se.regs (phys po)) j.val)
+  | _ => fun _ _ => .word 0
+
+/-- **At a frame kind, the result reader has the length of the result of the summary.** -/
+theorem resReadK_len {k : CalleeKind} (hk : FrameKind k) (se sc : AState) :
+    (resReadK k se sc).len = k.summary.out := by
+  cases k with
+  | ins l ps res => rfl
+  | outC l ps po n => rfl
+  | word => exact hk.elim
+  | outO => exact hk.elim
+
 /-- **The image of a calling body of the wide class against the target trees, with callees at the
     frame contract.** The hypotheses of `NFProgCallTreeCallsChecks.ruttF_of_contracts`, with
-    every called symbol `f` of the kind `CalleeKind.ins (lf f) (insK f) (resK f)` and its run
-    relation `X f` meeting the interface `LinkedFn.frameSig` of the frame contract of `lf f`. A
-    source tree related by a relation `Up` carried by the image at the answers of the callees
-    (`ImgUpA` at the word of the result register of `resK f`) to an image state related up to
-    the dead names of its position to an address state at a position where `liveW` is false,
-    which corresponds to the byte state `sA`, is related by `RuttFA Sk` to the family of the
-    target trees of `prog` from the index of that position and `sA`. No summary value and no
-    meaning of a callee enter. -/
+    every called symbol `f` of a frame kind `kind f` (`FrameKind`) and its run relation `X f`
+    meeting the interface of the frame contract at that kind (`frameSigK`). A source tree related
+    by a relation `Up` carried by the image at the answers of the callees (`ImgUpA` at a reader
+    `ρ` that is the result reader `resReadK (kind f)` at every called symbol `f`) to an image
+    state related up to the dead names of its position to an address state at a position where
+    `liveW` is false, which corresponds to the byte state `sA`, is related by `RuttFA Sk` to the
+    family of the target trees of `prog` from the index of that position and `sA`. No summary
+    value and no meaning of a callee enter. -/
 theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Event) → E₁.Resp e → Prop)
     (RE : E₁.Event → (kSig AState).Event → Prop)
     (RA : (e₁ : E₁.Event) → (e₂ : (kSig AState).Event) → E₁.Resp e₁ →
@@ -335,12 +377,11 @@ theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Even
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
     {body : Lcmd} (hsep : ImgSep frame slotArr base rsp) (hphys : physImgB slotArr body = true)
     (hgate : imgGateCBW frame slotArr body = true) (hsites : callSitesB slotArr body = true)
-    {kind : String → CalleeKind} {lf : String → LinkedFn}
-    {insK : String → List (String × ArgKind)} {resK : String → String}
-    (hkind : ∀ f, CalledIn body f → kind f = .ins (lf f) (insK f) (resK f))
+    {kind : String → CalleeKind} (hkind : ∀ f, CalledIn body f → FrameKind (kind f))
     {X : String → CalleeRun}
-    (hX : ∀ f, CalledIn body f →
-      CalleeSpec (X f) ((lf f).frameSig ((insK f).map (·.1)) (some (resK f))))
+    (hX : ∀ f, CalledIn body f → CalleeSpec (X f) (frameSigK (kind f)))
+    {ρ : String → AState → AState → CallRes}
+    (hρ : ∀ f, CalledIn body f → ρ f = resReadK (kind f))
     {G : Nat} (hS : CallerSep frame slotArr base rsp G) {site : Nat → String × List String}
     (hOk : ∀ f, CalledIn body f → (kind f).Ok frame slotArr base rsp body site f G)
     {ds : List X86Backend.PhysAbiShape.DShape} (hcls : printedAddrCWB G body = true)
@@ -370,8 +411,7 @@ theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Even
     (hFin : ∀ t t' sA, t.prog.base.reg.lpc = body.length - 1 →
       AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
     {Up : CallTree E₁ R₁ → LstateMF → Prop}
-    (hUp : ImgUpA Sk RE RA RR Fail frame slotArr base rsp body D.dead X
-      (fun f _ sc => .word (sc.regs (phys (resK f)))) I T
+    (hUp : ImgUpA Sk RE RA RR Fail frame slotArr base rsp body D.dead X ρ I T
       (singletonProgM fn (callImg slotArr site body)) (X86Backend.DecodePrintedCFG.posOf ds) K
       sym rd Fin Up)
     {t₁ : CallTree E₁ R₁} {s : LstateMF} (hU : Up t₁ s)
@@ -386,28 +426,92 @@ theorem ruttF_of_contractsA {E₁ : EventSig} {R₁ : Type} (Sk : (e : E₁.Even
       prog hP) rsp hfr
   have hsim := segSimR_of_segExactR hD (fun _ h => (liveW_false_spec h).1) hbits
     (segExactR_callImg hsep hphys hgate hsites hcond hB hI site T fn) hB.halt hfin hFin
-  refine ruttF_of_imgUpA Sk RE RA RR Fail frame slotArr base rsp body D.dead X
-    (fun f _ sc => .word (sc.regs (phys (resK f)))) I T
+  refine ruttF_of_imgUpA Sk RE RA RR Fail frame slotArr base rsp body D.dead X ρ I T
     (singletonProgM fn (callImg slotArr site body)) prog (X86Backend.DecodePrintedCFG.posOf ds)
-    K sym rd Fin
-    (c := fun f => (lf f).frameSig ((insK f).map (·.1)) (some (resK f)))
+    K sym rd Fin (c := fun f => frameSigK (kind f))
     (fun _ _ _ _ hb hbi => liveW_succ_call hflags hCF.carry hb hbi)
     (lt_of_call_imgGateCBW hgate) hsim ?_ hUp hU hfn hlen hL hI0 hA
   intro p u w v hg hpc bi ra f l hb hbi
   have hcf : CalledIn body f := ⟨p, bi, ra, l, hb, hbi⟩
+  have hcall : CallAt body f p := ⟨bi, ra, l, hb, hbi⟩
   obtain ⟨i, pr', dst, srcs, hi, hq, rfl⟩ := hg
   obtain ⟨-, rfl, -⟩ := hsit p i pr' dst srcs hi hq
+  refine ⟨(site p).1, rfl, ?_⟩
   have hk := hOk f hcf
-  have hsub0 := (callDeadSymB_spec hdead hb hbi).2
-  rw [hkind f hcf] at hk
-  have hsub : ∀ r ∈ (D.dead p).filter (fun r => r != (site p).1)
-      ++ exemptC ((lf f).frameSig ((insK f).map (·.1)) (some (resK f))), r ∈ D.dead (p + 1) := by
-    intro r hr
-    apply hsub0
-    simp only [hkind f hcf, deadOut, CalleeKind.isOut, CalleeKind.sig] at hr ⊢
-    exact hr
-  exact ⟨(site p).1, rfl, (siteStepA_ins hsep hphys (hX f hcf) hS hk ⟨bi, ra, l, hb, hbi⟩
-    hsub hpc).toR⟩
+  have hsub := (callDeadSymB_spec hdead hb hbi).2
+  have hXf := hX f hcf
+  have hfk := hkind f hcf
+  simp only [deadOut] at hsub
+  rw [hρ f hcf]
+  obtain ⟨k, hkf⟩ : ∃ k, kind f = k := ⟨_, rfl⟩
+  simp only [hkf] at hk hsub hXf hfk ⊢
+  cases k with
+  | ins l ps res =>
+    simp only [CalleeKind.isOut, CalleeKind.sig] at hsub
+    exact (siteStepA_ins hsep hphys hXf hS hk hcall (fun r hr => hsub r hr) hpc).toR
+  | outC l ps po n =>
+    simp only [CalleeKind.isOut, CalleeKind.sig, ite_true] at hsub
+    exact siteStepR_outC hsep hphys hXf hS hk hcall (fun r hr => hsub r hr) hpc
+  | word => exact hfk.elim
+  | outO => exact hfk.elim
+
+/-- **The destination of an array result at a site of the reference is among its operands**,
+    from the checks of the segments of a reference `ref` against the image of a calling body,
+    when every called symbol whose summary has an array result is of the kind
+    `CalleeKind.outC`: the shadow instruction at a site of `ref` is that of a site `q` of the
+    image (`calleeSegB`), which is the call of its symbol at `site q`, and the hypotheses of
+    `.outC` pass the destination of `site q` as an operand of `site q`. This is the hypothesis
+    of `CalleeSegCheckAns.segSimK_of_checks`. -/
+theorem segRes_of_outC {T : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
+    {ins : Option Nat → List String} {outs : List String} {ref : List LinstrRM}
+    {frame : String → Option (BitVec 64)} {slotArr : String → Option (String × Nat)}
+    {base : String → BitVec 64} {rsp : BitVec 64} {body : Lcmd}
+    {site : Nat → String × List String} {G : Nat} (hcs : callSitesB slotArr body = true)
+    (h : X86Backend.CalleeSegCheck.calleeSegB T fn fin ins outs ref (callImg slotArr site body)
+      = true)
+    {kind : String → CalleeKind}
+    (hOk : ∀ f, CalledIn body f → (kind f).Ok frame slotArr base rsp body site f G)
+    (hw : ∀ f pr, CalledIn body f → T f = some pr →
+      pr.RetWord ∨ ∃ l ps po n, kind f = .outC l ps po n) :
+    ∀ (p : Nat) (d f : String) (xs : List String) (pr : LprogIsa.ProcSummary),
+      X86Backend.CalleeSegCheck.shadowAt ref p = some (d, f, xs.map LOperand.reg) →
+      T f = some pr → pr.RetWord ∨ d ∈ xs := by
+  intro p d f xs pr hsh hT
+  simp only [X86Backend.CalleeSegCheck.calleeSegB, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨hmap, -⟩, -⟩ := h
+  have hp : p ∈ LprogCallCut.sites T ref := by
+    obtain ⟨i, hi, hs⟩ : ∃ i, ref[p]? = some i
+        ∧ LprogIsa.shadowCall? i.fst = some (d, f, xs.map LOperand.reg) :=
+      Option.bind_eq_some_iff.mp hsh
+    have hsi : LprogCallCut.IsSite T ref (some p) :=
+      ⟨i, hi, by simp [LprogCallCut.isProcB, LprogIsa.procCall?, hs, hT]⟩
+    simpa using LprogCallCut.mem_of_isSite hsi
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
+  have hk' : k < (LprogCallCut.sites T (callImg slotArr site body)).length := by
+    have hl := congrArg List.length hmap
+    simp only [List.length_map] at hl
+    omega
+  have hq : X86Backend.CalleeSegCheck.shadowAt (callImg slotArr site body)
+      (LprogCallCut.sites T (callImg slotArr site body))[k]
+        = some (d, f, xs.map LOperand.reg) := by
+    have e := congrArg (·[k]?) hmap
+    simp only [List.getElem?_map, List.getElem?_eq_getElem hk, List.getElem?_eq_getElem hk',
+      Option.map_some, Option.some.injEq] at e
+    rw [← e, hsh]
+  obtain ⟨i, hi, hs⟩ := Option.bind_eq_some_iff.mp hq
+  obtain ⟨⟨bi, ra, l, hb, hbi⟩, he⟩ := RegionLinkCompose.shadowCall?_callImg site hcs hi hs
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, -, hxs⟩ := he
+  have hcf : CalledIn body f := ⟨_, bi, ra, l, hb, hbi⟩
+  rcases hw f pr hcf hT with hr | ⟨l', ps, po, n, hkf⟩
+  · exact .inl hr
+  · have hk0 := hOk f hcf
+    rw [hkf] at hk0
+    obtain ⟨-, -, -, -, -, hA, -⟩ := hk0
+    have hm := (List.of_mem_zip (hA _ ⟨bi, ra, l, hb, hbi⟩)).2
+    have hxs' : xs = (site (LprogCallCut.sites T (callImg slotArr site body))[k]).2 :=
+      List.map_injective_iff.mpr (fun a b h => by cases h; rfl) hxs
+    exact .inr (hxs' ▸ hm)
 
 /-! ## 4. A reference body cut at its calls, at the answers of the callees -/
 
@@ -592,7 +696,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCells (cellBody
   cellBody_getElem?)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagGuard (LstateMF)
-open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (ProcTable ProcSummary)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (ProcTable ProcSummary CallRes)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState read64)
 open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (RInstr)
@@ -613,12 +717,12 @@ open CatCrypt.Crypto.Hax (LinkedFn)
 
 /-- **The calling body of the back half against the target trees, at the frame contracts of its
     callees.** The hypotheses of `NFProgCallTreeCallsLinked.ruttF_calleeBody`, with each function
-    `c` of `T` of the kind `CalleeKind.ins (lf c.name) (insK c.name) (resK c.name)` and its run
-    relation `X c.name` meeting the interface `LinkedFn.frameSig` of the frame contract of
-    `lf c.name`. From every entry state `sa` satisfying `σ.Regions`, the calling body has a
-    caller program `pc` and shapes `ds` such that every source call tree related, by a relation
-    `Up` carried by the image of `b` at the answers of the callees (`ImgUpA` at the word of the
-    result register of `resK f`), to the entry state of the image is related by `RuttFA Sk` to
+    `c` of `T` of a frame kind `kind c.name` (`FrameKind`), its run relation `X c.name` meeting
+    the interface of the frame contract at that kind (`frameSigK`), and the reader `ρ c.name`
+    the result reader of that kind (`resReadK`). From every entry state `sa` satisfying
+    `σ.Regions`, the calling body has a caller program `pc` and shapes `ds` such that every
+    source call tree related, by a relation `Up` carried by the image of `b` at the answers of
+    the callees (`ImgUpA` at `ρ`), to the entry state of the image is related by `RuttFA Sk` to
     the family of the target trees of `pc` from index `0` and `sa`. -/
 theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
@@ -627,12 +731,10 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
     {d : CoParts}
     (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
-    (kind : String → CalleeKind) (lf : String → LinkedFn)
-    (insK : String → List (String × ArgKind)) (resK : String → String) (X : String → CalleeRun)
-    (hK : ∀ c ∈ T.fns, (kind c.name).Top c
-      ∧ kind c.name = .ins (lf c.name) (insK c.name) (resK c.name)
-      ∧ CalleeSpec (X c.name)
-        ((lf c.name).frameSig ((insK c.name).map (·.1)) (some (resK c.name))))
+    (kind : String → CalleeKind) (X : String → CalleeRun)
+    (ρ : String → AState → AState → CallRes)
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ FrameKind (kind c.name)
+      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name)) ∧ ρ c.name = resReadK (kind c.name))
     {PT : ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa) :
     ∃ (pc : List RInstr) (ds : List X86Backend.PhysAbiShape.DShape),
@@ -649,8 +751,7 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
           (baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa)
           b (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b)
             (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b)
-            d.outs).dead X (fun f _ sc => .word (sc.regs (phys (resK f))))
-          X86Backend.CheckedIsaCall.x86IsaK PT
+            d.outs).dead X ρ X86Backend.CheckedIsaCall.x86IsaK PT
           (singletonProgM a.fname (X86Backend.ImageAddrCall.callImg
             (slotRen (slotArrR σ exportReg b) (renOf d.ps))
             (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b))
@@ -803,7 +904,7 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
   have hlenP := X86Backend.LprogBytesLinkReloc.expectedRelocMap_length _ _ _ _ hP
   refine ⟨prog, ds, hprog, hss, fun Sk RE RA RR Fail sym rd Up hUp t₁ hU => ?_⟩
   have hR := ruttF_of_contractsA Sk RE RA RR Fail sym rd hsep hphys hgateW hsites
-    (kind := kind) (lf := lf) (insK := insK) (resK := resK) (X := X)
+    (kind := kind) (X := X) (ρ := ρ)
     (fun f ⟨_, bi, ra, l, hb, hbi⟩ => by
       obtain ⟨c, hc⟩ := hcall hb hbi
       obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
@@ -811,7 +912,11 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
     (fun f ⟨_, bi, ra, l, hb, hbi⟩ => by
       obtain ⟨c, hc⟩ := hcall hb hbi
       obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-      exact (hK c hcm).2.2)
+      exact (hK c hcm).2.2.1)
+    (fun f ⟨_, bi, ra, l, hb, hbi⟩ => by
+      obtain ⟨c, hc⟩ := hcall hb hbi
+      obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
+      exact (hK c hcm).2.2.2)
     hS hOk hcls hss (fun q hq => X86Backend.ImageAddrFrame.frameIn_eq q hq) (calleeSym T b) _
     (fun f => prog.length + T.entryIdx (T.symPos f))
     (fun it f j t _ hs ht => by
@@ -840,9 +945,8 @@ theorem ruttF_calleeBodyA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : L
     (`ResKind`, `CalleeSegCheckAns.segSimK_of_checks`), on the checked x86 instruction set with
     the procedures of `PT`, at the label `freshLabel` of both: every source call tree related to
     the entry state of the reference by a relation carried by the cut programs of the reference
-    at the word of the result register of `resK f` (`RefCarriedA`) is related by
-    `RuttFA Sk` to the family of the target trees of the caller program from index `0` and
-    `sa`. -/
+    at the reader `ρ` (`RefCarriedA`) is related by `RuttFA Sk` to the family of the target trees
+    of the caller program from index `0` and `sa`. -/
 theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
@@ -850,12 +954,10 @@ theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
     {d : CoParts}
     (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
-    (kind : String → CalleeKind) (lf : String → LinkedFn)
-    (insK : String → List (String × ArgKind)) (resK : String → String) (X : String → CalleeRun)
-    (hK : ∀ c ∈ T.fns, (kind c.name).Top c
-      ∧ kind c.name = .ins (lf c.name) (insK c.name) (resK c.name)
-      ∧ CalleeSpec (X c.name)
-        ((lf c.name).frameSig ((insK c.name).map (·.1)) (some (resK c.name))))
+    (kind : String → CalleeKind) (X : String → CalleeRun)
+    (ρ : String → AState → AState → CallRes)
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ FrameKind (kind c.name)
+      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name)) ∧ ρ c.name = resReadK (kind c.name))
     {PT : ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa) :
     ∃ (pc : List RInstr) (ds : List X86Backend.PhysAbiShape.DShape),
@@ -889,14 +991,13 @@ theorem ruttF_calleeBody_refA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
           (baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa)
           b (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b)
             (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b)
-            d.outs).dead X (fun f _ sc => .word (sc.regs (phys (resK f))))
-          (X86Backend.DecodePrintedCFG.posOf ds)
+            d.outs).dead X ρ (X86Backend.DecodePrintedCFG.posOf ds)
           (fun f => pc.length + T.entryIdx (T.symPos f)) sym rd (FinT σ b sa d.ps d.outs) sim
           RefUp →
         ∀ t₁, RefUp t₁ none (entryImg σ b sa d.ps a.fname) →
         RuttFA Sk RE RA RR Fail t₁ fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ :=
-    ruttF_calleeBodyA hbs hg hd kind lf insK resK X hK hTc sa hreg
+    ruttF_calleeBodyA hbs hg hd kind X ρ hK hTc sa hreg
   refine ⟨pc, ds, hpc, hds, fun Sk RE RA RR Fail sym rd sim RefUp hC t₁ hU => ?_⟩
   -- The checks of the calling body.
   have hg' := hg

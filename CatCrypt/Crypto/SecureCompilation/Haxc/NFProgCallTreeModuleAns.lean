@@ -16,7 +16,7 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRuttSAComp
 relation of the front, through the back half at the answer relation `BackRA`, in which the source
 answer of a call is computed by the summary of the procedure table. This module gives the same
 composition at the answers of the callees: the back half is
-`NFProgCallTreeRefBackAns.ruttF_regionRef_backA` at the answer relation `BackRAA`, whose source
+`NFProgCallTreeRefBackAns.ruttF_regionRef_backA_ins` at the answer relation `BackRAA`, whose source
 answer is the word of the result register of the return state of the callee run, the run relation
 of a callee is the run relation of the frame contract `LinkedFn.frameContract`, and every relation
 is `RuttSA` or `RuttFA` at a skip predicate. The relation of the chain at a skip predicate `Sk₁` of
@@ -135,7 +135,7 @@ open _root_.Hax
 
 /-- **The calling body against the target trees at a table of word callees, at the answers of
     the callees.** As `NFProgCallTreeRefBack.ruttF_regionRef_word`, from
-    `NFProgCallTreeRefBackAns.ruttF_regionRef_backA` at `RE := BackRE T`: at the kinds `.ins` of
+    `NFProgCallTreeRefBackAns.ruttF_regionRef_backA_ins` at `RE := BackRE T`: at the kinds `.ins` of
     the functions of `T` and run relations meeting the interface of the frame contract, the call
     tree of the program is related by `RuttFA` at every skip predicate to the target trees at the
     answer relation `BackRAA`, whose word is that of the result register `resK f`. No condition
@@ -177,7 +177,7 @@ theorem ruttF_regionRef_wordA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA hbs hg hd kind
+  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA_ins hbs hg hd kind
     lf insK resK X hK hTc sa hreg hp hr hw hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun Sk sym rd hsym => hR Sk (BackRE T) sym rd ?_⟩
   -- The checks of the calling body and the entry facts of the image.

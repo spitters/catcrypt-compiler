@@ -21,8 +21,10 @@ answer is the value that the step `LprogCallCutAns.GlueR` writes at the call res
 target trees is `NFProgCallTreeOracle.RuttFA` at an arbitrary skip predicate `Sk`; no summary
 value enters the relation of the answers, and no condition on the summaries at the call sites
 remains, since the step `GlueR` is defined at every call result. The relation with the target
-trees is stated for callees of the kinds `.ins`, at the word `sc.regs (phys (resK f))` of the
-result register.
+trees is stated for callees of the frame kinds `.ins` and `.outC`
+(`NFProgCallTreeCallsSiteAns.FrameKind`), at the result reader of the kind
+(`NFProgCallTreeCallsSiteAns.resReadK`): the word of the result register at `.ins`, the words
+of the destination array at `.outC`.
 
 ## Main definitions
 
@@ -43,7 +45,8 @@ result register.
   (`RefCarriedA`).
 * `ruttF_regionRef_segA`: the call tree of the program of a calling body against the target
   trees, at the simulation `CalleeSegCheckAns.segSimK_of_checks` of the segment check.
-* `ruttF_regionRef_backA`: the same at the answer relation `BackRAA`.
+* `ruttF_regionRef_backA`: the same at the answer relation `BackRAR`; `ruttF_regionRef_backA_ins`
+  at `BackRAA` for callees of the kinds `.ins`.
 -/
 
 @[expose] public section
@@ -73,7 +76,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameNames fra
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (RInstr)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (Obs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck (segOutsAt siteMap)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns (segSimK_of_checks)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns (segSimK_of_checks ResKind)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (CalleeRun CalleeSpec)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg abiBase)
@@ -96,7 +99,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBack (BackRA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (FinT entryImg
   cuts_of_calleeCutB regs_of_obs_finT)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsSiteAns (RefCarriedA
-  glueR_of_isSite ruttF_calleeBody_refA)
+  glueR_of_isSite ruttF_calleeBody_refA FrameKind frameSigK resReadK resReadK_len)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeOracle (RuttFA)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
@@ -422,15 +425,15 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
 
 /-- **The calling body against the target trees, at the simulation of the segment check, at the
     answers of the callees.** As `NFProgCallTreeRefRutt.ruttF_regionRef_seg`, with each function
-    `c` of `T` of the kind `CalleeKind.ins (lf c.name) (insK c.name) (resK c.name)` and its run
-    relation `X c.name` meeting the interface `LinkedFn.frameSig` of the frame contract (the
-    hypotheses of `NFProgCallTreeCallsSiteAns.ruttF_calleeBody_refA`), at the simulation
+    `c` of `T` of a frame kind `kind c.name`, its run relation `X c.name` meeting the interface
+    of the frame contract at that kind, and the reader `ρ c.name` the result reader of that kind
+    (the hypotheses of `NFProgCallTreeCallsSiteAns.ruttF_calleeBody_refA`), at the simulation
     `CalleeSegCheckAns.segSimK_of_checks` of the segment check at the call results of the
     declared length, and at the relation `RuttFA` at every skip predicate `Sk`. At an image
     call, the condition on the answers is that every pair the answer relation relates is the
-    failed answer, or a return state `sc` of the callee run whose source answer the step `GlueA`
-    at the word of the result register `resK f` of `sc` writes. No condition on the summaries at
-    the call sites remains. The kinds `.ins` have word results only. -/
+    failed answer, or a return state `sc` of the callee run from the entry state `se` of the
+    call whose source answer the step `GlueR` at the call result `ρ f se sc` writes. No
+    condition on the summaries at the call sites remains. -/
 theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
@@ -438,12 +441,10 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     {d : CoParts}
     (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
-    (kind : String → CalleeKind) (lf : String → LinkedFn)
-    (insK : String → List (String × ArgKind)) (resK : String → String) (X : String → CalleeRun)
-    (hK : ∀ c ∈ T.fns, (kind c.name).Top c
-      ∧ kind c.name = .ins (lf c.name) (insK c.name) (resK c.name)
-      ∧ CalleeSpec (X c.name)
-        ((lf c.name).frameSig ((insK c.name).map (·.1)) (some (resK c.name))))
+    (kind : String → CalleeKind) (X : String → CalleeRun)
+    (ρ : String → AState → AState → CallRes)
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ FrameKind (kind c.name)
+      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name)) ∧ ρ c.name = resReadK (kind c.name))
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
@@ -478,7 +479,9 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
               a₁ = none ∨ ∃ sc tr, a₂ = some sc
                 ∧ X f (X86Backend.ImageCallProbe.entryOf
                   (X86Backend.DecodePrintedCFG.posOf ds q + 1) sA) tr sc
-                ∧ ∀ v, GlueA PT (singletonProgM a.fname d.ref) p u (sc.regs (phys (resK f))) v →
+                ∧ ∀ v, GlueR PT (singletonProgM a.fname d.ref) p u
+                    (ρ f (X86Backend.ImageCallProbe.entryOf
+                      (X86Backend.DecodePrintedCFG.posOf ds q + 1) sA) sc) v →
                   CallRet (singletonProgM a.fname d.ref) ev u a₁ v) →
         RuttFA Sk RE RA (NFProgCallTreeExt.OutRel fun v sA =>
             σ.ResultOf sa sA (denVal t
@@ -487,7 +490,7 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ :=
-    ruttF_calleeBody_refA hbs hg hd kind lf insK resK X hK hTc sa hreg
+    ruttF_calleeBody_refA hbs hg hd kind X ρ hK hTc sa hreg
   refine ⟨pc, ds, hpc, hds, fun Sk RE RA sym rd hsite => ?_⟩
   -- The checks of the calling body.
   have hg' := hg
@@ -508,42 +511,161 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     hok.callSites hsymB
   have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
     (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
-  -- The summary of the symbol of every shadow instruction of the reference has a word result.
-  have hout0 : ∀ (p : Nat) (d' f : String) (srcs : List LOperand) (pr : LprogIsa.ProcSummary),
-      X86Backend.CalleeSegCheck.shadowAt d.ref p = some (d', f, srcs) → PT f = some pr →
-      pr.out = none := by
-    intro p d' f srcs pr hsh hpr
+  -- The symbol of every shadow instruction of the reference is a function of `T`.
+  have hsymT : ∀ (p : Nat) (d' f : String) (srcs : List LOperand),
+      X86Backend.CalleeSegCheck.shadowAt d.ref p = some (d', f, srcs) →
+      ∃ c, T.lookup f = some c := by
+    intro p d' f srcs hsh
     obtain ⟨i, hi, hs⟩ : ∃ i, d.ref[p]? = some i
         ∧ LprogIsa.shadowCall? i.fst = some (d', f, srcs) :=
       Option.bind_eq_some_iff.mp hsh
     have h1 := List.all_eq_true.mp hok.symsRef i (List.mem_of_getElem? hi)
     simp only [hs, Option.all_some] at h1
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp ((congrFun T.lookup_isSome f).trans h1)
+    exact Option.isSome_iff_exists.mp ((congrFun T.lookup_isSome f).trans h1)
+  -- The summary of the symbol of every shadow instruction of the reference has no word-array
+  -- result, or the destination is among the operands.
+  have hres' : ∀ (p : Nat) (d' f : String) (xs : List String) (pr' : LprogIsa.ProcSummary),
+      X86Backend.CalleeSegCheck.shadowAt d.ref p = some (d', f, xs.map LOperand.reg) →
+      PT f = some pr' → pr'.RetWord ∨ d' ∈ xs := by
+    intro p d' f xs pr' hp hf
+    obtain ⟨c, hc⟩ := hsymT p d' f _ hp
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-    rw [hTc c hcm, (hK c hcm).2.1] at hpr
-    obtain rfl := Option.some.inj hpr
-    rfl
-  let sim := segSimK_of_checks (fun p d' f xs pr hsh hpr => Or.inl (hout0 p d' f _ pr hsh hpr))
-    hseg
+    obtain ⟨-, -, -, -, -, -, -, hres⟩ := (hK c hcm).1.facts
+    rw [hTc c hcm] at hf
+    cases hf
+    refine hres.imp id fun hall => ?_
+    obtain ⟨q, hq⟩ := shadowAt_img_of_calleeSegB hok.seg hp (by simp [CalleeTab.tab, hc])
+    unfold X86Backend.CalleeSegCheck.shadowAt at hq
+    cases hr : (imgOf σ T b d.ps)[q]? with
+    | none => simp [hr] at hq
+    | some i =>
+      simp only [hr, Option.bind_some] at hq
+      obtain ⟨⟨bi, ra, l, hb, hbi⟩, hx⟩ := shadowCall?_callImg _ hok.callSites hr hq
+      have hcs : callSymAt b q = some c.name := callSymAt_eq_some.mpr ⟨bi, ra, l, hb, hbi⟩
+      have hsite : siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q
+          = calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q := by
+        simp [siteFn, hcs, hc]
+      simp only [Prod.mk.injEq, hsite] at hx
+      obtain ⟨hd', -, hxs⟩ := hx
+      have hxs' : xs = (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2 :=
+        List.map_injective_iff.mpr (fun _ _ h => LOperand.reg.inj h) hxs
+      rw [hxs', hd']
+      exact hall _ _ q
+  -- The call result that `ρ` reads at a call of a symbol has the length of its summary.
+  have hlen : ∀ (p : Nat) (dst f : String) (srcs : List LOperand) (tag : MemTag)
+      (se sc : AState), d.ref[p]? = some (LprogIsa.callShadow dst f srcs, tag) →
+      ResKind PT d.ref p (ρ f se sc) := by
+    intro p dst f srcs tag se sc hf d' f' srcs' pr hsh hpr
+    have hsh0 : X86Backend.CalleeSegCheck.shadowAt d.ref p = some (dst, f, srcs) := by
+      simp [X86Backend.CalleeSegCheck.shadowAt, hf, LprogIsa.shadowCall?_callShadow]
+    rw [hsh0] at hsh
+    obtain ⟨-, rfl, -⟩ : dst = d' ∧ f = f' ∧ srcs = srcs' := by simpa using hsh
+    obtain ⟨c, hc⟩ := hsymT p dst f srcs hsh0
+    obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
+    rw [hTc c hcm] at hpr
+    cases hpr
+    rw [(hK c hcm).2.2.2, resReadK_len (hK c hcm).2.1]
+  let sim := segSimK_of_checks hres' hseg
   obtain ⟨hC, hU⟩ := refCarriedA_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG
-    hT' Sk RE RA _ X (fun f _ sc => .word (sc.regs (phys (resK f)))) _ _ sym rd sim
+    hT' Sk RE RA _ X ρ _ _ sym rd sim
     fun ev u p hev hsi hat u' q hQ hq bi ra f l hb hbi sa₁ sA hrel hac hpcq => by
       obtain ⟨hRE, hRA⟩ := hsite ev u p hev hsi hat u' q hQ.1 hQ.2 hq bi ra f l hb hbi sa₁ sA
         hrel hac hpcq
       refine ⟨hRE, fun a₁ a₂ hra => ?_⟩
       rcases hRA a₁ a₂ hra with h | ⟨sc, tr, hsc, hX, hret⟩
       · exact Or.inl h
-      · exact Or.inr ⟨sc, tr, hsc, hX, hret,
-          fun d' f' srcs pr hsh hpr => (hout0 p d' f' srcs pr hsh hpr).symm⟩
+      · refine Or.inr ⟨sc, tr, hsc, hX, hret, ?_⟩
+        obtain ⟨dst, srcs, tag, k, hat', hf, -, -⟩ := hsi
+        obtain rfl : k = p := hat'.2.symm.trans hat.2
+        obtain rfl := NFProgCallTreeRefArgs.callSym_eq hseg hok.callSites hf hq hb hbi
+        exact hlen k dst _ srcs tag _ sc hf
   exact hR Sk RE RA _ _ sym rd sim _ hC _ hU
 
-/-- **The calling body against the target trees at the answer relation `BackRAA`.** As
-    `ruttF_regionRef_segA` at `RA := BackRAA ρ X` with `ρ f sc` the word of the result register
-    `resK f` of `sc`: the answers at the calls are those of `answers_of_backRAR`, and the symbol
-    of the image call is that of the event (`NFProgCallTreeRefArgs.callSym_eq`). The condition at
-    the image calls of events of `G` is the relation `RE` of the event and the call event of the
-    image alone. The kinds `.ins` have word results only. -/
+/-- **The calling body against the target trees at the answer relation `BackRAR`.** As
+    `ruttF_regionRef_segA` at `RA := BackRAR ρ X`: the answers at the calls are those of
+    `answers_of_backRAR`, and the symbol of the image call is that of the event
+    (`NFProgCallTreeRefArgs.callSym_eq`). The condition at the image calls of events of `G` is
+    the relation `RE` of the event and the call event of the image alone. -/
 theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
+    (hbs : calleeBytes (some T) b = some bytes)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
+    {d : CoParts}
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
+      (some T) = d)
+    (kind : String → CalleeKind) (X : String → CalleeRun)
+    (ρ : String → AState → AState → CallRes)
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ FrameKind (kind c.name)
+      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name)) ∧ ρ c.name = resReadK (kind c.name))
+    {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
+    (sa : AState) (hreg : σ.Regions sa)
+    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
+    (hp : RegionExportable p) {r0 : Exported}
+    (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
+    (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
+    (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
+    ∃ (pc : List RInstr) (ds : List X86Backend.PhysAbiShape.DShape),
+      calleeProg T b = some pc
+      ∧ X86Backend.DecodeGen.shapesOf (X86Backend.LprogBytesDecode.Params.ofBody b) b = some ds
+      ∧ ∀ (Sk : (e : (nfCallSig jasminDialect).Event) → (nfCallSig jasminDialect).Resp e → Prop)
+        (RE : (nfCallSig jasminDialect).Event → (kSig AState).Event → Prop)
+        (sym : Nat → String) (rd : String → AState → List _root_.Hax.Value),
+        (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
+          NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
+          atPc (singletonProgM a.fname d.ref) p u →
+          ∀ u' q, Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
+          u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
+          ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
+              ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
+            ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
+            RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
+              (pc.length + T.entryIdx (T.symPos f)) sA)) →
+        RuttFA Sk RE (BackRAR ρ X)
+          (NFProgCallTreeExt.OutRel fun v sA =>
+            σ.ResultOf sa sA (denVal t
+              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
+                .here v)))
+          (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
+          fun n => targetTree aMachine pc sym rd n 0 sa := by
+  obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef_segA hbs hg hd kind X ρ hK hTc sa
+    hreg hp hr hw hGT V hV fuel hG
+  refine ⟨pc, ds, hpc, hds, fun Sk RE sym rd hRE => ?_⟩
+  -- The segment check at `PT` and the call sites of the body.
+  have hg' := hg
+  simp only [regionCoB, Option.all, Bool.and_eq_true] at hg'
+  rw [hd] at hg'
+  obtain ⟨-, ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcb, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩⟩ := hg'
+  have hok := calleeBodyBT_spec.mp hcb
+  have hT' : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length := by
+    intro f c hc
+    obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
+    obtain ⟨har, -⟩ := (hK c hcm).1.facts
+    exact ⟨_, hTc c hcm, har⟩
+  have hsymB : X86Backend.ImageAddrCall.bodyCallSymsB (fun g => T.names.contains g) b
+      = true := by
+    have h1 := bodyCallSymsB_of_decodeSites hok.decode
+    rwa [CalleeTab.lookup_isSome] at h1
+  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
+    hok.callSites hsymB
+  have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
+    (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
+  refine hR Sk RE (BackRAR ρ X) sym rd fun ev u p hev hcs hat u' q hO hfn hq bi ra f l hb hbi
+    sa₁ sA hrel hac hpcq => ⟨hRE ev u p hev hcs hat u' q hO hfn hq bi ra f l hb hbi sa₁ sA hrel
+      hac hpcq, fun a₁ a₂ hra => ?_⟩
+  obtain ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ := hcs
+  obtain rfl : k = p := hat'.2.symm.trans hat.2
+  obtain rfl := NFProgCallTreeRefArgs.callSym_eq hseg hok.callSites hf hq hb hbi
+  exact answers_of_backRAR ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ hat hra
+
+/-- **The calling body against the target trees at the answer relation `BackRAA`, at callees of
+    the kinds `.ins`**: `ruttF_regionRef_backA` with each function `c` of `T` of the kind
+    `CalleeKind.ins (lf c.name) (insK c.name) (resK c.name)`, at the reader of the word of the
+    result register `resK f` of the return state. -/
+theorem ruttF_regionRef_backA_ins {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
     (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
@@ -589,35 +711,14 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
               (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
-          fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef_segA hbs hg hd kind lf insK resK X hK hTc sa
-    hreg hp hr hw hGT V hV fuel hG
-  refine ⟨pc, ds, hpc, hds, fun Sk RE sym rd hRE => ?_⟩
-  -- The segment check at `PT` and the call sites of the body.
-  have hg' := hg
-  simp only [regionCoB, Option.all, Bool.and_eq_true] at hg'
-  rw [hd] at hg'
-  obtain ⟨-, ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcb, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩⟩ := hg'
-  have hok := calleeBodyBT_spec.mp hcb
-  have hT' : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length := by
-    intro f c hc
-    obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-    obtain ⟨har, -⟩ := (hK c hcm).1.facts
-    exact ⟨_, hTc c hcm, har⟩
-  have hsymB : X86Backend.ImageAddrCall.bodyCallSymsB (fun g => T.names.contains g) b
-      = true := by
-    have h1 := bodyCallSymsB_of_decodeSites hok.decode
-    rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
-    hok.callSites hsymB
-  have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
-    (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
-  refine hR Sk RE (BackRAA _ X) sym rd fun ev u p hev hcs hat u' q hO hfn hq bi ra f l hb hbi
-    sa₁ sA hrel hac hpcq => ⟨hRE ev u p hev hcs hat u' q hO hfn hq bi ra f l hb hbi sa₁ sA hrel
-      hac hpcq, fun a₁ a₂ hra => ?_⟩
-  obtain ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ := hcs
-  obtain rfl : k = p := hat'.2.symm.trans hat.2
-  obtain rfl := NFProgCallTreeRefArgs.callSym_eq hseg hok.callSites hf hq hb hbi
-  exact answers_of_backRAR ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ hat hra
+          fun n => targetTree aMachine pc sym rd n 0 sa :=
+  ruttF_regionRef_backA hbs hg hd kind X (fun f _ sc => .word (sc.regs (phys (resK f))))
+    (fun c hc => by
+      obtain ⟨hT, hk, hX⟩ := hK c hc
+      refine ⟨hT, ?_, ?_, ?_⟩ <;> rw [hk]
+      · trivial
+      · exact hX
+      · rfl)
+    hTc sa hreg hp hr hw hGT V hV fuel hG
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns

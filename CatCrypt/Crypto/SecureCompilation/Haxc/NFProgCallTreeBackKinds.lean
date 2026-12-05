@@ -212,7 +212,7 @@ theorem ruttF_regionRef_kindsA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA hbs hg hd kind
+  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA_ins hbs hg hd kind
     lf insK resK X hK hTc sa hreg hp hr hw hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun Sk sym rd hsym => hR Sk (BackREK lf T) sym rd ?_⟩
   -- The checks of the calling body and the entry facts of the image.
