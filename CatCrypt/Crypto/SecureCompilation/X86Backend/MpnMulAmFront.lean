@@ -23,9 +23,9 @@ one-limb `addmul_1` trip of `MpnAddmulUnrollFront` (chain A `s1 := lo + cy`, cha
 (`FrontRoutePlan.compileNested .carrySelect`).
 
 Run 1 exported it with `MpnAddSubUnrollFront.adcOfFused`, because the byte encoder encoded the
-fused carry-in sentinel of `AdxChainFuse.fuseAdxChain` as `bt $0, %rax`. Since VeriHax's batch
-B2a the encoder emits no `bt` there, so this module exports the program with the `mulx` fusion
-and the chain fusion only.
+fused carry-in sentinel of `AdxChainFuse.fuseAdxChain` as `bt $0, %rax`. The encoder emits no
+`bt` for the sentinel, so this module exports the program with the `mulx` fusion and the chain
+fusion only.
 
 ## Main results
 

@@ -26,11 +26,12 @@ exports it as `bcRtLprogOpt` does, followed by `AdxChainFuse.fuseAdxChain` and
 `MpnAddSubUnrollFront.adcOfFused` (the `ADC` rewrite of the fused carry-ins, see
 `MpnAddSubUnrollFront`).
 
-This is the front half of a one-program basecase; its machine-level proof (in the form of
-`MpnMulBytesCorrect.mpn_mul_basecase_rt_correct`) is not done in this run. Measured (MPN-FAST
-report, `wip/MPN-FAST/mulcs-run1.tsv`): 0 mismatches against GMP; 1.9–2.3× the time of the row
-driver over the one-limb `addmul_1` kernel at every size from 4 to 2048 limbs (about 8× GMP
-`mpn_mul_basecase`; the plain route is about 10.7×).
+This is the front half of a one-program basecase. The export of this module has no machine-level
+proof; `MpnMulAmBytesCorrect.mpn_mul_basecase_am_correct` proves the product for the object of
+the export of `bcProgC` without `adcOfFused` (`MpnMulAmFront`). Measured on the export of this
+module: 0 mismatches against GMP; 1.9–2.3× the time of the row driver over the one-limb
+`addmul_1` kernel at every size from 4 to 2048 limbs (about 8× GMP `mpn_mul_basecase`; the plain
+route is about 10.7×).
 
 ## Main results
 

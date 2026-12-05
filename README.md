@@ -116,8 +116,8 @@ registers and [uncomputation](https://arxiv.org/abs/2307.11417) as a typed
   proposition from one run of this compiler's x86 machine model (`runBlockA`). A verified
   compiler for a fragment of Lean emits the bytes, and the decoder of `roundtrip_block6` reads
   them back, so Lean's code generator never runs the decision procedure.
-- [Lean with verified mpn](https://github.com/spitters/lean4/tree/catcrypt-mpn-4.35.0) is Lean
-  v4.35.0 whose non-GMP runtime runs bignum addition, subtraction, comparison, multiplication,
+- [Lean with verified mpn](https://github.com/spitters/lean4/tree/catcrypt-mpn-4.36.0) is Lean
+  v4.36.0 whose non-GMP runtime runs bignum addition, subtraction, comparison, multiplication,
   bitwise operations and shifts on kernels emitted by this compiler.
 
 ## Example
@@ -143,6 +143,12 @@ lake exe linked-kernel-emit --only aeneas_incr_array
 The trusted base is the Lean kernel; the x86-64 model and decoder, transcribed from Jasmin's
 semantics and the Sail model; the semantics of the source reading in hax-lean; the hax extractor; and
 the contract of each linked kernel.
+
+The trusted base of a theorem proved by `native_decide` also contains Lean's compiler and runtime:
+the theorem depends on an axiom, added by the tactic, that records the result of a compiled
+evaluation. That evaluation runs the `implemented_by` replacements of definitions, which carry no
+proof of equality with the definitions they replace, such as the pointer-equality tests of the
+compiled [fusion check](CatCrypt/Crypto/SecureCompilation/VIR/JasminLsemFuseMulHiFast.lean).
 
 ## Further reading
 

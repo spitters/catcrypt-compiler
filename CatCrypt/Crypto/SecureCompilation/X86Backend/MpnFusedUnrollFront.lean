@@ -18,8 +18,8 @@ set_option autoImplicit false
 `MpnAddSubUnrollFront` and `MpnAddmulUnrollFront` export the unrolled `add_n`, `sub_n`,
 `addmul_1` and `submul_1` trips with `MpnAddSubUnrollFront.adcOfFused`, which rewrote each fused
 `ADCX` carry-in (`AdxChainFuse`'s sentinel `cfCarrySentinel`) to `MOV`/`ADC`, because the byte
-encoder encoded that sentinel as `bt $0, %rax`. VeriHax's batch B2a makes the encoder emit no
-`bt` there, so the fused chains encode as printed. This module exports the same front programs
+encoder encoded that sentinel as `bt $0, %rax`. The encoder emits no `bt` for the sentinel, so
+the fused chains encode as printed. This module exports the same front programs
 (`addUProg`, `subUProg`, `addmulUProg`, `submulUProg`) with the chain fusion (and, for the
 multiplications, the `mulx` fusion) only.
 

@@ -388,8 +388,18 @@ repository states it. Paths are relative to the root of this package.
 - Derived material: definitions of the Aeneas test outputs `tests/lean/*.lean`,
   copied unchanged except for the file header (`import Aeneas` replaced by
   `import HaxLean.AeneasBackendPrelude`, options removed); each file names its
-  source file and the copied line ranges.
+  source file and the copied line ranges. In `TestSigned.lean` and
+  `TestStructs.lean`, the functions `signed.abs_diff`, `structs.incr_x` and
+  `structs.sum` are not Aeneas output.
+- Derived material: selected definitions of the output of the hax 0.4.2 Lean
+  backend (Aeneas `build-183e4f0`) on the Aeneas test sources
+  `tests/src/arrays.rs`, `bitwise.rs` and `loops.rs`, copied unchanged except for
+  the edits each file header lists; in `HaxArrays.lean`, `HaxBitwise.lean` and
+  `HaxLoops.lean`.
 - Files:
+  - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/HaxArrays.lean`
+  - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/HaxBitwise.lean`
+  - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/HaxLoops.lean`
   - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestArrays.lean`
   - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestAssertCfg.lean`
   - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestBitwise.lean`
@@ -397,6 +407,8 @@ repository states it. Paths are relative to the root of this package.
   - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestJoins.lean`
   - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestLoops.lean`
   - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestScalars.lean`
+  - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestSigned.lean`
+  - `CatCrypt/Crypto/SecureCompilation/AeneasFront/Demo/TestStructs.lean`
 
 ### hax
 
@@ -435,6 +447,31 @@ repository states it. Paths are relative to the root of this package.
 
 The Nam arithmetic and Toffoli circuits (<https://github.com/inQWIRE/VOQC-benchmarks>, no
 licence stated) are not redistributed; `bench/qrunch/fetch-nam.sh` downloads them.
+
+## Test vectors
+
+### NIST CAVP SHA-3 vectors
+
+- Upstream: <https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/sha3/sha-3bytetestvectors.zip>
+  and <https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/sha3/shakebytetestvectors.zip>
+- Licence: none stated in the file headers.
+- Derived material: selected `Len` blocks of the byte-oriented short-message
+  files, copied verbatim; each file names its archive and the SHA-256 digests.
+- Files:
+  - `bench/spec_kat/vectors/SHA3_256ShortMsg.rsp`
+  - `bench/spec_kat/vectors/SHAKE128ShortMsg.rsp`
+  - `bench/spec_kat/vectors/SHAKE256ShortMsg.rsp`
+
+### RFC 7693 and RFC 7748
+
+- Upstream: <https://www.rfc-editor.org/rfc/rfc7693.txt> and
+  <https://www.rfc-editor.org/rfc/rfc7748.txt>
+- Licence: none stated in the file headers.
+- Derived material: the BLAKE2s-256 vector of RFC 7693, Appendix B, and the
+  X25519 vectors of RFC 7748, Section 5.2.
+- Files:
+  - `bench/spec_kat/vectors/rfc7693_blake2s.txt`
+  - `bench/spec_kat/vectors/rfc7748_x25519.txt`
 
 ## Results restated without copied source
 

@@ -13,8 +13,9 @@ This file defines the Jasmin program AST types in Lean 4, following the
 Rocq SSProve jasmin branch (`theories/Jasmin/jasmin_translate.v`).
 
 These types represent the syntax of Jasmin programs as they appear after
-parsing and before compilation. The translation to CatCrypt `RawCode` is
-defined in `JasminTranslate.lean`.
+parsing and before compilation. The translation of Jasmin programs to SSProve's
+raw code is defined in `theories/Jasmin/jasmin_translate.v` of SSProve's `jasmin`
+branch.
 
 ## References
 

@@ -20,7 +20,8 @@ stage lemmas stated on `fieldDomB` apply to the members of `fieldDomB'` through 
 
 `compileA_isSome_of_fieldDom` states that `compileA` accepts every member, under the
 hypothesis `S : FieldDomStages`. The fields of `FieldDomStages` are the stage facts, one per
-refusing stage of the compiler; the docstring of each field names the row that proves it. The
+refusing stage of the compiler; the docstring of each field states the fact and, where one
+exists, names a theorem that proves it, on this domain or under a stated condition. The
 proof composes them in pipeline order: the front stages (`haxToNF`, `extChain`,
 `regionExportableB`, `narrowPrep`, the legalised gate, `exportR`, the callee table, the
 allocation `regionLprogC`, the first printed body, the gated encoder), the 21 conjuncts of the
@@ -413,13 +414,16 @@ def FieldBody (e : _root_.Hax.TExpr) (σ : AbiLayout) (fname : String) (b : Lcmd
 /-- **The stage facts of `compileA` on the field domain**, one field per refusing stage in
     pipeline order: the front stages, the 21 conjuncts of the gate `regionCoB` as named by
     `regionCoStage`, and the three conjuncts of the constant-time gate `regionCtB`. The
-    docstring of each field names the row that proves it. The fields `exportRSome`,
+    docstring of each field states the fact and, where one exists, names a theorem that proves
+    it, on this domain or under a stated condition; `fieldDomB''` and `FieldDomOpen` are those
+    of `Haxc/FieldDomAssemble.lean`. The fields `exportRSome`,
     `regionLprogCSome` and `firstBodySome` are the export, the allocation and the first printed
     body; their names carry a suffix because later field types mention `exportR`,
     `regionLprogC` and `firstBody`. -/
 structure FieldDomStages : Prop where
   /-- The translation check: `haxToNF` refuses nothing on the field domain (`crateArrOk`,
-      `haxFrontShapeOk`, `linkNameOk`). Proved by row R2. -/
+      `haxFrontShapeOk`, `linkNameOk`). Proved as `fieldDom_refusal`
+      (`Haxc/FieldDomFrontRefusal.lean`). -/
   refusal {e : _root_.Hax.TExpr} {σ : AbiLayout} (h : fieldDomB' e σ = true) :
     (HaxModule.single e).refusal? σ = none
   /-- The chain check: on a module `refusal?` accepts, the translation and the chain `extChain`
@@ -447,7 +451,8 @@ structure FieldDomStages : Prop where
     {q : NFProg jasminDialect Γ ts} (hq : regionExportableB q = true) (nArgs : Nat)
     (fn : String) (d n : Nat) : ∃ r0, exportR nArgs fn q d n = some r0
   /-- The call-freeness check: the output of the chain on the field domain has no `call`, so the
-      callee table is empty (`regionCallee_of_callFree`). Proved by row R2. -/
+      callee table is empty (`regionCallee_of_callFree`). Proved as `fieldDom_callFree`
+      (`Haxc/FieldDomFrontRefusal.lean`). -/
   callFree {e : _root_.Hax.TExpr} {σ : AbiLayout} {t : JasminTy}
     {q : NFProg jasminDialect (nfCtx σ) [t]} (h : fieldDomB' e σ = true)
     (hq : haxEntry.chainNF (HaxModule.single e) σ = some ⟨t, q⟩) : q.callFree = true
@@ -464,8 +469,9 @@ structure FieldDomStages : Prop where
     {q : NFProg jasminDialect Γ [t]} {ex : List String} {P : Lprog}
     {cert : List (String × String)} (hP : regionLprogC a q none ex = some (P, cert)) :
     ∃ b, firstBody (regionPrinted P) = some b
-  /-- The gated encoder accepts the printed body of the field domain. Proved by row R5, from
-      `encodable_of_printedAddrWB` at the printed-class check `regionPrintedB`. -/
+  /-- The gated encoder accepts the printed body of the field domain. On `fieldDomB''` it
+      follows from the field `printedAddrWB` of `FieldDomOpen` (`fieldDom_encode_open`, through
+      `encodable_of_printedAddrWB`). -/
   encode {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
@@ -473,137 +479,160 @@ structure FieldDomStages : Prop where
   /-- The frame roots: the allocation of the webs of the export has no frame root
       (`regionFrameRoots`), so the export the gate checks is the webs
       (`regionGateExp_of_roots_nil`) and the side conditions of the frame renaming hold
-      (`regionFrameOkB_of_roots_nil`). Not proved. -/
+      (`regionFrameOkB_of_roots_nil`). Proved as `fieldDom_frameRoots`
+      (`Haxc/FieldDomNoFrameRoots.lean`). -/
   frameRoots {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionFrameRoots (nfAbiNames fname σ) none [t] r = []
   /-- The class check `coClass`: the code with the result copies is in the class `clsB` and free of
-      `mulx`. Proved by row R3, from `regionCoStage_ne_coClass`. -/
+      `mulx`. Proved as `fieldDom_coClass` (`Haxc/FieldDomExport.lean`). -/
   coClass {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "coClass"
-  /-- The coalescing check `coCfgB`. Proved by row R3, from
-      `regionCoStage_accept_of_classes`. -/
+  /-- The coalescing check `coCfgB`. Proved as `fieldDom_coCfgB'`
+      (`Haxc/FieldDomChainField.lean`). -/
   coCfgB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "coCfgB"
   /-- The entry-name check `coEntryFix`: the entry names are fixed by the alias map.
-      Proved by row R3, from `regionCoStage_accept_of_classes`. -/
+      Proved as `fieldDom_coEntryFix'` (`Haxc/FieldDomChainField.lean`). -/
   coEntryFix {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "coEntryFix"
-  /-- The renaming check `renB`. Proved by row R4. -/
+  /-- The renaming check `renB`. Proved as `fieldDom_renB` (`Haxc/FieldDomRenB.lean`). -/
   renB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "renB"
   /-- The result-name check `coResultName`: the observed arrays are names of the coalesced code.
-      Proved by row R4. -/
+      Proved as `fieldDom_coResultName` (`Haxc/FieldDomResultName.lean`). -/
   coResultName {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "coResultName"
   /-- The result-copy check `coResultCopy`: the result copy names are names of the coalesced
-      code, fixed by the renaming. Proved by row R4. -/
+      code, fixed by the renaming. Proved as `fieldDom_coResultCopy` (`Haxc/FieldDomRenB.lean`). -/
   coResultCopy {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "coResultCopy"
-  /-- The result check `regionResultB`. Proved by row R4. -/
+  /-- The result check `regionResultB`. Proved as `fieldDom_regionResultB`
+      (`Haxc/FieldDomResult.lean`). -/
   regionResultB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "regionResultB"
-  /-- The merge check `regionMergeB`. Proved by row R4, from
-      `mergeSep_regionLprogC_complete`. -/
+  /-- The merge check `regionMergeB`. Proved as `fieldDom_regMerge`
+      (`Haxc/FieldDomMerge.lean`). -/
   regMerge {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "regMerge"
-  /-- The liveness check `regionNopB`. Proved by row R4. -/
+  /-- The liveness check `regionNopB`. Proved as `fieldDom_regionNopB`
+      (`Haxc/FieldDomNop.lean`). -/
   regionNopB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "regionNopB"
-  /-- The fusion check `fuseOKL`. Proved by row R4. -/
+  /-- The fusion check `fuseOKL`. For the sum and the difference it is proved as
+      `fieldDom_fuseOKL_addSub` (`Haxc/FieldDomHiFree.lean`); for the product and the square it is
+      the field `fuseOKL_mul` of `FieldDomOpen`, on `fieldDomB''`. -/
   fuseOKL {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "fuseOKL"
-  /-- The fusion sites check `regionSitesB`. Proved by row R4. -/
+  /-- The fusion sites check `regionSitesB`. Proved as `fieldDom_fuseResultName`
+      (`Haxc/FieldDomSites.lean`). -/
   fuseResultName {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "fuseResultName"
-  /-- The cell fold check `regionFoldB`. Proved by row R4. -/
+  /-- The cell fold check `regionFoldB`. `fieldDom_regionFoldB_of_foldPos`
+      (`Haxc/FieldDomFoldPos.lean`) proves it from the fold positions `FoldPos` of the fused code,
+      the field `foldPos` of `FieldDomOpen`. -/
   regionFoldB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "regionFoldB"
   /-- The translation validation `ownedCheckMC` of the reference against the cell
-      image of the printed body. Proved by row R7b, from `ownedCheckMC_of_res` of row R7a. -/
+      image of the printed body. A field of `FieldDomOpen`, on `fieldDomB''`;
+      `ownedCheckMC_of_res` (`X86Backend/OwnedLprogTVCheckedComplete.lean`) is a completeness
+      theorem of the check for straight-line bodies. -/
   ownedCheckMC {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "ownedCheckMC"
-  /-- The index invariant check `idxInvCheckB`. Proved by row R8. -/
+  /-- The index invariant check `idxInvCheckB`. A field of `FieldDomOpen`, on `fieldDomB''`;
+      `fieldDom_idxInvCheckB_of_ownedCheckMC` (`Haxc/FieldDomG14.lean`) derives it from
+      `ownedCheckMC`, a straight-line cell fold and the index obligations. -/
   idxInvCheckB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "idxInvCheckB"
-  /-- The printed-class check: the printed body is in the class `regionPrintedB` (`printedAddrWB`).
-      Proved by row R5, with the fixes of rows R5a and R6. -/
+  /-- The printed-class check: the printed body is in the class `regionPrintedB`
+      (`printedAddrWB`). On `fieldDomB''` it follows from the field `printedAddrWB` of
+      `FieldDomOpen` (`fieldDom_regionPrintedB_open`). -/
   regionPrintedB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "regionPrintedB"
-  /-- The physical image check `physImgB`. Proved by row R9. -/
+  /-- The physical image check `physImgB`. A field of `FieldDomOpen`, on `fieldDomB''`;
+      `fieldDom_physImgB_of_side` (`Haxc/FieldDomPhysImg.lean`) proves it under
+      `FieldPhysImgSide`. -/
   physImgB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "physImgB"
-  /-- The image gate `calleeImgBT none`. Proved by row R9, from
-      `imgGateBW_of_legal`. -/
+  /-- The image gate `calleeImgBT none`. A field of `FieldDomOpen`, on `fieldDomB''`;
+      `imgGateBW_of_legal` (`X86Backend/ImgGateOfLegal.lean`) proves the gate `imgGateBW` from
+      legal instruction forms. -/
   regionImgB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "regionImgB"
-  /-- The frame check `frameOkB`. Proved by row R4. -/
+  /-- The frame check `frameOkB`. Proved on `fieldDomB''` as `fieldDom_frameOkB`
+      (`Haxc/FieldDomAssemble.lean`). -/
   frameOkB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "frameOkB"
-  /-- The entry check `entryB`. Proved by row R4. -/
+  /-- The entry check `entryB`. `fieldDom_entryB_of_argReaders`
+      (`Haxc/FieldDomEntrySlot.lean`) proves it from `ArgReaders`, which holds on `fieldDomB''`
+      (`argReaders_of_fieldArgReadersB`). -/
   entryB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "entryB"
-  /-- The cell names check `cellNamesRB`. Proved by row R4. -/
+  /-- The cell names check `cellNamesRB`. Proved as `fieldDom_cellNamesRB'`
+      (`Haxc/FieldDomInputAcc.lean`). -/
   cellNamesRB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "cellNamesRB"
-  /-- The cell regions check. Proved by row R4. -/
+  /-- The cell regions check. Proved as `fieldDom_cellRegions` (`Haxc/FieldDomCells.lean`). -/
   cellRegions {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "cellRegions"
-  /-- The leak check `regionLeakB`. Proved by row R3 (its first four conjuncts) and
-      row R7c (`ownedCheckML`). -/
+  /-- The leak check `regionLeakB`. Its first four conjuncts are proved as
+      `fieldDom_regionLeakB_head` (`Haxc/FieldDomExport.lean`); the fifth, the leak validation
+      `ownedCheckML`, is a field of `FieldDomOpen`, on `fieldDomB''`. -/
   regionLeakB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionLeakB σ exportReg b t r.code r.res cert = true
-  /-- The printed-body check: the printed body passes `printedAddrWB`. Proved by row R5. -/
+  /-- The printed-body check: the printed body passes `printedAddrWB`. A field of
+      `FieldDomOpen`, on `fieldDomB''`. -/
   printedAddrWB {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd}
     {t : JasminTy} {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) : printedAddrWB b = true
-  /-- The constant-time image gate `imgGateCW`. Proved by row R9, from
-      `imgGateCW_of_imgGateBW`. -/
+  /-- The constant-time image gate `imgGateCW`. On `fieldDomB''`, `fieldDom_imgGateCW_open`
+      (`Haxc/FieldDomAssemble.lean`) derives it from `FieldDomOpen`, as a conjunct of the image
+      gate `regionImgB`. -/
   imgGateCW {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String} {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :

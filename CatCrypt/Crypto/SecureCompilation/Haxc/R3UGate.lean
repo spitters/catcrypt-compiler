@@ -73,7 +73,9 @@ theorem innerHead_of_linkNameOk {f : String} (h : linkNameOk f = true) : innerHe
         String.contains_char_eq, hh] at h0
 
 /-- **No linked function of a translated module has an inner head as name**: the hypothesis
-    `hin` of the R3 statements, from a result of `haxToNF`. -/
+    `hin` of `NFCallTreeGoodCheck.r3FA_of_shape_goodBodies` and of the theorems of
+    `Haxc/NFCallTreeR3Handlers.lean` and `Haxc/NFCallTreeR3Linked.lean`, from a result of
+    `haxToNF`. -/
 theorem haxToNF_eq_some_innerHead {σ : AbiLayout} {m : HaxModule}
     {q : Σ t : NfTy, CatCrypt.Crypto.SecureCompilation.VIR.NFProg nfDialect
       (entryCtx (abiEntry σ)) [t]}
