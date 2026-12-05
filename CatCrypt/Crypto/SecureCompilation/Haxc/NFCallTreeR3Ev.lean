@@ -5,7 +5,9 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Handlers
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCall
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns
+public import CatCrypt.Crypto.SecureCompilation.Haxc.R3UHandlerFacts
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ExportChainOps
 
 /-!

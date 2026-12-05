@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Handlers
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodBody
 
 /-!

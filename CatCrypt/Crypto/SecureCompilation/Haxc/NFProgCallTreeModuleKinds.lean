@@ -42,6 +42,10 @@ word or an array of `64`-bit words (`hparA`), with neither `hword` nor `hev`:
   parameters and word or word-array results at `contractRACA`, from the front.
 * `chainSA_typedK`, `r3FA_typedK`: the chain and the module statement at the typed skip
   predicate.
+* `linkSigOk_of_compileA`, `hparA_of_compileA`: the linked functions of a compiled module pass
+  `linkSigOk`, and so meet the hypothesis `hparA` of `r3FA_typedK`.
+* `ruttF_of_ruttFA_typed`: a relation of two call trees at the typing predicate is a relation at
+  the handler of the linked functions.
 -/
 
 @[expose] public section
@@ -106,7 +110,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.LinkedFnFrame (calleeSpec_cont
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns (ChainSA RuttFA.answerOut
   RuttFA.and_target dec_word_int_toNat)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeBackKinds (BackREK
-  contractREG_of_compK)
+  contractREG_of_compK ruttF_regionRef_kindsR)
 open CatCrypt.Crypto.SecureCompilation.Haxc.ChainTotal (callsAll)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
@@ -140,225 +144,6 @@ theorem LinkedKernel.res_reg_of_word {l : LinkedFn} (K : LinkedKernel l) {c : Ca
   | out n k => simp [hc', arrLen?] at hcr
 
 /-! ## 2. The back half at a result of `regionBack` -/
-
-section BackKinds
-
-open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop
-open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck (shadowAt siteMap siteMapL
-  segOutsAt calleeSegB regsOf regsOf_map_reg)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (Obs)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall (CallerSep)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CallAt)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCells (cellBody)
-open CatCrypt.Crypto.SecureCompilation.Ascent.IsaCfg (goto)
-open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
-open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
-open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeBackKinds (eventArgs_entry_kinds)
-
-/-- **The calling body against the target trees at a table of linked kernels, at the answers of
-    the callees.** Let each function `c` of `T` meet the top hypotheses of its kind `kind c.name`,
-    which is the kind `kernelKind (lf c.name) c` of a linked kernel (`.ins` at a register result,
-    `.outC` at an out result), and let the run relation `X c.name` meet the interface of the
-    frame contract at that kind (`frameSigK`). The call tree of the program is related by
-    `RuttFA` at every skip predicate to the target trees at the event relation `BackREK lf T` and
-    the answer relation `BackRAR` at the result reader `resReadK` of the kinds: the word of the
-    result register, or the words of the destination array at the entry value of its
-    register. -/
-theorem ruttF_regionRef_kindsR {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
-    (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
-    {d : CoParts}
-    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
-      (some T) = d)
-    (kind : String → CalleeKind) (lf : String → LinkedFn) (X : String → CalleeRun)
-    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ kind c.name = kernelKind (lf c.name) c
-      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name)))
-    {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
-    (sa : AState) (hreg : σ.Regions sa)
-    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
-    (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
-    {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
-    (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
-    (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
-    ∃ (pc : List RInstr) (ds : List X86Backend.PhysAbiShape.DShape),
-      calleeProg T b = some pc
-      ∧ X86Backend.DecodeGen.shapesOf (X86Backend.LprogBytesDecode.Params.ofBody b) b = some ds
-      ∧ ∀ (Sk : (e : (nfCallSig jasminDialect).Event) → (nfCallSig jasminDialect).Resp e → Prop)
-        (sym : Nat → String) (rd : String → AState → List _root_.Hax.Value),
-        (∀ f ∈ T.names, sym (pc.length + T.entryIdx (T.symPos f)) = f) →
-        RuttFA Sk (BackREK lf T) (BackRAR (fun f => resReadK (kind f)) X)
-          (OutRel fun v sA =>
-            σ.ResultOf sa sA (denVal t
-              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
-                .here v)))
-          (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
-          fun n => targetTree aMachine pc sym rd n 0 sa := by
-  have hK' : ∀ c ∈ T.fns, (kind c.name).Top c ∧ FrameKind (kind c.name)
-      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name))
-      ∧ (fun f => resReadK (kind f)) c.name = resReadK (kind c.name) := by
-    intro c hc
-    obtain ⟨hT, hk, hX⟩ := hK c hc
-    refine ⟨hT, ?_, hX, rfl⟩
-    rw [hk]
-    unfold kernelKind
-    split <;> trivial
-  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA hbs hg hd kind
-    X (fun f => resReadK (kind f)) hK' hTc sa hreg hp hr hw hGT V hV fuel hG
-  refine ⟨pc, ds, hpc, hds, fun Sk sym rd hsym => hR Sk (BackREK lf T) sym rd ?_⟩
-  -- The checks of the calling body and the entry facts of the image.
-  have hg' := hg
-  simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg'
-  rw [hd] at hg'
-  obtain ⟨⟨⟨⟨⟨⟨-, hcs⟩, -⟩, -⟩, -⟩, -⟩,
-    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcb, hce⟩, hren⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, himg⟩⟩ := hg'
-  obtain ⟨codeC, hcode⟩ := Option.isSome_iff_exists.mp hcs
-  have hcc : calleeCodeT (some T) r.code = codeC := by
-    simp only [calleeCodeT, hcode, Option.getD_some]
-  rw [hcc] at hd hren
-  have hcells : d.cells = [] := List.isEmpty_iff.mp hce
-  have hcellOuts : d.cellOuts = [] := by
-    have h1 : d.cellOuts = d.cells.flatMap fun p =>
-        if d.obs.contains p.1 then X86Backend.ImageAddrRouteW.outCells p.1 p.2 else [] := by
-      rw [← hd]; rfl
-    rw [h1, hcells]
-    rfl
-  rw [hcells, hcellOuts, List.append_nil] at himg
-  have himg0 := himg
-  have RF := renB_spec hren
-  have hU : ∀ j, j < σ.args.length → unren d.ps (renOf d.ps (argName j)) = argName j :=
-    fun j hj => (RF.unr j hj).2
-  obtain ⟨hsep, -⟩ := renImage_entry_nil himg0 hU sa hreg a.fname []
-  simp only [renImageB, X86Backend.ImageAddrRouteW.slotArrC_nil, Bool.and_eq_true] at himg
-  obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, himgT⟩, hfr⟩, hent⟩, hCF⟩, -⟩ := himg
-  obtain ⟨-, -, -, hgate⟩ := calleeImgBT_some himgT
-  obtain ⟨-, -, hUfa, hspan⟩ := cellsFrameB_spec hCF
-  have hcb0 : cellBody (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b = b :=
-    cellBody_of_cellAccB_nil (calleeImgBT_cellAccB himgT)
-  have hfm : X86Backend.ImageStraightCells.frameMarkC [] b
-      = X86Backend.ImageAddrFrame.frameMark (X86Backend.ImageAddrFrame.frameNames b) := rfl
-  rw [hcb0, hfm] at hgate
-  have hok := calleeBodyBT_spec.mp hcb
-  have hT' : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length := by
-    intro f c hc
-    obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-    obtain ⟨har, -⟩ := (hK c hcm).1.facts
-    exact ⟨_, hTc c hcm, har⟩
-  have hsymB : X86Backend.ImageAddrCall.bodyCallSymsB (fun g => T.names.contains g) b
-      = true := by
-    have h1 := bodyCallSymsB_of_decodeSites hok.decode
-    rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg
-    (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
-    hok.callSites hsymB
-  have hseg := (X86Backend.CallTableCongr.calleeSegB_congr (calleeTab_domEqT hT' hok.symsRef)
-    (calleeTab_domEqT hT' hsi)).symm.trans hok.seg
-  have hdead := hok.dead
-  simp only [calleeDeadBT, Bool.and_eq_true] at hdead
-  obtain ⟨hdo, hparB⟩ := hdead
-  -- The caller separation at the renamed slot map.
-  have E := X86Backend.ImageAddrRoute.entryB_spec hent sa
-  obtain ⟨S1, S2, S3⟩ := FrameSlotMap.slotArrR_sepHyps (nm := exportReg) hent sa
-  have hun : ∀ q A n, slotArrR σ exportReg b q = some (A, n) →
-      X86Backend.ImageAddrRoute.unren d.ps (renOf d.ps A) = A := by
-    intro q A n hq
-    rcases FrameSlotMap.slotArrR_cases hq with ⟨h0, -⟩ | ⟨rfl, hqb, o, hp⟩
-    · obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some h0
-      exact (RF.unr j (List.getElem?_eq_some_iff.mp hj).1).2
-    · exact hUfa _ (FrameSlotMap.mem_faSlotsOf hqb hp)
-  have hS0 := X86Backend.CalleeStackRoomFrame.callerSep_of_frameOk E.rs hreg hspan
-    hok.stackRoom hok.frameNonneg hfr (slotArr := slotArrR σ exportReg b)
-    (base := X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa)
-    (fun q A n hq hf => ⟨(S1 q A n hq hf).1, (S1 q A n hq hf).2.2⟩)
-    (fun q A n hq hf => by
-      obtain ⟨hA, hp, hb⟩ := S3 q A n hq hf
-      obtain ⟨a, ha⟩ := S2 q A n hq
-      exact ⟨hA, hp, a, ha, hb a ha⟩)
-  have hS : CallerSep (X86Backend.ImageAddrRoute.frameE b sa)
-      (slotRen (slotArrR σ exportReg b) (renOf d.ps)) (baseRF σ sa d.ps b)
-      (X86Backend.DecodePrintedCFG.frameRsp b sa) T.frame := by
-    refine ⟨hS0.frames, fun q A' n j hq hj x hx => ?_⟩
-    obtain ⟨A, hA, rfl⟩ := X86Backend.ImageAddrRoute.slotRen_some hq
-    have hb : baseRF σ sa d.ps b (renOf d.ps A)
-        = X86Backend.ImageAddrRoute.entryBase σ (X86Backend.ImageAddrRoute.frameE b sa) sa
-          A := by
-      simp only [baseRF, hun q A n hA]
-    rw [hb] at hx
-    exact hS0.cells q A n j hA hj x hx
-  have hgateW :=
-    (imgGateCBW_frameMark b (X86Backend.DecodePrintedCFG.frameRsp b sa) _).trans hgate
-  have hgateI := X86Backend.ImageAddrCallW.imgGateW_of_imgGateCBW hgateW
-  intro ev u p hev hcs' hat u' q hO hfn hq bi ra f l hb hbi sa₁ sA hrel hac hpcq
-  obtain ⟨dst, srcs, tag, k, hat', hf, hlen, hrd⟩ := id hcs'
-  obtain rfl : k = p := hat'.2.symm.trans hat.2
-  obtain rfl := NFProgCallTreeRefArgs.callSym_eq hseg hok.callSites hf hq hb hbi
-  -- The callee of the symbol and the hypotheses of its calls.
-  have hfT : T.names.contains ev.name = true := by
-    have hm := List.all_eq_true.mp hok.symsRef _ (List.mem_of_getElem? hf)
-    simpa [LprogIsa.shadowCall?_callShadow] using hm
-  have hs : (T.lookup ev.name).isSome = true := by
-    have h1 := congrFun T.lookup_isSome ev.name
-    rw [h1]
-    exact hfT
-  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hs
-  obtain ⟨hcm, hcn⟩ := CalleeTab.lookup_spec hc
-  obtain ⟨htop, hkind, -⟩ := hK c hcm
-  have hOk := htop.ok hsep hgateI hS hparB hok.code hc (CalleeTab.frame_le hcm)
-  have hfacts := htop.facts
-  have hcall : CallAt b ev.name sa₁.reg.lpc := by
-    rw [hpcq]
-    exact ⟨bi, ra, l, hb, hbi⟩
-  have hcallq : CallAt b ev.name q := hpcq ▸ hcall
-  obtain ⟨s', zf, -, hR⟩ := id hrel
-  have hmem : ev.name ∈ T.names := by simpa using hfT
-  have hwT : arrArgsOf ev.argTys = c.arrArgs := by
-    rw [(hGT ev hev).1]
-    simp only [calleeAAT, Option.bind_some, hc]
-  cases hcr : c.res with
-  | reg r1 =>
-    have hk' : kind c.name = .ins (lf c.name) c.ins c.resReg := by
-      rw [hkind]
-      simp only [kernelKind, hcr]
-    rw [hk'] at hOk htop hfacts
-    obtain ⟨-, hL, -, -, -, hnd, hfb⟩ := htop
-    obtain ⟨-, -, -, hfG, hF2, -⟩ := hOk
-    have hpar := hF2 s' sa₁ zf sA hR hac hcall
-    rw [hpcq] at hpar
-    have hw' : arrArgsOf ev.argTys
-        = CatCrypt.Crypto.Hax.insArrArgs (c.ins.map (·.2)) :=
-      hwT.trans hfacts.2.1.symm
-    have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat
-      hw' hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
-    have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
-      (hS.mono hfG) hac hpar (fun r n hr => by rw [hL.result] at hr; cases hr)
-      (X86Backend.DecodePrintedCFG.posOf ds q + 1)
-    refine ⟨hsym ev.name hmem, c, hc, hargs, ?_⟩
-    rw [← hcn]
-    exact ⟨_, hroom⟩
-  | out n kd =>
-    have hk' : kind c.name = .outC (lf c.name) c.ins (c.ins.getD kd ("", .scalar)).1 n := by
-      rw [hkind]
-      simp only [kernelKind, hcr]
-    rw [hk'] at hOk htop hfacts
-    obtain ⟨-, hL, -, -, hnd, hfb⟩ := htop
-    obtain ⟨-, -, -, hfG, -, -, hF2, hdst⟩ := hOk
-    have hpar := hF2 s' sa₁ zf sA hR hac hcall
-    rw [hpcq] at hpar
-    have hw' : arrArgsOf ev.argTys
-        = CatCrypt.Crypto.Hax.insArrArgs (c.ins.map (·.2)) :=
-      hwT.trans hfacts.2.1.symm
-    have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat
-      hw' hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
-    have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
-      (hS.mono hfG) hac hpar (hdst q hcallq)
-      (X86Backend.DecodePrintedCFG.posOf ds q + 1)
-    refine ⟨hsym ev.name hmem, c, hc, hargs, ?_⟩
-    rw [← hcn]
-    exact ⟨_, hroom⟩
-
-end BackKinds
 
 /-- **The back half at a result of `regionBack`, with the decoding of the bytes, at linked
     kernels.** As `NFProgCallTreeModuleAns.ruttF_regionBack_targetA` without the hypothesis that
@@ -1279,5 +1064,60 @@ theorem r3FA_typedK {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog
         obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (ha₀ v hv)
         rw [Option.bind_some, hr, hx, Option.map_some,
           ← CatCrypt.Crypto.Hax.ImpToNF.dec_sound _ _ _ hx]
+
+/-! ## 7. The signatures of the linked functions and the statement at the meaning predicate -/
+
+/-- **The linked functions of a compiled module pass `linkSigOk`.** Without narrow parameters
+    and a pair tail, `compileA` runs `haxToNF`, which checks the signatures of the linked
+    functions (`haxToNF_eq_some_sig`). -/
+theorem linkSigOk_of_compileA {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
+    (hn : narrowOk m σ = false) (hpt : pairTailOf m σ = none) :
+    ∀ l ∈ m.linked, linkSigOk l = true := by
+  have hca : compileARegion m σ fname = some (P, bytes) := by
+    rw [← pairTailOf_none_compileA_eq hpt fname hn]
+    exact hc
+  have hca' := (NFEntry.compileR_eq_bind haxEntry m σ fname
+    (m.linked.filterMap LinkedFn.calleeData)).symm.trans hca
+  obtain ⟨q, hq, -⟩ := Option.bind_eq_some_iff.mp hca'
+  exact (haxToNF_eq_some_sig hq).1
+
+/-- **The parameters and results of the linked functions of a compiled module meet `hparA`**:
+    every parameter is a word, an integer or an array of `64`-bit words, and every result meets
+    `linkResOk`. -/
+theorem hparA_of_compileA {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
+    (hn : narrowOk m σ = false) (hpt : pairTailOf m σ = none) :
+    ∀ l ∈ m.linked, (∀ p ∈ l.params, wordArrTy p.2 = true) ∧ linkResOk l.res = true := by
+  intro l hl
+  have h := linkSigOk_of_compileA hc hn hpt l hl
+  simp only [linkSigOk, Bool.and_eq_true, List.all_eq_true] at h
+  refine ⟨fun p hp => ?_, h.2⟩
+  rcases linkResOk_iff.mp (h.1 p hp) with h' | ⟨n, h'⟩ <;>
+    simp [h', wordArrTy, CatCrypt.Crypto.Hax.ImpToNF.hax64NFWordTy]
+
+/-- **A relation at the typing predicate is a relation at the handler of the linked
+    functions.** Two call trees related by `RuttFA` at the skip predicate `SkipAns TypedAns m`
+    and the answer relation `contractRACA TypedAns m` are related by `RuttF` at the handler
+    `linkHandler m` and the answer relation `contractRAC m`; this is
+    `NFProgCallTreeOracle.r3StatementFG_of_r3StatementFA_typed` at one pair of trees. -/
+theorem ruttF_of_ruttFA_typed {m : HaxModule} {R₁ R₂ : Type}
+    {RR : R₁ → R₂ → Prop} {Fail : R₁ → Prop}
+    {t₁ : CallTree linkSig R₁} {T : Nat → CallTree (kSig AState) R₂}
+    (h : RuttFA (NFProgCallTreeOracle.SkipAns NFProgCallTreeOracle.TypedAns m) (contractREG m)
+      (contractRACA NFProgCallTreeOracle.TypedAns m) RR Fail t₁ T) :
+    NFProgCallTreeCalls.RuttF (linkHandler m) (contractREG m) (RegionLinkContract.contractRAC m)
+      RR Fail t₁ T :=
+  NFProgCallTreeOracle.ruttFA_iff_ruttF.mp
+    ((h.imp
+        (fun _ _ ha => NFProgCallTreeOracle.skipAns_mono
+          (fun _ _ _ ha => NFProgCallTreeOracle.typedAns_of_semAns ha) ha)
+        (fun _ _ he => he)
+        (fun _ _ _ _ _ ha => NFProgCallTreeOracle.contractRACA_mono
+          (fun _ _ _ ha => NFProgCallTreeOracle.typedAns_of_semAns ha) ha)
+        (fun _ _ hr => hr) (fun _ hf => hf)).imp
+      (fun _ _ ha => NFProgCallTreeOracle.skipAns_sem_iff.mpr ha) (fun _ _ he => he)
+      (fun _ _ _ _ he ha => (NFProgCallTreeOracle.contractRACA_sem_iff he).mpr ha)
+      (fun _ _ hr => hr) (fun _ hf => hf))
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds

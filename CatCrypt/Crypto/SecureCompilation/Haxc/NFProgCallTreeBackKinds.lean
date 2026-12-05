@@ -29,8 +29,9 @@ the linked function `lf ev.name` hold at the entry state (`LinkedFn.Room`).
 * `eventArgs_entry_kinds`: the argument words of an event at a call site whose parameters are
   passed by the site arguments (`ParamAt`) are the summary input of the parameters at the entry of
   the callee.
-* `ruttF_regionRef_kindsA`: the calling body against the target trees at kinds `.ins` with array
-  parameters, at the event relation `BackREK` and the answer relation `BackRAA`.
+* `ruttF_regionRef_kindsR`: the calling body against the target trees at the kinds of linked
+  kernels, at the event relation `BackREK` and the answer relation `BackRAR` at the result
+  readers `resReadK`.
 * `contractREG_of_backREK`: a source call at the source values of the words of a call event
   related by `BackREK` to a target call event of the linked reader is related to it by
   `contractREG`.
@@ -91,7 +92,9 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeExt (OutRel)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
-open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns (BackRAA)
+open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns (BackRAR)
+open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsSiteAns (FrameKind frameSigK
+  resReadK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeOracle (RuttFA)
 open _root_.Hax
 
@@ -168,28 +171,25 @@ theorem eventArgs_entry_kinds {PT : LprogIsa.ProcTable} {fn : String} {fin : LLa
     exact (hag.regs x (halive x hx)).symm.trans (hO.1 x hmem)
   exact (readIns_entry hsep hS hR hc ret hpar hrd').symm
 
-/-- **The calling body against the target trees at a table of kernels with array parameters, at
-    the answers of the callees.** As `NFProgCallTreeModuleAns.ruttF_regionRef_wordA` without the
-    hypothesis that the functions of `T` have no array argument, at `RE := BackREK lf T`: at the
-    kinds `.ins` of the functions of `T` and run relations meeting the interface of the frame
-    contract, the call tree of the program is related by `RuttFA` at every skip predicate to the
-    target trees at the answer relation `BackRAA`, whose word is that of the result register
-    `resK f`. The parameters at a call site are passed by the site arguments by the wide gate and
-    `callParamsBT` (`CalleeKind.Top.ok`), and the resources of the call hold at its entry
-    (`ImageAddrCallMeets.entryAt_at_call`). -/
-theorem ruttF_regionRef_kindsA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
+/-- **The calling body against the target trees at a table of linked kernels, at the answers of
+    the callees.** Let each function `c` of `T` meet the top hypotheses of its kind `kind c.name`,
+    which is the kind `kernelKind (lf c.name) c` of a linked kernel (`.ins` at a register result,
+    `.outC` at an out result), and let the run relation `X c.name` meet the interface of the
+    frame contract at that kind (`frameSigK`). The call tree of the program is related by
+    `RuttFA` at every skip predicate to the target trees at the event relation `BackREK lf T` and
+    the answer relation `BackRAR` at the result reader `resReadK` of the kinds: the word of the
+    result register, or the words of the destination array at the entry value of its
+    register. -/
+theorem ruttF_regionRef_kindsR {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
     {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
     (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
     (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
-    (kind : String → CalleeKind) (lf : String → LinkedFn)
-    (insK : String → List (String × ArgKind)) (resK : String → String) (X : String → CalleeRun)
-    (hK : ∀ c ∈ T.fns, (kind c.name).Top c
-      ∧ kind c.name = .ins (lf c.name) (insK c.name) (resK c.name)
-      ∧ CalleeSpec (X c.name)
-        ((lf c.name).frameSig ((insK c.name).map (·.1)) (some (resK c.name))))
+    (kind : String → CalleeKind) (lf : String → LinkedFn) (X : String → CalleeRun)
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ kind c.name = kernelKind (lf c.name) c
+      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name)))
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
@@ -205,15 +205,24 @@ theorem ruttF_regionRef_kindsA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
       ∧ ∀ (Sk : (e : (nfCallSig jasminDialect).Event) → (nfCallSig jasminDialect).Resp e → Prop)
         (sym : Nat → String) (rd : String → AState → List _root_.Hax.Value),
         (∀ f ∈ T.names, sym (pc.length + T.entryIdx (T.symPos f)) = f) →
-        RuttFA Sk (BackREK lf T) (BackRAA (fun f sc => sc.regs (phys (resK f))) X)
+        RuttFA Sk (BackREK lf T) (BackRAR (fun f => resReadK (kind f)) X)
           (OutRel fun v sA =>
             σ.ResultOf sa sA (denVal t
               (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA_ins hbs hg hd kind
-    lf insK resK X hK hTc sa hreg hp hr hw hGT V hV fuel hG
+  have hK' : ∀ c ∈ T.fns, (kind c.name).Top c ∧ FrameKind (kind c.name)
+      ∧ CalleeSpec (X c.name) (frameSigK (kind c.name))
+      ∧ (fun f => resReadK (kind f)) c.name = resReadK (kind c.name) := by
+    intro c hc
+    obtain ⟨hT, hk, hX⟩ := hK c hc
+    refine ⟨hT, ?_, hX, rfl⟩
+    rw [hk]
+    unfold kernelKind
+    split <;> trivial
+  obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA hbs hg hd kind
+    X (fun f => resReadK (kind f)) hK' hTc sa hreg hp hr hw hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun Sk sym rd hsym => hR Sk (BackREK lf T) sym rd ?_⟩
   -- The checks of the calling body and the entry facts of the image.
   have hg' := hg
@@ -314,30 +323,55 @@ theorem ruttF_regionRef_kindsA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
   obtain ⟨htop, hkind, -⟩ := hK c hcm
   have hOk := htop.ok hsep hgateI hS hparB hok.code hc (CalleeTab.frame_le hcm)
   have hfacts := htop.facts
-  rw [hkind] at hOk htop hfacts
-  obtain ⟨-, hL, hins, -, -, hnd, hfb⟩ := htop
-  obtain ⟨-, -, -, hfG, hF2, -⟩ := hOk
   have hcall : CallAt b ev.name sa₁.reg.lpc := by
     rw [hpcq]
     exact ⟨bi, ra, l, hb, hbi⟩
+  have hcallq : CallAt b ev.name q := hpcq ▸ hcall
   obtain ⟨s', zf, -, hR⟩ := id hrel
-  have hpar := hF2 s' sa₁ zf sA hR hac hcall
-  rw [hpcq] at hpar
-  have hw' : arrArgsOf ev.argTys
-      = CatCrypt.Crypto.Hax.insArrArgs ((insK c.name).map (·.2)) := by
+  have hmem : ev.name ∈ T.names := by simpa using hfT
+  have hwT : arrArgsOf ev.argTys = c.arrArgs := by
     rw [(hGT ev hev).1]
     simp only [calleeAAT, Option.bind_some, hc]
-    exact hfacts.2.1.symm
-  have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat hw'
-    hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
-  have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
-    (hS.mono hfG) hac hpar (fun r n hr => by rw [hL.result] at hr; cases hr)
-    (X86Backend.DecodePrintedCFG.posOf ds q + 1)
-  have hmem : ev.name ∈ T.names := by simpa using hfT
-  refine ⟨hsym ev.name hmem, c, hc, ?_, ?_⟩
-  · rw [hins] at hargs
-    exact hargs
-  · rw [← hcn]
+  cases hcr : c.res with
+  | reg r1 =>
+    have hk' : kind c.name = .ins (lf c.name) c.ins c.resReg := by
+      rw [hkind]
+      simp only [kernelKind, hcr]
+    rw [hk'] at hOk htop hfacts
+    obtain ⟨-, hL, -, -, -, hnd, hfb⟩ := htop
+    obtain ⟨-, -, -, hfG, hF2, -⟩ := hOk
+    have hpar := hF2 s' sa₁ zf sA hR hac hcall
+    rw [hpcq] at hpar
+    have hw' : arrArgsOf ev.argTys
+        = CatCrypt.Crypto.Hax.insArrArgs (c.ins.map (·.2)) :=
+      hwT.trans hfacts.2.1.symm
+    have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat
+      hw' hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
+    have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
+      (hS.mono hfG) hac hpar (fun r n hr => by rw [hL.result] at hr; cases hr)
+      (X86Backend.DecodePrintedCFG.posOf ds q + 1)
+    refine ⟨hsym ev.name hmem, c, hc, hargs, ?_⟩
+    rw [← hcn]
+    exact ⟨_, hroom⟩
+  | out n kd =>
+    have hk' : kind c.name = .outC (lf c.name) c.ins (c.ins.getD kd ("", .scalar)).1 n := by
+      rw [hkind]
+      simp only [kernelKind, hcr]
+    rw [hk'] at hOk htop hfacts
+    obtain ⟨-, hL, -, -, hnd, hfb⟩ := htop
+    obtain ⟨-, -, -, hfG, -, -, hF2, hdst⟩ := hOk
+    have hpar := hF2 s' sa₁ zf sA hR hac hcall
+    rw [hpcq] at hpar
+    have hw' : arrArgsOf ev.argTys
+        = CatCrypt.Crypto.Hax.insArrArgs (c.ins.map (·.2)) :=
+      hwT.trans hfacts.2.1.symm
+    have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat
+      hw' hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
+    have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
+      (hS.mono hfG) hac hpar (hdst q hcallq)
+      (X86Backend.DecodePrintedCFG.posOf ds q + 1)
+    refine ⟨hsym ev.name hmem, c, hc, hargs, ?_⟩
+    rw [← hcn]
     exact ⟨_, hroom⟩
 
 /-! ## 2. The contract event relation -/
