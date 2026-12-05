@@ -75,6 +75,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (decodeLprog 
 open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics (HaltsC)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrinted (gpOk phys)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim (cellAt)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameNames frameMark)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg abiBase)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (keepCheckB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LinkedFnCallee (wordSummary wordSig)
@@ -101,16 +102,92 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.TargetCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCalls (RuttF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsSite (ImgUp)
-open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsChecks (ruttF_of_contracts RuttF.shift)
+open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsChecks (ruttF_of_contracts
+  RuttF.shift)
 
 /-- The end of a run of the image of the calling body `b`: the words of the arrays of the
     renamed slot map of `b`, with its frame arrays (`FrameSlotMap.slotArrR`), at their entry
-    bases (`FrameSlotMap.baseRF`) are the arrays of the image state. -/
+    bases (`FrameSlotMap.baseRF`) are the arrays of the image state, and each name of the observed
+    names `outs` that is general-purpose and has no frame word holds in the image state the
+    machine register `phys y` of `sA`. -/
 def FinT (σ : AbiLayout) (b : Lcmd) (sa : AState) (ps : List (String × String))
-    (t : LstateMF) (sA : AState) : Prop :=
-  ∀ q A n, slotRen (slotArrR σ exportReg b) (renOf ps) q = some (A, n) →
+    (outs : List String) (t : LstateMF) (sA : AState) : Prop :=
+  (∀ q A n, slotRen (slotArrR σ exportReg b) (renOf ps) q = some (A, n) →
     ∃ arr, t.prog.base.getArr A 64 n = some arr
-      ∧ ∀ j (hj : j < n), read64 sA.mem (cellAt (baseRF σ sa ps b A) j) = arr ⟨j, hj⟩
+      ∧ ∀ j (hj : j < n), read64 sA.mem (cellAt (baseRF σ sa ps b A) j) = arr ⟨j, hj⟩)
+  ∧ ∀ y ∈ outs, gpOk y = true → (frameMark (frameNames b) y).isNone = true →
+      t.prog.base.reg.getW y 64 = some (sA.regs (phys y))
+
+/-- The hypothesis `hfin` of `NFProgCallTreeCallsChecks.ruttF_of_contracts` at `FinT`: an image
+    state related to a state whose closing `lea` of the frame gives `sA` satisfies `FinT`. -/
+theorem finT_of_imgRel {σ : AbiLayout} {b : Lcmd} {sa : AState} {ps : List (String × String)}
+    (outs : List String)
+    (hsep : X86Backend.ImageAddrSim.ImgSep (X86Backend.ImageAddrRoute.frameE b sa)
+      (slotRen (slotArrR σ exportReg b) (renOf ps)) (baseRF σ sa ps b)
+      (X86Backend.DecodePrintedCFG.frameRsp b sa))
+    (t0 : LstateMF) (sa0 : JasminLsemAddrMem.LstateA) (zf : Bool) (sA : AState)
+    (hrel : X86Backend.ImageAddrSim.ImgRel (X86Backend.ImageAddrRoute.frameE b sa)
+      (slotRen (slotArrR σ exportReg b) (renOf ps)) (baseRF σ sa ps b) b t0 sa0 zf)
+    (hf : X86Backend.LprogBytesLinkReloc.FinLea (X86Backend.DecodePrintedCFG.frameRsp b sa)
+      (X86Backend.LprogBytesDecode.Params.ofBody b).frame sa0 sA) :
+    FinT σ b sa ps outs t0 sA := by
+  obtain ⟨sB, hcB, rfl⟩ := hf
+  refine ⟨fun q A n hq => ?_, fun y _ hgp hfm => ?_⟩
+  · obtain ⟨arr, h1, h2⟩ := hrel.cells q A n hq
+    refine ⟨arr, h1, fun j hj => ?_⟩
+    rw [(X86Backend.DecodePrinted.evalInstrA_leaFrame sB _).2,
+      ← X86Backend.DecodePrintedAddr.read64_eq_of_agree hcB.mem (hsep.red q A n j hq hj)]
+    exact h2 j hj
+  · have hl : t0.prog.base.reg.lvm y = sa0.reg.lvm y :=
+      hrel.regs y (X86Backend.ImageAddrRoute.frameE_none sa hfm)
+    have hne := (X86Backend.DecodePrinted.gpFacts hgp).physNe
+    rw [(X86Backend.DecodePrinted.evalInstrA_leaFrame sB _).1]
+    simp only [hne, ↓reduceIte]
+    rw [← hcB.regs y hgp]
+    unfold JasminLsemWidthN.LstateN.getW
+    rw [hl]
+
+/-- The observed names are live at the last position of the image of a calling body. -/
+theorem outs_live_last (slotArr : String → Option (String × Nat))
+    (site : Nat → String × List String) (b : Lcmd) (outs : List String) {y : String}
+    (hy : y ∈ outs) :
+    y ∉ (deadTab (X86Backend.ImageAddrCall.callImg slotArr site b) outs).dead (b.length - 1) := by
+  rw [← X86Backend.ImageAddrCall.callImg_length slotArr site b]
+  simp [deadTab, tabAt_liveRegTab_length, hy]
+
+/-- The hypothesis `hFin` of `NFProgCallTreeCallsChecks.ruttF_of_contracts` at `FinT`: at a state
+    at the last position of the body, `FinT` moves along an agreement off the dead names of the
+    image. -/
+theorem finT_agree {σ : AbiLayout} {b : Lcmd} {sa : AState} {ps : List (String × String)}
+    {outs : List String} (site : Nat → String × List String) (t1 t2 : LstateMF) (sA : AState)
+    (hpc : t1.prog.base.reg.lpc = b.length - 1)
+    (hag : X86Backend.ImageAddrCall.AgreeOffF
+      ((deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b) (renOf ps))
+        site b) outs).dead t1.prog.base.reg.lpc) t1 t2)
+    (hF : FinT σ b sa ps outs t2 sA) : FinT σ b sa ps outs t1 sA := by
+  obtain ⟨hF2, hR2⟩ := hF
+  refine ⟨fun q A n hq => ?_, fun y hy hgp hfm => ?_⟩
+  · obtain ⟨arr, h1, h2⟩ := hF2 q A n hq
+    exact ⟨arr, by rw [X86Backend.ImageAddrSim.getArr_congr hag.arr]; exact h1, h2⟩
+  · have hnd := outs_live_last (slotRen (slotArrR σ exportReg b) (renOf ps)) site b outs hy
+    rw [← hpc] at hnd
+    have h2 := hR2 y hy hgp hfm
+    unfold JasminLsemWidthN.LstateN.getW at h2 ⊢
+    rw [hag.regs y hnd]
+    exact h2
+
+/-- The registers of the observed names at a state `u` observed by an image state `t'` that
+    satisfies `FinT`. -/
+theorem regs_of_obs_finT {σ : AbiLayout} {b : Lcmd} {sa : AState} {ps : List (String × String)}
+    {outs : List String} {u t' : LstateMF} {sA : AState}
+    (hO : X86Backend.OwnedLprogTV.Obs outs u t') (hF : FinT σ b sa ps outs t' sA) :
+    ∀ y ∈ outs, gpOk y = true → (frameMark (frameNames b) y).isNone = true →
+      u.prog.base.reg.getW y 64 = some (sA.regs (phys y)) := by
+  intro y hy hgp hfm
+  have h1 := hF.2 y hy hgp hfm
+  unfold JasminLsemWidthN.LstateN.getW at h1 ⊢
+  rw [← hO.1 y hy]
+  exact h1
 
 /-- The entry state of the image of a calling body: the entry state `entryV` of the layout at
     the frame of the body and the renaming `ps`, in the function `fn`. -/
@@ -124,19 +201,20 @@ def entryImg (σ : AbiLayout) (b : Lcmd) (sa : AState) (ps : List (String × Str
     certificate `cert`, the gate `regionCoB` at `T` and the function name `a.fname`, with the parts
     `d`. Let each function `c` of `T` have a kind `kind c.name` whose top hypotheses it meets and
     whose specification the run relation `X c.name` meets, and let the procedure table `PT` give
-    the symbol of each function of `T` the summary of its kind. From every entry state `sa` satisfying `σ.Regions`, the
-    calling body has a caller program `pc` and shapes `ds` such that every source call tree
-    related, by a relation `Up` carried by the image of `b` (`ImgUp` at the dead names of the image,
+    the symbol of each function of `T` the summary of its kind. The result type `t` is arbitrary.
+    From every entry state `sa` satisfying `σ.Regions`, the calling body has a caller program
+    `pc` and shapes `ds` such that every source call tree related, by a relation `Up` carried by
+    the image of `b` (`ImgUp` at the dead names of the image,
     the run relations `X`, the checked x86 instruction set with the procedures of `PT`, the index
     `posOf ds`, the call targets of `T` after `pc` and the end `FinT`), to the entry state of the
     image is related by `RuttF` to the family of the target trees of `pc` from index `0` and
     `sa`. -/
 theorem ruttF_calleeBody {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {w m : Nat} {r : Exported} {cert : List (String × String)}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b (.stackArr w m) r.code r.res cert (some T) a.fname = true)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
-    (hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res cert
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
     (kind : String → CalleeKind) (X : String → CalleeRun)
     (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (X c.name))
@@ -161,7 +239,7 @@ theorem ruttF_calleeBody {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lc
             (slotRen (slotArrR σ exportReg b) (renOf d.ps))
             (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b))
           (X86Backend.DecodePrintedCFG.posOf ds) (fun f => pc.length + T.entryIdx (T.symPos f))
-          sym rd (FinT σ b sa d.ps) Up →
+          sym rd (FinT σ b sa d.ps d.outs) Up →
         ∀ t₁, Up t₁ (entryImg σ b sa d.ps a.fname) →
         RuttF h₁ RE RA RR Fail t₁ fun n => targetTree aMachine pc sym rd n 0 sa := by
   -- The summaries of the procedure table at the symbols of the table and elsewhere.
@@ -285,31 +363,10 @@ theorem ruttF_calleeBody {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lc
     obtain ⟨c, hc⟩ := hcall hb hbi
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     exact (hK c hcm).1.ok hsep hgateI hS hparB hcode hc (CalleeTab.frame_le hcm)
-  -- The end of the run: the words of the arrays of the slot map at their bases.
-  let Fin : LstateMF → AState → Prop := fun t sA => ∀ q A n,
-    slotRen (slotArrR σ exportReg b) (renOf d.ps) q = some (A, n) →
-      ∃ arr, t.prog.base.getArr A 64 n = some arr
-        ∧ ∀ j (hj : j < n), read64 sA.mem
-          (cellAt (baseRF σ sa d.ps b A) j) = arr ⟨j, hj⟩
-  have hfin : ∀ t0 sa0 zf sA, X86Backend.ImageAddrSim.ImgRel
-      (X86Backend.ImageAddrRoute.frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
-      (baseRF σ sa d.ps b) b t0 sa0 zf →
-      X86Backend.LprogBytesLinkReloc.FinLea (X86Backend.DecodePrintedCFG.frameRsp b sa)
-        (X86Backend.LprogBytesDecode.Params.ofBody b).frame sa0 sA → Fin t0 sA := by
-    rintro t0 sa0 zf sA hrel ⟨sB, hcB, rfl⟩ q A n hq
-    obtain ⟨arr, h1, h2⟩ := hrel.cells q A n hq
-    refine ⟨arr, h1, fun j hj => ?_⟩
-    rw [(X86Backend.DecodePrinted.evalInstrA_leaFrame sB _).2,
-      ← X86Backend.DecodePrintedAddr.read64_eq_of_agree hcB.mem (hsep.red q A n j hq hj)]
-    exact h2 j hj
-  have hFin : ∀ t1 t2 sA, X86Backend.ImageAddrCall.AgreeOffF
-      ((deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b) (renOf d.ps))
-        (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b) d.outs).dead
-        t1.prog.base.reg.lpc) t1 t2 →
-      Fin t2 sA → Fin t1 sA := by
-    intro t1 t2 sA hag hF2 q A n hq
-    obtain ⟨arr, h1, h2⟩ := hF2 q A n hq
-    exact ⟨arr, by rw [X86Backend.ImageAddrSim.getArr_congr hag.arr]; exact h1, h2⟩
+  -- The end of the run: the arrays of the slot map and the registers of the observed names.
+  have hfin := finT_of_imgRel (σ := σ) (b := b) (sa := sa) (ps := d.ps) d.outs hsep
+  have hFin := finT_agree (σ := σ) (b := b) (sa := sa) (ps := d.ps) (outs := d.outs)
+    (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
   have hbne : b ≠ [] := by
     intro hb
     simp [X86Backend.ImageAddrCallW.printedAddrCWB, hb] at hcls
@@ -390,11 +447,11 @@ theorem cuts_of_calleeCutB {PT : ProcTable} {fn : String} {A B : List JasminLsem
     reference (`RefCarried`) is related by `RuttF` to the family of the target trees of the
     caller program from index `0` and `sa`. -/
 theorem ruttF_calleeBody_ref {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {w m : Nat} {r : Exported} {cert : List (String × String)}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b (.stackArr w m) r.code r.res cert (some T) a.fname = true)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
-    (hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res cert
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
     (kind : String → CalleeKind) (X : String → CalleeRun)
     (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (X c.name))
@@ -427,7 +484,8 @@ theorem ruttF_calleeBody_ref {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
           b (deadTab (X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b)
             (renOf d.ps)) (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b) b)
             d.outs).dead X (X86Backend.DecodePrintedCFG.posOf ds)
-          (fun f => pc.length + T.entryIdx (T.symPos f)) sym rd (FinT σ b sa d.ps) sim RefUp →
+          (fun f => pc.length + T.entryIdx (T.symPos f)) sym rd (FinT σ b sa d.ps d.outs) sim
+          RefUp →
         ∀ t₁, RefUp t₁ none (entryImg σ b sa d.ps a.fname) →
         RuttF h₁ RE RA RR Fail t₁ fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_calleeBody hbs hg hd kind X hK hTc sa hreg

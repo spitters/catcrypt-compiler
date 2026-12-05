@@ -141,11 +141,11 @@ open _root_.Hax
     answer relation `BackRAA`, whose word is that of the result register `resK f`. No condition
     on the summaries at the events remains. -/
 theorem ruttF_regionRef_wordA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {w m : Nat} {r : Exported} {cert : List (String × String)}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b (.stackArr w m) r.code r.res cert (some T) a.fname = true)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
-    (hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res cert
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
     (kind : String → CalleeKind) (lf : String → LinkedFn)
     (insK : String → List (String × ArgKind)) (resK : String → String) (X : String → CalleeRun)
@@ -155,7 +155,7 @@ theorem ruttF_regionRef_wordA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
         ((lf c.name).frameSig ((insK c.name).map (·.1)) (some (resK c.name))))
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
-    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [.stackArr w m]}
+    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
@@ -172,8 +172,8 @@ theorem ruttF_regionRef_wordA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
         (∀ f ∈ T.names, sym (pc.length + T.entryIdx (T.symPos f)) = f) →
         RuttFA Sk (BackRE T) (BackRAA (fun f sc => sc.regs (phys (resK f))) X)
           (OutRel fun v sA =>
-            σ.ResultOf sa sA (denVal (.stackArr w m)
-              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [.stackArr w m]) (t := .stackArr w m)
+            σ.ResultOf sa sA (denVal t
+              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
@@ -282,7 +282,7 @@ theorem ruttF_regionBack_targetA {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasm
               (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨T, r0, hr0, hcT, ⟨w, m, rfl⟩, hB, r, b, cert, hwb, hbs, hg, -, -⟩ :=
+  obtain ⟨T, r0, hr0, hcT, -, hB, r, b, cert, hwb, hbs, hg, -, -⟩ :=
     regionBack_spec_tab h hcf
   have hp : RegionExportable p := regionExportableB_sound hB
   obtain ⟨-, hneB, ds, pc, -, -, -, hpc, -⟩ := calleeBytes_tab hbs

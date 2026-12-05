@@ -108,6 +108,8 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState read64)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg abiBase)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim (cellAt)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrinted (gpOk phys)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameNames frameMark)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTree
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTree (nfCallSig NFCall eventEnv treeAt
   pureReader)
@@ -215,7 +217,7 @@ theorem tab_of_callSymsB {T : CalleeTab} {B : List LinstrRM}
 theorem tsim_regionRef_checked {σ : AbiLayout} {nm : String → String} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 r : Exported}
-    (hr : exportR Γ.length fn p Γ.length 0 = some r0) (ht : ∃ w m, t = .stackArr w m)
+    (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r) {body : Lcmd}
     {cert : List (String × String)}
@@ -232,10 +234,12 @@ theorem tsim_regionRef_checked {σ : AbiLayout} {nm : String → String} {fn : S
         (∀ q A n, slotArrOf σ nm q = some (A, n) →
           ∃ arr, u.prog.base.getArr (renOf d.ps A) 64 n = some arr
             ∧ ∀ j (hj : j < n), read64 sa'.mem (cellAt (abiBase (abiReg σ) sa A) j) = arr ⟨j, hj⟩) →
+        (∀ y ∈ d.outs, gpOk y = true → (frameMark (frameNames body) y).isNone = true →
+          u.prog.base.reg.getW y 64 = some (sa'.regs (phys y))) →
         σ.ResultOf sa sa' (denVal t
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
         ∧ u.prog.base.lpc = d.ref.length ∧ u.prog.lfn = fn := by
-  have hT0 := tsim_regionRef hp hr ht hw hg hd hGT sa V hV hreg fuel hG
+  have hT0 := tsim_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG
   have hnoRet := ref_noRet hg hd
   simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg
   rw [hd] at hg

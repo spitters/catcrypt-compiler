@@ -127,10 +127,12 @@ structure SegSimR (frame : String → Option (BitVec 64))
 
 /-- **The simulation `SegSimR` of a segment up to dead names, from `SegExactR`**, under the
     hypotheses of `ImageAddrCallW.segSim_of_segExactW` with the closing return a halting path
-    without call. -/
+    without call. The transport `hFin` of the end condition is asked at the last position of
+    the body only. -/
 theorem segSimR_of_segExactR {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
-    {body : Lcmd} {D : DeadTab} {L : Nat → Bool} {prog : List RInstr} {pos : Nat → Nat} {tgt : String → Nat} {I : LprogIsa.Isa}
+    {body : Lcmd} {D : DeadTab} {L : Nat → Bool} {prog : List RInstr} {pos : Nat → Nat}
+    {tgt : String → Nat} {I : LprogIsa.Isa}
     {T : LprogIsa.ProcTable} {fn : String} {B : List LinstrRM} {FinA : LstateA → AState → Prop}
     {Fin : LstateMF → AState → Prop} (hD : DeadSteps D I (singletonProgM fn B))
     (hLD : ∀ k, L k = false → D.live k = false)
@@ -140,7 +142,8 @@ theorem segSimR_of_segExactR {frame : String → Option (BitVec 64)}
     (hhalt : ∀ sa sA, sa.reg.lpc + 1 = body.length → ACorr rsp sA sa →
       ∃ sA', HaltsNoCall aMachine prog (pos sa.reg.lpc) sA sA' ∧ FinA sa sA')
     (hfin : ∀ t sa zf sA, ImgRel frame slotArr base body t sa zf → FinA sa sA → Fin t sA)
-    (hFin : ∀ t t' sA, AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA) :
+    (hFin : ∀ t t' sA, t.prog.base.reg.lpc = body.length - 1 →
+      AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA) :
     SegSimR frame slotArr base rsp body fn D.dead L prog pos tgt
       (SegTo I T (singletonProgM fn B)) Fin := by
   refine ⟨fun s sa sA p u hfn hlen hL hI hA hseg => ?_,
@@ -176,9 +179,9 @@ theorem segSimR_of_segExactR {frame : String → Option (BitVec 64)}
     obtain ⟨⟨t'', zf'', hag2, hrel2⟩, hA2⟩ := imgRelF_of_imgRelW
       (E := D.dead (body.length - 1)) hrel' hA' (by rw [hpe]; exact bitsDeadB_last hbits)
     obtain ⟨sA'', hrun, hfa⟩ := hhalt (widenS sA' sa') sA' hend hA2
-    refine ⟨sA'', reachesHalts hk hrun, hFin t t'' sA'' ?_ (hfin _ _ _ _ hrel2 hfa)⟩
     have hpt : t.prog.base.reg.lpc = body.length - 1 := by
       rw [hagt.off.pc, ← hrel'.pc, hpe]
+    refine ⟨sA'', reachesHalts hk hrun, hFin t t'' sA'' hpt ?_ (hfin _ _ _ _ hrel2 hfa)⟩
     rw [hpt]
     have := hagt.off
     rw [hpt] at this
