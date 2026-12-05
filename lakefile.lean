@@ -3460,6 +3460,7 @@ def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Hax.ToRawCode,
     Lake.Glob.one `CatCrypt.Hax.TypedToRawCode,
     Lake.Glob.one `CatCrypt.Hax.VacuityAudit,
+    Lake.Glob.one `CatCrypt.Quantum.ActsOn,
     Lake.Glob.one `CatCrypt.Quantum.AffAngle,
     Lake.Glob.one `CatCrypt.Quantum.AndAncilla,
     Lake.Glob.one `CatCrypt.Quantum.AndLadder,
@@ -3471,9 +3472,9 @@ def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.SKMeasure,
     Lake.Glob.one `CatCrypt.Quantum.ControlledGates,
     Lake.Glob.one `CatCrypt.Quantum.ControlledProjections,
-    Lake.Glob.one `CatCrypt.Quantum.GateUnitarity,
   ]
 def pkgModules18 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.GateUnitarity,
     Lake.Glob.one `CatCrypt.Quantum.GottesmanKnill,
     Lake.Glob.one `CatCrypt.Quantum.HQPL,
     Lake.Glob.one `CatCrypt.Quantum.HQPL.ConcreteLowering,
@@ -3554,6 +3555,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QasmAngle,
     Lake.Glob.one `CatCrypt.Quantum.Qelib,
     Lake.Glob.one `CatCrypt.Quantum.QrispLang,
+    Lake.Glob.one `CatCrypt.Quantum.QrispLangFrame,
     Lake.Glob.one `CatCrypt.Quantum.QrispLangLadder,
     Lake.Glob.one `CatCrypt.Quantum.QrunchBasis,
     Lake.Glob.one `CatCrypt.Quantum.QrunchCommute,

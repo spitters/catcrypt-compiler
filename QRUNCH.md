@@ -219,6 +219,13 @@ pool of clean qubits by a decidable judgement
   count is bounded by a function of the syntax in which a control on `w` qubits costs
   `18 (w - 1)` gates plus nineteen times the cost of its body
   ([`length_elabLadder_le`](CatCrypt/Quantum/QrispLangLadder.lean)).
+- A matrix acts on a set of qubits when it commutes with every one-qubit operator outside the set
+  ([`ActsOn`](CatCrypt/Quantum/ActsOn.lean)), and matrices on disjoint sets commute
+  ([`ActsOn.commute`](CatCrypt/Quantum/ActsOn.lean)). The denotation of a program acts on the
+  qubits it mentions ([`actsOn_den`](CatCrypt/Quantum/QrispLangFrame.lean)), so a matrix on other
+  qubits passes through conjugation by it ([`frame_den`](CatCrypt/Quantum/QrispLangFrame.lean)),
+  and on a clean pool through conjugation by the elaborated gate list
+  ([`frame_elabGates_clean`](CatCrypt/Quantum/QrispLangFrame.lean)).
 - The four example programs below, written in this syntax, are well typed and elaborate to their
   gate lists ([`QrispLangPrograms`](CatCrypt/Quantum/Programs/QrispLangPrograms.lean)).
 
