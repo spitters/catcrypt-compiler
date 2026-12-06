@@ -122,6 +122,37 @@ quantum counting, CX equal on all six with the layout option), are in
 [`bench/qrunch/qrisp/`](bench/qrunch/qrisp/); MQT Bench's 36 families are in
 [`bench/qrunch/mqt/`](bench/qrunch/mqt/) (CX equal in 32, below in one, above in three).
 
+## Measurements and the quantum SSA form
+
+A QPL program with measurements has a unitary circuit on the register and one ancilla qubit per
+measurement node: [`deferCirc`](CatCrypt/Quantum/DeferredCircuit.lean) replaces each
+measurement by a CNOT onto a fresh ancilla and controls the continuations on it. Outcome `x`
+of the program on a state `ρ` is the sum, over the ancilla configurations with outcome `x`, of
+the ancilla blocks of the circuit applied to `ρ ⊗ |0…0⟩⟨0…0|`
+([`denote_branch_eq_deferCirc`](CatCrypt/Quantum/DeferredCircuit.lean)), and for a program
+without `fail` the sum of all outcomes is the partial trace over the ancillas
+([`sum_denote_branch_eq_deferCirc`](CatCrypt/Quantum/DeferredCircuit.lean)). One measurement of
+a qubit followed by a unitary that depends on the outcome is, outcome by outcome, the CNOT, the
+controlled unitary and a measurement of the ancilla
+([`measThen_branch_eq_deferOne`](CatCrypt/Quantum/DeferredMeasurement.lean)), which is the
+deferred measurement principle of Nielsen and Chuang.
+
+[QuantumSSA](CatCrypt/Quantum/QuantumSSA.lean) is an intrinsically typed single-assignment form
+with explicit qubit variables, in the style of the QSSA of Peduri and Bhat. The lowering from a
+measurement-free QPL program preserves the channel of the program
+([`lowerQPL_unitaryDenote`](CatCrypt/Quantum/QPLToQSSASound.lean)), and so does the lowering of
+the single-assignment form to a circuit
+([`lowerToCircuit_unitaryDenote`](CatCrypt/Quantum/QSSAToCircuit.lean)); their composite is
+[`lowerQPL_lowerToCircuit_unitaryDenote`](CatCrypt/Quantum/QPLToQSSASound.lean). A decidable
+checker states that each qubit is used exactly once
+([`linearCheck_iff`](CatCrypt/Quantum/QuantumSSALinearity.lean)); the lowering produces linear
+programs when every two-qubit gate acts on distinct qubits
+([`lowerQPL_wellLinear`](CatCrypt/Quantum/QuantumSSALinearity.lean)). The peephole pass
+(Hadamard, Pauli and rotation cancellation and fusion, removal of qubits that are initialized and
+discarded) preserves the channel ([`peepholePass_equiv`](CatCrypt/Quantum/QSSAPeephole.lean)),
+linearity ([`peepholePass_wellLinear`](CatCrypt/Quantum/QuantumSSALinearity.lean)) and does not
+increase the gate count ([`peepholePass_gateCount_le`](CatCrypt/Quantum/QSSAPeephole.lean)).
+
 ## On a device
 
 Every stage keeps two-qubit gates on the qubit pairs of its input, so a circuit routed on a
