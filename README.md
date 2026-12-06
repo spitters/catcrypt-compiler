@@ -117,6 +117,21 @@ optimizer preserves channels and does not increase the T-count
 ([`zxPass_unitaryCorrect`](CatCrypt/Quantum/Optimization/ZXGraphPass.lean),
 [`tCount_zxPass_le`](CatCrypt/Quantum/ZXTCountPass.lean)).
 
+Quantum programs with measurement-guarded loops have a Hoare logic over effects: a total-correctness
+triple is the Löwner inequality against the weakest precondition of the instrument
+([`qTotal_iff_le_wpQComp`](CatCrypt/Quantum/QHLTotal.lean)), a loop has a partial-correctness rule from an
+invariant ([`qwhile_partial`](CatCrypt/Quantum/Loop/While.lean)) and a total-correctness rule from a ranking
+function ([`qwhile_total_of_isRanking`](CatCrypt/Quantum/Loop/Total.lean)), and a loop terminates exactly when it
+has a ranking function ([`qwhileTerminates_iff_exists_isRanking`](CatCrypt/Quantum/Loop/Ranking.lean)). The
+language of QPL programs with such loops embeds the loop-free language with its denotation
+([`denote_toQPLW`](CatCrypt/Quantum/QPLLoop.lean)). Dynamic circuits, with measurements, classically controlled
+gates and loops on a classical bit, have a weakest precondition that agrees with that of their denotation
+([`wp_eq_wpQComp_denoteCP`](CatCrypt/Quantum/DynCircuitWP.lean)), an unfolding of the loop
+([`wp_whileBit_unfold`](CatCrypt/Quantum/DynCircuitWP.lean)), a loop rule from an invariant
+([`le_wlp_whileBit`](CatCrypt/Quantum/DynCircuitWP.lean)) and a frame rule
+([`wp_lift`](CatCrypt/Quantum/DynCircuitWP.lean)); a QPL program with loops translates to a dynamic circuit
+with the same denotation ([`denoteCP_ofQPLW`](CatCrypt/Quantum/QPLWToDyn.lean)).
+
 [The circuit compiler](QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
 bound or an equality on the matrix of its output. A [Python adapter](bridge/README.md) sends the
 circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it, and a
