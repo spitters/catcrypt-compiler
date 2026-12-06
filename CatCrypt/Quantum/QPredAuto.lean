@@ -8,6 +8,7 @@ module
 public import CatCrypt.Quantum.QPredCheck
 public import CatCrypt.Quantum.GateUnitarity
 public import CatCrypt.Quantum.ControlledProjections
+public import CatCryptCore.Tactics.AutoDispatchCore
 
 /-!
 # Closing concrete gate identities by exact evaluation
@@ -33,6 +34,9 @@ exactly.
   `hadamard_pauliX_hadamard_z8`, `hadamard_pauliZ_hadamard_z8`, `hadamard_sq_z8` — the
   identities of `GottesmanKnill`, `ControlledProjections` and `GateUnitarity` re-proved by
   `z8_decide`.
+* `pauliX_mul_self_auto`, `czGate_mul_self_auto`, `hadamard_pauliX_hadamard_auto` — three of
+  these identities re-proved by `catcrypt_auto`, which reaches `z8_decide` through the shape
+  "Z8 gate identity".
 -/
 
 @[expose] public section
@@ -155,5 +159,27 @@ theorem hadamard_pauliZ_hadamard_z8 :
 
 /-- `hadamard_sq` by `z8_decide`. -/
 theorem hadamard_sq_z8 : hadamard * hadamard = (1 : Matrix (Fin 2) (Fin 2) ℂ) := by z8_decide
+
+/-! ## Registration with `catcrypt_auto` -/
+
+catcrypt_auto_shape "Z8 gate identity" direct priority 65 :=
+  all [app Eq/3, mentions [CatCrypt.Quantum.Programs.Qubit.hadamard,
+    CatCrypt.Quantum.Programs.Qubit.pauliX, CatCrypt.Quantum.Programs.Qubit.pauliY,
+    CatCrypt.Quantum.Programs.Qubit.pauliZ, CatCrypt.Quantum.Programs.Qubit.phaseS,
+    CatCrypt.Quantum.Programs.Qubit.tGate, CatCrypt.Quantum.QCircuit.czGate,
+    CatCrypt.Quantum.Programs.Qubit.cnot, CatCrypt.Quantum.ControlledGates.proj0,
+    CatCrypt.Quantum.ControlledGates.proj1]]
+
+catcrypt_auto_arm "Z8 gate identity" order 10 := "z8_decide"
+
+/-- `pauliX_mul_self`; `catcrypt_auto?` selects `z8_decide`. -/
+theorem pauliX_mul_self_auto : pauliX * pauliX = 1 := by z8_decide
+
+/-- `czGate_mul_self`; `catcrypt_auto?` selects `z8_decide`. -/
+theorem czGate_mul_self_auto : czGate * czGate = 1 := by z8_decide
+
+/-- `hadamard_pauliX_hadamard`; `catcrypt_auto?` selects `z8_decide`. -/
+theorem hadamard_pauliX_hadamard_auto :
+    hadamard * pauliX * hadamard = (pauliZ : Matrix (Fin 2) (Fin 2) ℂ) := by z8_decide
 
 end CatCrypt.Quantum.QPredAuto
