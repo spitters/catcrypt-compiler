@@ -3559,6 +3559,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrispLangCompile,
     Lake.Glob.one `CatCrypt.Quantum.QrispLangFrame,
     Lake.Glob.one `CatCrypt.Quantum.QrispLangLadder,
+    Lake.Glob.one `CatCrypt.Quantum.QrispLangRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.QrunchBasis,
     Lake.Glob.one `CatCrypt.Quantum.QrunchCommute,
     Lake.Glob.one `CatCrypt.Quantum.QrunchConnect,
