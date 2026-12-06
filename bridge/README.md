@@ -37,5 +37,4 @@ uv sync --extra qrisp                            # or `uv sync` without Qrisp
 uv run pytest -q
 uv run python -I ../bench/qrunch/compare.py      # writes bench/qrunch/results.tsv
 uv run python -I ../bench/qrunch/qrisp_compare.py  # writes bench/qrunch/qrisp/results.tsv
-uv run python -I ../bench/qrunch/qrisp_compare.py --out results-layout.tsv
 ```
