@@ -161,6 +161,27 @@ ours/peer of the median of the three per-run medians.
 
 ## Results
 
+### SHA-256 compression and ChaCha20 block
+
+Run of 2026-12-06, AMD Ryzen 7 PRO 7840U (Zen 4), one pinned core, three runs, each a
+separate process, after `make conform` passed. TSC cycles per call, median of the three
+per-run medians:
+
+| kernel | ours | peer | peer cyc | ours / peer |
+|---|---|---|---|---|
+| SHA-256 compression | 891.3 | OpenSSL 3.0.13 `SHA256_Transform` | 98.7 | 9.03 |
+| SHA-256 compression | 891.3 | HACL\* `sha256_update_nblocks` | 500.9 | 1.78 |
+| ChaCha20 block | 671.5 | HACL\* `chacha20_core` | 540.7 | 1.24 |
+| ChaCha20 block | 671.5 | OpenSSL 3.0.13 `EVP_chacha20` | 286.3 | 2.35 |
+
+The OpenSSL SHA-256 arm takes the path libcrypto selects for the processor at run time. The
+OpenSSL ChaCha20 arm is a stream encryption of 64 bytes and is not like for like. Our arms
+include the wrappers that widen the 32-bit words to 64-bit slots and back. The objects have
+`.text` sections of 21145 (SHA-256) and 16946 (ChaCha20) bytes, of 5636 and 3617
+instructions, without branches or calls.
+
+### SHA-512, BLAKE2b and Keccak-f
+
 Run of 2026-11-07, AMD Ryzen 7 PRO 7840U (Zen 4), one pinned core, three runs, each a
 separate process, after `make conform` passed (the four official vectors, the callee-saved
 register check, and 10000 random inputs per kernel, ours equal to every peer; the Rust peers
