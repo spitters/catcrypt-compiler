@@ -99,6 +99,24 @@ exactly when it preserves channels
 is pasting of refinements
 ([`runPasses_passRefines`](CatCrypt/Quantum/Optimization/PassRefinesWP.lean)).
 
+The ZX-calculus is used both to reason about and to optimize circuits. The translation of a circuit
+to a ZX diagram denotes its matrix up to a nonzero scalar, so circuits on `m + 3` wires whose diagrams
+are ZX-equivalent have the same channel
+([`unitaryDenote_eq_of_circuitToZX_equiv`](CatCrypt/Quantum/Optimization/ZXBridge.lean)). On graph-like
+diagrams, with a denotation that depends on every edge and phase
+([`graphDenote`](CatCrypt/Quantum/ZXGraphDenote.lean)), local complementation at a vertex of phase π/2
+and pivoting preserve the denotation up to a nonzero scalar, under the stated conditions on phases and
+neighbours
+([`localComplementLC_preserves_clifford`](CatCrypt/Quantum/ZXGraphDenote.lean),
+[`pivotLC_preserves`](CatCrypt/Quantum/ZXGraphDenote.lean)). The circuit extractor is sound: the graph
+denotes a nonzero multiple of the matrix of the circuit it extracts
+([`extractFrontier_sound`](CatCrypt/Quantum/ZXExtractSound.lean)), and circuits whose reduced graphs
+agree have the same channel
+([`unitaryDenote_eq_of_zxEquivCheckReduced`](CatCrypt/Quantum/ZXEquivCheck.lean)). The ZX pass of the
+optimizer preserves channels and does not increase the T-count
+([`zxPass_unitaryCorrect`](CatCrypt/Quantum/Optimization/ZXGraphPass.lean),
+[`tCount_zxPass_le`](CatCrypt/Quantum/ZXTCountPass.lean)).
+
 [The circuit compiler](QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
 bound or an equality on the matrix of its output. A [Python adapter](bridge/README.md) sends the
 circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it, and a
