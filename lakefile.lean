@@ -3992,7 +3992,7 @@ lean_lib HaxAscent where
 -- `CatCryptCore.Crypto.RCGate`, which `Haxc.RCInstance` imports, and with the
 -- `CATCRYPT_KAT_MS_SCALE` factor of `#kat` that CI sets).
 require catcryptCore from git
-  "https://github.com/spitters/CatCrypt-core.git" @ "b6aac094e5008c0fd8a3598b20f16e7a50a91862"
+  "https://github.com/spitters/CatCrypt-core.git" @ "901cbb557751ddcf47c072a9daf7aaa8bbf730ba"
 
 -- IR lowering target (`Com` → Veir / MLIR). Pinned to the public fork
 -- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `ae4fa0a1` plus the five
