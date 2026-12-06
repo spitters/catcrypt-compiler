@@ -143,7 +143,6 @@ CatCrypt.Crypto.Optimizer.Rewrite.BarrettMulGeneric
 CatCrypt.Crypto.Optimizer.Rewrite.BatchInverseGeneric
 CatCrypt.Crypto.Optimizer.Rewrite.BoundsRules
 CatCrypt.Crypto.Optimizer.Rewrite.CrtGeneric
-CatCrypt.Crypto.Optimizer.Rewrite.EgraphGlobalMin
 CatCrypt.Crypto.Optimizer.Rewrite.FieldHornerPass
 CatCrypt.Crypto.Optimizer.Rewrite.FieldSqrtGeneric
 CatCrypt.Crypto.Optimizer.Rewrite.FieldStrengthReducePass
@@ -1063,6 +1062,7 @@ CatCrypt.Quantum.Programs.SuperdenseCoding
 CatCrypt.Quantum.Programs.TiltedCHSH
 CatCrypt.Quantum.PurificationFreedom
 CatCrypt.Quantum.QPLToQSSASound
+CatCrypt.Quantum.QPred
 CatCrypt.Quantum.QRegisterMeas
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
@@ -1074,6 +1074,15 @@ CatCrypt.Quantum.Synthesis.SKReplace
 CatCrypt.Quantum.Synthesis.SynthesisError
 CatCrypt.Quantum.Synthesis.ToffoliBarenco
 CatCrypt.Quantum.TwoLevelUniversality
+CatCrypt.Quantum.ZXCompileFrontier
+CatCrypt.Quantum.ZXExtractBound
+CatCrypt.Quantum.ZXGflowLCPreserve
+CatCrypt.Quantum.ZXGraphCircuitExample
+CatCrypt.Quantum.ZXGraphFaithful
+CatCrypt.Quantum.ZXPhaseTransfer
+CatCrypt.Quantum.ZXRewrite
+CatCrypt.Quantum.ZXSparseGadget
+CatCrypt.Quantum.ZXToQSys
 CatCrypt.Relational.BadEventAlgebra
 CatCrypt.Relational.Basic
 CatCrypt.Relational.ForLoop
