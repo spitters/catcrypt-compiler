@@ -3567,6 +3567,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QPLToCircuit,
     Lake.Glob.one `CatCrypt.Quantum.QPLToQSSA,
     Lake.Glob.one `CatCrypt.Quantum.QPLToQSSASound,
+    Lake.Glob.one `CatCrypt.Quantum.QPred,
     Lake.Glob.one `CatCrypt.Quantum.QRegister,
     Lake.Glob.one `CatCrypt.Quantum.QRegisterMeas,
     Lake.Glob.one `CatCrypt.Quantum.QSSAPeephole,
@@ -3673,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXUncross,
     Lake.Glob.one `CatCrypt.Quantum.ZXUnfuse,
     Lake.Glob.one `CatCrypt.Quantum.ZXWires,
-    Lake.Glob.one `CatCrypt.Relational.Approx,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Relational.Approx,
     Lake.Glob.one `CatCrypt.Relational.BadEventAlgebra,
     Lake.Glob.one `CatCrypt.Relational.Basic,
     Lake.Glob.one `CatCrypt.Relational.ForLoop,
