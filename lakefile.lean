@@ -3606,6 +3606,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QPredAuto,
     Lake.Glob.one `CatCrypt.Quantum.QPredCheck,
     Lake.Glob.one `CatCrypt.Quantum.QPredSat,
+    Lake.Glob.one `CatCrypt.Quantum.QPredSatMathlib,
     Lake.Glob.one `CatCrypt.Quantum.QRegister,
     Lake.Glob.one `CatCrypt.Quantum.QRegisterMeas,
     Lake.Glob.one `CatCrypt.Quantum.QSSAPeephole,
@@ -3673,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXCalculus,
     Lake.Glob.one `CatCrypt.Quantum.ZXCategory,
     Lake.Glob.one `CatCrypt.Quantum.ZXCompact,
-    Lake.Glob.one `CatCrypt.Quantum.ZXCompileFrontier,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.ZXCompileFrontier,
     Lake.Glob.one `CatCrypt.Quantum.ZXEquivCheck,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtract,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtractBound,
