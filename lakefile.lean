@@ -54,6 +54,7 @@ def pkgModules1 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.Bridges.CoqEAL.Karatsuba,
     Lake.Glob.one `CatCrypt.Crypto.Bridges.CoqEAL.KaratsubaRec,
     Lake.Glob.one `CatCrypt.Crypto.Bridges.CoqEAL.SeqPoly,
+    Lake.Glob.one `CatCrypt.Crypto.Bridges.IrisBridge.QuantumSep,
     Lake.Glob.one `CatCrypt.Crypto.Bridges.ReprTransfer,
     Lake.Glob.one `CatCrypt.Crypto.Bridges.ReprTransferArray,
     Lake.Glob.one `CatCrypt.Crypto.Bridges.ReprTransferBinaryDom,
@@ -3603,6 +3604,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompile,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchExportMain,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.SKMeasure,
+    Lake.Glob.one `CatCrypt.Quantum.CPInstrument,
     Lake.Glob.one `CatCrypt.Quantum.CSSCode,
     Lake.Glob.one `CatCrypt.Quantum.CSSCodeKL,
     Lake.Glob.one `CatCrypt.Quantum.CircuitPar,
@@ -3617,7 +3619,12 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitCheck,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitCheckWP,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitFunctor,
+    Lake.Glob.one `CatCrypt.Quantum.DynCircuitLoopOpt,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitLoopRw,
+    Lake.Glob.one `CatCrypt.Quantum.DynCircuitOpt,
+    Lake.Glob.one `CatCrypt.Quantum.DynCircuitRel,
+    Lake.Glob.one `CatCrypt.Quantum.DynCircuitRelRight,
+    Lake.Glob.one `CatCrypt.Quantum.DynCircuitReset,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitWP,
     Lake.Glob.one `CatCrypt.Quantum.EffectAlgebra,
     Lake.Glob.one `CatCrypt.Quantum.EffectWP,
@@ -3627,6 +3634,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.HQPL,
     Lake.Glob.one `CatCrypt.Quantum.HQPL.ConcreteLowering,
     Lake.Glob.one `CatCrypt.Quantum.Instrument,
+    Lake.Glob.one `CatCrypt.Quantum.InstrumentTensor,
     Lake.Glob.one `CatCrypt.Quantum.KochenSpecker,
     Lake.Glob.one `CatCrypt.Quantum.Loop.Ranking,
     Lake.Glob.one `CatCrypt.Quantum.Loop.Total,
@@ -3750,7 +3758,13 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QuantumErrorCorrection,
     Lake.Glob.one `CatCrypt.Quantum.QuantumSSA,
     Lake.Glob.one `CatCrypt.Quantum.QuantumSSALinearity,
+    Lake.Glob.one `CatCrypt.Quantum.RelationalOutcome,
+    Lake.Glob.one `CatCrypt.Quantum.RelationalOutcomeRules,
+    Lake.Glob.one `CatCrypt.Quantum.RelationalOutcomeTensor,
+    Lake.Glob.one `CatCrypt.Quantum.RelationalRules,
+    Lake.Glob.one `CatCrypt.Quantum.RelationalWP,
     Lake.Glob.one `CatCrypt.Quantum.RzQGates,
+    Lake.Glob.one `CatCrypt.Quantum.StabilizerDynCircuit,
     Lake.Glob.one `CatCrypt.Quantum.StabilizerMeasure,
     Lake.Glob.one `CatCrypt.Quantum.StabilizerTableau,
     Lake.Glob.one `CatCrypt.Quantum.SwapElide,
@@ -3776,6 +3790,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.ZYZ,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.ZYZPass,
     Lake.Glob.one `CatCrypt.Quantum.TensorProduct,
+    Lake.Glob.one `CatCrypt.Quantum.TensorRule,
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelGates,
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelUniversality,
     Lake.Glob.one `CatCrypt.Quantum.Uncomputation,
@@ -4114,7 +4129,7 @@ lean_lib HaxAscent where
 -- `CatCryptCore.Crypto.RCGate`, which `Haxc.RCInstance` imports, and with the
 -- `CATCRYPT_KAT_MS_SCALE` factor of `#kat` that CI sets).
 require catcryptCore from git
-  "https://github.com/spitters/CatCrypt-core.git" @ "b6aac094e5008c0fd8a3598b20f16e7a50a91862"
+  "https://github.com/spitters/CatCrypt-core.git" @ "901cbb557751ddcf47c072a9daf7aaa8bbf730ba"
 
 -- IR lowering target (`Com` → Veir / MLIR). Pinned to the public fork
 -- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `ae4fa0a1` plus the five

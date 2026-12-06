@@ -1053,7 +1053,9 @@ CatCrypt.Quantum.Benchmark.SKMeasure
 CatCrypt.Quantum.CSSCodeKL
 CatCrypt.Quantum.DeferredCircuit
 CatCrypt.Quantum.DynCircuitCheckWP
-CatCrypt.Quantum.DynCircuitLoopRw
+CatCrypt.Quantum.DynCircuitLoopOpt
+CatCrypt.Quantum.DynCircuitRelRight
+CatCrypt.Quantum.DynCircuitReset
 CatCrypt.Quantum.KochenSpecker
 CatCrypt.Quantum.Programs.BellCHSH
 CatCrypt.Quantum.Programs.EntanglementDistillation
@@ -1071,7 +1073,7 @@ CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
 CatCrypt.Quantum.QrispLangRefinesWP
 CatCrypt.Quantum.QrunchConnect
-CatCrypt.Quantum.StabilizerMeasure
+CatCrypt.Quantum.RelationalOutcomeTensor
 CatCrypt.Quantum.Synthesis.MultiControlledX
 CatCrypt.Quantum.Synthesis.SKReplace
 CatCrypt.Quantum.Synthesis.SynthesisError
