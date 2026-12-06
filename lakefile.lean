@@ -3807,7 +3807,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXOptimizeCat,
     Lake.Glob.one `CatCrypt.Quantum.ZXPermute,
   ]
-def pkgModules19 : Array Lake.Glob := #[
+def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXPhaseTransfer,
     Lake.Glob.one `CatCrypt.Quantum.ZXPivotResidue,
     Lake.Glob.one `CatCrypt.Quantum.ZXResGraph,
@@ -4067,7 +4067,7 @@ def veirModules1 : Array Lake.Glob := #[
 
 @[default_target]
 lean_lib CatCryptCompiler where
-  globs := pkgModules1 ++ pkgModules2 ++ pkgModules3 ++ pkgModules4 ++ pkgModules5 ++ pkgModules6 ++ pkgModules7 ++ pkgModules8 ++ pkgModules9 ++ pkgModules10 ++ pkgModules11 ++ pkgModules12 ++ pkgModules13 ++ pkgModules14 ++ pkgModules15 ++ pkgModules16 ++ pkgModules17 ++ pkgModules18 ++ pkgModules19
+  globs := pkgModules1 ++ pkgModules2 ++ pkgModules3 ++ pkgModules4 ++ pkgModules5 ++ pkgModules6 ++ pkgModules7 ++ pkgModules8 ++ pkgModules9 ++ pkgModules10 ++ pkgModules11 ++ pkgModules12 ++ pkgModules13 ++ pkgModules14 ++ pkgModules15 ++ pkgModules16 ++ pkgModules17 ++ pkgModules18 ++ pkgModules19 ++ pkgModules20
 
 -- Demos, probes, tests and benchmark drivers. Nothing in `CatCryptCompiler`
 -- imports a module of this library. It also holds four modules that wait for core
