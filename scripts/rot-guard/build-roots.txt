@@ -1069,7 +1069,7 @@ CatCrypt.Quantum.PurificationFreedom
 CatCrypt.Quantum.QPLToQSSASound
 CatCrypt.Quantum.QPLTotal
 CatCrypt.Quantum.QPLWPReset
-CatCrypt.Quantum.QPredCheck
+CatCrypt.Quantum.QPredAuto
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
 CatCrypt.Quantum.QrispLangRefinesWP
