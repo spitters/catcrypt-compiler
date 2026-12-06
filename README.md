@@ -149,6 +149,13 @@ the theorem depends on an axiom, added by the tactic, that records the result of
 evaluation. That evaluation runs the `implemented_by` replacements of definitions, which carry no
 proof of equality with the definitions they replace, such as the pointer-equality tests of the
 compiled [fusion check](CatCrypt/Crypto/SecureCompilation/VIR/JasminLsemFuseMulHiFast.lean).
+Theorems of this kind include the compile checks of [`LeanFrontFields`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontFields.lean),
+[`FieldDomAssemble`](CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomAssemble.lean) and
+[`LeanFrontMixed`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontMixed.lean), which evaluate `compileA`, and the closed
+checks of the linked kernels [`Sha256Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Sha256Linked.lean),
+[`ChaChaLinked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/ChaChaLinked.lean),
+[`Gf128Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Gf128Linked.lean) and
+[`Blake2sLinked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Blake2sLinked.lean).
 
 ## Further reading
 
