@@ -3511,6 +3511,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolyExtract,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolySemantics,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolynomial,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.QPLRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.QPass,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ResynthLevel,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RewriteFixpoint,
