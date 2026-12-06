@@ -132,6 +132,28 @@ gates and loops on a classical bit, have a weakest precondition that agrees with
 ([`wp_lift`](CatCrypt/Quantum/DynCircuitWP.lean)); a QPL program with loops translates to a dynamic circuit
 with the same denotation ([`denoteCP_ofQPLW`](CatCrypt/Quantum/QPLWToDyn.lean)).
 
+Stabilizer circuits are simulated on a tableau: the tableau of a Clifford circuit on `|0…0⟩` denotes its state
+([`Tableau.state_applyGate`](CatCrypt/Quantum/StabilizerTableau.lean)), a gate costs at most `36 n` entry updates
+([`applyGateM_cost_le`](CatCrypt/Quantum/StabilizerTableau.lean)), and the branch of a measurement at outcome `b`
+is the weighted sum of the states of the runs with outcome `b`
+([`Tableau.measQubitPM_branch_state`](CatCrypt/Quantum/StabilizerMeasure.lean)). The outcome probability of a
+Clifford circuit on a qubit is `0`, `1/2` or `1`, and `1/2` exactly when the measured Pauli string has an `X` part
+([`prob0_eq`](CatCrypt/Quantum/GottesmanKnillMeasure.lean)). Pauli polynomials have a sound decision procedure for
+equations between operators, with the conjugation of Clifford gates computed on Pauli strings
+([`PauliPoly.mat_eq_of_isZero`](CatCrypt/Quantum/PauliPoly.lean),
+[`conj_cliff`](CatCrypt/Quantum/PauliPoly.lean)). A CSS code has a Hermitian projector onto its code space fixed
+by its stabilizers ([`CSSCode.codeProj_mul_self`](CatCrypt/Quantum/CSSCode.lean)), and a correctable set of Pauli
+errors satisfies the Knill–Laflamme condition and has a recovery channel
+([`CSSCode.knillLaflamme_of_correctable`](CatCrypt/Quantum/CSSCodeKL.lean),
+[`CSSCode.isCorrectableBy_of_correctable`](CatCrypt/Quantum/CSSCodeKL.lean)). A two-level unitary on two basis
+states that differ in one bit is a product of `X` gates and one gate controlled on the other qubits
+([`twoLevel_flip_isMCtrlProd`](CatCrypt/Quantum/TwoLevelGates.lean)). Amplitude amplification with `k`
+iterations succeeds with probability `sin²((2k + 1) θ)`
+([`wpQPL_aaSearch_apply_z0`](CatCrypt/Quantum/Programs/AmplitudeAmplification.lean)), and the weakest precondition of
+QPL programs has rules for gate lists, sequencing and register measurement
+([`wpQPL_applyGates_val`](CatCrypt/Quantum/QPLWPRules.lean), [`wpQPL_bind`](CatCrypt/Quantum/QPLWPRules.lean),
+[`wpQPL_measReg_val`](CatCrypt/Quantum/QPLWPRules.lean)).
+
 [The circuit compiler](QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
 bound or an equality on the matrix of its output. A [Python adapter](bridge/README.md) sends the
 circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it, and a
