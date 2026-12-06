@@ -3931,6 +3931,7 @@ def exampleModules1 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Hax.ReifyFieldArrayTest,
     Lake.Glob.one `CatCrypt.Hax.ReifyImpDecodeEndToEnd,
     Lake.Glob.one `CatCrypt.Hax.ReifyImpEndToEnd,
+    Lake.Glob.one `CatCrypt.Quantum.Benchmark.NamBench,
     Lake.Glob.one `CatCrypt.Tactics.BvToNatE2ETest,
     Lake.Glob.one `CatCrypt.Tactics.PolyZpTest,
   ]
