@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.QPredCheck
+public import CatCryptCore.ForMathlib.Matrix.GramPSD
 
 /-!
 # Structural reduction of quantum predicate formulas to a Gram matrix
@@ -41,7 +42,6 @@ constructed. For columns `J` with real coefficients `D`,
 * `qwfs_of_wf`, `normalize_wfs` — the normal form of a well-formed formula consists of nomials
   well formed on closed supports (Lemma 6.1 (b), corrected); `normalize_not_wf` shows that the
   nomials need not satisfy `WF`.
-* `posSemidef_iff_gram` — `J D Jᴴ ⪰ 0 ↔ (JᴴJ) D (JᴴJ) ⪰ 0`.
 * `positive_of_gram` — the structural reduction for a formula.
 * `posSemidef_of_gramCheck` — soundness of the exact Gram test.
 * `ghz_positive` — `P₀₀₀ + P₁₁₁ - |GHZ⟩⟨GHZ| ⪰ 0` on three qubits by a `3 × 3` Gram test.
@@ -355,18 +355,6 @@ theorem denote_eq_factor_mul : ∀ {N : Nomial n}, WFs N →
     rw [denote_eq_factor_mul (N := N) h, Matrix.conjTranspose_mul, embed_projB_conjTranspose]
     simp only [Matrix.mul_assoc]
 
-/-- `K D Kᴴ` for a diagonal `D` is the sum of the rank-one terms of the columns of `K`. -/
-theorem mul_diagonal_mul_conjTranspose {m l : Type*} [Fintype l] [DecidableEq l]
-    (K : Matrix m l ℂ) (d : l → ℂ) :
-    K * Matrix.diagonal d * Kᴴ =
-      ∑ x, d x • Matrix.vecMulVec (fun r => K r x) (star fun r => K r x) := by
-  ext r c
-  simp only [Matrix.mul_apply, Matrix.vecMulVec_apply, Matrix.sum_apply, Matrix.diagonal_apply,
-    Matrix.smul_apply, smul_eq_mul, Matrix.conjTranspose_apply, Pi.star_apply, mul_ite, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  ring
-
 /-- **Lemma 6.1 (a), expansion into rank-one terms.** A nomial well formed on closed supports
     denotes the sum of `|K_N x⟩⟨K_N x|` over the basis states `x` that agree with its atoms. -/
 theorem denote_eq_sum_seed {N : Nomial n} (h : WFs N) :
@@ -386,7 +374,7 @@ theorem denote_eq_sum_seed {N : Nomial n} (h : WFs N) :
     rw [denote_eq_factor_mul h]
     conv_lhs => rw [← factor_mul_atomProj h]
     rw [Matrix.conjTranspose_mul, hP, ← Matrix.mul_assoc, Matrix.mul_assoc (factor N), hPP]
-  rw [e, atomProj_eq_diagonal, mul_diagonal_mul_conjTranspose]
+  rw [e, atomProj_eq_diagonal, Matrix.mul_diagonal_mul_conjTranspose]
   refine Finset.sum_congr rfl fun x _ => ?_
   by_cases hs : seed N x = true <;> simp [hs]
 
@@ -429,65 +417,6 @@ theorem denote_rankOne_of_qv_eq_univ {N : Nomial n} (h : WFs N)
     push Not at hx
     simp [hx]
 
-/-! ## Gram reduction -/
-
-section Gram
-
-variable {m l : Type*} [Fintype m] [Fintype l]
-
-/-- The range of `JᴴJ` is the range of `Jᴴ`. -/
-theorem range_conjTranspose_mul_self (J : Matrix m l ℂ) :
-    LinearMap.range (Jᴴ * J).mulVecLin = LinearMap.range Jᴴ.mulVecLin := by
-  classical
-  have hle : LinearMap.range (Jᴴ * J).mulVecLin ≤ LinearMap.range Jᴴ.mulVecLin := by
-    rw [Matrix.mulVecLin_mul]
-    exact LinearMap.range_comp_le_range _ _
-  refine Submodule.eq_of_le_of_finrank_eq hle ?_
-  have h1 : (Jᴴ * J).rank = J.rank := Matrix.rank_conjTranspose_mul_self J
-  have h2 : Jᴴ.rank = J.rank := Matrix.rank_conjTranspose J
-  unfold Matrix.rank at h1 h2
-  rw [h1, h2]
-
-/-- **Structural reduction.** For columns `J` and real coefficients `D`, `J D Jᴴ` is positive
-    semidefinite iff `T = (JᴴJ) D (JᴴJ)` is. -/
-theorem posSemidef_iff_gram [DecidableEq l] (J : Matrix m l ℂ) (D : l → ℝ) :
-    (J * Matrix.diagonal (fun k => (D k : ℂ)) * Jᴴ).PosSemidef ↔
-      (Jᴴ * J * Matrix.diagonal (fun k => (D k : ℂ)) * (Jᴴ * J)).PosSemidef := by
-  set Dc : Matrix l l ℂ := Matrix.diagonal fun k => (D k : ℂ) with hDc
-  have hDh : Dcᴴ = Dc := by
-    rw [hDc, Matrix.diagonal_conjTranspose]
-    congr 1
-    funext k
-    simp
-  constructor
-  · intro hA
-    have e : Jᴴ * J * Dc * (Jᴴ * J) = Jᴴ * (J * Dc * Jᴴ) * J := by
-      simp only [Matrix.mul_assoc]
-    rw [e]
-    exact hA.conjTranspose_mul_mul_same J
-  · intro hT
-    rw [Matrix.posSemidef_iff_dotProduct_mulVec] at hT ⊢
-    refine ⟨?_, fun x => ?_⟩
-    · rw [Matrix.IsHermitian, Matrix.conjTranspose_mul, Matrix.conjTranspose_mul,
-        Matrix.conjTranspose_conjTranspose, hDh, Matrix.mul_assoc]
-    · have hy : Jᴴ *ᵥ x ∈ LinearMap.range (Jᴴ * J).mulVecLin := by
-        rw [range_conjTranspose_mul_self]
-        exact ⟨x, rfl⟩
-      obtain ⟨w, hw⟩ := hy
-      rw [Matrix.mulVecLin_apply] at hw
-      have e1 : star x ⬝ᵥ (J * Dc * Jᴴ) *ᵥ x = star (Jᴴ *ᵥ x) ⬝ᵥ Dc *ᵥ (Jᴴ *ᵥ x) := by
-        simp only [Matrix.star_mulVec, Matrix.conjTranspose_conjTranspose,
-          Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec, Matrix.vecMul_vecMul, Matrix.mul_assoc]
-      have e2 : star ((Jᴴ * J) *ᵥ w) ⬝ᵥ Dc *ᵥ ((Jᴴ * J) *ᵥ w) =
-          star w ⬝ᵥ (Jᴴ * J * Dc * (Jᴴ * J)) *ᵥ w := by
-        simp only [Matrix.star_mulVec, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose,
-          Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec, Matrix.vecMul_vecMul, Matrix.mul_assoc]
-      rw [e1, ← hw, e2]
-      exact hT.2 w
-
-end Gram
-
-
 /-! ## Rank-one expansions -/
 
 section RankOne
@@ -510,7 +439,7 @@ theorem rankSum_map_eq {α : Type*} (cs : List α) (g : α → ℝ × (m → ℂ
     rankSum (cs.map g) = (Matrix.of fun r k => (g (cs.get k)).2 r) *
       Matrix.diagonal (fun k => ((g (cs.get k)).1 : ℂ)) *
       (Matrix.of fun r k => (g (cs.get k)).2 r)ᴴ := by
-  rw [mul_diagonal_mul_conjTranspose, rankSum, List.map_map]
+  rw [Matrix.mul_diagonal_mul_conjTranspose, rankSum, List.map_map]
   exact (Fin.sum_univ_fun_getElem cs _).symm
 
 /-- A sum of rank-one terms is `J D Jᴴ` for its columns `J` and coefficients `D`. -/
@@ -521,15 +450,6 @@ theorem rankSum_eq (l : List (ℝ × (m → ℂ))) :
   exact h
 
 end RankOne
-
-/-- Summing a conditional along a list is summing along the filtered list. -/
-theorem sum_map_ite_eq_filter {α β : Type*} [AddCommMonoid β] (p : α → Bool) (f : α → β)
-    (xs : List α) :
-    (xs.map fun x => if p x then f x else 0).sum = ((xs.filter p).map f).sum := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    by_cases hx : p x = true <;> simp [hx, ih]
 
 /-- The columns `K_N |x⟩` of a nomial at its seeds. -/
 noncomputable def nomialCols (N : Nomial n) : List (Fin (2 ^ n) → ℂ) :=
@@ -544,7 +464,7 @@ noncomputable def expand (l : List (ℝ × Nomial n)) : List (ℝ × (Fin (2 ^ n
 theorem denote_eq_sum_cols {N : Nomial n} (h : WFs N) :
     denote N.toQPred = ((nomialCols N).map fun v => Matrix.vecMulVec v (star v)).sum := by
   rw [denote_eq_sum_seed h, Fin.sum_univ_def, nomialCols, List.map_map]
-  exact sum_map_ite_eq_filter (seed N) _ _
+  exact List.sum_map_ite_eq_filter (seed N) _ _
 
 /-- **Expansion.** An additive normal form of nomials well formed on closed supports denotes
     the sum of the rank-one terms of its expansion. -/
@@ -567,7 +487,7 @@ theorem positive_iff_gram {A : QPred n} (hA : QWFs A) :
         ((colMat (expand (QPred.normalize A)))ᴴ * colMat (expand (QPred.normalize A)))).PosSemidef
     := by
   have hw : ∀ p ∈ QPred.normalize A, WFs p.2 := fun p hp => (normalize_wfs hA p hp).1
-  rw [Positive, ← denote_normalize, sumDenote_eq_rankSum _ hw, rankSum_eq, posSemidef_iff_gram]
+  rw [Positive, ← denote_normalize, sumDenote_eq_rankSum _ hw, rankSum_eq, Matrix.posSemidef_iff_gram]
 
 /-- **Soundness of the structural reduction.** A positive semidefinite Gram form gives a positive
     formula. -/
@@ -796,7 +716,7 @@ theorem posSemidef_of_gramCheck (l : List (ℚ × Nomial n)) (hw : ∀ p ∈ l, 
       obtain ⟨q, hq, rfl⟩ := hp
       exact hw q hq
     rw [sumDenote_eq_rankSum _ hw', ← expandZ8_sound l cs hE, rankSum_map_eq,
-      posSemidef_iff_gram]
+      Matrix.posSemidef_iff_gram]
     rw [toC_gramT] at hT
     exact hT
 

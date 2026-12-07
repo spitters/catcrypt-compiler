@@ -544,3 +544,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCall.r3FG_of_shape_int	catc
 CatCrypt.Crypto.SecureCompilation.Haxc.haxRuns_of_fnCorres	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontLinked.lean	CatCrypt.Crypto.SecureCompilation.Haxc.haxRuns_of_fnCorres_leanFrontLinked	-	renamed unchanged; the name haxRuns_of_fnCorres stays with the BytesOfFnCorres theorem
 CatCrypt.Crypto.SecureCompilation.Haxc.AbiLayout.envOf_unique	CatCrypt/Crypto/SecureCompilation/AeneasFront/XCheck.lean	CatCrypt.Crypto.SecureCompilation.Haxc.AbiLayout.envOf_unique_xcheck	-	renamed unchanged; the name envOf_unique stays with Haxc.RCReactiveLinkedDet
 CatCrypt.Crypto.Hax.denoteArgs_nil_run	CatCrypt/Crypto/Hax/ImpRustHaxCheck.lean	CatCrypt.Crypto.Hax.denoteArgs_nil_run_impRust	-	renamed unchanged; the name denoteArgs_nil_run stays with HaxToLowCT_ANormTotal
+CatCrypt.Quantum.QPredGram.mul_diagonal_mul_conjTranspose	CatCrypt/Quantum/QPredGram.lean	Matrix.mul_diagonal_mul_conjTranspose	-	moved to core ForMathlib/Matrix/GramPSD unchanged
+CatCrypt.Quantum.QPredGram.range_conjTranspose_mul_self	CatCrypt/Quantum/QPredGram.lean	Matrix.range_conjTranspose_mul_self	-	moved to core ForMathlib/Matrix/GramPSD unchanged
+CatCrypt.Quantum.QPredGram.posSemidef_iff_gram	CatCrypt/Quantum/QPredGram.lean	Matrix.posSemidef_iff_gram	-	moved to core ForMathlib/Matrix/GramPSD unchanged
+CatCrypt.Quantum.QPredGram.sum_map_ite_eq_filter	CatCrypt/Quantum/QPredGram.lean	List.sum_map_ite_eq_filter	-	moved to core ForMathlib/Matrix/GramPSD unchanged
