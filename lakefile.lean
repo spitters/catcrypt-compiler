@@ -3729,6 +3729,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QPL,
     Lake.Glob.one `CatCrypt.Quantum.QPLCP,
     Lake.Glob.one `CatCrypt.Quantum.QPLLoop,
+    Lake.Glob.one `CatCrypt.Quantum.QPLLoopInv,
     Lake.Glob.one `CatCrypt.Quantum.QPLToCircuit,
     Lake.Glob.one `CatCrypt.Quantum.QPLToQSSA,
     Lake.Glob.one `CatCrypt.Quantum.QPLToQSSASound,

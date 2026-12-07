@@ -1059,7 +1059,6 @@ CatCrypt.Quantum.DynCircuitRelRight
 CatCrypt.Quantum.DynCircuitReset
 CatCrypt.Quantum.KochenSpecker
 CatCrypt.Quantum.Loop.WhileReadings
-CatCrypt.Quantum.Loop.WhileWP
 CatCrypt.Quantum.Programs.BellCHSH
 CatCrypt.Quantum.Programs.EntanglementDistillation
 CatCrypt.Quantum.Programs.GroverN
@@ -1068,6 +1067,7 @@ CatCrypt.Quantum.Programs.QrispLangPrograms
 CatCrypt.Quantum.Programs.SuperdenseCoding
 CatCrypt.Quantum.Programs.TiltedCHSH
 CatCrypt.Quantum.PurificationFreedom
+CatCrypt.Quantum.QPLLoopInv
 CatCrypt.Quantum.QPLToQSSASound
 CatCrypt.Quantum.QPLTotal
 CatCrypt.Quantum.QPLWPReset
