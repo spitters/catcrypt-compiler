@@ -463,6 +463,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgLoad
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionPrintedFuelBr
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
 CatCrypt.Crypto.SecureCompilation.Haxc.RoundCodecSpec
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked
 CatCrypt.Crypto.SecureCompilation.Haxc.TraitLinkAccept
 CatCrypt.Crypto.SecureCompilation.Haxc.WorkedKernelCorollaries
 CatCrypt.Crypto.SecureCompilation.HetArrayStoreFront
@@ -1055,11 +1056,15 @@ CatCrypt.Quantum.CSSCodeKL
 CatCrypt.Quantum.DeferredCircuit
 CatCrypt.Quantum.DynCircuitCheckWP
 CatCrypt.Quantum.DynCircuitLoopOpt
-CatCrypt.Quantum.DynCircuitRelLoop
+CatCrypt.Quantum.DynCircuitRelLoopLeft
 CatCrypt.Quantum.DynCircuitRelRight
 CatCrypt.Quantum.DynCircuitReset
 CatCrypt.Quantum.KochenSpecker
 CatCrypt.Quantum.Loop.WhileReadings
+CatCrypt.Quantum.Optimization.DynRefinesWP
+CatCrypt.Quantum.Optimization.QASMRefinesWP
+CatCrypt.Quantum.Optimization.QSSARefinesWP
+CatCrypt.Quantum.Optimization.ZXRefinesWP
 CatCrypt.Quantum.Programs.BellCHSH
 CatCrypt.Quantum.Programs.EntanglementDistillation
 CatCrypt.Quantum.Programs.GroverN
@@ -1069,7 +1074,6 @@ CatCrypt.Quantum.Programs.SuperdenseCoding
 CatCrypt.Quantum.Programs.TiltedCHSH
 CatCrypt.Quantum.PurificationFreedom
 CatCrypt.Quantum.QPLLoopInv
-CatCrypt.Quantum.QPLToQSSASound
 CatCrypt.Quantum.QPLTotal
 CatCrypt.Quantum.QPLWPReset
 CatCrypt.Quantum.QPredAuto
@@ -1077,14 +1081,12 @@ CatCrypt.Quantum.QPredGram
 CatCrypt.Quantum.QPredSatMathlib
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
-CatCrypt.Quantum.QrispLangRefinesWP
 CatCrypt.Quantum.QrunchConnect
 CatCrypt.Quantum.RelationalOutcomeTensor
 CatCrypt.Quantum.Synthesis.MultiControlledX
 CatCrypt.Quantum.Synthesis.SKReplace
 CatCrypt.Quantum.Synthesis.SynthesisError
 CatCrypt.Quantum.Synthesis.ToffoliBarenco
-CatCrypt.Quantum.ZXCompileFrontier
 CatCrypt.Quantum.ZXExtractBound
 CatCrypt.Quantum.ZXGflowLCPreserve
 CatCrypt.Quantum.ZXGraphCircuitExample
