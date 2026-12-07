@@ -786,7 +786,7 @@ checked at compile time and contributes no axiom. -/
 section Run
 
 /-- Two Hadamards on one wire. -/
-private def hh : Circuit 1 := .gate (.H 0) (.gate (.H 0) .empty)
+private def hhOne : Circuit 1 := .gate (.H 0) (.gate (.H 0) .empty)
 
 /-- One Hadamard followed by an `S`. -/
 private def hs : Circuit 1 := .gate (.H 0) (.gate (.S 0) .empty)
@@ -795,20 +795,20 @@ private def hs : Circuit 1 := .gate (.H 0) (.gate (.S 0) .empty)
 private def ht : Circuit 1 := .gate (.H 0) (.gate (.T 0) .empty)
 
 -- The front produces a graph for every Clifford+T circuit.
-#guard (circuitToResGraph hh).isSome
+#guard (circuitToResGraph hhOne).isSome
 #guard (circuitToResGraph hs).isSome
 #guard (circuitToResGraph ht).isSome
 
 -- The check accepts a circuit against itself and does not accept `H;H` against
 -- `H;S`, whose channels differ.
-#guard zxEquivCheckCircuit 20 hh hh
-#guard !zxEquivCheckCircuit 20 hh hs
+#guard zxEquivCheckCircuit 20 hhOne hhOne
+#guard !zxEquivCheckCircuit 20 hhOne hs
 
 -- A `T` is inside the fragment, so the check answers rather than declining.
 #guard zxEquivCheckCircuit 20 ht ht
 
 -- One seed vertex per wire, one more per `H`.
-#guard (circuitToResGraph hh).map (fun s => s.numInterior) = some 3
+#guard (circuitToResGraph hhOne).map (fun s => s.numInterior) = some 3
 
 private def edgeCount {m k : ℕ} (s : ResGraph m k) : ℕ :=
   ((List.finRange (m + k + s.numInterior)) ×ˢ
@@ -818,35 +818,36 @@ private def liveCount {m k : ℕ} (s : ResGraph m k) : ℕ :=
   (List.finRange (m + k + s.numInterior)).countP
     (fun v => (List.finRange (m + k + s.numInterior)).any (fun w => s.adj v w))
 
-private def hhhh : Circuit 1 := .gate (.H 0) (.gate (.H 0) (.gate (.H 0) (.gate (.H 0) .empty)))
+private def hhhhOne : Circuit 1 :=
+  .gate (.H 0) (.gate (.H 0) (.gate (.H 0) (.gate (.H 0) .empty)))
 
 -- The reduction shrinks the graph. `H;H;H;H` starts with twelve directed edges
 -- on seven live vertices and comes back with eight on five.
-#guard (circuitToResGraph hhhh).map (fun s => (edgeCount s, liveCount s)) = some (12, 7)
-#guard (circuitToResGraph hhhh).map
+#guard (circuitToResGraph hhhhOne).map (fun s => (edgeCount s, liveCount s)) = some (12, 7)
+#guard (circuitToResGraph hhhhOne).map
   (fun s => let g := reduceFull 30 s; (edgeCount g, liveCount g)) = some (8, 5)
 
 -- The search identifies circuits of different lengths, which is what the
 -- padding and the relabelling are for: `H;H` and `H;H;H;H` are both the
 -- identity, and their reduced graphs differ in size and in labelling.
-#guard zxEquivSearch 30 hh hh
-#guard zxEquivSearch 30 hh hhhh
-#guard !zxEquivSearch 30 hh hs
+#guard zxEquivSearch 30 hhOne hhOne
+#guard zxEquivSearch 30 hhOne hhhhOne
+#guard !zxEquivSearch 30 hhOne hs
 #guard zxEquivSearch 30 ht ht
 
 -- The optimizer removes the gates. `H;H;H;H` loses two per round and reaches the
 -- empty circuit; `H;S` is not the identity and is left alone.
-#guard hhhh.gateCount = 4
-#guard (zxOptimize 30 1 hhhh).gateCount = 2
-#guard (zxOptimize 30 2 hhhh).gateCount = 0
-#guard (zxOptimize 30 2 hh).gateCount = 0
+#guard hhhhOne.gateCount = 4
+#guard (zxOptimize 30 1 hhhhOne).gateCount = 2
+#guard (zxOptimize 30 2 hhhhOne).gateCount = 0
+#guard (zxOptimize 30 2 hhOne).gateCount = 0
 #guard (zxOptimize 30 2 hs).gateCount = 2
 
 -- The pass goes through the graph and comes back. `H;H;H;H` and `H;H` reduce to
 -- a graph the empty circuit is extracted from; `H;S` is not the identity, so at
 -- this bound nothing is extracted and the circuit is kept.
-#guard (zxCompile 30 0 hhhh).gateCount = 0
-#guard (zxCompile 30 0 hh).gateCount = 0
+#guard (zxCompile 30 0 hhhhOne).gateCount = 0
+#guard (zxCompile 30 0 hhOne).gateCount = 0
 #guard (zxCompile 30 0 hs).gateCount = 2
 
 
