@@ -8,10 +8,6 @@ module
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemChecked
 
-@[expose] public section
-
-set_option autoImplicit false
-
 /-!
 # The checker `ownedCheckM` on bounds-checked runs
 
@@ -47,8 +43,9 @@ instances at `X86Isa.x86Isa`.
 * `factsOk`, `factCheck`: the invariant check of the facts; `constAnnot`: the annotation.
 * `blockOkS`, `blockRunsS`, `runsOfC`, `CheckedC`: the block check from given start states,
   its shared runs, and the facts the checks establish.
-* `oblOk`, `oblCheckWith`, `ownedCheckMC`: the checks; `hasOutsB`, `callFreePieces`, `blocksRunCB`:
-  the conditions under which an acceptance of `ownedCheckMC` compares an output.
+* `oblOk`, `oblCheckWith`, `ownedCheckMC`: the checks; `callWritesArgB`, `hasOutsB`,
+  `callFreePieces`, `blocksRunCB`: the conditions under which an acceptance of `ownedCheckMC`
+  compares an output.
 
 ## Main results
 
@@ -71,6 +68,10 @@ instances at `X86Isa.x86Isa`.
 * `ownedCheckWithC_sound`, `ownedCheckMC_sound`: soundness on bounds-checked runs of the
   flag machine.
 -/
+
+@[expose] public section
+
+set_option autoImplicit false
 
 namespace CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked
 
@@ -847,11 +848,45 @@ theorem oblCheckWith_spec {L : Nat → List String × Bool} {B B' : List LinstrR
   rw [hG, hG'] at h
   simpa only [List.all_eq_true, List.mem_range] using h
 
-/-- **The check has an output to compare**: an observed name, or an array store of `B`
-    (`writesArrB`), which `Obs` compares with the arrays. A check with neither compares nothing
-    that a run of `B` computes. -/
+/-- **A call that writes an argument in place**: a call shadow (`LprogIsa.shadowCall?`) whose
+    destination is the name of one of its register operands. A call of a function with a
+    word-array result writes that array into the array carrier of its destination
+    (`LprogIsa.retArr`), and the call site of such a function has as destination the
+    argument that holds the array (`RegionGate.calleeSiteAt`). -/
+def callWritesArgB (i : LinstrR) : Bool :=
+  match LprogIsa.shadowCall? i with
+  | some (dst, _, srcs) => srcs.any fun o => o.regName? == some dst
+  | none => false
+
+/-- **The check has an output to compare**: an observed name, an array store of `B`
+    (`writesArrB`) or a call of `B` that writes an argument in place (`callWritesArgB`); `Obs`
+    compares the arrays, among them the array a call writes in place. A check with none of
+    these compares nothing that a run of `B` computes. -/
 def hasOutsB (outs : List String) (B : List LinstrRM) : Bool :=
-  !outs.isEmpty || B.any (fun i => writesArrB i.1)
+  !outs.isEmpty || B.any (fun i => writesArrB i.1 || callWritesArgB i.1)
+
+/-- **A body with a call that writes an argument in place has an output to compare**, whatever
+    the observed names. -/
+theorem hasOutsB_of_callWritesArgB (outs : List String) {B : List LinstrRM} {i : LinstrRM}
+    (hi : i ∈ B) (hc : callWritesArgB i.1 = true) : hasOutsB outs B = true := by
+  grind [hasOutsB]
+
+/-- **A call shadow whose destination is a register operand writes an argument in place.** -/
+theorem callWritesArgB_of_shadowCall {i : LinstrR} {dst f : String} {srcs : List LOperand}
+    (h : LprogIsa.shadowCall? i = some (dst, f, srcs)) (hd : LOperand.reg dst ∈ srcs) :
+    callWritesArgB i = true := by
+  simp only [callWritesArgB, h, List.any_eq_true, beq_iff_eq]
+  exact ⟨_, hd, rfl⟩
+
+/-- **A body that calls a function on an argument it writes in place has an output to
+    compare**: a body holding the shadow instruction `LprogIsa.callShadow dst f srcs` whose
+    destination `dst` is a register operand, with no observed name and no array store. -/
+theorem hasOutsB_callShadow (outs : List String) {B : List LinstrRM} {dst f : String}
+    {srcs : List LOperand} {i : LinstrRM} (hi : i ∈ B)
+    (hc : i.1 = LprogIsa.callShadow dst f srcs) (hd : LOperand.reg dst ∈ srcs) :
+    hasOutsB outs B = true :=
+  hasOutsB_of_callWritesArgB outs hi
+    (callWritesArgB_of_shadowCall (hc ▸ LprogIsa.shadowCall?_callShadow dst f srcs) hd)
 
 /-- The pieces of a list of instructions between its call shadows (`LprogIsa.shadowCall?`):
     the maximal runs of instructions that are no call shadow, in order. -/
@@ -881,13 +916,13 @@ def blocksRunCB (B : List LinstrRM) (sym : LinstrRM → SSt → SOut := symStep)
 
 /-- **The checker on bounds-checked runs.** The must-constant facts are computed once on each
     of the two graphs as the table `constAnnotArr`, read through `annotAt`, and checked as
-    its invariant (`factCheck`); each block pair runs once over a shared term table from the facts of its two blocks (`runsOfC`);
-    the live sets are computed from these runs by `liveIter` and the runs checked by
-    `ownedCheckWithR`, and so are the index obligations (`oblCheckWith`). The check has an
-    output to compare (`hasOutsB`) and every block of `B` runs symbolically between its calls
-    (`blocksRunCB`), so that an acceptance is not a comparison of nothing. The symbolic step
-    `sym` and the symbolic branch condition `dec` default to the x86 ones, `symStep` and
-    `symDec`. -/
+    its invariant (`factCheck`); each block pair runs once over a shared term table from the
+    facts of its two blocks (`runsOfC`); the live sets are computed from these runs by
+    `liveIter` and the runs checked by `ownedCheckWithR`, and so are the index obligations
+    (`oblCheckWith`). The check has an output to compare (`hasOutsB`) and every block of `B`
+    runs symbolically between its calls (`blocksRunCB`), so that an acceptance is not a
+    comparison of nothing. The symbolic step `sym` and the symbolic branch condition `dec`
+    default to the x86 ones, `symStep` and `symDec`. -/
 def ownedCheckMC (outs : List String) (B B' : List LinstrRM)
     (sym : LinstrRM → SSt → SOut := symStep) (dec : SSt → LOperand → SDec := symDec) : Bool :=
   match cfgOf (B.map Prod.fst), cfgOf (B'.map Prod.fst) with
@@ -926,7 +961,8 @@ theorem ownedCheckMC_checked_at {sym : LinstrRM → SSt → SOut} {dec : SSt →
             oblCheckWith_spec hG hG' h2⟩
 
 /-- **An accepted pair compares an output.** If `ownedCheckMC outs B B' sym dec` accepts, the
-    check has an output to compare (an observed name or an array store of `B`) and every
+    check has an output to compare (an observed name, an array store of `B` or a call of `B`
+    that writes an argument in place) and every
     block of `B` runs symbolically between its calls. -/
 theorem ownedCheckMC_hasOuts {sym : LinstrRM → SSt → SOut} {dec : SSt → LOperand → SDec}
     {outs : List String} {B B' : List LinstrRM} (h : ownedCheckMC outs B B' sym dec = true) :
@@ -1274,7 +1310,7 @@ theorem sim_stepCF {I : Isa} {sym : LinstrRM → SSt → SOut} {dec : SSt → LO
     obtain ⟨nx', hT', _, hnx'⟩ | ⟨_, _, _, hT', _⟩ | ⟨_, _, _, _, hT', _⟩ | ⟨hT', _⟩ :=
       termOk_spec hterm'
     all_goals rw [hT] at hT'
-    all_goals try cases hT'
+    all_goals cases hT'
     have hw : u.prog.base.reg.lpc = (G.blk k).stop := by rw [hupc, hT]; rfl
     have hw' : u'.prog.base.reg.lpc = (G'.blk k).stop := by rw [hupc', hT]; rfl
     obtain ⟨f'', t', hfb, hr, hobs, hrok⟩ := fall_contCF hc ih hk hnx.symm hnx'.symm hw hw' hul'
@@ -1289,7 +1325,7 @@ theorem sim_stepCF {I : Isa} {sym : LinstrRM → SSt → SOut} {dec : SSt → LO
     obtain ⟨_, hT', _⟩ | ⟨tg', x', l', hT', hzi', htg', hl'⟩ | ⟨_, _, _, _, hT', _⟩ |
         ⟨hT', _⟩ := termOk_spec hterm'
     all_goals rw [hT] at hT'
-    all_goals try cases hT'
+    all_goals cases hT'
     subst hzi hzi'
     have hxx : x = x' := by simpa [termAgree, hT] using hta
     subst hxx
@@ -1329,7 +1365,7 @@ theorem sim_stepCF {I : Isa} {sym : LinstrRM → SSt → SOut} {dec : SSt → LO
     obtain ⟨_, hT', _⟩ | ⟨_, _, _, hT', _⟩ | ⟨tg', nx', c', l', hT', hzi', htg', hl', hnx'⟩ |
         ⟨hT', _⟩ := termOk_spec hterm'
     all_goals rw [hT] at hT'
-    all_goals try cases hT'
+    all_goals cases hT'
     subst hzi hzi'
     simp only [termAgree, hT, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true,
       Bool.not_eq_true'] at hta
@@ -1379,8 +1415,8 @@ theorem sim_stepCF {I : Isa} {sym : LinstrRM → SSt → SOut} {dec : SSt → LO
       obtain ⟨f'', t', hfb, hr, hobs, hrok⟩ := fall_contCF (w := u1)
         (w' := { u' with prog := { u'.prog with base := u'.prog.base.nextPc } })
         hc ih hk hnx.symm hnx'.symm
-        (by rw [← he]; show u.prog.base.reg.lpc + 1 = _; omega)
-        (by show u'.prog.base.reg.lpc + 1 = _; omega)
+        (by rw [← he]; change u.prog.base.reg.lpc + 1 = _; omega)
+        (by change u'.prog.base.reg.lpc + 1 = _; omega)
         (by rw [← he]; exact hul') hul'' hr1 hok1
         (measure_le hN (show f1 ≤ fuel by omega) hk)
         (fun j hj => by rw [← he]; exact hsucc j (by simp [hT, Term.succs, hj]))

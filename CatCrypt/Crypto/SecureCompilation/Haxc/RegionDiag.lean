@@ -473,7 +473,7 @@ def ownedWhy (outs : List String) (B B' : List LinstrRM) : String :=
                   oblWhy L k (G.blk k).term B B' (G.blk k) (G'.blk k)
             | none =>
                 if !X86Backend.OwnedLprogTVChecked.hasOutsB outs B then
-                  "no output to compare: no observed name and no array store (hasOutsB)"
+                  "no output to compare: no observed name, array store or in-place call (hasOutsB)"
                 else if !X86Backend.OwnedLprogTVChecked.blocksRunCB B then
                   "a block whose symbolic run fails between its calls (blocksRunCB)"
                 else ""
