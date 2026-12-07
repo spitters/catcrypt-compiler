@@ -3674,10 +3674,10 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.MatrixSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.MixedCommute,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.NotPropSound,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.NotPropagation,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.PassPipeline,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.NotPropagation,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.PassPipeline,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PassRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhaseInvariance,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolyExtract,
@@ -3807,8 +3807,6 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TensorProduct,
     Lake.Glob.one `CatCrypt.Quantum.TensorRule,
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelGates,
-  ]
-def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelUniversality,
     Lake.Glob.one `CatCrypt.Quantum.Uncomputation,
     Lake.Glob.one `CatCrypt.Quantum.UnitaryChannel,
@@ -3878,13 +3876,13 @@ def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Relational.Rules,
     Lake.Glob.one `CatCrypt.Relational.SpanLifting,
     Lake.Glob.one `CatCrypt.Relational.Sync,
+  ]
+def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Tactic.Basic,
     Lake.Glob.one `CatCrypt.Tactic.BignumReason,
     Lake.Glob.one `CatCrypt.Tactic.BindAlign,
     Lake.Glob.one `CatCrypt.Tactic.BindVcgen,
     Lake.Glob.one `CatCrypt.Tactic.EnvSearch,
-  ]
-def pkgModules21 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Tactic.FieldClear,
     Lake.Glob.one `CatCrypt.Tactic.KernelRfl,
     Lake.Glob.one `CatCrypt.Tactic.MatrixDecide,
@@ -4114,7 +4112,7 @@ def veirModules1 : Array Lake.Glob := #[
 
 @[default_target]
 lean_lib CatCryptCompiler where
-  globs := pkgModules1 ++ pkgModules2 ++ pkgModules3 ++ pkgModules4 ++ pkgModules5 ++ pkgModules6 ++ pkgModules7 ++ pkgModules8 ++ pkgModules9 ++ pkgModules10 ++ pkgModules11 ++ pkgModules12 ++ pkgModules13 ++ pkgModules14 ++ pkgModules15 ++ pkgModules16 ++ pkgModules17 ++ pkgModules18 ++ pkgModules19 ++ pkgModules20 ++ pkgModules21
+  globs := pkgModules1 ++ pkgModules2 ++ pkgModules3 ++ pkgModules4 ++ pkgModules5 ++ pkgModules6 ++ pkgModules7 ++ pkgModules8 ++ pkgModules9 ++ pkgModules10 ++ pkgModules11 ++ pkgModules12 ++ pkgModules13 ++ pkgModules14 ++ pkgModules15 ++ pkgModules16 ++ pkgModules17 ++ pkgModules18 ++ pkgModules19 ++ pkgModules20
 
 -- Demos, probes, tests and benchmark drivers. Nothing in `CatCryptCompiler`
 -- imports a module of this library. It also holds four modules that wait for core
