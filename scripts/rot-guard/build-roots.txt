@@ -440,7 +440,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontEc
-CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontLinked
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontMixed
 CatCrypt.Crypto.SecureCompilation.Haxc.LowCTEntryCompile
 CatCrypt.Crypto.SecureCompilation.Haxc.MpnBytes
@@ -463,7 +462,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgLoad
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionPrintedFuelBr
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
 CatCrypt.Crypto.SecureCompilation.Haxc.RoundCodecSpec
-CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhKernel
 CatCrypt.Crypto.SecureCompilation.Haxc.TraitLinkAccept
 CatCrypt.Crypto.SecureCompilation.Haxc.WorkedKernelCorollaries
 CatCrypt.Crypto.SecureCompilation.HetArrayStoreFront
