@@ -3531,6 +3531,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.CommuteSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ControlCommute,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.DisjointCommute,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.DynRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphRuleSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.Embed2Commute,
@@ -3550,8 +3551,10 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolyQ,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolySemantics,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.PhasePolynomial,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.QASMRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.QPLRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.QPass,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.QSSARefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.QuantumEClass,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ResynthLevel,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RewriteFixpoint,
@@ -3573,6 +3576,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WindowEClass,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXBridge,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXGraphPass,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.PauliPoly,
     Lake.Glob.one `CatCrypt.Quantum.PiLin,
     Lake.Glob.one `CatCrypt.Quantum.Programs.AmplitudeAmplification,
@@ -3670,12 +3674,12 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TensorProduct,
     Lake.Glob.one `CatCrypt.Quantum.TensorRule,
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelGates,
+  ]
+def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelUniversality,
     Lake.Glob.one `CatCrypt.Quantum.Uncomputation,
     Lake.Glob.one `CatCrypt.Quantum.UnitaryChannel,
     Lake.Glob.one `CatCrypt.Quantum.XQPLEnv,
-  ]
-def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.XQPLGates,
     Lake.Glob.one `CatCrypt.Quantum.ZXBialgebra,
     Lake.Glob.one `CatCrypt.Quantum.ZXBuilderFlow,
