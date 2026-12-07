@@ -27,7 +27,8 @@ rectangular.
   `Z8` forms, unfold the other complex matrix constants (`z8_unfold_consts`) and ZX diagram
   constants (`z8_unfold_diagrams`), read literals, scalars and operations as images
   (`z8_reify`), evaluate closed index arithmetic (`z8_eval_indices`), and close the equality
-  of `Z8` matrices by `decide +kernel`.
+  of `Z8` matrices by `decide +kernel`, reporting a false identity as false
+  (`z8_decide_kernel`).
 * `kronZ8`, `tensorZ8`, `hadamardTensorZ8`, `swapZ` — the Kronecker product, the ZX tensor
   product, the Hadamard tensor powers and the swap gate over `Z8`.
 
@@ -56,9 +57,10 @@ rectangular.
   dictionary — identities of `GateUnitarity`, `ControlledProjections`, `GottesmanKnill`,
   `KAKSmall`, `ZXCalculus` and `ZXBridge` re-proved by `z8_decide`.
 * `pauliX_mul_self_auto`, `czGate_mul_self_auto`, `hadamard_pauliX_hadamard_auto`,
-  `tGate_mul_tDaggerGate_auto`, `cnot_eq_ctrl_auto`, `zSpider_quarter_pi_eq_tGate_auto` —
-  identities re-proved by `catcrypt_auto`, which reaches `z8_decide` through the shape
-  "Z8 gate identity".
+  `tGate_mul_tDaggerGate_auto`, `cnot_eq_ctrl_auto`, `zSpider_quarter_pi_eq_tGate_auto`,
+  `zyz_instance_auto` — identities proved by `catcrypt_auto`, which reaches `z8_decide`
+  through the shape "Z8 gate identity": an equation that mentions a gate constant of the
+  dictionary, or an equation of complex matrices that mentions `Matrix.of`.
 -/
 
 @[expose] public section
@@ -524,12 +526,34 @@ macro "z8_reify" : tactic =>
           CatCrypt.Quantum.QPredAuto.star_map_eq, CatCrypt.Quantum.QPredAuto.kronecker_map_eq,
           CatCrypt.Quantum.QPredAuto.tensorMatrix_map_eq])
 
+open Lean Meta Elab Tactic in
+/-- Close a goal by `decide +kernel`; when that fails and `decide +kernel` proves the negation
+of the goal, fail with the message `z8_decide: the identity is false over Z8`, and otherwise
+fail with the error of `decide +kernel` on the goal. A stage of `z8_decide`. -/
+elab "z8_decide_kernel" : tactic => withMainContext do
+  let g ← getMainGoal
+  let s ← saveState
+  try
+    evalTactic (← `(tactic| decide +kernel))
+  catch e =>
+    s.restore
+    let t ← instantiateMVars (← g.getType)
+    let ng ← mkFreshExprMVar (mkNot t)
+    let refuted ← try
+        setGoals [ng.mvarId!]
+        evalTactic (← `(tactic| decide +kernel))
+        pure true
+      catch _ => pure false
+    s.restore
+    if refuted then throwError "z8_decide: the identity is false over Z8"
+    throw e
+
 /-- Close an equation between complex matrices by exact evaluation over `Z8`: unfold the ZX
 diagram constants; rewrite `denote`, the gate constants, the ZX matrices and the phases
 `exp(i k π/4)` to images of `Z8` matrices; unfold the other complex matrix constants; read
 literals, scalars and operations as images (`z8_reify`); evaluate closed index arithmetic,
 rewrite the remaining `tensorMatrix` of images by `erw` and read again; then compare the
-`Z8` matrices by `decide +kernel`. -/
+`Z8` matrices by `decide +kernel` (`z8_decide_kernel`). -/
 macro "z8_decide" : tactic =>
   `(tactic| (
     z8_unfold_diagrams
@@ -559,8 +583,9 @@ macro "z8_decide" : tactic =>
     all_goals (try (repeat erw [CatCrypt.Quantum.QPredAuto.tensorMatrix_map_eq]))
     all_goals (try z8_reify)
     all_goals first
-      | (with_reducible apply CatCrypt.Quantum.QPredAuto.toC_congr; decide +kernel)
-      | (with_reducible apply CatCrypt.Quantum.QPredAuto.map_toComplex_congr; decide +kernel)))
+      | with_reducible apply CatCrypt.Quantum.QPredAuto.toC_congr
+      | with_reducible apply CatCrypt.Quantum.QPredAuto.map_toComplex_congr
+    all_goals z8_decide_kernel))
 
 /-! ## Replay of gate identities -/
 
@@ -597,7 +622,8 @@ theorem hadamard_sq_z8 : hadamard * hadamard = (1 : Matrix (Fin 2) (Fin 2) ℂ) 
 /-! ## Registration with `catcrypt_auto` -/
 
 catcrypt_auto_shape "Z8 gate identity" direct priority 65 :=
-  all [app Eq/3, mentions [CatCrypt.Quantum.Programs.Qubit.hadamard,
+  all [app Eq/3, any [all [arg Eq/3 at 0 (all [app Matrix/3, arg Matrix/3 at 2 (app Complex)]),
+    mentions [Matrix.of]], mentions [CatCrypt.Quantum.Programs.Qubit.hadamard,
     CatCrypt.Quantum.Programs.Qubit.pauliX, CatCrypt.Quantum.Programs.Qubit.pauliY,
     CatCrypt.Quantum.Programs.Qubit.pauliZ, CatCrypt.Quantum.Programs.Qubit.phaseS,
     CatCrypt.Quantum.Programs.Qubit.tGate, CatCrypt.Quantum.QCircuit.czGate,
@@ -620,7 +646,7 @@ catcrypt_auto_shape "Z8 gate identity" direct priority 65 :=
     CatCrypt.Quantum.Synthesis.KAKSmall.proj0, CatCrypt.Quantum.Synthesis.KAKSmall.proj1,
     CatCrypt.Quantum.Optimization.ZXBridge.czMatrix,
     CatCrypt.Quantum.Optimization.ZXBridge.cnotReversed,
-    CatCrypt.Quantum.ZXCalculus.ZXDiagram.denote]]
+    CatCrypt.Quantum.ZXCalculus.ZXDiagram.denote]]]
 
 catcrypt_auto_arm "Z8 gate identity" order 10 := "z8_decide"
 
@@ -646,6 +672,20 @@ theorem cnot_eq_ctrl_auto :
 /-- `zSpider_quarter_pi_eq_tGate`; `catcrypt_auto?` selects `z8_decide`. -/
 theorem zSpider_quarter_pi_eq_tGate_auto :
     ZXCalculus.ZXDiagram.zSpiderMatrix 1 1 (Real.pi / 4) = tGate := by
+  z8_decide -- catcrypt_auto
+
+/-- The ZYZ decomposition `e^{iα} Rz(β) Ry(γ) Rz(δ)` (Nielsen and Chuang, Theorem 4.1) at
+`α = π/4`, `β = π/2`, `γ = π/2`, `δ = π`, with `Rz(θ) = diag(e^{-iθ/2}, e^{iθ/2})`, every
+matrix a literal; `catcrypt_auto?` selects `z8_decide`. -/
+theorem zyz_instance_auto :
+    Complex.exp (Complex.I * ((Real.pi / 4 : ℝ) : ℂ)) •
+      (!![Complex.exp (Complex.I * ((-(Real.pi / 4) : ℝ) : ℂ)), 0;
+          0, Complex.exp (Complex.I * ((Real.pi / 4 : ℝ) : ℂ))] *
+        !![(↑(Real.sqrt 2) : ℂ)⁻¹, -(↑(Real.sqrt 2) : ℂ)⁻¹;
+          (↑(Real.sqrt 2) : ℂ)⁻¹, (↑(Real.sqrt 2) : ℂ)⁻¹] *
+        !![-Complex.I, 0; 0, Complex.I]) =
+      !![-Complex.I * (↑(Real.sqrt 2) : ℂ)⁻¹, -Complex.I * (↑(Real.sqrt 2) : ℂ)⁻¹;
+        (↑(Real.sqrt 2) : ℂ)⁻¹, -(↑(Real.sqrt 2) : ℂ)⁻¹] := by
   z8_decide -- catcrypt_auto
 
 /-! ## Identities of the extended dictionary -/
