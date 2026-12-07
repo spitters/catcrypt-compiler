@@ -59,7 +59,7 @@ namespace CatCrypt.Crypto.SecureCompilation.Haxc
 open CatCrypt.Core CatCrypt.Prob CatCrypt.Crypto
 open CatCrypt.Crypto.RCGate
 open CatCrypt.Crypto.UCTransparent
-open CatCrypt.Crypto.UCCoupling (realizes_of_couplingApprox stepPost)
+open CatCrypt.Crypto.UCCoupling (indist_of_couplingApprox stepPost)
 open CatCrypt.Relational
 open scoped ENNReal
 

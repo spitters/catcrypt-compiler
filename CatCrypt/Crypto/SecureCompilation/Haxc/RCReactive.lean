@@ -91,7 +91,7 @@ namespace CatCrypt.Crypto.SecureCompilation.Haxc
 open CatCrypt.Core CatCrypt.Prob CatCrypt.Crypto
 open CatCrypt.Crypto.RCGate
 open CatCrypt.Crypto.UCTransparent
-open CatCrypt.Crypto.UCCoupling (realizes_of_couplingApprox stepPost)
+open CatCrypt.Crypto.UCCoupling (indist_of_couplingApprox stepPost)
 open CatCrypt.Relational
 open scoped ENNReal
 
@@ -249,7 +249,7 @@ theorem realizesSim_of_gate_dom [Nonempty Tr] {Pre : St → Prop} {Pub : St → 
     (u₀ : St) :
     RealizesSim T (gateSrcSys enter Pre srcRun u₀) (leakSim pe (simLeak Pre srcRun leakRun pub))
       (fun _ Z => Z.input.rounds * ε) := by
-  refine realizes_of_couplingApprox _ _ (fun _ _ => True) ε trivial ?_
+  refine indist_of_couplingApprox _ _ (fun _ _ => True) ε trivial ?_
   rintro t ⟨l, u⟩ e -
   rw [leakSim_withSub_step]
   by_cases hD : Pre (enter e u) ∧ ∃ v, srcRun (enter e u) v
