@@ -18,6 +18,7 @@ import all Init.Data.String.Defs
 import all Init.Data.String.ToSlice
 import all Init.Data.String.Decode
 import all Init.Data.String.Bootstrap
+public import CatCrypt.Crypto.SecureCompilation.Dialects.FrontRoutePlanCarryRt
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnFusedUnrollFront
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FBytesValue
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU2LinkedCorrect
@@ -106,13 +107,9 @@ noncomputable def addU4Com : ComL ΓouterCarry (mapTy (.sword 64)) :=
 /-- **The front-compiled loop is `addU4Com`.** -/
 theorem addUProg_four : addUProg 4 = some addU4Com := by
   unfold addUProg MpnAddNAdxRolledFrontEmit.adxRollProgOf
-  simp only [Dialects.FrontRoutePlan.compileLoop,
-    Dialects.TranslateDialectRuntimeLoopCarrySelect.rolledForLoopNRtC]
-  split
-  next u hu =>
-    have : u = addU4Update := Option.some.inj (hu.symm.trans addU4Update_eq)
-    rw [this, addU4Com]
-  next hu => exact absurd (hu.symm.trans addU4Update_eq) (by simp)
+  refine Eq.trans
+    (Dialects.FrontRoutePlan.compileLoop_carrySelect_runtime_of_front _ _ _ _ _ _ addU4Update_eq) ?_
+  rw [addU4Com]
 
 /-! ## 2. The exporter -/
 

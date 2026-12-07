@@ -18,6 +18,7 @@ import all Init.Data.String.Defs
 import all Init.Data.String.ToSlice
 import all Init.Data.String.Decode
 import all Init.Data.String.Bootstrap
+public import CatCrypt.Crypto.SecureCompilation.Dialects.FrontRoutePlanCarryRt
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnFusedUnrollFront
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FBytesValue
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulU4FLinkedCorrect
@@ -104,13 +105,9 @@ noncomputable def smU4Com : ComL Γam (mapTy (.sword 64)) :=
 /-- **The front-compiled loop is `smU4Com`.** -/
 theorem submulUProg_four : submulUProg 4 = some smU4Com := by
   unfold submulUProg amProgOf
-  simp only [Dialects.FrontRoutePlan.compileLoop,
-    Dialects.TranslateDialectRuntimeLoopCarrySelect.rolledForLoopNRtC]
-  split
-  next u hu =>
-    have : u = smU4Update := Option.some.inj (hu.symm.trans smU4Update_eq)
-    rw [this, smU4Com]
-  next hu => exact absurd (hu.symm.trans smU4Update_eq) (by simp)
+  refine Eq.trans
+    (Dialects.FrontRoutePlan.compileLoop_carrySelect_runtime_of_front _ _ _ _ _ _ smU4Update_eq) ?_
+  rw [smU4Com]
 
 /-! ## 2. The exporter -/
 
