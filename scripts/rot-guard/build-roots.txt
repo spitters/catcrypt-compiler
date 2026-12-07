@@ -349,6 +349,7 @@ CatCrypt.Crypto.SecureCompilation.CrateGen
 CatCrypt.Crypto.SecureCompilation.CtSelectLeak
 CatCrypt.Crypto.SecureCompilation.CtTableEmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.CubExtGeneric
+CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Bytes
 CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Spec
 CatCrypt.Crypto.SecureCompilation.Dialects
 CatCrypt.Crypto.SecureCompilation.Dialects.ArithExportFaithful
