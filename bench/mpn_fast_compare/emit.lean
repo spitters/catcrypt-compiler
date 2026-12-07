@@ -1,4 +1,4 @@
-/- MPN-FAST bench driver: writes the objects of the front-generated kernels for the C harnesses.
+/- Front-kernel bench driver: writes the objects of the front-generated kernels for the C harnesses.
    Run from the repository root: `lake env lean bench/mpn_fast_compare/emit.lean`
    (writes bench/mpn_fast_compare/obj/*.o). The u = 2 objects are the ones the linked theorems
    `mpn_add_n_u2_linked_correct`, `mpn_sub_n_u2_linked_correct` and

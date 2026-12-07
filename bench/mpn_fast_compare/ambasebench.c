@@ -1,4 +1,4 @@
-/* MPN-FAST-2: the basecase over the one-limb addmul_1 position as one front program
+/* Basecase bench: the basecase over the one-limb addmul_1 position as one front program
  * (mpn_mul_basecase_am, the object of mpn_mul_basecase_am_correct) against GMP 6.3.0
  * mpn_mul_basecase, the MPN-CHAIN basecase (mpn_mul_basecase_rt) and the row driver over the
  * u1/u2/u4 addmul_1 kernels of run 1 (C glue). Method as MPN-BENCH: outputs compared with

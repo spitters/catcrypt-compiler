@@ -1,4 +1,4 @@
-/* MPN-FAST task 4: the unrolled front kernels (add_n/sub_n at unroll factor u, block-count ABI:
+/* Unrolled-kernel bench: the unrolled front kernels (add_n/sub_n at unroll factor u, block-count ABI:
  * the count argument is n/u) against the MPN-CHAIN kernels (crates/catcrypt-mpn/obj) and GMP 6.3.0
  * (libgmp.a of the Lean v4.36.0 release). Method as MPN-BENCH's mpnbench.c: outputs compared on
  * NCHK random inputs (fixed seed) including an all-ones carry case, then the minimum over TRIALS of

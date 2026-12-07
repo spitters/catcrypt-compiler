@@ -1,4 +1,4 @@
-/* MPN-FAST task 4: the unrolled front addmul_1 kernels (block-count ABI: count n/u) against
+/* Unrolled-kernel bench: the unrolled front addmul_1 kernels (block-count ABI: count n/u) against
  * GMP 6.3.0 __gmpn_addmul_1. Method as fastbench.c. Output TSV: op n kernel ns ratio mism */
 #include <stdint.h>
 #include <stdio.h>

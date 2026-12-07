@@ -1,4 +1,4 @@
-/* MPN-FAST task 4: products from the verified front kernels against the MPN-CHAIN basecase and
+/* Unrolled-kernel bench: products from the verified front kernels against the MPN-CHAIN basecase and
  * GMP 6.3.0. "rows-uK": GMP's basecase schedule rp[j+n] = addmul_1(rp + j, up, n, vp[j]) over
  * the front addmul_1 kernel of K limbs per trip (block count n/K; K | n). "kara-kC": the
  * Karatsuba recursion of MpnKaratsubaDenote.karaD (basecase for n <= max(C, 3), split m = n/2,

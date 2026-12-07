@@ -1,4 +1,4 @@
-/- MPN-FAST-2 bench driver: writes the objects of run 1's kernels exported without `adcOfFused`
+/- Basecase bench driver: writes the objects of run 1's kernels exported without `adcOfFused`
    (`MpnFusedUnrollFront`; the u = 1 and u = 2 objects are the ones the `*_u1F_linked_correct` and
    `*_u2F_linked_correct` theorems are about) to bench/mpn_fast_compare/objF.
    Run from the repository root: `lake env lean bench/mpn_fast_compare/emit_fused.lean`. -/

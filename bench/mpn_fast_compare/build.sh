@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MPN-FAST task 4: emit the front kernels' objects and build the four harnesses (clang-18 -O2)
+# Unrolled-kernel bench: emit the front kernels' objects and build the four harnesses (clang-18 -O2)
 # against libgmp.a of the Lean v4.36.0 release and the MPN-CHAIN objects of crates/catcrypt-mpn/obj.
 # Usage (repository root): bash bench/mpn_fast_compare/build.sh [LEAN_PREFIX]
 set -euo pipefail

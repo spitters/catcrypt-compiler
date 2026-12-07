@@ -1,4 +1,4 @@
-/- MPN-FAST-2 bench driver: writes the object of the basecase over the one-limb `addmul_1` position
+/- Basecase bench driver: writes the object of the basecase over the one-limb `addmul_1` position
    (`MpnMulAmFront.amRowsObj`, the bytes of `MpnMulAmShipped.amObj` that
    `mpn_mul_basecase_am_correct` is about) and the run-1 kernels the comparison uses.
    Run from the repository root: `lake env lean bench/mpn_fast_compare/emit_am.lean`. -/
