@@ -31,7 +31,7 @@ source runs from one entry state then return the same value.
 * `NFEntry.agree`: two entries whose tables are a fixed table `B` at every fuel, whose
   translations of two sources pass `xcheckNF`, return the same value on two runs from one
   entry state. The parameter environment is determined by the entry state
-  (`AbiLayout.envOf_unique`), the parameter valuation by the environment
+  (`AbiLayout.envOf_unique_xcheck`), the parameter valuation by the environment
   (`entryVals_unique`), and the program value by the valuation, at the larger of the two fuels
   (`NFProg.denoteAt_fuel_mono`).
 * `xcheck σ m s` and `xcheck_sound`: the instance at the hax module `m` without linked functions
@@ -326,7 +326,7 @@ theorem xcheckNF_sound {B : Builtins} {Γ : Ctxt nfDialect}
 
 /-- **The parameter environment is determined by the entry state**: two environments that a
     layout reads off one entry state are equal. -/
-theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.AbiLayout.envOf_unique
+theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.AbiLayout.envOf_unique_xcheck
     {σ : AbiLayout} {sa : AState} {e₁ e₂ : Env}
     (h₁ : σ.EnvOf sa e₁) (h₂ : σ.EnvOf sa e₂) : e₁ = e₂ := by
   obtain ⟨hA₁, hC₁, hN₁⟩ := h₁
@@ -371,7 +371,7 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.agree (E₁ E₂ :
     E₂.sound σ s₂ q₂ hq₂ sa w hR hr₂
   rw [hB₁] at hp₁
   rw [hB₂] at hp₂
-  have he := AbiLayout.envOf_unique he₁ he₂
+  have he := AbiLayout.envOf_unique_xcheck he₁ he₂
   subst he
   have hV := entryVals_unique hV₁ hV₂
   subst hV

@@ -1302,7 +1302,8 @@ section Simulation
 
 variable (bi : Builtins)
 
-theorem denoteArgs_nil_run (fuel : Nat) (env : Env) :
+/-- The empty argument list denotes the empty value list and leaves the environment unchanged. -/
+theorem denoteArgs_nil_run_impRust (fuel : Nat) (env : Env) :
     (denoteArgs bi fuel []).run env = (some [], env) := by
   unfold denoteArgs
   rfl
@@ -1449,7 +1450,7 @@ theorem denote_impEqA (a : ImpExpr) : ∀ (b : ImpExpr) (σ τ : LocalMap),
       | nil =>
         cases bs <;> simp only [impEqAList, reduceCtorEq, Option.some.injEq] at h
         subst h
-        simp only [forToLoopArgs, denoteArgs_nil_run]
+        simp only [forToLoopArgs, denoteArgs_nil_run_impRust]
         exact Or.inl ⟨[], rfl, rfl, hR⟩
       | cons a as iha =>
         cases bs <;> simp only [impEqAList, reduceCtorEq, Option.bind_eq_some_iff] at h
