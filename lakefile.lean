@@ -3806,6 +3806,8 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXCalculus,
     Lake.Glob.one `CatCrypt.Quantum.ZXCategory,
     Lake.Glob.one `CatCrypt.Quantum.ZXCompact,
+  ]
+def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXCompileFrontier,
     Lake.Glob.one `CatCrypt.Quantum.ZXEquivCheck,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtract,
