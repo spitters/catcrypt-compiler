@@ -3639,6 +3639,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.GateUnitarity,
     Lake.Glob.one `CatCrypt.Quantum.GottesmanKnill,
     Lake.Glob.one `CatCrypt.Quantum.GottesmanKnillMeasure,
+    Lake.Glob.one `CatCrypt.Quantum.GottesmanKnillDecide,
     Lake.Glob.one `CatCrypt.Quantum.HQPL,
     Lake.Glob.one `CatCrypt.Quantum.HQPL.ConcreteLowering,
     Lake.Glob.one `CatCrypt.Quantum.Instrument,
