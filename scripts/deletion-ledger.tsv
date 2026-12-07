@@ -548,3 +548,5 @@ CatCrypt.Quantum.QPredGram.mul_diagonal_mul_conjTranspose	CatCrypt/Quantum/QPred
 CatCrypt.Quantum.QPredGram.range_conjTranspose_mul_self	CatCrypt/Quantum/QPredGram.lean	Matrix.range_conjTranspose_mul_self	-	moved to core ForMathlib/Matrix/GramPSD unchanged
 CatCrypt.Quantum.QPredGram.posSemidef_iff_gram	CatCrypt/Quantum/QPredGram.lean	Matrix.posSemidef_iff_gram	-	moved to core ForMathlib/Matrix/GramPSD unchanged
 CatCrypt.Quantum.QPredGram.sum_map_ite_eq_filter	CatCrypt/Quantum/QPredGram.lean	List.sum_map_ite_eq_filter	-	moved to core ForMathlib/Matrix/GramPSD unchanged
+CatCrypt.Quantum.QPredAuto.czGate_mul_self_z8	CatCrypt/Quantum/QPredAuto.lean	CatCrypt.Quantum.QPredAuto.QCircuit.czGate_mul_self_z8	-	renamed unchanged; the short name czGate needs the QCircuit qualifier beside the KAKSmall constants
+CatCrypt.Quantum.QPredAuto.czGate_mul_self_auto	CatCrypt/Quantum/QPredAuto.lean	CatCrypt.Quantum.QPredAuto.QCircuit.czGate_mul_self_auto	-	renamed unchanged; the short name czGate needs the QCircuit qualifier beside the KAKSmall constants
