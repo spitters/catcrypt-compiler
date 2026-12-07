@@ -94,7 +94,8 @@ theorem renOf_certArgs_argName_ne_R14 {B : Lcmd} {tbl : Array Nat}
     (hc : bodyHasCall B = false) (j : Nat) :
     renOf (certArgs σ (allocCertOf B tbl)) (argName j) ≠ "R14" := by
   unfold certArgs
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _ (isArgNameB σ) (argName j)]
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun n => isArgNameB σ n || faB n) (argName j)]
   split_ifs
   · exact allocName_ne_R14 hc _
   · exact argName_ne_R14 j

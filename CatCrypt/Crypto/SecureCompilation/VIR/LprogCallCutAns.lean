@@ -12,20 +12,23 @@ public import CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCut
 
 `LprogCallCut.Glue` joins two segments of a body by the step `procStep` of the summary of the
 callee, so the state after a call carries the value of the summary. This module states the
-step after a call at an answer: `GlueA` writes an arbitrary word `w` to the destination of the
-shadow instruction. The chains of segments and of runs of cut programs are stated over an
-arbitrary step relation with answers (`RunChainA`, `CutChainA`), indexed by the list of the
-answers in order; `GlueLaws` collects the facts about a step relation that the chains use.
+step after a call at an answer: `GlueR` writes an arbitrary call result `x`, a word or an array
+of words, to the destination of the shadow instruction, and `GlueA` is `GlueR` at a word. The
+chains of segments and of runs of cut programs are stated over an arbitrary step relation with
+answers (`RunChainA`, `CutChainA`), indexed by the list of the answers in order; `GlueLaws`
+collects the facts about a step relation that the chains use.
 
-The summary step is an instance: at a site whose summary has no word-array result, `Glue` is
-`GlueA` at the word the summary returns (`glue_iff_glueA`), and `RunChain` and `CutChain` are
-the chains at the step relation `glueU` with the trivial answer (`runChain_iff_runChainA`,
-`cutChain_iff_cutChainA`).
+The summary step is an instance: `Glue` is `GlueR` at the result the summary returns
+(`glue_iff_glueR`), at a site whose summary has no word-array result `GlueA` at the word the
+summary returns (`glue_iff_glueA`), and `RunChain` and `CutChain` are the chains at the step
+relation `glueU` with the trivial answer (`runChain_iff_runChainA`, `cutChain_iff_cutChainA`).
 
 ## Main definitions
 
-* `GlueA`: the step after a call at the answer `w`.
-* `SumAns`: the summary of the callee returns the word `w` at the operands.
+* `GlueR`: the step after a call at the call result `x`.
+* `GlueA`: the step after a call at the word answer `w`.
+* `SumRes`, `SumAns`: the summary of the callee returns the call result `x`, the word `w`, at
+  the operands.
 * `glueU`: the summary step as a step relation with the trivial answer.
 * `GlueLaws`: a step relation with answers is at a site, keeps the function and does not read
   the counter.
@@ -37,8 +40,9 @@ the chains at the step relation `glueU` with the trivial answer (`runChain_iff_r
 
 ## Main results
 
-* `GlueA.atPc_succ`, `GlueA.goto`, `glueLaws_glueA`, `glueLaws_glueU`.
-* `glue_iff_glueA`: the summary step is `GlueA` at the answer of the summary.
+* `GlueR.atPc_succ`, `GlueR.goto`, `glueLaws_glueR`, `glueLaws_glueA`, `glueLaws_glueU`.
+* `glue_iff_glueR`, `glue_iff_glueA`: the summary step is `GlueR` at the result of the summary,
+  `GlueA` at its word.
 * `runChain_iff_runChainA`, `cutChain_iff_cutChainA`: the chains of `LprogCallCut` are the
   chains at `glueU`.
 * `runChainA_of_cutChainA`: under `CutSimIA`, a chain of runs of cut programs of one body is
@@ -64,32 +68,77 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (Obs)
 
 /-! ## 1. The step after a call at an answer -/
 
-/-- **The step after a call at the answer `w`** at the position `p` of `P`: the instruction
-    at `p` is a shadow instruction of a call of a symbol of `T`, and `v` is `u` with the word
-    `w` in its destination and the counter advanced. -/
-def GlueA (T : ProcTable) (P : LprogM) (p : Nat) (u : LstateMF) (w : BitVec 64)
+/-- **The step after a call at the call result `x`** at the position `p` of `P`: the
+    instruction at `p` is a shadow instruction of a call of a symbol of `T`, and `v` is `u`
+    with `x` at its destination (`retRes`: a word in the register, an array in the array
+    carrier) and the counter advanced. -/
+def GlueR (T : ProcTable) (P : LprogM) (p : Nat) (u : LstateMF) (x : CallRes)
     (v : LstateMF) : Prop :=
   ∃ i pr dst srcs, P.body[p]? = some i ∧ procCall? T i.fst = some (pr, dst, srcs) ∧
-    v = retWord dst w u
+    v = retRes dst x u
+
+/-- **The step after a call at the word answer `w`**: `GlueR` at the word result `w`. -/
+def GlueA (T : ProcTable) (P : LprogM) (p : Nat) (u : LstateMF) (w : BitVec 64)
+    (v : LstateMF) : Prop :=
+  GlueR T P p u (.word w) v
+
+/-- The state after the step at a call result is at the position after `p`. -/
+theorem GlueR.atPc_succ {T : ProcTable} {P : LprogM} {p : Nat} {u v : LstateMF}
+    {x : CallRes} (hu : atPc P p u) (hg : GlueR T P p u x v) : atPc P (p + 1) v := by
+  obtain ⟨i, pr, dst, srcs, -, -, rfl⟩ := hg
+  exact ⟨(lfn_retRes dst x u).trans hu.1, by rw [lpc_retRes, hu.2]⟩
+
+/-- The step at a call result does not read the counter. -/
+theorem GlueR.goto {T : ProcTable} {P : LprogM} {p : Nat} {u v : LstateMF} {x : CallRes}
+    (hg : GlueR T P p u x v) (k : Nat) : GlueR T P p (goto u k) x (goto v (k + 1)) := by
+  obtain ⟨i, pr, dst, srcs, hi, hq, rfl⟩ := hg
+  refine ⟨i, pr, dst, srcs, hi, hq, ?_⟩
+  cases x <;> rfl
 
 /-- The state after the step at an answer is at the position after `p`. -/
 theorem GlueA.atPc_succ {T : ProcTable} {P : LprogM} {p : Nat} {u v : LstateMF}
-    {w : BitVec 64} (hu : atPc P p u) (hg : GlueA T P p u w v) : atPc P (p + 1) v := by
-  obtain ⟨i, pr, dst, srcs, -, -, rfl⟩ := hg
-  exact ⟨(lfn_retRes dst (.word w) u).trans hu.1, by rw [← retRes_word, lpc_retRes, hu.2]⟩
+    {w : BitVec 64} (hu : atPc P p u) (hg : GlueA T P p u w v) : atPc P (p + 1) v :=
+  GlueR.atPc_succ hu hg
 
 /-- The step at an answer does not read the counter. -/
 theorem GlueA.goto {T : ProcTable} {P : LprogM} {p : Nat} {u v : LstateMF} {w : BitVec 64}
-    (hg : GlueA T P p u w v) (k : Nat) : GlueA T P p (goto u k) w (goto v (k + 1)) := by
-  obtain ⟨i, pr, dst, srcs, hi, hq, rfl⟩ := hg
-  exact ⟨i, pr, dst, srcs, hi, hq, rfl⟩
+    (hg : GlueA T P p u w v) (k : Nat) : GlueA T P p (goto u k) w (goto v (k + 1)) :=
+  GlueR.goto hg k
 
-/-- **The summary returns the word `w`** at the shadow instruction at `p` of `P`, read on the
-    state `u`. -/
-def SumAns (T : ProcTable) (P : LprogM) (p : Nat) (u : LstateMF) (w : BitVec 64) : Prop :=
+/-- **The summary returns the call result `x`** at the shadow instruction at `p` of `P`, read
+    on the state `u`. -/
+def SumRes (T : ProcTable) (P : LprogM) (p : Nat) (u : LstateMF) (x : CallRes) : Prop :=
   ∃ i pr dst srcs vs, P.body[p]? = some i ∧ procCall? T i.fst = some (pr, dst, srcs) ∧
     srcs.length = pr.arity ∧ argsRead pr.arrArgs u.prog.base 0 srcs = some vs ∧
-    pr.result vs = some (.word w)
+    pr.result vs = some x
+
+/-- **The summary returns the word `w`**: `SumRes` at the word result `w`. -/
+def SumAns (T : ProcTable) (P : LprogM) (p : Nat) (u : LstateMF) (w : BitVec 64) : Prop :=
+  SumRes T P p u (.word w)
+
+/-- **The summary step is the step at the result of the summary.** `Glue` from `u` to `v`
+    holds exactly when `GlueR` holds at a call result that the summary returns on `u`. -/
+theorem glue_iff_glueR {T : ProcTable} {P : LprogM} {p : Nat} {u v : LstateMF} :
+    Glue T P p u v ↔ ∃ x, GlueR T P p u x v ∧ SumRes T P p u x := by
+  constructor
+  · rintro ⟨i, pr, dst, srcs, hi, hq, hstep⟩
+    unfold procStep at hstep
+    split at hstep
+    · rename_i hlen
+      obtain ⟨vs, hvs, hstep⟩ := Option.bind_eq_some_iff.mp hstep
+      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hstep
+      exact ⟨x, ⟨i, pr, dst, srcs, hi, hq, rfl⟩, i, pr, dst, srcs, vs, hi, hq, hlen, hvs, hx⟩
+    · cases hstep
+  · rintro ⟨x, ⟨i, pr, dst, srcs, hi, hq, rfl⟩, i', pr', dst', srcs', vs, hi', hq', hlen,
+      hvs, hx⟩
+    rw [hi] at hi'
+    cases hi'
+    rw [hq] at hq'
+    cases hq'
+    refine ⟨i, pr, dst, srcs, hi, hq, ?_⟩
+    unfold procStep
+    rw [ite_eq_left hlen, hvs]
+    simp [hx]
 
 /-- **The summary step is the step at the answer of the summary.** At a position whose
     summary has no word-array result, `Glue` from `u` to `v` holds exactly when `GlueA` holds
@@ -138,15 +187,22 @@ structure GlueLaws (T : ProcTable) (B : List LinstrRM) {α : Type}
   lfn : ∀ p u a v, G p u a v → v.prog.lfn = u.prog.lfn
   goto : ∀ p u a v, G p u a v → ∀ k, G p (goto u k) a (goto v (k + 1))
 
-/-- The step at an answer meets the laws. -/
-theorem glueLaws_glueA (T : ProcTable) (fn : String) (B : List LinstrRM) :
-    GlueLaws T B (GlueA T (singletonProgM fn B)) where
+/-- The step at a call result meets the laws. -/
+theorem glueLaws_glueR (T : ProcTable) (fn : String) (B : List LinstrRM) :
+    GlueLaws T B (GlueR T (singletonProgM fn B)) where
   site _ _ _ _ hg := by
     obtain ⟨i, pr, dst, srcs, hi, hq, -⟩ := hg
     exact ⟨i, hi, by simp only [isProcB, hq, Option.isSome_some]⟩
-  lfn _ u w _ hg := by
+  lfn _ u x _ hg := by
     obtain ⟨i, pr, dst, srcs, -, -, rfl⟩ := hg
-    exact lfn_retRes dst (.word w) u
+    exact lfn_retRes dst x u
+  goto _ _ _ _ hg k := hg.goto k
+
+/-- The step at an answer meets the laws. -/
+theorem glueLaws_glueA (T : ProcTable) (fn : String) (B : List LinstrRM) :
+    GlueLaws T B (GlueA T (singletonProgM fn B)) where
+  site p u w v hg := (glueLaws_glueR T fn B).site p u (.word w) v hg
+  lfn p u w v hg := (glueLaws_glueR T fn B).lfn p u (.word w) v hg
   goto _ _ _ _ hg k := hg.goto k
 
 /-- The summary step meets the laws. -/

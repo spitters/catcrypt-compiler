@@ -558,7 +558,9 @@ theorem physImgSideB_of_exportSplit_opt (fname : String) (σ : AbiLayout)
     (fuseMulHiBody (regionAllocFnSplit (nfAbiNames fname σ) ts r fd0).lfd_body true)
   simp only [physImgSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, hopt⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-  · exact X86Backend.PhysImgSidePass.copyNoSlotB_postOpt hq hcopy hmul hs hhold
+  · refine X86Backend.PhysImgSidePass.copyNoSlotB_postOpt (fun q h => .inl (hq q h)) hcopy hmul
+      hs hhold ?_
+    exact FrameNoFaAllocSplit.reloadDstNoFaB_postBody_split fname σ p hp hc hr hts fd0
   · exact X86Backend.PhysImgSidePass.cellBaseFreeB_postOpt hcell hs
   · rw [RegionPhysImgSplitSide.regionAllocFnSplit_lfd_res]; rfl
   · exact X86Backend.PhysImgSidePass.flagTiedB_reallocStage _

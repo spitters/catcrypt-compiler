@@ -169,7 +169,7 @@ theorem instrModeled_rwClosed : RwClosed fun j => instrModeled j = true := by
     propagation**, when every array slot is a `qsave.` slot: a rewritten source is a
     general-purpose register or an immediate. -/
 theorem saveSrcI_rwClosed {slotArr : String → Option (String × Nat)}
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     RwClosed fun j => saveSrcI slotArr j = true := by
   intro i dsts opn srcs g hi he hg
   simp only [saveSrcI] at hi ⊢
@@ -253,16 +253,17 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
     simp only [Bool.false_eq_true, ite_false]
     exact physRegName_nameOk (physMapTabled_regionAllocTbl_lt hB hsize List.idxOf_le_length)
   rw [hbody] at hmul ⊢
+  have hqw := fun q h => Or.inl (b := VIR.JasminLprogExport.faB q = true) (hq q h)
   have hZ := order_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
-    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
+    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
   have hP := pairs_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
-    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
+    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
     hmul hcs habi
   have hW := wideOk_lfundefPhysAbiOfVirtCert virt0 (nfAbiNames fname σ).outArg
     (nfAbiNames fname σ).inArgs [] (fun _ => none) _
     ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hname hmat
   have hF := saveFreshB_lfundefPhysAbiOfVirtCert virt0 _ _ [] (fun _ => none) _
-    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hq
+    ((nfAbiNames fname σ).abiArgs.map fun _ => 64) true _ hb1 _ rfl hcf hshape harr hidx hqw
   dsimp only at hZ hP hW hF
   unfold postBody
   generalize fuseMulHiBody (lfundefPhysAbiOfVirtCert virt0 (nfAbiNames fname σ).outArg
@@ -275,7 +276,7 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   have hsub := (sublist_of_mem_splitStraightRuns hseg).trans hs
   have hWp : ∀ j ∈ preLoad seg, WideOk j :=
     forall_preLoad wideOk_rwClosed fun j hj => hW j (hsub.subset hj)
-  have hFp := saveFreshB_copyPropagateBody hq (saveFreshB_scheduleBody hq
+  have hFp := saveFreshB_copyPropagateBody hqw (saveFreshB_scheduleBody (fun _ _ _ _ _ _ q _ hs => hq q hs)
     (saveFreshB_sublist (reloadElimBody_sublist _) (fun _ h => h)
       (saveFreshB_sublist (elimReloads_sublist _) (fun _ h => h)
         (saveFreshB_sublist hsub (fun _ h => h) hF))))
@@ -283,12 +284,12 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
   simp only [loadSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨?_, wideMovB_of_wideOk hWp⟩, ?_⟩, ?_⟩, ?_⟩
   · exact List.all_eq_true.mpr (forall_preLoad instrModeled_rwClosed (List.all_eq_true.mp hm))
-  · exact loadChkB_of_fresh hq hFp (memMovFreeB_of_wideOk hWp)
+  · exact loadChkB_of_fresh hqw hFp (memMovFreeB_of_wideOk hWp)
       fun j hj d s mn h => (hWp j hj d s mn h).1
-  · exact saveSrcB_iff.mpr (forall_preLoad (saveSrcI_rwClosed hq)
+  · exact saveSrcB_iff.mpr (forall_preLoad (saveSrcI_rwClosed hqw)
       fun j hj => saveSrcB_iff.mp hZ.2 j (hsub.subset hj))
   · exact slotAfterSlotLoadFreeB_of_reload _ id
-      (slotAfterSlotReloadFreeB_copyPropagateBody hq (slotAfterSlotReloadFreeB_scheduleBody hq
+      (slotAfterSlotReloadFreeB_copyPropagateBody hqw (slotAfterSlotReloadFreeB_scheduleBody (fun _ _ _ _ _ _ q _ hs => hq q hs)
         (slotAfterSlotReloadFreeB_sublist (reloadElimBody_sublist _) id
           (slotAfterSlotReloadFreeB_sublist (elimReloads_sublist _) id
             (slotAfterSlotReloadFreeB_sublist hsub id hZ.1)))))
@@ -299,7 +300,8 @@ theorem optSide_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jasmi
     `RegionPhysImgArg.physImgB_regionExport_words`, under the bound `hsize` on the names of
     the allocator input: `RegionPhysImgCmp.regionCoStage_ne_physImgB_of_loadCSE` with `hopt`
     and `hhold` from `optSide_regionAllocFn`, at a code the webs pass leaves unchanged
-    (`hwe`, the restriction of that lemma). -/
+    (`hwe`, the restriction of that lemma). The code given to the allocation has no frame root
+    (`hnil`) and the printed body names no frame array (`hfa`). -/
 theorem regionCoStage_ne_physImgB_words (fname : String) (σ : AbiLayout) {t : JasminTy}
     (p : NFProg jasminDialect (nfCtx σ) [t]) (hp : regionExportableB p = true)
     (hc : p.callFree = true) (hw : RegionPhysImgArg.arrW64B p = true)
@@ -312,12 +314,14 @@ theorem regionCoStage_ne_physImgB_words (fname : String) (σ : AbiLayout) {t : J
       (regionAllocBody (nfAbiNames fname σ) (nfCtx σ).length [t] r)).length + 1 ≤ vectorBase)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
-    {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String) :
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
+    {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
   have h := optSide_regionAllocFn fname σ p hp hc hw hσ hr hzr hts fd0 hnd
     (regionCoParts σ exportReg b t r.code r.res cert).cells
     (regionCoParts σ exportReg b t r.code r.res cert).ps hsize
   RegionPhysImgCmp.regionCoStage_ne_physImgB_of_loadCSE fname σ p hp hc hw hσ hr hzr hfd hts hnd
-    ex hwe hP hb fn h.1 h.2
+    ex hwe hP hnil hb fn hfa h.1 h.2
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgLoad

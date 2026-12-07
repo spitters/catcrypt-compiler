@@ -251,10 +251,10 @@ def physImgSideB (sl : String → Option (String × Nat)) (res : List String) (b
     && cellBaseFreeB (printedBody res b0)
 
 /-- **The cell body of the printed body is in the image class** when the allocated body is,
-    every array slot of `sl` is a `qsave.` slot, `sl` has no slot at `scratchSave`, the
-    side conditions `physImgSideB` hold. -/
+    every array slot of `sl` is a `qsave.` slot or a frame-array slot, `sl` has no slot at
+    `scratchSave`, the side conditions `physImgSideB` hold. -/
 theorem physImgB_printedBody {sl : String → Option (String × Nat)}
-    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hsave : sl scratchSave = none) {res : List String} {b0 : Lcmd}
     (h : physImgB sl b0 = true) (hside : physImgSideB sl res b0 = true) :
     physImgB sl (cellBody sl (printedBody res b0)) = true := by
@@ -318,18 +318,22 @@ def regionAllocFn (a : AbiNames) (ts : List JasminTy) (r : Exported) (fd0 : Lfun
 
 /-- The allocated program of `regionLprogC` without a callee, for a result other than one
     register, is `regionPostFuse` of the program whose only function is `regionAllocFn` at the
-    webs `regionWebsAt ex none r` of the export `r`. -/
+    webs `regionWebsAt ex none r` of the export `r`, when the code given to the allocation has
+    no frame root (`NoFrameRootsC`). -/
 theorem regionLprogC_lp_funcs (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) {r : Exported} {fd0 : Lfundef}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r)
     (hfd : exportRLfundef a.fname p = some fd0) (hts : ∀ w, ts ≠ [.reg w])
     {P : Lprog} {cert : List (String × String)}
-    (hP : regionLprogC a p none ex noSplit = some (P, cert)) :
+    (hP : regionLprogC a p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC a p ex) :
     ∃ P0 : Lprog, P = regionPostFuse P0
       ∧ P0.lp_funcs = [(a.fname, regionAllocFn a ts (regionWebsAt ex none r) fd0)] := by
-  unfold regionLprogC regionAllocC at hP
+  rw [regionLprogC, regionAllocC_eq_of_nil a p none ex noSplit hnil] at hP
+  unfold regionAllocC at hP
   rw [hr, hfd] at hP
-  simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hP
+  simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq,
+    Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil] at hP
   exact ⟨_, hP.1.symm, rfl⟩
 
 /-- **The image conjunct of the region gate holds on the printed body** for every program
@@ -353,6 +357,7 @@ theorem physImgB_printed (fname : String) (σ : AbiLayout) {ts : List JasminTy}
     (hts : ∀ w, ts ≠ [.reg w]) (hnd : (σ.args.map fun a => exportReg a.reg).Nodup)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b)
     (R : Slots) (ps : List (String × String))
     (hside : physImgSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
@@ -360,11 +365,12 @@ theorem physImgB_printed (fname : String) (σ : AbiLayout) {ts : List JasminTy}
       (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body = true) :
     physImgB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (cellBody (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps))) b) = true := by
-  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs (nfAbiNames fname σ) p ex hr hfd hts hP
+  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs (nfAbiNames fname σ) p ex hr hfd hts hP hnil
   rw [regionWebsAt_none, hwe] at hP0
   rw [firstBody_printedLprog_regionPostFuse hP0, Option.some.injEq] at hb
   subst hb
-  exact physImgB_printedBody (RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps))
+  exact physImgB_printedBody (fun q h => .inl (RegionPhysImg.regionSl_qsave R σ exportReg
+      (renOf ps) q h))
     (regionSl_scratchSave hσ R ps)
     (RegionPhysImgArg.physImgB_regionExport_words fname σ p hp hc hw hσ hr hzr hts fd0 hnd R ps)
     hside
@@ -378,6 +384,7 @@ theorem physImgB_printed (fname : String) (σ : AbiLayout) {ts : List JasminTy}
 theorem regionCoStage_ne_physImgB_of (σ : AbiLayout) (nm : String → String) (body : Lcmd)
     (t : JasminTy) (code : List LinstrRM) (res : List LOperand)
     (cert : List (String × String)) (callee : Option CalleeTab) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI body, faB q = false)
     (h : physImgB
       (slotArrC (regionCoParts σ nm body t (calleeCodeT callee code) res cert callee).cells
         (slotRen (slotArrOf σ nm)
@@ -390,7 +397,7 @@ theorem regionCoStage_ne_physImgB_of (σ : AbiLayout) (nm : String → String) (
     regionCoStage σ nm body t code res cert callee fn ≠ some "physImgB" := by
   unfold regionCoStage
   dsimp only
-  rw [h]
+  rw [FrameSlotMap.slotArrR_eq_of_nil σ nm (FrameSlotMap.faSlotsOf_eq_nil hfa), h]
   simp only [Bool.true_eq_false, ite_false]
   repeat refine RegionCoComplete.ite_ne_some (by decide) ?_
   exact (Option.some_ne_none _).symm
@@ -411,7 +418,9 @@ theorem regionCoStage_ne_physImgB (fname : String) (σ : AbiLayout) {t : JasminT
     (hts : ∀ w, [t] ≠ [.reg w]) (hnd : (σ.args.map fun a => exportReg a.reg).Nodup)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false)
     (hside : physImgSideB
       (slotArrC (regionCoParts σ exportReg b t r.code r.res cert).cells
         (slotRen (slotArrOf σ exportReg)
@@ -419,7 +428,7 @@ theorem regionCoStage_ne_physImgB (fname : String) (σ : AbiLayout) {t : JasminT
       (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_res
       (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
-  regionCoStage_ne_physImgB_of σ exportReg b t r.code r.res cert none fn
-    (physImgB_printed fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hb _ _ hside)
+  regionCoStage_ne_physImgB_of σ exportReg b t r.code r.res cert none fn hfa
+    (physImgB_printed fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hnil hb _ _ hside)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate

@@ -4,6 +4,7 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomCells
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 
 /-!
 # The result names of the fusion sites on the field domain
@@ -88,7 +89,8 @@ theorem renOf_certArgs_ne_R15 {σ : AbiLayout} {B : Lcmd} {tbl : Array Nat}
     (hc : bodyHasCall B = false) {n : String} (hn : n ≠ "R15") :
     renOf (certArgs σ (allocCertOf B tbl)) n ≠ "R15" := by
   unfold certArgs
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _ (isArgNameB σ) n]
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun n => isArgNameB σ n || faB n) n]
   split_ifs
   · exact allocName_ne_R15 hc n
   · exact hn
@@ -235,8 +237,11 @@ theorem fieldDom_fuseResultName (h : fieldDomB e σ = true) (hB : FieldBody e σ
   have hlen : ((nfCtx σ).map NarrowWords.wideTy).length ≤ σ.args.length := by
     rw [List.length_map]
     exact (RegionAllocMapDom.nfCtx_length σ).le
+  have hLc := fieldDom_legalize_loadsChain h hq hq'
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hLc hcf hEx
   obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
-    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP
+    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
   rw [← hr] at hr2
   subst r2

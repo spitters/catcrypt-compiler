@@ -58,7 +58,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemWidthN
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrRun
-open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (gpNameB)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (gpNameB faLoad? faLoad?_eq_some)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemCast (movImmStruct? movImmStruct?_spec)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemStepFrame (dstNames)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem
@@ -69,7 +69,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
   (operandNamesB entrySaveOf? savedArgMoveArm savedArgMoves clobN callAC)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (CallOut read64_congr_range)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrLeakPhys (instrLeakA)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad (faLoad? instrLeakA_leaFa)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad (instrLeakA_leaFa)
 
 /-! ## The pass -/
 
@@ -322,7 +322,7 @@ theorem faLoad?_faArgArm {fa : List (String × String)} {others : List String} {
     {slotArr : String → Option (String × Nat)} (hs : (slotArr q).isSome = true) :
     faLoad? slotArr (faArgArm fa i).li_i = some (a, q) := by
   obtain ⟨hn, hr⟩ := faArgB_iff.mp hok
-  simp [faArgArm, hm, lookup_of_mem hn he, FrameArrLoad.faLoad?_eq_some, (hr x q he).1, hs]
+  simp [faArgArm, hm, lookup_of_mem hn he, faLoad?_eq_some, (hr x q he).1, hs]
 
 /-! ## The simulation -/
 

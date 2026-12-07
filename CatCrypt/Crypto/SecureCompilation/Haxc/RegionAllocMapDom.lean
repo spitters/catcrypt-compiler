@@ -1511,14 +1511,16 @@ theorem regionAllocBody_dom (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List 
     parameters (`nfCtx_length`), the allocation names no vector register
     (`allocName_not_vec`), the export has no symbol-base load (`exportR_symReads`), every
     compare of the export reads its destination (`exportR_cmpReads`) and the body is no
-    straight-line call body. The hypotheses left are the layout conditions on the result and
-    parameter registers, the result types `[t]` of the program, the size bound
+    straight-line call body. The hypotheses left are the absence of a frame root in the code
+    given to the allocation (`NoFrameRootsC`) and of a frame-array name among the certified
+    names, the layout conditions on the result and parameter registers, the result types `[t]` of the program, the size bound
     `numGPRegs + |bodyNames B| + 1 ≤ vectorBase`, and the two conditions on the live ranges
     of the certified body. -/
 theorem mergeSep_regionLprogC_dom (a : AbiNames) (σ : AbiLayout) {ts : List JasminTy}
     (p : NFProg jasminDialect (nfCtx σ) ts) (hp : regionExportableB p = true)
     (hcf : p.callFree = true) (ex : List String) {P : Lprog}
-    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert)) :
+    {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR (nfCtx σ).length a.fname p (nfCtx σ).length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (nm : String → String) (body : Lcmd) (t : JasminTy),
@@ -1528,6 +1530,7 @@ theorem mergeSep_regionLprogC_dom (a : AbiNames) (σ : AbiLayout) {ts : List Jas
           ∧ certMergeKeep σ d.arrs (crossNames (d.pre ++ d.ren)) n = true
         (∀ RA, σ.result = .reg RA → isHwRegName (nm RA) = true) →
         (∀ q ∈ σ.args, isHwRegName (nm q.reg) = true) →
+        (∀ n ∈ allocCertNames B, faB n = false) →
         ts = [t] →
         numGPRegs + (bodyNames B).length + 1 ≤ vectorBase →
         (∀ (k : Nat) (i : LinstrRM), d.pre.length ≤ k → (d.pre ++ d.ren)[k]? = some i →
@@ -1538,13 +1541,13 @@ theorem mergeSep_regionLprogC_dom (a : AbiNames) (σ : AbiLayout) {ts : List Jas
           ∀ y ∈ tabAt d.live (k + 1), ∀ x ∈ regDefs i, ¬ PlainName y → K x →
             y ≠ allocName B (regionAllocTbl ts B) x) →
         MergeSep d := by
-  obtain ⟨r0, r, hr0, rfl, hM⟩ := mergeSep_regionLprogC a p hp hcf ex hP
+  obtain ⟨r0, r, hr0, rfl, hM⟩ := mergeSep_regionLprogC a p hp hcf ex hP hnil
   refine ⟨r0, _, hr0, rfl, ?_⟩
   have hr : RegionExp a.fname p ex (regionWebsAt ex none r0) := regionExp_webs ex hr0
-  intro nm body t B d K hRA hArg hts hsize hcov hnp
+  intro nm body t B d K hRA hArg hfa hts hsize hcov hnp
   obtain ⟨h0, hsc, hfit⟩ := regionAllocBody_dom a p hp hcf hr
   obtain ⟨hvec, hfit⟩ := hfit hsize
-  exact hM σ nm body t h0 hRA hArg (nfCtx_length σ).le (fun n _ => hvec n)
+  exact hM σ nm body t h0 hRA hArg (nfCtx_length σ).le (fun n _ => hvec n) hfa
     (fun i hi => (hr.mnemDom hp hcf i hi).1) (fun i hi => (hr.mnemDom hp hcf i hi).2.1) hts hfit
     hsc hcov hnp
 
@@ -1625,13 +1628,14 @@ theorem layoutOkB_ltu :
 /-- **The merge conditions at the allocation under the layout conditions**
     (`mergeSep_regionLprogC_layout`): `mergeSep_regionLprogC_dom` at the export names
     `exportReg`, with the conditions on the result and parameter registers discharged by
-    `layoutOkB σ`. The hypotheses left are the result types `[t]` of the program, the size
+    `layoutOkB σ`. The hypotheses left are those on frame roots and frame-array names of
+    `mergeSep_regionLprogC_dom`, the result types `[t]` of the program, the size
     bound, and the two conditions on the live ranges of the certified body. -/
 theorem mergeSep_regionLprogC_layout (a : AbiNames) (σ : AbiLayout) {ts : List JasminTy}
     (p : NFProg jasminDialect (nfCtx σ) ts) (hp : regionExportableB p = true)
     (hcf : p.callFree = true) (ex : List String) {P : Lprog}
     {cert : List (String × String)} (hP : regionLprogC a p none ex = some (P, cert))
-    (hσ : layoutOkB σ = true) :
+    (hσ : layoutOkB σ = true) (hnil : NoFrameRootsC a p ex) :
     ∃ r0 r, exportR (nfCtx σ).length a.fname p (nfCtx σ).length 0 x86Data = some r0
       ∧ r = regionWebsAt ex none r0
       ∧ ∀ (body : Lcmd) (t : JasminTy),
@@ -1639,6 +1643,7 @@ theorem mergeSep_regionLprogC_layout (a : AbiNames) (σ : AbiLayout) {ts : List 
         let d := regionCoParts σ exportReg body t r.code r.res cert none
         let K : String → Prop := fun n => n ∈ allocCertNames B
           ∧ certMergeKeep σ d.arrs (crossNames (d.pre ++ d.ren)) n = true
+        (∀ n ∈ allocCertNames B, faB n = false) →
         ts = [t] →
         numGPRegs + (bodyNames B).length + 1 ≤ vectorBase →
         (∀ (k : Nat) (i : LinstrRM), d.pre.length ≤ k → (d.pre ++ d.ren)[k]? = some i →
@@ -1649,7 +1654,7 @@ theorem mergeSep_regionLprogC_layout (a : AbiNames) (σ : AbiLayout) {ts : List 
           ∀ y ∈ tabAt d.live (k + 1), ∀ x ∈ regDefs i, ¬ PlainName y → K x →
             y ≠ allocName B (regionAllocTbl ts B) x) →
         MergeSep d := by
-  obtain ⟨r0, r, hr, hw, hM⟩ := mergeSep_regionLprogC_dom a σ p hp hcf ex hP
+  obtain ⟨r0, r, hr, hw, hM⟩ := mergeSep_regionLprogC_dom a σ p hp hcf ex hP hnil
   obtain ⟨hRA, hArg, -⟩ := layoutOkB_sound hσ
   exact ⟨r0, r, hr, hw, fun body t => hM exportReg body t hRA hArg⟩
 

@@ -15,7 +15,8 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Linked
 # Robust compilation over the handlers of the linked functions
 
 For a result of `compileA`, the source call tree of the entry and the target trees of the calling
-body are related by `RuttF` at the separation contracts (`r3FG_of_shape_int`). Interpreted in
+body are related by `RuttF` at the separation contracts (`NFCallTreeR3Linked.r3FA_of_shape_linked`
+and `NFProgCallTreeModuleKinds.ruttF_of_ruttFA_typed`). Interpreted in
 `SPComp` under a target handler coupled with the meanings of the linked functions on these
 contracts (`HandlerCoupledCG`), the values read back from the source and from the target are at
 statistical distance at most the failure weight `ε` of the target plus the failure weight `δ` of
@@ -33,9 +34,9 @@ conclusion and the robust compilation of `haxc_rc_proved_all`.
 
 * `HandlerRC.zero`: at bound `0` when the target interpretation and the source read-back do not
   fail.
-* `haxc_rcH`: for a result of `compileA` under the hypotheses of `r3FG_of_shape_int` at the
-  handlers of the linked functions and those of `haxc_rc_proved_all`, the decoding of the bytes, the conclusion of `haxc_rc_proved_all` and
-  `HandlerRC`.
+* `haxc_rcH`: for a result of `compileA` under the hypotheses of
+  `NFCallTreeR3Linked.r3FA_of_shape_linked` and those of `haxc_rc_proved_all`, the decoding of
+  the bytes, the conclusion of `haxc_rc_proved_all` and `HandlerRC`.
 -/
 
 @[expose] public section
@@ -127,16 +128,13 @@ theorem HandlerRC.zero {m : HaxModule} {σ : AbiLayout} {pc : List RInstr} {sym 
 
 /-- **Robust compilation over the handlers of the linked functions, for the hax compiler.** Let
     `compileA` compile the module `m` to `(P, bytes)` under the hypotheses of
-    `r3FG_of_shape_int`, with its handlers those of the linked functions of `m`
-    (`linkedHandlerC`, `linkedHandlerJ`, which meet its handler hypotheses) and its hypothesis
-    `hgood` from the conditions `hfp`, `hbody`, `hintB` on the functions of `m`
-    (`NFCallTreeR3Linked.goodCall_of_bodies`), and those of
-    `haxc_rc_proved_all`, among them the termination `hterm` of the source run. The bytes decode to a calling body `pc` followed by the shifted linked code
-    `Q`; the decoded program satisfies the gate conclusion and robust compilation at `0` of
-    `haxc_rc_proved_all`; and `HandlerRC` holds at `pc`: robust compilation at `ε + δ` over the
-    target handlers coupled with the meanings of the linked functions on the separation
-    contracts, for bounds `ε` of the failure weight of the target and `δ` of the failure weight
-    of the source read-back. -/
+    `NFCallTreeR3Linked.r3FA_of_shape_linked` and those of `haxc_rc_proved_all`, among them the
+    termination `hterm` of the source run. The bytes decode to a calling body `pc` followed by
+    the shifted linked code `Q`; the decoded program satisfies the gate conclusion and robust
+    compilation at `0` of `haxc_rc_proved_all`; and `HandlerRC` holds at `pc`: robust
+    compilation at `ε + δ` over the target handlers coupled with the meanings of the linked
+    functions on the separation contracts, for bounds `ε` of the failure weight of the target
+    and `δ` of the failure weight of the source read-back. -/
 theorem haxc_rcH (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLayout} {fname : String}
     {P : Lprog} {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hnd : (m.linked.map (·.name)).Nodup) (hk : ∀ l ∈ m.linked, LinkedKernel l)
@@ -147,26 +145,9 @@ theorem haxc_rcH (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLayout} {fn
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
-    (hin : ∀ l ∈ m.linked, innerHead l.name = false) (d : CalleeKind) (tr₀ : List CTLeak)
-    (hev : ∀ (T : CalleeTab), T.fns.Sublist (m.linked.filterMap LinkedFn.calleeData) →
-      ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-        (p : NFProg jasminDialect (nfCtx σ) [mapTy (catTy q.1)])
-        (q' : NFProg jasminDialect ((nfCtx σ).map NarrowWords.wideTy)
-          ([mapTy (catTy q.1)].map NarrowWords.wideTy)), haxToNF σ m = some q →
-      (extChain (linkedDecls m hax64WExit) _ q.1).run q.2 = some p →
-      NarrowWords.narrowPrep p = some q' →
-      ∀ (tf : Nat) (V : Ctxt.Valuation (entryCtx (abiEntry σ))),
-        AllEv (GoodEv m d T (linkedHandlerJ m))
-          (mfTree tf q' (NarrowWords.mapVal (ctMapValD (mapVal V)))))
+    (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o → NFCallTreeFrontModule.OpOk IntArgFree o)
     (hfp : ∀ f ∈ m.fns, ∀ p ∈ f.params, p.2 ≠ .int)
     (hbody : ∀ f ∈ m.fns, (crateBody (m.prepared nfBody) (f.prep nfBody) (entryCtx f.params)
       f.res m.linkSig).isSome = true)
@@ -192,13 +173,10 @@ theorem haxc_rcH (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLayout} {fn
             (haxcTgtRes σ (pc ++ shiftProg pc.length Q)))
           (idealObs (pubOf σ))) ∧
       HandlerRC m σ pc sym := by
-  obtain ⟨pc, Q, sym, hd, hrel⟩ := r3FG_of_shape_int hc hnd hk hn hpt hcf tE htE
-    (linkedHandlerC m) (linkedHandlerJ m) (fun e₁ e₂ h hX => linkedHandler_extRA hin e₁ e₂ h hX)
-    (fun _ e₁ e₂ _ _ hm => linkedHandler_mapRA m e₁ e₂ hm)
-    (fun f as rs x hf => linkedHandlerJ_inner m f as rs x hf)
-    (fun e₁ e₂ h hX => linkedHandler_chainRA hin e₁ e₂ h hX)
-    hpar hword hin d tr₀ hev hspine hfs hint
-    (NFCallTreeR3Linked.goodCall_of_bodies hc hn hpt hfp hbody hintB)
+  obtain ⟨pc, Q, sym, hd, hrelA⟩ := NFCallTreeR3Linked.r3FA_of_shape_linked hc hnd hk hn hpt hcf
+    tE htE hin hspine hfs hfp hbody hintB
+  have hrel := fun sa hsa env henv fC fuel =>
+    NFProgCallTreeModuleKinds.ruttF_of_ruttFA_typed (hrelA sa hsa env henv fC fuel)
   refine ⟨pc, Q, sym, hd, haxc_rc_proved_all s m σ fname P bytes hc hck F fuelC hterm hL hnds hd
     hnd hk, ?_⟩
   intro sa hsa env henv fC fuel ε δ hε hδ

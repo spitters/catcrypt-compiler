@@ -93,18 +93,41 @@ theorem slotMov?_of_cellA {x : LinstrR} {c : CellOp} (h : cellA? x = some c)
     · simp [slotMov?, h1, h2]
   | lea D B off => exact absurd rfl (hc D B off)
 
-/-- **The cell body keeps the class.** When every array slot is a `qsave.` slot and no indexed
-    access, `ZEROARR` or `STOREIMM` has a cell name as its base (`cellBaseFreeB`), the cell body
-    of a body in the class is in the class. -/
+/-- A cell load or a cell store is no pointer load of a frame array: its mnemonic is a load,
+    a store or a move. -/
+theorem faLoad?_of_cellA {x : LinstrR} {c : CellOp} (h : cellA? x = some c)
+    (hc : ∀ D B off, c ≠ .lea D B off) : faLoad? slotArr x = none := by
+  cases hl : faLoad? slotArr x with
+  | none => rfl
+  | some p =>
+    obtain ⟨d', q⟩ := p
+    have he := (faLoad?_eq_some.1 hl).1
+    cases c with
+    | ld D B off =>
+      obtain ⟨m, n, rfl, hm, -⟩ := cellA_ld h
+      simp only [LinstrR.Lopn.injEq] at he
+      obtain ⟨-, rfl, -⟩ := he
+      exact absurd hm (by decide +kernel)
+    | st B off S =>
+      obtain ⟨m, n, rfl, hm, -⟩ := cellA_st h
+      simp only [LinstrR.Lopn.injEq] at he
+      obtain ⟨-, rfl, -⟩ := he
+      exact absurd hm (by decide +kernel)
+    | lea D B off => exact absurd rfl (hc D B off)
+
+/-- **The cell body keeps the class.** When every array slot is a `qsave.` slot or a
+    frame-array slot and no indexed access, `ZEROARR` or `STOREIMM` has a cell name as its base
+    (`cellBaseFreeB`), the cell body of a body in the class is in the class. -/
 theorem physImgB_cellBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
-    (hbase : cellBaseFreeB b = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd} (hbase : cellBaseFreeB b = true)
     (h : physImgB slotArr b = true) :
     physImgB slotArr (cellBody slotArr b) = true := by
   have hS : ∀ q, gpNameB q = true → hasPrefix q "mem." = false := fun q hq' =>
     (gpNameB_prefix hq').2
   have hmem : ∀ A off, slotArr (memName A off) = none := fun A off =>
-    PhysImgEmit.slotArr_none_of_prefix hq (memName_prefix A off).2
+    slotArr_none_of_prefix hq (memName_prefix A off).2
+      (faB_of_hasPrefix_mem (memName_prefix A off).1)
   have hget : ∀ k i i', b[k]? = some i → (cellBody slotArr b)[k]? = some i' →
       i' = cellMove slotArr b k i := by
     intro k i i' hb hb'
@@ -120,11 +143,14 @@ theorem physImgB_cellBody
     · obtain ⟨m, n, hi, -, -⟩ := cellA_ld hc
       have hm := slotMov?_of_cellA hc (fun _ _ _ => CellOp.noConfusion)
       have hd : slotArr D = none :=
-        slotArr_of_slotWriteB (by rw [← hi]; exact hm) (by rw [← hi]; exact (physImgB_getElem h hb).2)
+        slotArr_of_slotWriteB (by rw [← hi]; exact hm)
+          (by rw [← hi]; exact (physImgB_getElem h hb).2)
       exact domOn_step_single hd hi rfl (fun x hx => by rw [hm] at hx; cases hx) hD
+        (faLoadInto?_of_none (faLoad?_of_cellA hc (fun _ _ _ => CellOp.noConfusion)))
     · obtain ⟨m, n, hi, -, -⟩ := cellA_st hc
       have hm := slotMov?_of_cellA hc (fun _ _ _ => CellOp.noConfusion)
       refine domOn_step_transparent hm hi (fun x hx g' => ?_) hD
+        (faLoad?_of_cellA hc (fun _ _ _ => CellOp.noConfusion))
       refine scanStepF_single_ne (hmem A off) rfl ?_ g'
       rintro rfl
       rw [(memName_prefix A off).1] at hx
@@ -137,7 +163,8 @@ theorem physImgB_cellBody
     · obtain ⟨m, n, hi, -, -⟩ := cellA_ld hc
       have hm := slotMov?_of_cellA hc (fun _ _ _ => CellOp.noConfusion)
       have hd : slotArr D = none :=
-        slotArr_of_slotWriteB (by rw [← hi]; exact hm) (by rw [← hi]; exact (physImgB_getElem h hb).2)
+        slotArr_of_slotWriteB (by rw [← hi]; exact hm)
+          (by rw [← hi]; exact (physImgB_getElem h hb).2)
       exact Or.inr ⟨by simp [isAccB], by simp [isArrImmB], dstOk_single hd⟩
     · exact Or.inr ⟨by simp [isAccB], by simp [isArrImmB], dstOk_single (hmem A off)⟩
   · intro k i' hb' x hx

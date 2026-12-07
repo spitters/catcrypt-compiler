@@ -4,6 +4,7 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomFrame
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomSites
 
 /-!
@@ -134,8 +135,9 @@ theorem argName_head (j : Nat) : (argName j).toList.head? ≠ some 'm' := by
 
 /-- **On the field domain the certificate is that of an allocation of a body without a
     call.** -/
-theorem cert_allocCertOf (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t r cert) :
-    ∃ (B : Lcmd) (tbl : Array Nat), bodyHasCall B = false ∧ cert = allocCertOf B tbl := by
+theorem cert_allocCertOf_noFa (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t r cert) :
+    ∃ (B : Lcmd) (tbl : Array Nat), bodyHasCall B = false
+      ∧ (∀ n ∈ allocCertNames B, faB n = false) ∧ cert = allocCertOf B tbl := by
   obtain ⟨t0, q, q', r0, P, hq, hq', hr0, hr, hP, -, rfl⟩ := hB
   have hE0 : regionExportableB q = true := fieldDom_exportable (fieldDom_refusal h) hq
   obtain ⟨q'', hq'', hE1⟩ := NarrowWords.narrowPrep_of_exportable q hE0
@@ -147,8 +149,11 @@ theorem cert_allocCertOf (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
   have hX : RegionExp fname (legalizeRegion q') (regionWebsEx σ exportReg) r := by
     rw [hr]
     exact regionExp_webs _ hr0
+  have hLc := fieldDom_legalize_loadsChain h hq hq'
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hLc hcf hEx
   obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
-    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP
+    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
   rw [← hr] at hr2
   subst r2
@@ -156,14 +161,24 @@ theorem cert_allocCertOf (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
     (hX.mnemDom hEx hcf i hi).2.2
   have hBs := RegionAllocMapDom.shapeB_regionAllocBody (nfAbiNames fname σ)
     ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r hshape
-  exact ⟨_, _, RegionAllocMapDom.bodyHasCall_of_shapeB hBs, hcert⟩
+  exact ⟨_, _, RegionAllocMapDom.bodyHasCall_of_shapeB hBs,
+    RegionAllocNoFa.faB_allocCertNames_of_regionExp (nfAbiNames fname σ) hX hEx hcf
+      (RegionAllocNoFa.hf_outArg_nfAbiNames fname σ), hcert⟩
+
+/-- The allocation certificate of a member of the field domain is that of a body without a
+    call. -/
+theorem cert_allocCertOf (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t r cert) :
+    ∃ (B : Lcmd) (tbl : Array Nat), bodyHasCall B = false ∧ cert = allocCertOf B tbl := by
+  obtain ⟨B, tbl, hc, -, he⟩ := cert_allocCertOf_noFa h hB
+  exact ⟨B, tbl, hc, he⟩
 
 /-- The pairs of an allocation certificate of a body without a call send a nonempty name to a
     nonempty name. -/
 theorem renOf_certArgs_ne_empty {B : Lcmd} {tbl : Array Nat} (hc : bodyHasCall B = false)
     {n : String} (hn : n ≠ "") : renOf (certArgs σ (allocCertOf B tbl)) n ≠ "" := by
   unfold certArgs
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _ (isArgNameB σ) n]
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun n => isArgNameB σ n || faB n) n]
   split_ifs
   · exact (physName_allocName hc n).ne_empty
   · exact hn
@@ -312,11 +327,12 @@ theorem regionCells_mem {nm : String → String} {ps : List (String × String)} 
 
 /-! ## 4. The cell names check `cellNamesRB` -/
 
-/-- The gate does not refuse at `cellNamesRB` when the cell names check accepts. -/
+/-- The gate does not refuse at `cellNamesRB` when the check of the cell arrays and the frame
+    arrays `cellsFrameB` accepts. -/
 theorem regionCoStage_ne_cellNamesRB {nm : String → String} {code : List LinstrRM}
     {res : List LOperand} {fn : String}
-    (h : cellNamesRB (regionCoParts σ nm b t (calleeCodeT none code) res cert none).cells σ b
-      = true) :
+    (h : cellsFrameB σ (regionCoParts σ nm b t (calleeCodeT none code) res cert none).ps
+      (regionCoParts σ nm b t (calleeCodeT none code) res cert none).cells b = true) :
     regionCoStage σ nm b t code res cert none fn ≠ some "cellNamesRB" := by
   unfold regionCoStage
   dsimp only
@@ -336,8 +352,54 @@ theorem fieldDom_cellNamesRB (h : fieldDomB' e σ = true) (hB : FieldBody e σ f
     (fieldDom_coEntryFix' h' hB) (fieldDom_renB h' hB)
   simp only [renB, Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq] at hR
   have hun := hR.2
-  obtain ⟨B, tbl, hc, rfl⟩ := cert_allocCertOf h' hB
-  refine regionCoStage_ne_cellNamesRB (cellNamesRB_of_cells ?_ ?_ ?_ hfree)
+  obtain ⟨B, tbl, hc, hfaN, rfl⟩ := cert_allocCertOf_noFa h' hB
+  obtain ⟨k', n', -, -, hres, hpos⟩ := fieldDomB_layout_pos h'
+  have hnn : n' = n := by
+    simp [FieldRoute.fieldAbi] at hres
+    omega
+  -- the cell arrays have positive lengths
+  have hcpos : ∀ p ∈ (regionCoParts (fieldAbi k n) exportReg b t (calleeCodeT none r.code) r.res
+      (allocCertOf B tbl) none).cells, 0 < p.2 := by
+    intro p hp
+    obtain ⟨j, a, hj, hkd, -⟩ := X86Backend.ImageAddrRouteW.cellArrsR_mem
+      (regionCoParts_cells_sub _ exportReg b t _ r.res _ none p hp)
+    simp only [fieldAbi, List.getElem?_map] at hj
+    obtain ⟨j', -, rfl⟩ := Option.map_eq_some_iff.mp hj
+    injection hkd with hkd
+    omega
+  -- no frame array of the body is renamed
+  have hval : ∀ m, faB (allocName B tbl m) = false := fun m => by
+    unfold allocName
+    rw [hc, ite_eq_right Bool.false_ne_true]
+    exact X86Backend.PhysImgEmit.faB_physRegName _
+  have hfr : ∀ e ∈ FrameSlotMap.faSlotsOf b,
+      unren (certArgs (fieldAbi k n) (allocCertOf B tbl))
+        (renOf (certArgs (fieldAbi k n) (allocCertOf B tbl)) e.1) = e.1 := by
+    intro e he
+    have hfe : faB e.1 = true := by
+      unfold FrameSlotMap.faSlotsOf at he
+      obtain ⟨q, -, hq⟩ := List.mem_filterMap.mp he
+      obtain ⟨pq, hpq, rfl⟩ := Option.map_eq_some_iff.mp hq
+      simp [faB, hpq]
+    have hkey : e.1 ∉ (certArgs (fieldAbi k n) (allocCertOf B tbl)).map Prod.fst := by
+      intro hm
+      obtain ⟨q, hq, hq1⟩ := List.mem_map.mp hm
+      obtain ⟨m, hm', rfl⟩ := List.mem_map.mp (List.mem_filter.mp hq).1
+      rw [← hq1, hfaN m hm'] at hfe
+      cases hfe
+    rw [JasminLsemRenameLoop.renOf_of_not_mem hkey]
+    refine X86Backend.ImageAddrRoute.unren_of_not_target fun q hq he2 => ?_
+    obtain ⟨m, -, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hq).1
+    rw [← he2, hval m] at hfe
+    cases hfe
+  have hcn : cellNamesRB (regionCoParts (fieldAbi k n) exportReg b t (calleeCodeT none r.code)
+      r.res (allocCertOf B tbl) none).cells (fieldAbi k n) b = true :=
+    cellNamesRB_of_cells ?_ ?_ ?_ hfree
+  · refine regionCoStage_ne_cellNamesRB ?_
+    simp only [cellsFrameB, frameArrsB, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+      beq_iff_eq]
+    exact ⟨⟨hcn, fun p hp => hcpos p hp⟩, fun e he => hfr e he,
+      by simp [FieldRoute.fieldAbi]⟩
   · intro p hp
     obtain ⟨j, a, hj, hkd, hpj⟩ := X86Backend.ImageAddrRouteW.cellArrsR_mem
       (regionCoParts_cells_sub _ exportReg b t _ r.res _ none p hp)

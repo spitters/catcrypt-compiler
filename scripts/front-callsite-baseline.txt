@@ -1,4 +1,4 @@
-19
+27
 # Modules naming a rolled-loop front combinator directly rather than reaching
 # it through FrontRoutePlan (frozen baseline; auto-tightened by
 # scripts/front-callsite-ratchet.sh). First line = count; the paths below are
@@ -11,13 +11,21 @@ CatCrypt/Crypto/SecureCompilation/Secp256k1PointOpLoopBody.lean
 CatCrypt/Crypto/SecureCompilation/VIR/Poly1305RtLoopCom.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/HawkPointwiseEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddCarryFrontPrototype.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU1ExportTerm.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddU2ExportTerm.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulSubmul1FrontEmit.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU1ExportTerm.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnAddmulU2ExportTerm.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnCmpFrontEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnDivRem1FrontEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnLogicalFrontEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnLoopFrontEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnMul1FrontEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/MpnShiftFrontEmit.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU1ExportTerm.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubU2ExportTerm.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU1ExportTerm.lean
+CatCrypt/Crypto/SecureCompilation/X86Backend/MpnSubmulU2ExportTerm.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/PhysAbiShape.lean  # unfolds rolledForLoopNRt/NRtCont in a shape proof about the existing mul1RtProgOpt; constructs no route
 CatCrypt/Crypto/SecureCompilation/X86Backend/TreehashChainEmit.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/WotsChainEmit.lean

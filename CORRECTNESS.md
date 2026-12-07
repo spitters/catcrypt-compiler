@@ -284,8 +284,10 @@ tables with the accepted programs.
   The constant-time conclusion of `haxc_ct_proved_all` is
   derived from constant time of the translation (`HaxToNFCTLOn`) through the region chain
   (`regionChain_bytes_ct`): the chain passes (`haxToNFCT_of_haxToNFCTB`), the export
-  (`regionRef_memFCT`), allocation and printing by translation validation
-  (`regionImage_memFCT`) and the bytes (`regionChain_bytes_ct`); `compileRegion` returns
+  (the reference by `regionFused_memFCT_of_virtCT` and `regionRef_memFCT_of_virtCT`),
+  allocation and printing by translation validation (the image by
+  `regionImage_memFCT_of_virtCT`, `Haxc/RegionCtRun.lean`) and the bytes
+  (`regionChain_bytes_ct`); `compileRegion` returns
   bytes only if the leakage checks `regionCtB` accept the printed body.
   On a module with linked functions, the calls of the calling body are covered by the
   leakage check `calleeCtB`, which runs `ctCheckRXT` on the calling body at the interface of
@@ -427,7 +429,7 @@ In the table, a name given with a `Haxc.*` module is in
 | A block holds no `call`, and every leaky run of it from its first index to its `ret`, from an entry state whose out windows are disjoint from the `G` bytes below its stack register, restores the stack register, keeps every register outside the clobber set and keeps every byte outside those `G` bytes and the out windows | the decoded code of a linked kernel, at its clobber set, the frame of its code (`blockFrame`) with the red zone within the kernel's frame, and the store policy `StorePol` the kernel declares (`Hax.LinkedFn.pol`): a red zone and out windows, each a base register with the bounds of its displacements | `keepCheckAtB` in `calleeCodeB` and `calleeCodeBT`, D | [`keepCheckAtB_sound`](CatCrypt/Crypto/SecureCompilation/X86Backend/CalleeSig.lean), [`keepCheckAtB_of_keepCheckSWB`](CatCrypt/Crypto/SecureCompilation/X86Backend/CalleeSig.lean) |
 
 In `compileRegion` one pair is validated. The call of `ownedCheckMC` in the gate conjunct
-`renImageB` (`Haxc.RegionBackend`) compares the reference chain with the image of the
+`renImageB` (`Haxc.RegionGate`) compares the reference chain with the image of the
 printed body, observing the result copy and the written cells (`regionCoParts`, `outs` and
 `cellOuts`), and refuses a reference with no output to compare or with a block whose
 symbolic run fails between its calls (`hasOutsB`, `blocksRunCB`); `ownedCheckML` in
@@ -527,13 +529,17 @@ simulator are at distance `ε` in every context. The statements below instantiat
   result of `compileA` from the shape of the module, and `r3FA_of_shape_linkedHandlers`
   (`Haxc/NFCallTreeR3Handlers.lean`) gives it at the handlers of the linked functions.
   `r3FA_of_shape_linked` (`Haxc/NFCallTreeR3Linked.lean`) gives the same with the event and
-  call premises discharged by conditions on the module: the events follow from the word
-  signatures of the linked functions (`allEv_evOK_of_linkedWords`, `Haxc/NFCallTreeR3Ev.lean`),
-  and every inlined call meets its signature when no function of the module takes an integer
+  call premises discharged by conditions on the module: the events need no condition, at linked
+  kernels with word or array parameters and results (`r3FA_typedK`,
+  `Haxc/NFProgCallTreeModuleKinds.lean`), and every inlined call meets its signature when no function of the module takes an integer
   parameter, every body translates and no translated body applies a builtin to an integer
   argument (`goodCall_of_bodies`, from `goodCallB` in `Haxc/NFCallTreeGoodBody.lean`). The
   three conditions are one Bool check `goodBodiesB` (`goodBodiesB_sound`,
-  `r3FA_of_shape_goodBodies` in `Haxc/NFCallTreeGoodCheck.lean`).
+  `r3FA_of_shape_goodBodies` in `Haxc/NFCallTreeGoodCheck.lean`). These statements are at
+  the calling branch. `r3FA_callFreeK_all` (`Haxc/R3UPair.lean`) gives the conclusion at the
+  call-free branch, with or without linked functions, and `r3FA_compileA`
+  (`Haxc/NFCallTreeR3Universal.lean`) gives it at every result of `compileA` when the linked
+  functions have distinct names, each is a `LinkedKernel`, and `goodBodiesB` holds.
 
 ### Reference semantics of prime-ir calls
 

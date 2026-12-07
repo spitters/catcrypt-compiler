@@ -65,7 +65,8 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimWCond
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCidx
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameIn bodyNamesI)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameIn bodyNamesI frameNames
+  frameMark)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLinkW
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee
@@ -96,7 +97,9 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeExport (TSim CallRet)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsRef (RefCarried)
-open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (FinT entryImg)
+open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (FinT entryImg
+  regs_of_obs_finT)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefCarried (RefUpT refCarried_of_tsim
   noneFail_treeAt)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose (calleeTab_domEqT
@@ -106,8 +109,8 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose (calleeTab_domEqT
 /-- The image of a calling body at a table of callees. -/
 abbrev imgOf (σ : AbiLayout) (T : CalleeTab) (b : Lcmd) (ps : List (String × String)) :
     List LinstrRM :=
-  X86Backend.ImageAddrCall.callImg (slotRen (slotArrOf σ exportReg) (renOf ps))
-    (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf ps)) b) b
+  X86Backend.ImageAddrCall.callImg (slotRen (slotArrR σ exportReg b) (renOf ps))
+    (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf ps)) b) b
 
 /-- **The reference of a calling body carries the call tree of its program.** Under the
     hypotheses of `NFProgCallTreeRefChain.tsim_regionRef` at the register names `exportReg`, let
@@ -124,7 +127,7 @@ abbrev imgOf (σ : AbiLayout) (T : CalleeTab) (b : Lcmd) (ps : List (String × S
 theorem refCarried_regionRef {σ : AbiLayout} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 r : Exported}
-    (hr : exportR Γ.length fn p Γ.length 0 = some r0) (ht : ∃ w m, t = .stackArr w m)
+    (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r) {b : Lcmd}
     {cert : List (String × String)}
@@ -154,8 +157,8 @@ theorem refCarried_regionRef {σ : AbiLayout} {fn : String}
       ∀ u' q v', sim.Q (some p) u u' → sim.site (some p) = some q →
       Glue PT (singletonProgM fn (imgOf σ T b d.ps)) q u' v' →
       ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-      ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-          (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b (E q) (goto u' q) sa₁ →
+      ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+          (baseRF σ sa d.ps b) b (E q) (goto u' q) sa₁ →
         ACorr (frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
         RE ev (callEvent aMachine sym rd (pos q) (tgt f) sA)
         ∧ ∀ a₁ a₂, RA ev (callEvent aMachine sym rd (pos q) (tgt f) sA) a₁ a₂ →
@@ -168,19 +171,21 @@ theorem refCarried_regionRef {σ : AbiLayout} {fn : String}
         (∀ q A n, slotArrOf σ exportReg q = some (A, n) →
           ∃ arr, u.prog.base.getArr (renOf d.ps A) 64 n = some arr
             ∧ ∀ j (hj : j < n), read64 sa'.mem (cellAt (abiBase (abiReg σ) sa A) j) = arr ⟨j, hj⟩) →
+        (∀ y ∈ d.outs, gpOk y = true → (frameMark (frameNames b) y).isNone = true →
+          u.prog.base.reg.getW y 64 = some (sa'.regs (phys y))) →
         σ.ResultOf sa sa' (denVal t
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
         ∧ u.prog.base.lpc = d.ref.length ∧ u.prog.lfn = fn
     RefCarried h₁ RE RA
         (NFProgCallTreeExt.OutRel fun v sA => σ.ResultOf sa sA (denVal t
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
-        (fun r => r = none) (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-        (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) (frameRsp b sa) b E X pos tgt sym rd
-        (FinT σ sa d.ps) sim (RefUpT PT fn d.ref G Post)
+        (fun r => r = none) (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+        (baseRF σ sa d.ps b) (frameRsp b sa) b E X pos tgt sym rd
+        (FinT σ b sa d.ps d.outs) sim (RefUpT PT fn d.ref G Post)
       ∧ RefUpT PT fn d.ref G Post (treeAt pureReader eventEnv fuel p V) none
         (entryImg σ b sa d.ps fn) := by
   intro Post
-  have hT0 := NFProgCallTreeRefChecked.tsim_regionRef_checked hp hr ht hw hg hd hGT sa V hV hreg
+  have hT0 := NFProgCallTreeRefChecked.tsim_regionRef_checked hp hr hw hg hd hGT sa V hV hreg
     fuel hG
   -- The checks of the calling body.
   have hg' := hg
@@ -209,15 +214,18 @@ theorem refCarried_regionRef {σ : AbiLayout} {fn : String}
   intro v u ⟨hP, hpc, hfn⟩
   refine ⟨hfn, le_of_eq hpc.symm, fun t' hO sA hF w hw' => ?_⟩
   obtain rfl := Option.some.inj hw'
-  refine ⟨sA, rfl, hP sA fun q A n hq => ?_⟩
-  have hq' : slotRen (slotArrOf σ exportReg) (renOf d.ps) q = some (renOf d.ps A, n) := by
-    simp only [slotRen, hq, Option.map_some]
-  obtain ⟨arr, harr, hrd⟩ := hF q _ n hq'
+  refine ⟨sA, rfl, hP sA (fun q A n hq => ?_) (regs_of_obs_finT hO hF)⟩
+  have hq' : slotRen (slotArrR σ exportReg b) (renOf d.ps) q = some (renOf d.ps A, n) := by
+    simp only [slotRen, RegionLinkCall.slotArrR_of_slotArrOf hq, Option.map_some]
+  obtain ⟨arr, harr, hrd⟩ := hF.1 q _ n hq'
   refine ⟨arr, ?_, fun j hj => ?_⟩
   · rw [← harr]
     exact getArr_of_larr_eq _ _ (by rw [hO.2.1])
   · rw [← hrd j hj]
-    show _ = read64 _ (cellAt (abiBase (abiReg σ) sa (unren d.ps (renOf d.ps A))) j)
+    change _ = read64 _
+      (cellAt (entryBase σ (frameE b sa) sa (unren d.ps (renOf d.ps A))) j)
     rw [hun q A n hq]
+    obtain ⟨i, ai, -, -, rfl, -⟩ := slotArrOf_some hq
+    rw [entryBase_argName]
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody

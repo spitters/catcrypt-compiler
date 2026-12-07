@@ -73,7 +73,7 @@ open CatCrypt.Crypto.SecureCompilation.MultiLimbKernel
 residue ring, and abbreviate the base field. -/
 
 /-- `bls377Q` is nonzero (the 377-bit prime is positive). -/
-instance : NeZero bls377Q := ⟨by unfold bls377Q; norm_num⟩
+instance instNeZeroBls377QFp2 : NeZero bls377Q := ⟨by unfold bls377Q; norm_num⟩
 
 /-- The `bls12_377` base field `FpBLS377 = ZMod bls377Q` (the relational carrier). -/
 abbrev FpBLS377 : Type := ZMod bls377Q

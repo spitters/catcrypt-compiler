@@ -29,8 +29,10 @@ keeps the image class `physImgB` (`physImgB_schedSwap`), and so does the schedul
   transpositions of adjacent independent instructions.
 * `reloadOf_swap`: the reload scan behind a transposed pair of independent instructions that
   write no array slot is unchanged.
-* `physImgB_schedSwap`, `physImgB_scheduleBody`: the scheduler keeps the image class when every
-  array slot is a frame slot `qsave.R`.
+* `slotDst_qsave_of_slotWriteB`: an instruction of the class writes an array slot only as a
+  save slot `qsave.R`, and such a write is a barrier of the scheduler.
+* `physImgB_schedSwap`, `physImgB_scheduleBody`: the scheduler keeps the image class, at every
+  slot map.
 -/
 
 @[expose] public section
@@ -241,16 +243,41 @@ theorem scheduleBody_schedSwap (b : Lcmd) :
   | zero => exact .refl
   | succ n ih => exact (bubble_schedSwap b).trans (ih (bubble b))
 
-/-- An instruction that the scheduler moves writes no array slot when every array slot is a
-    frame slot and the instruction passes `slotWriteB`. -/
+/-- **An array-slot destination of an instruction that passes `slotWriteB` is a save slot.**
+    The destination condition of `slotWriteB` admits an array slot only as the destination of
+    a move into `slotOfReg R`. -/
+theorem slotDst_qsave_of_slotWriteB {b : Lcmd} {k : Nat} {ds : List LOperand} {o : String}
+    {ss : List LOperand} (hw : slotWriteB slotArr b k (.Lopn ds o ss) = true) {q : String}
+    (hx : LOperand.reg q ∈ ds) (hs : (slotArr q).isSome = true) :
+    hasPrefix q "qsave." = true := by
+  simp only [slotWriteB, List.all_eq_true] at hw
+  have hwx := hw _ hx
+  have hn : (slotArr q).isNone = false := by
+    cases h : slotArr q <;> simp_all
+  cases hm : slotMov? (.Lopn ds o ss) with
+  | none => simp [hm, hn] at hwx
+  | some p =>
+    obtain ⟨q', R⟩ := p
+    obtain ⟨o', he⟩ := slotMov?_eq hm
+    simp only [LinstrR.Lopn.injEq] at he
+    obtain ⟨rfl, -, -⟩ := he
+    simp only [List.mem_singleton, LOperand.reg.injEq] at hx
+    subst hx
+    simp only [hm, hn, Bool.false_or, Bool.and_eq_true, beq_iff_eq] at hwx
+    rw [hwx.1]
+    exact hasPrefix_slotOfReg R
+
+/-- **An instruction that the scheduler moves writes no array slot**, when it passes
+    `slotWriteB`: an array-slot destination is a save slot (`slotDst_qsave_of_slotWriteB`),
+    and the destinations of an instruction that is no barrier have no prefix `qsave.`. -/
 theorem dstOk_of_indep_left {i i' : LinstrR} (hind : indep i i' = true)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
     {b : Lcmd} {k : Nat} (hw : slotWriteB slotArr b k i = true) : DstOk slotArr i := by
   have hbar : isBarrierOp i = false := by
     simp only [indep, Bool.and_eq_true, Bool.not_eq_true'] at hind; exact hind.1.1.1.1.2
   have har := indep_arrIdx_left hind
   intro ds o ss hi x hx
   subst hi
+  have hw' := hw
   simp only [slotWriteB, List.all_eq_true] at hw
   have hwx := hw x hx
   refine ⟨?_, ?_, ?_⟩
@@ -258,7 +285,10 @@ theorem dstOk_of_indep_left {i i' : LinstrR} (hind : indep i i' = true)
     have hp := slotDst_of_not_isBarrierOp hbar hx
     cases h : slotArr q with
     | none => rfl
-    | some _ => have := hq q (by simp [h]); rw [hp] at this; cases this
+    | some _ =>
+      have := slotDst_qsave_of_slotWriteB hw' hx (by simp [h])
+      rw [hp] at this
+      cases this
   · rintro q n rfl
     simpa using hwx
   · rintro q j sc rfl
@@ -285,10 +315,9 @@ theorem takeWhile_caret_of_untagCaret {o b : String} (hu : LprogAsmPrinter.untag
     subst hu
     rcases hb with h | h <;> rw [h] <;> decide +kernel
 
-/-- **The class under one transposition.** When every array slot is a frame slot, transposing
-    two adjacent independent instructions keeps `physImgB`. -/
-theorem physImgB_schedSwap (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
-    {b b' : Lcmd} (hs : SchedSwap b b') (h : physImgB slotArr b = true) :
+/-- **The class under one transposition.** Transposing two adjacent independent instructions
+    keeps `physImgB`, at every slot map. -/
+theorem physImgB_schedSwap {b b' : Lcmd} (hs : SchedSwap b b') (h : physImgB slotArr b = true) :
     physImgB slotArr b' = true := by
   obtain ⟨A, C, x, y, rfl, rfl, hind⟩ := hs
   have hind' : indep y.li_i x.li_i = true := by rw [indep_symm]; exact hind
@@ -302,8 +331,8 @@ theorem physImgB_schedSwap (hq : ∀ q, (slotArr q).isSome = true → hasPrefix 
     rw [hm] at this
     simp only [Bool.and_eq_true] at this
     exact this.2
-  have hx : DstOk slotArr x.li_i := dstOk_of_indep_left hind hq (hpos _ _ gx)
-  have hy : DstOk slotArr y.li_i := dstOk_of_indep_left hind' hq (hpos _ _ gy)
+  have hx : DstOk slotArr x.li_i := dstOk_of_indep_left hind (hpos _ _ gx)
+  have hy : DstOk slotArr y.li_i := dstOk_of_indep_left hind' (hpos _ _ gy)
   have noAcc : ∀ (j : Linstr) (z : String), hasArrIdx j.li_i = false →
       ¬ AccBase z j.li_i := by
     rintro j z hj (⟨ds, o, y', ss, he⟩ | ⟨ds, o, ss, he, hai⟩)
@@ -365,15 +394,14 @@ theorem physImgB_schedSwap (hq : ∀ q, (slotArr q).isSome = true → hasPrefix 
       rw [← he]
       ac_rfl
 
-/-- **The scheduler keeps the image class.** When every array slot is a frame slot `qsave.R`,
-    `scheduleBody` keeps `physImgB`. -/
-theorem physImgB_scheduleBody {sl : String → Option (String × Nat)}
-    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+/-- **The scheduler keeps the image class**: `scheduleBody` keeps `physImgB`, at every slot
+    map. -/
+theorem physImgB_scheduleBody {sl : String → Option (String × Nat)} {b : Lcmd}
     (h : physImgB sl b = true) : physImgB sl (scheduleBody b) = true := by
   have hr := scheduleBody_schedSwap b
   generalize scheduleBody b = b' at hr ⊢
   induction hr with
   | refl => exact h
-  | tail _ hs ih => exact physImgB_schedSwap hq hs ih
+  | tail _ hs ih => exact physImgB_schedSwap hs ih
 
 end CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSched

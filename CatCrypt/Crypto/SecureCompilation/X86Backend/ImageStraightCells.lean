@@ -32,6 +32,7 @@ pointer slot of each array while no cell of a cell array is an indexed cell.
 * `cellIdx_spec`, `cellIdx_memName`: the array and index of a cell name.
 * `imgSep_cells`: the separation of the image simulation at `frameC` and `slotArrC`, from
   the separation at the stack frame and the regions of the layout.
+* `entryArr_frameC`: the cells of a frame map do not change the entry arrays.
 * `cellRel_entry`: the cell relation at the entry of the folded chain.
 * `cell_route_bytes`: a run of the folded chain on the decoded bytes, with the observed
   cells read back from memory.
@@ -366,7 +367,7 @@ theorem reloadOf_slotArrC (R : Slots) (sl : String → Option (String × Nat)) (
                     congr 1
                     funext x
                     cases x <;> simp only [JasminLsemAddrImage.dstHitB, hs]
-                  rw [e]
+                  rw [e, JasminLsemAddrImage.faLoadInto?_congr hs]
               | _ =>
                   rw [JasminLsemAddrImage.reloadOf_succ_other hb hm
                       (by intro ds o ss he; rw [hx] at he; cases he),
@@ -412,7 +413,7 @@ theorem imgRel_cellArrs {frame : String → Option (BitVec 64)}
 /-! ## 6. The entry of the cell fold -/
 
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (entryV entryA rsOf frameE
-  abiBase_argName)
+  abiBase_argName faCell? entryArr entryArr_argName)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightRoute (afterArgs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (abiEntryM abiEntryM_lookup
   wordsFn)
@@ -453,6 +454,17 @@ theorem isCellB_eq {R : Slots} (q : String) : ImageCellFold.isCellB R q = (cellI
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hq
     exact ImageCellFold.isCellB_cell hp (List.mem_range.mp hj)
 
+/-- The cells of a frame map do not change the entry arrays: a cell name is no frame-array
+    name. -/
+theorem entryArr_frameC (σ : AbiLayout) (base : String → BitVec 64) (R : Slots)
+    (fr : String → Option (BitVec 64)) (sa : AState) (y : String) :
+    entryArr σ (frameC base R fr) sa y = entryArr σ fr sa y := by
+  have hm : ∀ A k, faParts? (memName A k) = none := by
+    simp [faParts?, memName, hasPrefix]
+  have hc : faCell? (frameC base R fr) y = faCell? fr y := by
+    grind [faCell?, frameC, cellIdx_spec]
+  simp only [entryArr, hc]
+
 /-- The virtual entry of the folded chain: `entryV` at the frame map with the cells, with the
     cell arrays emptied, after the copies of the parameter registers. -/
 def afterArgsC (σ : AbiLayout) (body : Lcmd) (sa : AState) (R : Slots) : LstateM :=
@@ -472,11 +484,11 @@ theorem cellRel_entry {σ : AbiLayout} {body : Lcmd} {sa : AState}
       | none => rfl
       | some _ => rw [h] at hr; cases hr
     simp [afterArgsC, afterArgs, emptyArrs, entryV, frameC, hn]
-  · simp [afterArgsC, afterArgs, emptyArrs, entryV, hr]
+  · simp [afterArgsC, afterArgs, emptyArrs, entryV, entryArr_frameC, hr]
   · obtain ⟨j, a, hj, hk, he⟩ := cellArrs_mem hp
     refine ⟨wordsFn sa (sa.regs a.reg) p.2, ?_, fun i hi => ?_⟩
     · have hl : (afterArgs σ body sa).larr p.1 = ⟨64, p.2, wordsFn sa (sa.regs a.reg) p.2⟩ := by
-        simp only [afterArgs, entryV, he, abiEntryM, abiEntryM_lookup hj, hk]
+        simp only [afterArgs, entryV, he, entryArr_argName, abiEntryM, abiEntryM_lookup hj, hk]
       unfold LstateM.getArr
       rw [hl]
       simp
@@ -710,17 +722,22 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem (LinstrRM)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagNestJoin (isLopnB isLopnB_isLopn)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightRoute (lsemFuelMemF_of_runStraightF)
 
-/-- The frame marks of a body with the cells: a mark at every cell name, and the frame
-    marks of the body elsewhere. -/
-def frameMarkC (R : Slots) (body : Lcmd) (q : String) : Option (BitVec 64) :=
+/-- The frame marks of the cells and of a frame-name table `tbl`: a mark at every cell name,
+    and the marks of `tbl` elsewhere. -/
+def frameMarkCT (R : Slots) (tbl : List String) (q : String) : Option (BitVec 64) :=
   match cellIdx R q with
   | some _ => some 0
-  | none => frameMark (frameNames body) q
+  | none => frameMark tbl q
+
+/-- The frame marks of a body with the cells: a mark at every cell name, and the frame
+    marks of the body elsewhere. -/
+def frameMarkC (R : Slots) (body : Lcmd) : String → Option (BitVec 64) :=
+  frameMarkCT R (frameNames body)
 
 theorem frameC_isSome (base : String → BitVec 64) (R : Slots) (body : Lcmd) (sa : AState)
     (q : String) :
     (frameC base R (frameE body sa) q).isSome = (frameMarkC R body q).isSome := by
-  unfold frameC frameMarkC
+  unfold frameC frameMarkC frameMarkCT
   cases cellIdx R q with
   | some _ => rfl
   | none => exact (ImageAddrFrame.frameMark_isSome body (frameRsp body sa) q).symm
@@ -753,11 +770,12 @@ def cellRouteB (σ : AbiLayout) (nm : String → String) (body : Lcmd) (outs : L
   let B := cellVirt σ nm C2 fuse
   let sl := slotArrC R (slotRen (slotArrOf σ nm) fun x => x)
   let body' := cellBody sl body
+  let tbl := frameNames body
   ownedCheckMC outs B (virtImg sl body')
     && idxInvCheckB (boundFacts σ nm) (idxAnnot (boundFacts σ nm) B) B
     && printedAddrWB body && physImgB sl body'
-    && (imgGateB (frameMarkC R body) sl body'
-      || (imgGateBW (frameMarkC R body) sl body' && retOutsB (frameMarkC R body) body' outs))
+    && (imgGateB (frameMarkCT R tbl) sl body'
+      || (imgGateBW (frameMarkCT R tbl) sl body' && retOutsB (frameMarkCT R tbl) body' outs))
     && frameOkB σ body && entryB σ nm body
     && cellAccB sl R body && noCondB body && cellNoSlotB sl body && C2.all isLopnB
     && (!fuse || (fuseOKL (fuseRegs σ nm ++ cellNames R) (fuseLoPre (argBind σ nm) C2)

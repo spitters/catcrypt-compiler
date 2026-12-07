@@ -6,14 +6,16 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCall
-public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds
 
 /-!
 # The conclusion of `R3StatementFA TypedAns` at a module, from the shape of the module
 
-`NFProgCallTreeModuleAns.r3FA_typed` gives the relation of the call trees of a module at the
-separation contracts at an answer predicate, at the skip predicate `SkipAns TypedAns m`, from the
-relation of the front at that skip predicate. `NFCallTreeFrontModule.front_relTA` gives that
+`NFProgCallTreeModuleKinds.r3FA_typedK` gives the relation of the call trees of a module of
+linked kernels at the separation contracts at an answer predicate, at the skip predicate
+`SkipAns TypedAns m`, from the relation of the front at that skip predicate; its hypothesis on
+the signatures of the linked functions follows from `compileA`
+(`NFProgCallTreeModuleKinds.hparA_of_compileA`). `NFCallTreeFrontModule.front_relTA` gives that
 relation from the shape of the module, at every skip predicate whose leaves of the linked tree
 table at `repeat` are the answers of the table of `repeat` calls. The linked tree table answers a
 call of `repeat` without an event, since no linked name is `repeat` (`linkNameOk`), so every skip
@@ -97,9 +99,9 @@ theorem repeatCallsA_retsA_linkTreeTable_of_linkNameOk {m : HaxModule}
   exact .ret _
 
 /-- **The conclusion of `R3StatementFA TypedAns` at a module, from its shape, with calls without
-    an argument of type `int`.** The statement of `NFCallTreeGoodCall.r3FG_of_shape_int` with the
-    conclusion at the skip predicate `SkipAns TypedAns m` and the answer relation
-    `contractRACA TypedAns m`, and the events of the narrowed program within `EvOK`. -/
+    an argument of type `int`.** The conclusion is at the skip predicate
+    `SkipAns TypedAns m` and the answer relation `contractRACA TypedAns m`, with no hypothesis on the parameters and results of the linked
+    functions beyond those `compileA` checks. -/
 theorem r3FA_of_shape_int {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hc : compileA m σ fname = some (P, bytes))
     (hnd : (m.linked.map (·.name)).Nodup) (hk : ∀ l ∈ m.linked, LinkedKernel l)
@@ -123,26 +125,9 @@ theorem r3FA_of_shape_int {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
         h₃ ⟨f, as, rs, x⟩ = (montEnv (fieldEnv CallEnv.empty)).call f as rs x)
     (hhC : ∀ e₁ e₂, ChainRE e₁ e₂ → NFProgCallTreeChain.ExtEv e₁ → ChainRA e₁ e₂
       (leafHandler (tableOf (m.linkTable CatCrypt.Crypto.Hax.hax64WExit)) e₁) (h₃ e₂))
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
-    (hev : ∀ (T : CalleeTab), T.fns.Sublist (m.linked.filterMap LinkedFn.calleeData) →
-      ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-        (p : NFProg jasminDialect (nfCtx σ) [mapTy (catTy q.1)])
-        (q' : NFProg jasminDialect ((nfCtx σ).map NarrowWords.wideTy)
-          ([mapTy (catTy q.1)].map NarrowWords.wideTy)), haxToNF σ m = some q →
-      (extChain (linkedDecls m CatCrypt.Crypto.Hax.hax64WExit) _ q.1).run q.2
-        = some p → NarrowWords.narrowPrep p = some q' →
-      ∀ (tf : Nat) (V : Ctxt.Valuation (entryCtx (abiEntry σ))),
-        AllEv (EvOK T) (mfTree tf q' (NarrowWords.mapVal (ctMapValD (mapVal V)))))
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o →
-          NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -154,10 +139,11 @@ theorem r3FA_of_shape_int {m : HaxModule} {σ : AbiLayout} {fname : String} {P :
             (nfTree (moduleTreeTable m CatCrypt.Crypto.Hax.hax64WExit fuelC) fuel
               m.entry.erase env)
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) :=
-  NFProgCallTreeModuleAns.r3FA_typed hc hnd hk hn hpt hcf tE htE h₂ h₃ hh₂ hh₃ hinner hhC hpar
-    hword hin hev
+  NFProgCallTreeModuleKinds.r3FA_typedK hc hnd hk hn hpt hcf tE htE h₂ h₃ hh₂ hh₃ hinner hhC
+    (NFProgCallTreeModuleKinds.hparA_of_compileA hc hn hpt) hin
     (fun q hq => NFCallTreeFrontModule.front_relTA tE htE hspine hfs
-      (fun q p hq hp => NFCallTreeGoodCall.goodCallE hq hp (hint q p hq hp)) hgood _
+      (fun _ _ hq hp => NFCallTreeGoodCall.goodCallE hq hp)
+      hgood _
       (repeatCallsA_retsA_linkTreeTable_of_linkNameOk (haxToNF_eq_some hq).2.2.1 _) q hq)
     TypedAns
 

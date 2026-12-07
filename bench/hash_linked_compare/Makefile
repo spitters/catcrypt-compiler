@@ -1,17 +1,17 @@
-# The region-compiled template kernels SHA-512 compression, BLAKE2b compression and
-# Keccak-f[1600] (ELF objects in gen/, written by `lake exe linked-kernel-emit`) against
-# OpenSSL, HACL* and XKCP. README.md states the arms, the adapters and the method.
+# The region-compiled template kernels SHA-512 compression, SHA-256 compression, BLAKE2b
+# compression, Keccak-f[1600] and the ChaCha20 block (ELF objects in gen/, written by
+# `lake exe linked-kernel-emit`) against OpenSSL, HACL* and XKCP. README.md states the arms,
+# the adapters and the method.
 #
-# Run every target except `gen` through the heavy-run wrapper from the repository root:
-#   make -C bench/hash_linked_compare gen                                      # emit gen/*.o (Lean)
-#   bash scripts/heavy-run.sh make -C bench/hash_linked_compare                # build
-#   bash scripts/heavy-run.sh make -C bench/hash_linked_compare conform        # vectors + random batch
-#   bash scripts/heavy-run.sh make -C bench/hash_linked_compare run LABEL="..."  # conform, then timing runs
-#   bash scripts/heavy-run.sh make -C bench/hash_linked_compare disasm         # instruction census
-#   make -C bench/hash_linked_compare provenance                               # hashes and versions
-#
-# `gen` is not run under heavy-run.sh: scripts/run-exe-rows.sh routes each row through
-# heavy-run.sh itself.
+# Targets, from the repository root:
+#   make -C bench/hash_linked_compare gen              # emit gen/*.o (Lean)
+#   make -C bench/hash_linked_compare conform-sha256   # SHA-256 object alone, with libcrypto
+#   make -C bench/hash_linked_compare conform-chacha20 # ChaCha20 object alone, HACL*, libcrypto
+#   make -C bench/hash_linked_compare                  # build the harness (all objects, peers)
+#   make -C bench/hash_linked_compare conform          # vectors + random batch
+#   make -C bench/hash_linked_compare run LABEL="..."  # conform, then timing runs
+#   make -C bench/hash_linked_compare disasm           # instruction census
+#   make -C bench/hash_linked_compare provenance       # hashes and versions
 
 CC        ?= cc
 OBJDUMP   ?= objdump
@@ -44,8 +44,8 @@ HACL_CFLAGS := -I$(HACL_SRC) -I$(HACL_INC) -I$(HACL_INT) -I$(HACL_KRM) -I$(HACL_
 XKCP_DIR ?= $(abspath $(COMPILER)/../faest-ref-v3/sha3)
 XKCP_CFLAGS := -I$(XKCP_DIR)/opt64 -I$(XKCP_DIR)
 # XKCP KeccakP-1600 AVX2 and AVX-512 (CRYPTOGAMS assembly), from the XKCP submodule of
-# formosa-keccak in the development checkout's reference installs.
-XKCP_REPO ?= $(HOME)/Claude/SSProve-lean/bench/reference_install/formosa-mlkem/formosa-keccak/submodules/XKCP
+# a formosa-keccak checkout beside this repository.
+XKCP_REPO ?= $(abspath $(COMPILER)/../formosa-keccak/submodules/XKCP)
 XKCP_P1600 := $(XKCP_REPO)/lib/low/KeccakP-1600
 OPENSSL_LIBS ?= -lcrypto
 # HACL* 256-bit vector code: AVX2 and the feature flags libcrux's build.rs sets on x86-64.
@@ -58,10 +58,11 @@ HDR_DEFS = -DHARNESS_CC='"$(CC) = $(CC_VERSION)"' -DHARNESS_CFLAGS='"$(OPTFLAGS)
 MEASLIB_DIR := $(DEV)/bench/measurement_lib
 include $(MEASLIB_DIR)/Makefile.inc
 
-# Our objects: written by the rows sha512_compress, blake2b_compress, keccak_f1600 of the
-# executable below (repository paths bench/hash_linked_compare/gen/sha512_compress.o,
-# bench/hash_linked_compare/gen/blake2b_compress.o, bench/hash_linked_compare/gen/keccak_f1600.o).
-OURS := gen/sha512_compress.o gen/blake2b_compress.o gen/keccak_f1600.o
+# Our objects: written by the rows sha512_compress, sha256_compress, blake2b_compress,
+# keccak_f1600 and chacha20_block of the executable below (repository paths
+# bench/hash_linked_compare/gen/<row>.o).
+OURS := gen/sha512_compress.o gen/sha256_compress.o gen/blake2b_compress.o \
+  gen/keccak_f1600.o gen/chacha20_block.o
 
 EMIT_EXE    := linked-kernel-emit
 EMIT_MODULE := CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
@@ -69,11 +70,14 @@ EMIT_SRC    := $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/Linked
 EMIT_DEPS   := $(EMIT_SRC) \
   $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/Sha2Linked.lean \
   $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/Blake2Linked.lean \
-  $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/KeccakLinked.lean
+  $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/KeccakLinked.lean \
+  $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/Sha2LinkedData.lean \
+  $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/ChaCha.lean \
+  $(COMPILER)/CatCrypt/Crypto/SecureCompilation/HashTemplate/ChaChaLinkedData.lean
 
 BUILD := build
 
-.PHONY: all gen conform run disasm provenance clean
+.PHONY: all gen conform conform-sha256 conform-chacha20 run disasm provenance clean
 
 all: $(BUILD)/compare
 
@@ -83,7 +87,7 @@ $(BUILD):
 $(MEASLIB_OBJS):
 	$(MAKE) -C $(MEASLIB_DIR)
 
-# Writes gen/<row>.o for the three hash rows of $(EMIT_EXE) (root $(EMIT_MODULE)); each
+# Writes gen/<row>.o for the hash and ChaCha20 rows of $(EMIT_EXE) (root $(EMIT_MODULE)); each
 # row runs under its budget in bench/exe_budget.tsv and is recorded in
 # bench/exe_budget_runs.tsv.
 gen: $(EMIT_DEPS)
@@ -110,6 +114,8 @@ $(BUILD)/hacl_sha3_scalar.o: $(HACL_SRC)/Hacl_Hash_SHA3_Scalar.c | $(BUILD)
 	$(CC) $(OPTFLAGS) -w $(HACL_CFLAGS) -c $< -o $@
 $(BUILD)/hacl_sha3_simd256.o: $(HACL_SRC)/Hacl_Hash_SHA3_Simd256.c | $(BUILD)
 	$(CC) $(OPTFLAGS) $(SIMDFLAGS) -w $(HACL_CFLAGS) -c $< -o $@
+$(BUILD)/hacl_chacha20_block.o: refs_hacl_chacha20.c $(HACL_SRC)/Hacl_Chacha20.c | $(BUILD)
+	$(CC) $(OPTFLAGS) -w $(HACL_CFLAGS) -c $< -o $@
 $(BUILD)/lib_memzero0.o: $(HACL_SRC)/Lib_Memzero0.c | $(BUILD)
 	$(CC) $(OPTFLAGS) -w $(HACL_CFLAGS) -c $< -o $@
 $(BUILD)/xkcp_opt64.o: $(XKCP_DIR)/opt64/KeccakP-1600-opt64.c | $(BUILD)
@@ -124,11 +130,11 @@ $(BUILD)/tramp.o: tramp.c arms.h | $(BUILD)
 PEER_OBJS := $(BUILD)/refs.o $(BUILD)/refs_hacl_blake2b_simd256.o $(BUILD)/refs_hacl_vec256.o \
   $(BUILD)/hacl_sha2.o $(BUILD)/hacl_sha3.o $(BUILD)/hacl_sha3_scalar.o \
   $(BUILD)/hacl_sha3_simd256.o $(BUILD)/lib_memzero0.o $(BUILD)/xkcp_opt64.o \
-  $(BUILD)/xkcp_avx2.o $(BUILD)/xkcp_avx512.o
+  $(BUILD)/xkcp_avx2.o $(BUILD)/xkcp_avx512.o $(BUILD)/hacl_chacha20_block.o
 
 # Rust BLAKE2b peers (RustCrypto blake2 0.10.6, libcrux-blake2) as one static library, built
 # offline from the local cargo registry and the libcrux checkout, at opt-level 3 with LTO and
-# -C target-cpu=native. Run make under heavy-run (scripts/heavy-run.sh), which covers cargo.
+# -C target-cpu=native.
 RUST_REFS := $(BUILD)/rust/release/libhash_rust_refs.a
 $(RUST_REFS): rust_refs/Cargo.toml rust_refs/lib.rs | $(BUILD)
 	cd rust_refs && RUSTFLAGS="-C target-cpu=native" CARGO_TARGET_DIR=$(abspath $(BUILD))/rust \
@@ -139,7 +145,25 @@ $(BUILD)/compare: compare.c arms.h Makefile $(OURS) $(BUILD)/tramp.o $(PEER_OBJS
 	  $(PEER_OBJS) $(RUST_REFS) $(MEASLIB_OBJS) $(OPENSSL_LIBS) -lpthread -ldl -lm $(LDFLAGS) -o $@
 
 conform: $(BUILD)/compare
-	./$(BUILD)/compare conform $(NRAND) | tee results/conform.txt
+	./$(BUILD)/compare conform $(NRAND) > results/conform.txt; s=$$?; \
+	  cat results/conform.txt; exit $$s
+
+# Conformance of one narrow-width object, without the other objects and peers.
+$(BUILD)/sha256_conf: sha256_conf.c gen/sha256_compress.o | $(BUILD)
+	$(CC) $(OPTFLAGS) $(WARNFLAGS) sha256_conf.c gen/sha256_compress.o $(OPENSSL_LIBS) \
+	  $(LDFLAGS) -o $@
+$(BUILD)/chacha20_conf: chacha20_conf.c gen/chacha20_block.o $(BUILD)/hacl_chacha20_block.o \
+    | $(BUILD)
+	$(CC) $(OPTFLAGS) $(WARNFLAGS) chacha20_conf.c gen/chacha20_block.o \
+	  $(BUILD)/hacl_chacha20_block.o $(OPENSSL_LIBS) $(LDFLAGS) -o $@
+
+conform-sha256: $(BUILD)/sha256_conf
+	./$(BUILD)/sha256_conf $(NRAND) > results/conform_sha256.txt; s=$$?; \
+	  cat results/conform_sha256.txt; exit $$s
+
+conform-chacha20: $(BUILD)/chacha20_conf
+	./$(BUILD)/chacha20_conf $(NRAND) > results/conform_chacha20.txt; s=$$?; \
+	  cat results/conform_chacha20.txt; exit $$s
 
 # Conformance gates the timing: a failing arm stops the run.
 run: conform

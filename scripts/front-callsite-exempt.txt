@@ -12,3 +12,4 @@ CatCrypt/Crypto/SecureCompilation/Dialects/TranslateDialectRolledFor.lean
 CatCrypt/Crypto/SecureCompilation/VIR/RecursiveForLoopBlockFront.lean
 CatCrypt/Crypto/SecureCompilation/Dialects/RolledFront.lean
 CatCrypt/Crypto/SecureCompilation/Dialects/FrontRoutePlan.lean
+CatCrypt/Crypto/SecureCompilation/Dialects/FrontRoutePlanCarryRt.lean

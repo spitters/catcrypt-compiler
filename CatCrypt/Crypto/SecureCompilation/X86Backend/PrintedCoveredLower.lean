@@ -453,10 +453,10 @@ theorem covered_or_gap_aluImm {body : Lcmd} {opn d : String} {v : Nat}
   · exact Or.inr (.rsp _ _ _ (Or.inl (by simp [hR])))
   have hg := gpOk_of_isGpName hd hR
   by_cases hk : AluImmOk opn v
-  · rcases hk with ⟨hm, hv, hf⟩ | ⟨rfl, hf⟩ | ⟨hm, hv, h0⟩ | ⟨rfl, h0, hv⟩
+  · rcases hk with ⟨hm, hv, hf⟩ | ⟨rfl, hf⟩ | ⟨hm, hv, -⟩ | ⟨rfl, h0, hv⟩
     · exact Or.inl (Or.inl (.aluImm opn d v hm hg hv hf))
     · exact Or.inl (Or.inl (.cmpImm d v hg hf))
-    · exact Or.inl (Or.inl (.shiftImm opn d v hm hg hv h0))
+    · exact Or.inl (Or.inl (.shiftImm opn d v hm hg hv))
     · exact Or.inl (Or.inl (.sarImm d v hg h0 hv))
   · exact Or.inr (.aluImm d opn v ho hk)
 

@@ -25,8 +25,8 @@ schedule.
 
 * Known-answer checks (`#kat`) of VAESENC, VAESENCLAST, VAESKEYGENASSIST and VPCLMULQDQ
   against the recorded Sail outputs.
-* SHA256RNDS2 and SHA256MSG2 against `ShaNiEmit`; SHA256MSG1, which follows the Intel SDM,
-  against `sha256msg1_lane` after `VPALIGNR $4`, and a FIPS 180-4 schedule step.
+* SHA256RNDS2, SHA256MSG1 and SHA256MSG2 against `ShaNiEmit`, and a FIPS 180-4 schedule
+  step.
 * The VEX.256 operations against the per-half functions of `YmmOpCore`.
 -/
 
@@ -59,9 +59,7 @@ def xc : BitVec 128 := 0x428a2f9871374491b5c0fbcfe9b5dba5#128
 
 #kat sha256rnds2X xa xb xc == sha256rnds2_lane xb xa xc
 #kat sha256msg2X xa xb == sha256msg2_lane xa xb
--- `SHA256MSG1` reads `W4` from dword 0 of its second operand; `sha256msg1_lane` takes the
--- window `W1..W4` as its second operand.
-#kat sha256msg1X xa xb == sha256msg1_lane xa (palignr128W xb xa 4)
+#kat sha256msg1X xa xb == sha256msg1_lane xa xb
 
 /-! ## The SHA-256 message schedule -/
 

@@ -513,21 +513,21 @@ theorem cellRel_entryR {σ : AbiLayout} {ps : List (String × String)} {body : L
       | none => rfl
       | some _ => rw [h] at hr; cases hr
     simp [emptyArrs, entryV, frameC, hn]
-  · simp [emptyArrs, entryV, hr]
+  · simp [emptyArrs, entryV, entryArr_frameC, hr]
   · obtain ⟨j, a, hj, hk, he⟩ := cellArrsR_mem hp
     have hu := hunr j (List.getElem?_eq_some_iff.mp hj).1
     refine ⟨wordsFn sa (sa.regs a.reg) p.2, ?_, fun i hi => ?_⟩
     · have hl : (entryV σ (frameE body sa) sa (unren ps)).larr p.1
           = ⟨64, p.2, wordsFn sa (sa.regs a.reg) p.2⟩ := by
-        simp only [entryV, he, hu, abiEntryM, abiEntryM_lookup hj, hk]
+        simp only [entryV, he, hu, entryArr_argName, abiEntryM, abiEntryM_lookup hj, hk]
       unfold LstateM.getArr
-      show (if h : _ then _ else _) = _
+      change (if h : _ then _ else _) = _
       rw [hl]
       simp
     · have hc := cellIdx_memName hD hp hi
       simp only [emptyArrs, entryV, frameC, hc]
       have hb : baseR σ sa ps (renOf ps (argName j)) = sa.regs a.reg := by
-        show abiBase (abiReg σ) sa (unren ps (renOf ps (argName j))) = _
+        change abiBase (abiReg σ) sa (unren ps (renOf ps (argName j))) = _
         rw [hu, abiBase_argName hj]
       rw [he, hb, ImageAddrSim.frameVal_of_not_fa (by simp [faB, faParts?, memName, hasPrefix])]
       rfl
@@ -599,21 +599,21 @@ theorem subCells_entry {σ : AbiLayout} {ps : List (String × String)} {body : L
       | none => rfl
       | some _ => rw [h] at hr; cases hr
     simp [emptyArrs, entryV, frameC, hn]
-  · simp [emptyArrs, entryV, hr]
+  · simp [emptyArrs, entryV, entryArr_frameC, hr]
   · obtain ⟨j, a, hj, hk, he⟩ := cellArrsR_mem (hsub p hp)
     have hu := hunr j (List.getElem?_eq_some_iff.mp hj).1
     refine ⟨wordsFn sa (sa.regs a.reg) p.2, ?_, fun i hi => ?_⟩
     · have hl : (entryV σ (frameE body sa) sa (unren ps)).larr p.1
           = ⟨64, p.2, wordsFn sa (sa.regs a.reg) p.2⟩ := by
-        simp only [entryV, he, hu, abiEntryM, abiEntryM_lookup hj, hk]
+        simp only [entryV, he, hu, entryArr_argName, abiEntryM, abiEntryM_lookup hj, hk]
       unfold LstateM.getArr
-      show (if h : _ then _ else _) = _
+      change (if h : _ then _ else _) = _
       rw [hl]
       simp
     · have hc := cellIdx_memName hD hp hi
       simp only [emptyArrs, entryV, frameC, hc]
       have hb : baseR σ sa ps (renOf ps (argName j)) = sa.regs a.reg := by
-        show abiBase (abiReg σ) sa (unren ps (renOf ps (argName j))) = _
+        change abiBase (abiReg σ) sa (unren ps (renOf ps (argName j))) = _
         rw [hu, abiBase_argName hj]
       rw [he, hb, ImageAddrSim.frameVal_of_not_fa (by simp [faB, faParts?, memName, hasPrefix])]
       rfl

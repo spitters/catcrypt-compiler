@@ -458,7 +458,7 @@ theorem rspFree_of_armOk {P : X86Backend.LprogBytesDecode.Params} {x : LinstrR} 
       | shI m D k =>
           simp only [Arm.ok, Bool.and_eq_true] at hok
           simp [rspFreeB, operandNames, srcNames, AArm.instr, Arm.instr,
-            rspFreeNameB_gp hok.1.1.2]
+            rspFreeNameB_gp hok.1.2]
       | lea D B X sc =>
           simp only [Arm.ok, Bool.and_eq_true] at hok
           simp [rspFreeB, operandNames, srcNames, AArm.instr, Arm.instr,
@@ -812,7 +812,8 @@ theorem stackFreeB_imgInstr {slotArr : String → Option (String × Nat)} {body 
       · cases hri
     · obtain ⟨hi, -⟩ := baseReload?_spec hbr
       rw [h]
-      rcases hi with rfl | rfl <;> simpa [stackFreeB, operandNames, srcNames] using hf
+      rcases hi with rfl | rfl | ⟨rfl, -⟩ <;>
+        simpa [stackFreeB, operandNames, srcNames] using hf
   · simp only [accOkB, Bool.true_and] at hacc
     obtain ⟨⟨A, n⟩, hA⟩ := Option.isSome_iff_exists.mp hacc
     rw [imgInstr_stx slotArr body k hA]
@@ -978,7 +979,7 @@ theorem read_imgInstr {slotArr : String → Option (String × Nat)} {body : Lcmd
   · rw [h] at hr
     obtain ⟨hi, -⟩ := baseReload?_spec hbr
     left
-    rcases hi with rfl | rfl <;> simpa [rdWr, opNames] using hr
+    rcases hi with rfl | rfl | ⟨rfl, -⟩ <;> simpa [rdWr, opNames] using hr
   · rw [h] at hr
     left
     cases x <;> exact hr

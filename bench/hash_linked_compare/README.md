@@ -1,6 +1,6 @@
-# Region-compiled hash kernels against OpenSSL, HACL\* and XKCP
+# Region-compiled hash and ChaCha20 kernels against OpenSSL, HACL\* and XKCP
 
-This directory measures three ELF objects in `gen/` written by `lake exe linked-kernel-emit`
+This directory measures five ELF objects in `gen/` written by `lake exe linked-kernel-emit`
 (root `CatCrypt/Crypto/SecureCompilation/HashTemplate/LinkedKernelEmitMain.lean`). Each row
 evaluates `frameCompile`, the region back half `compileRegion` at the frame of the code, on a
 straight-line template under the layout of its linked function, and writes the bytes as an
@@ -9,14 +9,18 @@ object with one global symbol.
 | object | symbol | template | linked function (Lean) |
 |---|---|---|---|
 | `gen/sha512_compress.o` | `catcrypt_sha512_compress` | `sha2CompressBodyP sha512P` | `HashTemplate.Sha2Linked.sha512Kernel` |
+| `gen/sha256_compress.o` | `catcrypt_sha256_compress` | `sha2CompressBodyP sha256P` (32-bit words in 64-bit slots) | `HashTemplate.Sha256Linked.sha256Kernel` |
+| `gen/chacha20_block.o` | `catcrypt_chacha20_block` | `chachaBlockBody` (10 double rounds; 32-bit words in 64-bit slots) | `HashTemplate.ChaChaLinked.chachaKernel` |
 | `gen/blake2b_compress.o` | `catcrypt_blake2b_compress` | `blake2CompressBodyP blake2bP` (12 rounds) | `HashTemplate.Blake2Linked.blake2bKernel` |
 | `gen/keccak_f1600.o` | `catcrypt_keccak_f1600` | `KeccakLinked.keccakFLayoutBody` (24 rounds) | `HashTemplate.KeccakLinked.keccakFKernel` |
 
 The bytes are those of the linked functions: `frameCompile_spec` gives `compileRegion` at
 `redLayout σ F` (the kernel's layout at the frame `F` of its code) the same bytes. The
 meaning of each linked function is the template's reference (`sha2CompressRef`,
-`blake2CompressRef`, `Primitives.Keccak.keccakF`), proved in Lean; this directory adds
-test evidence and timings, not proof.
+`blake2CompressRef`, `Primitives.Keccak.keccakF`, `ChaCha20Block.chachaBlock`), proved in
+Lean; for the SHA-256 and ChaCha20 kernels it holds on arguments whose slots, the entry
+values of the output slots included, lie below `2 ^ 32`. This directory adds test evidence
+and timings, not proof.
 
 ## Arms
 
@@ -28,10 +32,14 @@ hashes of our objects.
 
 | kernel | arm | source | flags | verified | vectorised |
 |---|---|---|---|---|---|
-| all | ours | `gen/*.o`, linked as is and called directly under the System V convention; SHA-512 and BLAKE2b through the block wrappers `ours_sha512_block`, `ours_blake2b_block` of `tramp.c` | objects as emitted; wrappers `OPTFLAGS` | yes: compiler output whose meaning is the reference, proved in Lean | no |
+| all | ours | `gen/*.o`, linked as is and called directly under the System V convention; SHA-512, SHA-256, BLAKE2b and ChaCha20 through the wrappers `ours_sha512_block`, `ours_sha256_block`, `ours_blake2b_block`, `ours_chacha20_block` of `tramp.c` | objects as emitted; wrappers `OPTFLAGS` | yes: compiler output whose meaning is the reference, proved in Lean | no |
 | SHA-512 compression | openssl | `SHA512_Transform`, system libcrypto (OpenSSL 3.0.13), x86_64 assembly with run-time CPU dispatch | prebuilt | no | message schedule in the AVX and AVX2 paths |
 | SHA-512 compression | hacl | `Hacl_Hash_SHA2_sha512_update_nblocks` (one block), HACL\* C from libcrux `sys/hacl/c` | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
 | SHA-512 compression, 4 lanes | hacl_vec256 | static `sha512_update4` of `Hacl_SHA2_Vec256.c` (included by `refs_hacl_vec256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, four independent lanes |
+| SHA-256 compression | openssl | `SHA256_Transform`, system libcrypto, run-time CPU dispatch | prebuilt | no | depends on the path libcrypto selects (SHA extensions, AVX or scalar) |
+| SHA-256 compression | hacl | `Hacl_Hash_SHA2_sha256_update_nblocks` (one block), HACL\* C from libcrux `sys/hacl/c` | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
+| ChaCha20 block | hacl | static `chacha20_core` of `Hacl_Chacha20.c` (included by `refs_hacl_chacha20.c`, object `hacl_chacha20_block.o`) | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
+| ChaCha20, stream cipher (not like for like) | openssl_evp_stream | `EVP_chacha20` encrypting 64 bytes on one running context; OpenSSL exports no block function through `evp.h`, so this arm includes the EVP layer and the XOR with the input | prebuilt | no | run-time CPU dispatch |
 | BLAKE2b compression | hacl | static `update_block` of `Hacl_Hash_Blake2b.c` (included by `refs.c`) | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
 | BLAKE2b compression | hacl_simd256 | static `update_block` of `Hacl_Hash_Blake2b_Simd256.c` (included by `refs_hacl_blake2b_simd256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, one state as four rows of four words |
 | BLAKE2b compression | rustcrypto | `Blake2bVarCore::update_blocks` of RustCrypto `blake2` 0.10.6 on one block, on its own state (`rust_refs/lib.rs`); conformance on whole BLAKE2b-512 digests against OpenSSL | rustc opt-level 3, LTO, `-C target-cpu=native` | no | no (portable Rust) |
@@ -43,10 +51,15 @@ hashes of our objects.
 | Keccak-f[1600], 4 states | hacl_simd256_absorb | `Hacl_Hash_SHA3_Simd256_shake128_absorb_nblocks` over one 168-byte block of zeros per state (`Hacl_Hash_SHA3_Simd256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, four states |
 
 Interface: every arm is timed one block (one permutation) per call, in chained calls. The
-SHA-512 and BLAKE2b arms all take the 128-byte block and load its message words inside the
-call: the peers in their compression functions, ours in the block wrappers, which load the 16
-words into the kernel's input array (with a byte swap for SHA-512, as a copy for BLAKE2b on
-little-endian x86-64) and then call the kernel. The Keccak-f arms take the 25-lane state. The
+SHA-512, SHA-256 and BLAKE2b arms all take the message block and load its message words
+inside the call: the peers in their compression functions, ours in the block wrappers, which
+load the 16 words into the kernel's input array (with a byte swap for SHA-512 and SHA-256,
+SHA-256 widening each 32-bit word into a 64-bit slot; as a copy for BLAKE2b on little-endian
+x86-64) and then call the kernel. The ChaCha20 block arms `ours` and `hacl` take 16 32-bit
+state words and give 16 32-bit output words. For the SHA-256 and ChaCha20 kernels, whose
+arrays are 64-bit slots, the wrappers (`ours_sha256_block`, `ours_chacha20_block`) also widen
+the state words into the slots and read the low halves of the result on every call. The
+Keccak-f arms take the 25-lane state. The
 4-lane rows (`sha512_compress_x4`, `keccak_f1600_x4`) process four independent states per
 call and report cycles per call divided by 4, that is per block per lane and per state; ours
 has no 4-lane arm, so these rows give the throughput of HACL\*'s multi-buffer code and are not
@@ -61,10 +74,14 @@ no block compression; OpenSSL exports no single-block BLAKE2b or Keccak-f entry 
 
 ## Adapters
 
-Calling conventions (from the layouts `sha512Abi`, `blake2bKAbi`, `keccakFAbi`):
+Calling conventions (from the layouts `sha512Abi`, `sha256Abi`, `blake2bKAbi`, `keccakFAbi`,
+`chachaKAbi`):
 
 * SHA-512: `h[8]` out at `%rdi`, `hm[24]` in at `%rsi` (chaining words, then the 16 message
   words as big-endian loads of the block).
+* SHA-256: as SHA-512, each 32-bit word in a 64-bit slot with zero high bits.
+* ChaCha20 block: the state `s[16]` in at `%rdi`, the output `o[16]` out at `%rsi` (the
+  reverse of the SHA-2 order), 64-bit slots with zero high bits.
 * BLAKE2b: `h[8]` out at `%rdi`, `f0` at `%rsi`, `t1` at `%rdx`, `t0` at `%rcx`, `hm[24]` at
   `%r8` (message words little-endian); the second flag word is 0.
 * Keccak-f[1600]: `dst[25]` out at `%rdi`, `src[25]` in at `%rsi`, lane `(x, y)` at `5y + x`.
@@ -80,9 +97,11 @@ above, whose contracts (`*KernelAbi_meets`, `*KernelAbi_linked`) state the clobb
 `abiClob sha512Clob`, `abiClob blake2bKClob`, `abiClob keccakFClob`, which contain no
 callee-saved register (`*KernelAbi_clob`). The construction is
 `TemplateKernelData.abiKernel` (`HashTemplate/TemplateKernelAbi.lean`); the restoration is the
-callee-saved clause of `regionBack_correct`. The register saves and restores are part of the
-kernel's code, and so of every "ours" figure. Each of the three bodies writes all six
-callee-saved registers, so each object saves all six: six `mov` stores into its frame after
+callee-saved clause of `regionBack_correct`. The narrow-width kernels have the same form as
+`Sha256Linked.sha256KernelAbi` and `ChaChaLinked.chachaKernelAbi`. The register saves and
+restores are part of the kernel's code, and so of every "ours" figure. Each of the SHA-512,
+BLAKE2b and Keccak-f bodies writes all six callee-saved registers, so each of these objects
+saves all six: six `mov` stores into its frame after
 `leaq -F(%rsp), %rsp` and six loads before `leaq F(%rsp), %rsp; ret`, at the frames of 288
 (SHA-512), 336 (BLAKE2b) and 272 (Keccak-f) bytes; the code has no `push`, `pop`, `call` or
 branch. The conformance run checks the registers at run time (item 3 below). The block
@@ -95,6 +114,15 @@ a resident state in the timing. HACL\*'s 4-lane states are arrays of 256-bit vec
 word (or lane) `i` of lane (or state) `j` is 64-bit word `4i + j`.
 
 ## Conformance (`make conform`)
+
+The SHA-256 and ChaCha20 objects also have targets of their own, which link no other object
+or peer harness: `make conform-sha256` (`sha256_conf.c`: FIPS 180-4 vectors and OpenSSL
+digests of random messages, random compressions against a textbook C compression, the slot
+checks) and `make conform-chacha20` (`chacha20_conf.c`: the vector of RFC 8439 2.3.2 by
+ours, HACL\* and OpenSSL, random states against HACL\*, random key, counter and nonce
+against OpenSSL, the slot checks). `make conform` additionally checks both kernels against
+their peers: SHA-256("abc") and the RFC 8439 2.3.2 block by every arm, `NRAND` random
+inputs, the high halves of the output slots, and the callee-saved registers.
 
 1. Official vectors computed by every arm on its own (ours through the block wrappers that
    the timing calls; a 4-lane arm with the vector in all four lanes, the lanes checked
@@ -121,8 +149,10 @@ TSC cycles per call (`SSProve-lean/bench/measurement_lib/tscbench.h`, CPUID/RDTS
 alternates two input arrays, each call writing its output into the chaining words (or the
 lanes) of the other, so every call depends on the previous one. The peers' state stays
 resident; ours reads 8 chaining words and the 128-byte block (SHA-512, BLAKE2b) or 25 lanes
-(Keccak-f) and writes 8 or 25 output words per call. The 4-lane rows divide by 4 as stated
-under Arms. TSC cycles are reference-clock cycles, not core cycles.
+(Keccak-f) and writes 8 or 25 output words per call. The SHA-256 arms, ours included, update
+32-bit chaining words on the 64-byte block. The ChaCha20 block arms feed each call's 16 output words to the next
+call as its state; the `openssl_evp_stream` arm instead encrypts the previous 64-byte output
+on one running context. The 4-lane rows divide by 4 as stated under Arms. TSC cycles are reference-clock cycles, not core cycles.
 
 ## Ratios
 
@@ -131,7 +161,37 @@ ours/peer of the median of the three per-run medians.
 
 ## Results
 
-Run of 2026-11-07, AMD Ryzen 7 PRO 7840U (Zen 4), one pinned core, three runs, each a
+### Run of 2026-12-06
+
+AMD Ryzen 7 PRO 7840U (Zen 4), one pinned core, three runs, each a separate process, after
+`make conform` passed. The objects are those written by `linked-kernel-emit` on 2026-12-05.
+TSC cycles per call, median of the three per-run medians:
+
+| kernel | ours | peer | peer cyc | ours / peer |
+|---|---|---|---|---|
+| SHA-512 compression | 585.8 | OpenSSL 3.0.13 `SHA512_Transform` | 414.3 | 1.41 |
+| SHA-512 compression | 585.8 | HACL\* `sha512_update_nblocks` | 622.4 | 0.94 |
+| SHA-256 compression | 891.3 | OpenSSL 3.0.13 `SHA256_Transform` | 98.7 | 9.03 |
+| SHA-256 compression | 891.3 | HACL\* `sha256_update_nblocks` | 500.9 | 1.78 |
+| BLAKE2b compression | 356.3 | HACL\* `update_block` | 364.3 | 0.98 |
+| BLAKE2b compression | 356.3 | HACL\* Simd256 `update_block` | 388.6 | 0.92 |
+| BLAKE2b compression | 356.3 | RustCrypto `blake2` 0.10.6 | 375.8 | 0.95 |
+| Keccak-f[1600] | 1103.3 | XKCP opt64 | 684.6 | 1.61 |
+| Keccak-f[1600] | 1103.3 | XKCP AVX2 | 687.5 | 1.60 |
+| Keccak-f[1600] | 1103.3 | XKCP AVX-512 | 761.8 | 1.45 |
+| Keccak-f[1600] | 1103.3 | HACL\* `state_permute` | 1891.4 | 0.58 |
+| ChaCha20 block | 671.5 | HACL\* `chacha20_core` | 540.7 | 1.24 |
+| ChaCha20 block | 671.5 | OpenSSL 3.0.13 `EVP_chacha20` | 286.3 | 2.35 |
+
+The OpenSSL SHA-256 arm takes the path libcrypto selects for the processor at run time. The
+OpenSSL ChaCha20 arm is a stream encryption of 64 bytes and is not like for like. The SHA-256
+and ChaCha20 arms of ours include the wrappers that widen the 32-bit words to 64-bit slots and
+back. The SHA-256 and ChaCha20 objects have `.text` sections of 21145 and 16946 bytes, of 5636
+and 3617 instructions, without branches or calls.
+
+### Run of 2026-11-07
+
+AMD Ryzen 7 PRO 7840U (Zen 4), one pinned core, three runs, each a
 separate process, after `make conform` passed (the four official vectors, the callee-saved
 register check, and 10000 random inputs per kernel, ours equal to every peer; the Rust peers
 on whole BLAKE2b-512 digests). The objects are those written by `linked-kernel-emit` on

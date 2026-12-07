@@ -166,9 +166,9 @@ theorem haxc_gate_proved_all_perState (s : _root_.Hax.FnSecrecy) (m : HaxModule)
   obtain ⟨prog', hd', hv⟩ := haxc_correct_auto m σ fname P bytes hc sa hpre v hsrc' hnd hk
   rw [hd] at hd'
   cases hd'
-  rcases hv with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, h, -⟩
+  rcases hv with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, ⟨sa', hh', hR', -⟩, -⟩
   · exact ⟨sa', hh, hR⟩
-  · exact h
+  · exact ⟨sa', hh', hR'⟩
 
 /-- **Robust compilation for the hax compiler with termination per entry state.** It is
     `haxc_rc_proved_all` with the uniform run hypothesis replaced by the run hypothesis of

@@ -27,7 +27,9 @@ array. The array of an access is read off the last reload `MOVQ b, q` (or `MOV:6
 the base register `b` from the frame slot `q` in front of it (`reloadOf`), past moves into
 names other than `b` and the array slots and past instructions writing neither `b` nor an
 array slot, following copies between general-purpose names back to their reload, with
-`slotArr q` the array whose pointer `q` holds. Every other instruction is kept, at the
+`slotArr q` the array whose pointer `q` holds. The pointer load `LEA:64 b, q` of a
+frame-array name `q` that is the slot of an array (`faLoad?`) is a reload of `q` into `b`,
+and its image is the cast of the reload of a base. Every other instruction is kept, at the
 tag of the address machine (`tagAt`: the one-bit tag for a carry constant, the register tag
 otherwise), with the widening multiply read at its width (`normA`). The image has the
 length and the program counters of the body without its final return.
@@ -43,6 +45,8 @@ by moves (`slotMov?`) none of which writes `R`, so `R` still holds its entry val
 
 * `slotOfReg`, `reloadOf`, `accArr`, `imgInstr`, `virtImg`: the array of an access and the
   image.
+* `faLoad?`, `reloadOf_succ_faLoad`, `accArr_faLoad`, `imgInstr_faLoad`: the pointer load of
+  a frame array as a reload, and its image.
 * `keepsB`, `idxKeepB`, `lastDefBelow`, `cidxStart`, `idxKeepRunB`: the load of the index
   register of an indexed store through a cell, found as the last earlier instruction that
   writes the register, and the instructions between it and the address computation.
@@ -82,13 +86,83 @@ def dstHitB (slotArr : String → Option (String × Nat)) (b : String) (x : LOpe
   | .arrIdx q i _ => q == b || i == b || (slotArr q).isSome || (slotArr i).isSome
   | _ => false
 
-/-- The frame slot whose word the register `b` holds before instruction `k` of `body`,
+/-- The pointer load of a frame array: the address load `LEA:64 d, q` of a frame-array name
+    `q` (`faB`) that is the slot of an array in `slotArr`, as `(d, q)`. -/
+def faLoad? (slotArr : String → Option (String × Nat)) : LinstrR → Option (String × String)
+  | .Lopn [.reg d] o [.reg q] =>
+      if o = "LEA:64" ∧ faB q = true ∧ (slotArr q).isSome = true then some (d, q) else none
+  | _ => none
+
+/-- The instructions that `faLoad?` reads are the address loads of the frame-array names that
+    are array slots. -/
+theorem faLoad?_eq_some {slotArr : String → Option (String × Nat)} {i : LinstrR}
+    {d q : String} :
+    faLoad? slotArr i = some (d, q) ↔
+      i = .Lopn [.reg d] "LEA:64" [.reg q] ∧ faB q = true ∧ (slotArr q).isSome = true := by
+  unfold faLoad?
+  grind
+
+/-- At a slot map without frame-array slots no instruction is a pointer load of a frame
+    array. -/
+theorem faLoad?_of_slots_not_fa {slotArr : String → Option (String × Nat)}
+    (h : ∀ q A n, slotArr q = some (A, n) → faB q = false) (i : LinstrR) :
+    faLoad? slotArr i = none := by
+  cases hl : faLoad? slotArr i with
+  | none => rfl
+  | some p => grind [faLoad?_eq_some, Option.isSome_iff_exists]
+
+/-- The pointer load of a frame array is its own normal form on the address machine. -/
+theorem normA_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) : normA i = i := by
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  rw [normA_of_caret_free (by decide)]
+  simp
+
+/-- The pointer load of a frame array is no move between names. -/
+theorem slotMov?_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) : slotMov? i = none := by
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  simp [slotMov?]
+
+/-- A move between names is no pointer load of a frame array. -/
+theorem faLoad?_of_slotMov {slotArr : String → Option (String × Nat)} {i : LinstrR}
+    {p : String × String} (h : slotMov? i = some p) : faLoad? slotArr i = none := by
+  cases hl : faLoad? slotArr i with
+  | none => rfl
+  | some p' => grind [slotMov?_faLoad]
+
+/-- The frame-array name whose address the instruction loads into `b` (`faLoad?`). -/
+def faLoadInto? (slotArr : String → Option (String × Nat)) (b : String) (i : LinstrR) :
+    Option String :=
+  (faLoad? slotArr i).bind fun p => if p.1 = b then some p.2 else none
+
+/-- An instruction that is no pointer load of a frame array loads none into a name. -/
+theorem faLoadInto?_of_none {slotArr : String → Option (String × Nat)} {b : String}
+    {i : LinstrR} (h : faLoad? slotArr i = none) : faLoadInto? slotArr b i = none := by
+  simp [faLoadInto?, h]
+
+/-- An instruction loads `q` into `b` exactly if it is the pointer load of `q` into `b`. -/
+theorem faLoadInto?_eq_some {slotArr : String → Option (String × Nat)} {b q : String}
+    {i : LinstrR} : faLoadInto? slotArr b i = some q ↔ faLoad? slotArr i = some (b, q) := by
+  unfold faLoadInto?
+  grind [Option.bind_eq_some_iff]
+
+/-- The load of a frame array into a name reads the slot map only through which names are
+    slots. -/
+theorem faLoadInto?_congr {slotArr slotArr' : String → Option (String × Nat)}
+    (h : ∀ q, (slotArr q).isSome = (slotArr' q).isSome) (b : String) (i : LinstrR) :
+    faLoadInto? slotArr b i = faLoadInto? slotArr' b i := by
+  unfold faLoadInto? faLoad?
+  simp only [h]
+
+/-- The frame name whose value the register `b` holds before instruction `k` of `body`,
     scanning back from instruction `k - 1`: past a move (`slotMov?`) into a name other than
     `b` and the array slots, and past any other `Lopn` none of whose destinations is `b` or
     an array slot; at a move of `q` into `b`, the slot `q`, or, for a general-purpose `q`
-    that is not an array slot, the frame slot whose word `q` holds before that move. The
-    result is `none` when the scan meets an `Lopn` writing `b` or an array slot, a move into
-    an array slot, an instruction other than an `Lopn`, or the start of the body. -/
+    that is not an array slot, the frame slot whose word `q` holds before that move; at the
+    pointer load of a frame array `q` into `b` (`faLoad?`), the frame-array name `q`. The
+    result is `none` when the scan meets another `Lopn` writing `b` or an array slot, a move
+    into an array slot, an instruction other than an `Lopn`, or the start of the body. -/
 def reloadOf (slotArr : String → Option (String × Nat)) (body : Lcmd) : Nat → String →
     Option String
   | 0, _ => none
@@ -103,7 +177,8 @@ def reloadOf (slotArr : String → Option (String × Nat)) (body : Lcmd) : Nat �
           | none =>
               match j.li_i with
               | .Lopn ds _ _ =>
-                  if ds.any (dstHitB slotArr b) then none else reloadOf slotArr body k b
+                  if ds.any (dstHitB slotArr b) then faLoadInto? slotArr b j.li_i
+                  else reloadOf slotArr body k b
               | _ => none
       | none => none
 
@@ -124,7 +199,8 @@ theorem reloadOf_succ_lopn {slotArr : String → Option (String × Nat)} {body :
     {ds : List LOperand} {o : String} {ss : List LOperand} (hx : j.li_i = .Lopn ds o ss)
     (b : String) :
     reloadOf slotArr body (k + 1) b =
-      if ds.any (dstHitB slotArr b) then none else reloadOf slotArr body k b := by
+      if ds.any (dstHitB slotArr b) then faLoadInto? slotArr b j.li_i
+      else reloadOf slotArr body k b := by
   rw [hx] at hm
   simp only [reloadOf, hb, hx, hm]
 
@@ -136,24 +212,40 @@ theorem reloadOf_succ_other {slotArr : String → Option (String × Nat)} {body 
   | Lopn ds o ss => exact absurd hj (hx ds o ss)
   | _ => rw [hj] at hm; simp only [reloadOf, hb, hj, hm]
 
-/-- The scan of `reloadOf` past a non-move `Lopn` writing neither `b` nor an array slot. -/
+/-- **The pointer load of a frame array is the reload of its name**: after `LEA:64 d, q` the
+    scan of `d` is `q`. -/
+theorem reloadOf_succ_faLoad {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
+    {j : Linstr} {d q : String} (hb : body[k]? = some j)
+    (hl : faLoad? slotArr j.li_i = some (d, q)) :
+    reloadOf slotArr body (k + 1) d = some q := by
+  rw [reloadOf_succ_lopn hb (slotMov?_faLoad hl) (faLoad?_eq_some.1 hl).1]
+  simp [dstHitB, faLoadInto?, hl]
+
+/-- The scan of `reloadOf` past a non-move `Lopn` that loads no frame array into `b`, writing
+    neither `b` nor an array slot. -/
 theorem reloadOf_succ_none_eq {slotArr : String → Option (String × Nat)} {body : Lcmd}
     {k : Nat} {j : Linstr} (hb : body[k]? = some j) (hm : slotMov? j.li_i = none) (b : String)
-    {q : String} (h : reloadOf slotArr body (k + 1) b = some q) :
+    {q : String} (h : reloadOf slotArr body (k + 1) b = some q)
+    (hl : faLoadInto? slotArr b j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     ∃ ds o ss, j.li_i = .Lopn ds o ss ∧ ds.any (dstHitB slotArr b) = false
       ∧ reloadOf slotArr body k b = some q := by
   cases hx : j.li_i with
   | Lopn ds o ss =>
-      rw [reloadOf_succ_lopn hb hm hx] at h
+      rw [reloadOf_succ_lopn hb hm hx, hl] at h
       split_ifs at h with hd
       exact ⟨ds, o, ss, rfl, Bool.eq_false_iff.mpr hd, h⟩
   | _ => rw [reloadOf_succ_other hb hm (by intro ds o ss he; rw [hx] at he; cases he)] at h; cases h
 
-/-- The instruction that `reloadOf` finds: a move of `q` into a name before instruction
-    `k`. -/
+/-- The instruction that `reloadOf` finds: a move of `q` into a name, or the pointer load of
+    the frame array `q` (`faLoad?`), before instruction `k`. -/
 theorem reloadOf_spec {slotArr : String → Option (String × Nat)} {body : Lcmd} :
     ∀ {k : Nat} {b q : String}, reloadOf slotArr body k b = some q →
-      ∃ j i b', j < k ∧ body[j]? = some i ∧ slotMov? i.li_i = some (b', q)
+      ∃ j i b', j < k ∧ body[j]? = some i
+        ∧ (slotMov? i.li_i = some (b', q) ∨ faLoad? slotArr i.li_i = some (b', q))
   | 0, _, _, h => by cases h
   | k + 1, b, q, h => by
       cases hb : body[k]? with
@@ -161,9 +253,16 @@ theorem reloadOf_spec {slotArr : String → Option (String × Nat)} {body : Lcmd
       | some i =>
           cases hm : slotMov? i.li_i with
           | none =>
-              obtain ⟨-, -, -, -, -, h'⟩ := reloadOf_succ_none_eq hb hm b h
-              obtain ⟨j, i', b', hj, hi', hm'⟩ := reloadOf_spec h'
-              exact ⟨j, i', b', Nat.lt_succ_of_lt hj, hi', hm'⟩
+              cases hl : faLoadInto? slotArr b i.li_i with
+              | none =>
+                  obtain ⟨-, -, -, -, -, h'⟩ := reloadOf_succ_none_eq hb hm b h
+                  obtain ⟨j, i', b', hj, hi', hm'⟩ := reloadOf_spec h'
+                  exact ⟨j, i', b', Nat.lt_succ_of_lt hj, hi', hm'⟩
+              | some q' =>
+                  have hlea := faLoadInto?_eq_some.1 hl
+                  rw [reloadOf_succ_faLoad hb hlea] at h
+                  cases h
+                  exact ⟨k, i, b, Nat.lt_succ_self k, hb, Or.inr hlea⟩
           | some p =>
               obtain ⟨d, q'⟩ := p
               rw [reloadOf_succ_some hb hm] at h
@@ -171,7 +270,7 @@ theorem reloadOf_spec {slotArr : String → Option (String × Nat)} {body : Lcmd
               · obtain ⟨j, i', b', hj, hi', hm'⟩ := reloadOf_spec h
                 exact ⟨j, i', b', Nat.lt_succ_of_lt hj, hi', hm'⟩
               · cases h
-                exact ⟨k, i, d, Nat.lt_succ_self k, hb, hm⟩
+                exact ⟨k, i, d, Nat.lt_succ_self k, hb, Or.inl hm⟩
               · obtain ⟨j, i', b', hj, hi', hm'⟩ := reloadOf_spec h
                 exact ⟨j, i', b', Nat.lt_succ_of_lt hj, hi', hm'⟩
 
@@ -190,7 +289,8 @@ def reloadOfA (slotArr : String → Option (String × Nat)) (body : Array Linstr
           | none =>
               match j.li_i with
               | .Lopn ds _ _ =>
-                  if ds.any (dstHitB slotArr b) then none else reloadOfA slotArr body k b
+                  if ds.any (dstHitB slotArr b) then faLoadInto? slotArr b j.li_i
+                  else reloadOfA slotArr body k b
               | _ => none
       | none => none
 
@@ -212,7 +312,7 @@ def reloadOfImpl (slotArr : String → Option (String × Nat)) (body : Lcmd) (k 
   exact (reloadOfA_toArray slotArr body k b).symm
 
 /-- The array, with its length, whose pointer the register `b` holds at instruction `k` of
-    `body`: the array of the slot `q` from which `b` was last reloaded (`reloadOf`). -/
+    `body`: the array of the name `q` from which `b` was last reloaded (`reloadOf`). -/
 def accArr (slotArr : String → Option (String × Nat)) (body : Lcmd) (k : Nat) (b : String) :
     Option (String × Nat) :=
   (reloadOf slotArr body k b).bind slotArr
@@ -226,6 +326,13 @@ def accArrA (slotArr : String → Option (String × Nat)) (body : Array Linstr) 
 theorem accArrA_toArray (slotArr : String → Option (String × Nat)) (body : Lcmd) (k : Nat)
     (b : String) : accArrA slotArr body.toArray k b = accArr slotArr body k b := by
   simp only [accArrA, accArr, reloadOfA_toArray]
+
+/-- **After the pointer load of a frame array the register holds the pointer of its array.** -/
+theorem accArr_faLoad {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
+    {j : Linstr} {d q : String} (hb : body[k]? = some j)
+    (hl : faLoad? slotArr j.li_i = some (d, q)) :
+    accArr slotArr body (k + 1) d = slotArr q := by
+  simp [accArr, reloadOf_succ_faLoad hb hl]
 
 /-- The instruction at position `k` of `body` is a stored carry constant: a 64-bit immediate
     move `MOV:64 d, #n` with `n < 2` into a name `d` that is neither a cell name nor a
@@ -497,15 +604,24 @@ def leaFirst (b : String) : List Linstr → Bool
     width guard on `q` that the address computation reads. The image reads an indexed access
     through `b` as an access of the array of `q`, which reads no word of `b`; the passes after
     the allocation may place such accesses and other instructions between the reload and the
-    address computation. -/
+    address computation. The pointer load `LEA:64 b, q` of a frame array (`faLoad?`) is a
+    reload of a base at every position, as `(b, q)`: the name `q` holds the address in the
+    image. -/
 def baseReload? (slotArr : String → Option (String × Nat)) (body : Lcmd) (k : Nat) :
     LinstrR → Option (String × String)
   | .Lopn [.reg b] o [.reg q] =>
       if (o = "MOVQ" ∨ o = "MOV:64") ∧ (slotArr q).isSome = true ∧
           ((body[k + 2]?).any (fun l => leaBaseUseB b l.li_i)
             || leaFirst b (body.drop (k + 1))) = true
-      then some (b, q) else none
+      then some (b, q) else faLoad? slotArr (.Lopn [.reg b] o [.reg q])
   | _ => none
+
+/-- The pointer load of a frame array is a reload of a base at every position. -/
+theorem baseReload?_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR}
+    {d q : String} (h : faLoad? slotArr i = some (d, q)) (body : Lcmd) (k : Nat) :
+    baseReload? slotArr body k i = some (d, q) := by
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  simp [baseReload?, h]
 
 /-- Off the shape of a move between names the instruction is no reload of a base. -/
 theorem baseReload?_of_ne (slotArr : String → Option (String × Nat)) (body : Lcmd) (k : Nat)
@@ -513,13 +629,15 @@ theorem baseReload?_of_ne (slotArr : String → Option (String × Nat)) (body : 
     baseReload? slotArr body k i = none := by
   grind only [= baseReload?.eq_def]
 
-/-- A reload of a base is a move from a name that holds an array pointer. -/
+/-- A reload of a base is a move from a name that holds an array pointer or the address load
+    of such a frame-array name. -/
 theorem baseReload?_spec {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
     {i : LinstrR} {b q : String} (h : baseReload? slotArr body k i = some (b, q)) :
-    (i = .Lopn [.reg b] "MOVQ" [.reg q] ∨ i = .Lopn [.reg b] "MOV:64" [.reg q])
+    (i = .Lopn [.reg b] "MOVQ" [.reg q] ∨ i = .Lopn [.reg b] "MOV:64" [.reg q]
+        ∨ i = .Lopn [.reg b] "LEA:64" [.reg q] ∧ faB q = true)
       ∧ (slotArr q).isSome = true := by
   unfold baseReload? at h
-  grind
+  grind [faLoad?_eq_some]
 
 /-- A move from a name that holds no array pointer is no reload of a base. -/
 theorem baseReload?_of_slot_none (slotArr : String → Option (String × Nat)) (body : Lcmd)
@@ -540,7 +658,8 @@ theorem baseReload?_of_slot_none (slotArr : String → Option (String × Nat)) (
     array `A` of length `n` is `cellStoreImg`, the name-keyed store at the shape `(64, n)`
     at a frame slot and the constant-index store at a literal; an array zeroing or a
     constant-index store through the pointer of an array is its image by `arrImmImg`; the
-    reload of the base of an address computation (`baseReload?`) is the cast
+    reload of the base of an address computation and the pointer load of a frame array
+    (`baseReload?`) are the cast
     `CASTW_64_64 b, q` at the tag `.reg (some 64)`, which reads the word of `q` as a word of
     width `64`, so the address computation has no width guard on a name that only the image
     holds; every other instruction is `normA` of it at the tag
@@ -581,7 +700,19 @@ theorem imgInstr_baseReload (slotArr : String → Option (String × Nat)) {body 
     (h3 : arrImmImg slotArr body k i = none) :
     imgInstr slotArr body k i = (.Lopn [.reg b] "CASTW_64_64" [.reg q], .reg (some 64)) := by
   obtain ⟨hi, -⟩ := baseReload?_spec h
-  rcases hi with rfl | rfl <;> simp only [imgInstr, h1, h2, h3, h]
+  rcases hi with rfl | rfl | ⟨rfl, -⟩ <;> simp only [imgInstr, h1, h2, h3, h]
+
+/-- **The image of the pointer load of a frame array** `LEA:64 d, q` is the cast
+    `CASTW_64_64 d, q` of the name `q`, which holds the address in the image. -/
+theorem imgInstr_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) (body : Lcmd) (k : Nat) :
+    imgInstr slotArr body k i = (.Lopn [.reg d] "CASTW_64_64" [.reg q], .reg (some 64)) := by
+  have hx := (faLoad?_eq_some.1 h).1
+  refine imgInstr_baseReload slotArr (baseReload?_faLoad h body k) ?_ ?_ ?_
+  · exact bitStore?_of_ne (by simp [hx])
+  · exact cellIdxStore?_of_ne slotArr (by simp [hx])
+  · rw [hx]
+    exact arrImmImg_of_ne_of_caret_free slotArr body k (by decide) (by decide)
 
 /-- The image of a stored carry constant `MOV:64 d, #n` is the one-bit move `MOV d, #n`. -/
 theorem imgInstr_bitStore (slotArr : String → Option (String × Nat)) {body : Lcmd} {k : Nat}

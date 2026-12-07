@@ -1696,7 +1696,7 @@ theorem Arm.caret_free_of_ok {P : Params} {Q : List (String × Int)} {a : Arm}
   · have h1 := h.2; simp only [beq_iff_eq] at h1; rw [h1, toList_withWidthTag_64]
     simp only [String.toList_append, List.mem_append, not_or]
     exact ⟨⟨⟨by decide, by decide⟩, (sep_not_mem_toString _).2⟩, by decide⟩
-  · simp only [isShI, Bool.or_eq_true, beq_iff_eq] at h; rcases h.1.1.1 with rfl | rfl <;> decide
+  · simp only [isShI, Bool.or_eq_true, beq_iff_eq] at h; rcases h.1.1 with rfl | rfl <;> decide
   · decide
   · decide
 

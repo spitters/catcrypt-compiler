@@ -4,6 +4,7 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNamePass
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 
 /-!
 # The instructions of the allocation with split intervals
@@ -181,14 +182,6 @@ def OpG (o : LOperand) : Prop :=
     exact ⟨hb b i s ⟨rfl, rfl, rfl⟩, hi⟩
   · rintro ⟨rfl, hi⟩
     exact ⟨⟨goodName_R14, hi⟩, fun _ _ _ h => h.1.symm⟩
-
-/-- The operands of an operation; none for any other instruction. -/
-def opsOf : LinstrR → List LOperand
-  | .Lopn ds _ ss => ds ++ ss
-  | _ => []
-
-@[simp] theorem opsOf_lopn {ds ss : List LOperand} {o : String} :
-    opsOf (.Lopn ds o ss) = ds ++ ss := rfl
 
 /-- **An instruction of good operands is good before the fold.** -/
 theorem foldOK_of_opsOf {j : Linstr} (h : ∀ a ∈ opsOf j.li_i, OpG a) : FoldOK j := by
@@ -1053,6 +1046,10 @@ theorem allocFoldOK_of_allocInputAcc (h : fieldDomB' e σ = true) (hA : AllocInp
   have hcf0 : (legalizeRegion q').callFree = true :=
     legalizeRegion_callFree ((NarrowWords.callFree_narrowPrep hq').trans (fieldDom_callFree hd hq))
   have hEx : regionExportableB (legalizeRegion q') = true := fieldDom_legalize hE1
+  have hLc := fieldDom_legalize_loadsChain hd hq hq'
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hLc hcf0 hEx
+  rw [regionAllocC_eq_of_nil _ _ none _ _ hnil] at hx
   unfold regionAllocC at hx
   simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
   obtain ⟨r0, hr0, fd0, -, hxe⟩ := hx

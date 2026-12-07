@@ -171,7 +171,8 @@ theorem rspFreeB_imgInstr {slotArr : String → Option (String × Nat)} {body : 
       · cases hri
     · obtain ⟨hi, -⟩ := baseReload?_spec hbr
       rw [h]
-      rcases hi with rfl | rfl <;> simpa [rspFreeB, operandNames, srcNames] using hf
+      rcases hi with rfl | rfl | ⟨rfl, -⟩ <;>
+        simpa [rspFreeB, operandNames, srcNames] using hf
   · simp only [accOkB, Bool.true_and] at hacc
     obtain ⟨⟨A, n⟩, hA⟩ := Option.isSome_iff_exists.mp hacc
     rw [imgInstr_stx slotArr body k hA]

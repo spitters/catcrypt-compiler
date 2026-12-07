@@ -386,6 +386,31 @@ theorem haxc_correct_widen (X : Builtins) (m : HaxModule) (σ : AbiLayout) (fnam
   · exact .inr ⟨cs, (by rw [← hl]; exact hsub), hne, hndc, pc, Q, k, q, hq, hQ, hB, hp,
       ⟨sa', hC, hback _ hR⟩, sa'', hO, hback _ hR'⟩
 
+/-- **Every halting run of the bytes restores the stack register and keeps the memory outside
+    the stack words and the pointer regions**, from a run of a widened module: the statement
+    of `LinkKeep.haxc_halts_keep` with the run taken in `widen X m`. It is
+    `NFEntry.halts_keep` at the entry `widenEntry X` and the pair stage. -/
+theorem haxc_halts_keep_widen (X : Builtins) (m : HaxModule) (σ : AbiLayout) (fname : String)
+    (P : Lprog) (bytes : List (BitVec 8)) (hc : compileA m σ fname = some (P, bytes))
+    (sa : AState) (hsep : σ.Regions sa) (v : Value) (hrun : haxRuns σ (widen X m) sa v)
+    (hnd : (m.linked.map (·.name)).Nodup) (hk : ∀ l ∈ m.linked, LinkedKernel l)
+    {prog : List RInstr} (hd : decodeLprog bytes = some prog)
+    {sa' : AState} (hh : HaltsC aMachine prog 0 sa sa') :
+    sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ ∀ x, SepLogic.X86.Loc.mem x
+          ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+        (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+        sa'.mem x = sa.mem x := by
+  obtain ⟨x, hrun', -⟩ := haxRuns_pairStage hrun
+  rw [pairStage_widen] at hrun'
+  have hl : (pairStage m σ).1.linked = m.linked := pairStage_linked m σ
+  have hnd' : ((pairStage m σ).1.linked.map (·.name)).Nodup := by rw [hl]; exact hnd
+  have hk' : ∀ l ∈ (pairStage m σ).1.linked, LinkedKernel l := by rw [hl]; exact hk
+  obtain ⟨hsp, hkeep⟩ := NFEntry.halts_keep (widenEntry X) ⟨(pairStage m σ).1, hnd'⟩ _ fname
+    P bytes hc sa ((pairStage_regions m σ sa).2 hsep) x hrun' hnd' hk' hd hh
+  rw [layoutMem_pairStage] at hkeep
+  exact ⟨hsp, fun y hf hr => hkeep y fun hy => hy.elim hf fun ⟨p, hp, h⟩ => hr p hp h⟩
+
 /-! ## 4. A run of a module is a run of the widened linked module -/
 
 /-- The reference tables of a module grow with the depth. -/
@@ -594,8 +619,11 @@ theorem haxc_correct_linked_source (m : HaxModule) (ls : List LinkedFn) (σ : Ab
 
     the bytes decode to a program `prog`, and from every entry state `sa` satisfying
     `σ.Regions`, every value `v` of a source run of `m` from `sa` is read back by `σ` as in
-    `haxc_correct_auto`. The bytes are those of `compileA` on the linked module
-    (`compileModule_eq`), and the runs are `haxc_correct_linked_source`. -/
+    `haxc_correct_auto`, with the entry stack register and the entry bytes outside the stack
+    words and the pointer regions of `σ` at the halting run through the calls. The bytes are
+    those of `compileA` on the linked module (`compileModule_eq`), the runs are
+    `haxc_correct_widen` at a widening of that module (`haxRuns_foldl_linkFn`), and the
+    stack register and the memory are `haxc_halts_keep_widen`. -/
 theorem compileModule_correct {m : HaxModule} {σ : AbiLayout} {fname : String}
     {plan : String → Option CalleePlan} {P : Lprog} {bytes : List (BitVec 8)}
     (h : compileModule m σ fname plan = some (P, bytes)) :
@@ -617,16 +645,25 @@ theorem compileModule_correct {m : HaxModule} {σ : AbiLayout} {fname : String}
                 ∧ (∀ c ∈ cs, ∃ A B, Q = A ++ shiftProg A.length (q c.name) ++ B
                   ∧ A.length = k c.name)
                 ∧ prog = pc ++ shiftProg pc.length Q
-                ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v)
+                ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v
+                  ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+                  ∧ ∀ x, SepLogic.X86.Loc.mem x
+                      ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+                    (∀ p ∈ σ.regions,
+                      SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+                    sa'.mem x = sa.mem x)
                 ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
                   ∧ σ.ResultOf sa sa' v) := by
   obtain ⟨order, ks, ho, hks, hc⟩ := compileModule_eq h
   refine ⟨order, ks, ho, hks, fun ls hls hnd hk hs sa hsep v hrun => ?_⟩
-  obtain ⟨prog, hd, h⟩ :=
-    haxc_correct_linked_source m ls σ fname P bytes (hc ls hls) hnd hk hs sa hsep v hrun
-  rcases h with ⟨sa', hh, hR, -⟩ | h
+  obtain ⟨X, hX⟩ := haxRuns_foldl_linkFn σ ls m hs hrun
+  obtain ⟨prog, hd, h⟩ := haxc_correct_widen X _ σ fname P bytes (hc ls hls) sa hsep v hX hnd hk
+  rcases h with ⟨sa', hh, hR, -⟩
+    | ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hp, ⟨sa', hC, hR⟩, hO⟩
   · exact ⟨prog, hd, .inl ⟨sa', hh, hR⟩⟩
-  · exact ⟨prog, hd, .inr h⟩
+  · exact ⟨prog, hd, .inr ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hp,
+      ⟨sa', hC, hR, haxc_halts_keep_widen X _ σ fname P bytes (hc ls hls) sa hsep v hX hnd hk
+        hd hC⟩, hO⟩⟩
 
 /-! ## 6. An instance of the hypotheses -/
 

@@ -63,7 +63,21 @@ enters the analysis at the destination widths `16` and `32` and leaves it at `64
 (`castGateB`); its source lies outside the analysis or has an entry in the cast width analysis
 `DecodePrintedAddrW.narrowIn` (`castReadB`). `rel_castW` is the step of a cast.
 
+The gate admits a frame-array name as the source of a pointer load of a frame array
+(`JasminLsemAddrImage.faLoad?`, `LEA:64 d, q`) only (`faNamesB`). It accepts the load into a
+general-purpose name from a name with a frame address outside the analysis
+(`gateAtW_faLoad_iff`). The image of the load is the cast of the name, the analysis is the
+same before and after it, and `rel_leaFW` is its step.
+
 ## Main results
+
+* `gateAtW_faLoad_iff`, `instrGateBW_faLoad`, `instrGateBW_ptrLoad`: the gate at the pointer
+  load of a frame array; it accepts the load that the allocator emits (`ptrLoad`) where the
+  body has no instruction with the frame-array name as destination (`dst_of_mem_oneBitAt`).
+* `regGateBW_faLoad`, `oneBitAt_succ_faLoad`: the register gate over the analysis refuses the
+  load, and the analysis does not change at it.
+* `faLoad_stepW`, `rel_leaFW`: the cast on the image against the load on the address machine
+  keeps `ImgRelW`.
 
 * `oneBitAt_succ`: the analysis at the next instruction.
 * `oneBitAt_succ_label`, `mem_oneBitAt_succ_label`: one past a label the analysis joins the
@@ -987,6 +1001,252 @@ theorem sCmovB_spec {frame : String → Option (BitVec 64)}
     exact ⟨d, c, a, b, rfl, hd, hc, ha, hac, by simpa using hsl⟩
   · cases h
 
+/-! The pointer load of a frame array. -/
+
+/-- The tag of the pointer load of a frame array at a position is the register tag. -/
+theorem tagAt_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) (body : Lcmd) (k : Nat) :
+    tagAt body k i = .reg none := by
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  exact tagAt_reg_of_caret_free (by decide) (by decide) (by decide)
+    (bitMovB_of_ne (by simp [movImmStruct?]))
+
+/-- The pointer load of a frame array is no cell operation. -/
+theorem cellA?_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) : cellA? i = none := by
+  obtain ⟨rfl, hq, -⟩ := faLoad?_eq_some.1 h
+  simp [cellA?, cellParts?_of_faB hq,
+    LprogAsmPrinter.untagCaret_of_caret_free (by decide : '^' ∉ "LEA:64".toList)]
+
+/-- **The register gate over a width analysis refuses the pointer load of a frame array.** -/
+theorem regGateBW_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR} {d q : String}
+    (h : faLoad? slotArr i = some (d, q)) (frame : String → Option (BitVec 64))
+    (W : List String) : regGateBW frame W i = false := by
+  simp [regGateBW, symStep_faLoad h]
+
+/-- An instruction that passes the register gate over a width analysis is no pointer load of
+    a frame array. -/
+theorem faLoad?_of_regGateBW {frame : String → Option (BitVec 64)} {W : List String}
+    {slotArr : String → Option (String × Nat)} {x : LinstrR}
+    (h : regGateBW frame W (normA x) = true) : faLoad? slotArr x = none := by
+  cases hl : faLoad? slotArr x with
+  | none => rfl
+  | some p => simp [normA_faLoad hl, regGateBW_faLoad hl] at h
+
+/-- **The step of the width analysis at the pointer load of a frame array is the identity.** -/
+theorem oneBitStep_faLoad {slotArr : String → Option (String × Nat)} {i : LinstrR}
+    {d q : String} (h : faLoad? slotArr i = some (d, q))
+    (frame : String → Option (BitVec 64)) (W : List String) : oneBitStep frame W i = W := by
+  have hc : carryI? i = none := by
+    obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+    simp [carryI?]
+  have hm : movImmStruct? i = none := by
+    obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+    simp [movImmStruct?]
+  simp [oneBitStep, hc, hm, icase_faLoad h, normA_faLoad h, regOut, symStep_faLoad h,
+    copyOut_of_slotMov_none (slotMov?_faLoad h)]
+
+/-- **The width analysis one past the pointer load of a frame array is the analysis at the
+    load.** -/
+theorem oneBitAt_succ_faLoad {slotArr : String → Option (String × Nat)} {d q : String}
+    (frame : String → Option (BitVec 64)) {body : Lcmd} {k : Nat}
+    {bi : Linstr} (hb : body[k]? = some bi) (h : faLoad? slotArr bi.li_i = some (d, q)) :
+    oneBitAt frame body (k + 1) = oneBitAt frame body k := by
+  have hx := (faLoad?_eq_some.1 h).1
+  have hs : bitStore? body k bi.li_i = none := by
+    rw [hx]
+    exact bitStore?_of_ne (by simp)
+  rw [oneBitAt_succ hb hs (seedAt_of_eq hx (by simp)), oneBitStep_faLoad h]
+
+/-! The names of the width analysis. -/
+
+/-- The symbolic step of an instruction at the register tag writes destinations of it. -/
+theorem symStep_wr_dst {x : LinstrR} {ss : SSt} {gs : List SG}
+    (h : symStep (x, .reg none) SSt.start = .ok ss gs) {r : String} (hr : r ∈ ss.wr) :
+    r ∈ dstNames x := by
+  have hset : ∀ {d : String} {t : STerm} {g : List SG} {R : String → STerm},
+      symCast (x, none) R = .set d t g → d ∈ dstNames x := by
+    intro d t g R he
+    replace he : symMC x R = .set d t g := by
+      revert he
+      simp only [symCast]
+      cases castStruct? x <;> cases movImmStruct? x <;> exact id
+    unfold symMC symSh at he
+    repeat' split at he
+    all_goals first
+      | (cases he
+         first
+           | exact JasminLsemStepFrame.mulhiStruct?_dst (by assumption)
+           | exact JasminLsemStepFrame.adcxStruct?_dst (by assumption)
+           | exact JasminLsemStepFrame.adcxhiStruct?_dst (by assumption)
+           | exact JasminLsemStepFrame.sbbStruct?_dst (by assumption)
+           | exact JasminLsemStepFrame.sbbhiStruct?_dst (by assumption)
+           | exact JasminLsemStepFrame.sarStruct?_dst (by assumption))
+      | (unfold symN at he
+         grind [dstNames, JasminLsemExportRewrites.opNames])
+  unfold symStep at h
+  split at h
+  · split at h <;> cases h
+    simp [SSt.start] at hr
+  split at h
+  · rename_i hm
+    cases h
+    obtain rfl := by simpa [SSt.setR, SSt.start] using hr
+    exact JasminLsemStepFrame.movRegArgs?_dst hm
+  split at h
+  · cases h
+  split at h
+  · cases h
+    simp [SSt.start] at hr
+  · cases h
+  · cases h
+  split at h
+  · rename_i hc
+    unfold symCarry at h
+    split at h
+    · split at h <;>
+      · cases h
+        obtain rfl := by simpa [SSt.setR, SSt.start] using hr
+        exact JasminLsemStepFrame.carryArgs?_dst hc
+    · cases h
+  split at h
+  · rename_i w hw
+    unfold symWide at h
+    split at h <;> split at h <;> cases h
+    · obtain rfl := by simpa [SSt.setR, SSt.start] using hr
+      exact JasminLsemStepFrame.wideArgs?_dst_mov hw
+    · obtain rfl | rfl := by simpa [SSt.setR, SSt.start] using hr
+      · exact (JasminLsemStepFrame.wideArgs?_dst_mulx hw).2
+      · exact (JasminLsemStepFrame.wideArgs?_dst_mulx hw).1
+  simp only [symMem] at h
+  cases ho : symCast (x, none) SSt.start.regs <;> simp only [ho, liftR, aluFl] at h <;> cases h
+  · obtain rfl := by simpa [SSt.setR, SSt.start] using hr
+    exact hset ho
+  · simp [SSt.start] at hr
+
+/-- A step of the width analysis adds destinations of the instruction. -/
+theorem dst_of_mem_oneBitStep {frame : String → Option (BitVec 64)} {W : List String}
+    {x : LinstrR} {r : String} (h : r ∈ oneBitStep frame W x) :
+    r ∈ W ∨ r ∈ dstNames x := by
+  have hmv : ∀ {y : LinstrR} {d s : String}, slotMov? y = some (d, s) → d ∈ dstNames y :=
+    fun hm => by
+      rcases slotMov?_cases hm with hx | hx <;>
+        simp [hx, dstNames, JasminLsemExportRewrites.opNames]
+  unfold oneBitStep at h
+  split at h
+  · exact .inl (List.mem_of_mem_filter h)
+  · rename_i o _ _ _ hc
+    rcases List.mem_cons.1 h with rfl | h
+    · exact .inr (by rw [carryI?_eq hc]; simp [dstNames, JasminLsemExportRewrites.opNames])
+    · exact .inl h
+  · split at h
+    · exact .inl (List.mem_of_mem_filter h)
+    · rename_i hc
+      have := hmv (icase_sload hc).1
+      grind
+    · rename_i hc
+      have := hmv (icase_sstore hc).1
+      grind
+    · split at h
+      · rename_i hm
+        have := JasminLsemStepFrame.movImmStruct?_dst hm
+        grind
+      · simp only [regOut, List.mem_append] at h
+        rcases h with h | h
+        · split at h
+          · rename_i hs
+            rcases List.mem_append.1 h with h | h
+            · exact .inl (List.mem_of_mem_filter h)
+            · exact .inr (dstNames_normA x ▸ symStep_wr_dst hs (List.mem_of_mem_filter h))
+          · exact .inl h
+        · obtain ⟨s, hm, -⟩ := mem_copyOut h
+          exact .inr (dstNames_normA x ▸ hmv hm)
+    · unfold castOut at h
+      split at h
+      · rename_i hk
+        obtain ⟨o, hx, -⟩ := classifyK_spec hk
+        grind [dstNames, JasminLsemExportRewrites.opNames]
+      · exact .inl h
+    · exact .inl h
+
+/-- The destination of a stored carry constant is a destination of the instruction. -/
+theorem bitStore?_dst {body : Lcmd} {k : Nat} {x : LinstrR} {p : String × Nat}
+    (h : bitStore? body k x = some p) : p.1 ∈ dstNames x := by
+  rw [(bitStore?_spec h).1]
+  simp [dstNames, JasminLsemExportRewrites.opNames]
+
+/-- A step of the width analysis without a join adds destinations of the instruction. -/
+theorem dst_of_mem_oneBitStepAt0 {frame : String → Option (BitVec 64)} {body : Lcmd} {k : Nat}
+    {W : List String} {x : LinstrR} {r : String} (h : r ∈ oneBitStepAt0 frame body k W x) :
+    r ∈ W ∨ r ∈ dstNames x := by
+  unfold oneBitStepAt0 at h
+  split at h
+  · rename_i hs
+    have := bitStore?_dst hs
+    grind
+  · exact dst_of_mem_oneBitStep h
+
+/-- A name of the width analysis without a join is the destination of an instruction of the
+    body. -/
+theorem dst_of_mem_oneBitAt0 {frame : String → Option (BitVec 64)} {body : Lcmd} {r : String} :
+    ∀ {k : Nat}, r ∈ oneBitAt0 frame body k → ∃ i ∈ body, r ∈ dstNames i.li_i
+  | 0, h => by simp [oneBitAt0] at h
+  | k + 1, h => by
+      have ih := @dst_of_mem_oneBitAt0 frame body r k
+      cases hb : body[k]? with
+      | none =>
+          have hk := List.getElem?_eq_none_iff.mp hb
+          refine ih ?_
+          simpa [oneBitAt0, List.take_of_length_le hk,
+            List.take_of_length_le (Nat.le_succ_of_le hk)] using h
+      | some bi =>
+          have hk : k < body.length := (List.getElem?_eq_some_iff.mp hb).1
+          have hs : oneBitAt0 frame body (k + 1)
+              = oneBitStepAt0 frame body k (oneBitAt0 frame body k) bi.li_i := by
+            simp [oneBitAt0, List.take_add_one, hb, List.zipIdx_append, List.foldl_append,
+              Nat.min_eq_left hk.le]
+          rw [hs] at h
+          grind [dst_of_mem_oneBitStepAt0]
+
+/-- **A name of the width analysis is the destination of an instruction of the body.** -/
+theorem dst_of_mem_oneBitAt {frame : String → Option (BitVec 64)} {body : Lcmd} {r : String}
+    {k : Nat} (h : r ∈ oneBitAt frame body k) : ∃ i ∈ body, r ∈ dstNames i.li_i := by
+  induction k using Nat.strong_induction_on generalizing r with
+  | _ k ih =>
+    match k with
+    | 0 => simp [oneBitAt_zero] at h
+    | k + 1 =>
+      cases hb : body[k]? with
+      | none =>
+          rw [oneBitAt, oneBitSt_succ_none hb] at h
+          exact ih k (Nat.lt_succ_self k) h
+      | some bi =>
+          rw [oneBitAt_succ_at hb] at h
+          simp only [oneBitStepAt, oneBitStepAtB] at h
+          have hfwd : ∀ {l : LLabel}, r ∈ fwdLookup (oneBitSt frame body k).2 l →
+              ∃ i ∈ body, r ∈ dstNames i.li_i := fun hr => by
+            obtain ⟨q, hq, _, _, _, _, hq'⟩ := mem_fwdNames.1 hr
+            exact ih q (by omega) hq'
+          have hback : ∀ {p : Nat} {l : LLabel}, r ∈ backNames frame body p l →
+              ∃ i ∈ body, r ∈ dstNames i.li_i := fun hr => by
+            unfold backNames at hr
+            grind [dst_of_mem_oneBitAt0]
+          have hmem : bi ∈ body := List.mem_of_getElem? hb
+          rcases List.mem_append.1 h with h | h
+          · split at h
+            · rename_i hs
+              rcases List.mem_cons.1 h with rfl | h
+              · exact ⟨bi, hmem, bitStore?_dst hs⟩
+              · exact ih k (Nat.lt_succ_self k) h
+            · rcases List.mem_append.1 h with h | h
+              · rcases dst_of_mem_oneBitStep h with h | h
+                · exact ih k (Nat.lt_succ_self k) h
+                · exact ⟨bi, hmem, h⟩
+              · unfold seedB at h
+                grind
+          · unfold fwdJoin at h
+            grind
+
 /-- A register instruction accepted by the register arm of the gate with carry chains, an
     immediate move into a frame word (`sImmB`), a select with a frame-word operand
     (`sCmovB`) or an instruction passing `regGateBW`, is no indexed store through a cell. -/
@@ -1035,7 +1295,7 @@ theorem baseReload?_of_regArmW {frame : String → Option (BitVec 64)}
         obtain ⟨⟨A, n⟩, hA⟩ := Option.isSome_iff_exists.mp hq
         obtain ⟨a, ha⟩ := hsep.slotFrame q A n hA
         have hqs : q = s := by
-          rcases hi with rfl | rfl <;> grind [slotMov?]
+          rcases hi with rfl | rfl | ⟨rfl, -⟩ <;> grind [slotMov?]
         rw [hqs, hfs] at ha
         cases ha
   · obtain ⟨q, v, a, rfl, -⟩ := sImmB_spec h
@@ -1049,7 +1309,11 @@ theorem baseReload?_of_regArmW {frame : String → Option (BitVec 64)}
         obtain ⟨hi, hq⟩ := baseReload?_spec hr
         obtain ⟨⟨A, n⟩, hA⟩ := Option.isSome_iff_exists.mp hq
         obtain ⟨a, ha⟩ := hsep.slotFrame q A n hA
-        rcases hi with rfl | rfl
+        rcases hi with rfl | rfl | ⟨rfl, hfa⟩
+        rotate_left 2
+        · have hl : faLoad? slotArr (.Lopn [.reg b] "LEA:64" [.reg q]) = some (b, q) :=
+            faLoad?_eq_some.2 ⟨rfl, hfa, hq⟩
+          simp [normA_faLoad hl, regGateBW_faLoad hl] at h
         · simp [regGateBW, regOkB, normA, slotMov?, ha] at h
         · have hs : symStep (.Lopn [.reg b] "MOV:64" [.reg q], .reg none) SSt.start
               = .ok (SSt.start.setR b (.reg q)) [] := by
@@ -1075,7 +1339,7 @@ theorem baseReload?_of_castTagW (slotArr : String → Option (String × Nat)) (b
   | some p =>
       obtain ⟨b, q⟩ := p
       obtain ⟨hi, -⟩ := baseReload?_spec hr
-      rcases hi with hi | hi <;>
+      rcases hi with hi | hi | ⟨hi, -⟩ <;>
         · simp only [LinstrR.Lopn.injEq] at hi
           rw [hi.2.1] at hw
           simp [castTagW] at hw
@@ -1104,7 +1368,7 @@ theorem imgInstr_slotMov_cases (slotArr : String → Option (String × Nat)) (bo
       rw [imgInstr_baseReload slotArr hr h4 h5 h7]
       obtain ⟨hi, -⟩ := baseReload?_spec hr
       have hbq : b = d ∧ q' = q := by
-        rcases hi with rfl | rfl <;> grind [slotMov?]
+        rcases hi with rfl | rfl | ⟨rfl, -⟩ <;> grind [slotMov?]
       rw [hbq.1, hbq.2]
 
 /-- The instruction at position `k` is a width-carrying cast whose source has an entry in the
@@ -1120,8 +1384,27 @@ def castGateB (frame : String → Option (BitVec 64)) (x : LinstrR) : Bool :=
   | some (d, a, _, _) => gpOk d && gpOk a && (frame d).isNone && (frame a).isNone
   | none => false
 
+/-- The instruction is the pointer load of a frame array (`faLoad?`) or no operand name of it
+    is a frame-array name (`faB`). -/
+def faNamesB (slotArr : String → Option (String × Nat)) (x : LinstrR) : Bool :=
+  (faLoad? slotArr x).isSome
+    || (JasminLsemExportRewrites.instrNames x).all (fun q => !faB q)
+
+/-- An instruction without a frame-array operand name is no pointer load of a frame array. -/
+theorem faLoad?_of_names {slotArr : String → Option (String × Nat)} {x : LinstrR}
+    (h : ∀ q ∈ JasminLsemExportRewrites.instrNames x, faB q = false) :
+    faLoad? slotArr x = none := by
+  cases hl : faLoad? slotArr x with
+  | none => rfl
+  | some p =>
+      obtain ⟨d, q⟩ := p
+      obtain ⟨rfl, hq, -⟩ := faLoad?_eq_some.1 hl
+      simp [JasminLsemExportRewrites.instrNames, JasminLsemExportRewrites.opNames, hq] at h
+
 /-- **The gate of instruction `k` at the analysis `W`**: no operand name of the instruction
-    is a frame-array name (`faB`); the names read, other than the stored
+    is a frame-array name, unless the instruction is the pointer load of a frame array
+    (`faNamesB`), which the register arm accepts into a general-purpose name from a name
+    with a frame address; the names read, other than the stored
     name of a frame-word store and the frame word of a frame-word load, lie outside `W`
     (`readOkB` at `gateReadSet`) or the instruction is a
     cast whose source has an entry in the cast width analysis (`castReadB`) or a copy of a
@@ -1146,7 +1429,7 @@ def castGateB (frame : String → Option (BitVec 64)) (x : LinstrR) : Bool :=
     (`copyInB`). -/
 def gateAtW (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
     (body : Lcmd) (k : Nat) (W : List String) (x : LinstrR) : Bool :=
-  (JasminLsemExportRewrites.instrNames x).all (fun q => !faB q)
+  faNamesB slotArr x
     && (readOkB (gateReadSet frame W x) x || castReadB body k x || copyInB frame body W x) &&
     match carryI? x with
     | some (_, d, a, s, c) => carryOkB frame slotArr d a s c
@@ -1166,15 +1449,18 @@ def gateAtW (frame : String → Option (BitVec 64)) (slotArr : String → Option
               || (!(castDsts body).contains S && !gpOk q && !hasPrefix q "mem."))
         | .scmp _ y _ => (frame y).isNone
         | .reg =>
-            match movImmStruct? x with
-            | some (d, _) => bitMovB body k x
-                && (gpOk d && (frame d).isNone || (frame d).isSome && (slotArr d).isNone)
+            match faLoad? slotArr x with
+            | some (d, q) => gpOk d && (frame q).isSome
             | none =>
-                match bitStore? body k x with
-                | some _ => sImmB frame slotArr x
-                | none => sImmB frame slotArr x || sCmovB frame slotArr x
-                    || (regGateBW frame W (normA x) && cmovCondOkB W x)
-                    || copyInB frame body W x
+                match movImmStruct? x with
+                | some (d, _) => bitMovB body k x
+                    && (gpOk d && (frame d).isNone || (frame d).isSome && (slotArr d).isNone)
+                | none =>
+                    match bitStore? body k x with
+                    | some _ => sImmB frame slotArr x
+                    | none => sImmB frame slotArr x || sCmovB frame slotArr x
+                        || (regGateBW frame W (normA x) && cmovCondOkB W x)
+                        || copyInB frame body W x
         | .zarr b n w =>
             (match accArr slotArr body k b with
               | some (_, m) => n == m
@@ -1190,15 +1476,64 @@ def instrGateBW (frame : String → Option (BitVec 64)) (slotArr : String → Op
     (body : Lcmd) (k : Nat) (x : LinstrR) : Bool :=
   gateAtW frame slotArr body k (oneBitAt frame body k) x
 
-/-- Under `gateAtW`, no operand name of the instruction is a frame-array name. -/
+/-- Under `gateAtW`, no operand name of an instruction other than the pointer load of a frame
+    array is a frame-array name. -/
 theorem not_fa_of_gateAtW {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat} {W : List String}
-    {x : LinstrR} (h : gateAtW frame slotArr body k W x = true) :
+    {x : LinstrR} (h : gateAtW frame slotArr body k W x = true)
+    (hnl : faLoad? slotArr x = none := by first | assumption | simp [faLoad?, *]) :
     ∀ q ∈ JasminLsemExportRewrites.instrNames x, faB q = false := by
   intro q hq
-  simp only [gateAtW, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_eq_eq_not,
-    Bool.not_true] at h
+  simp only [gateAtW, faNamesB, hnl, Option.isSome_none, Bool.false_or, Bool.and_eq_true,
+    List.all_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
   exact h.1.1 q hq
+
+/-- **The gate at the pointer load of a frame array** `LEA:64 d, q`: `d` is a general-purpose
+    name, `q` has a frame address, and `q` lies outside the width analysis. -/
+theorem gateAtW_faLoad_iff {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {x : LinstrR} {d q : String}
+    (hl : faLoad? slotArr x = some (d, q)) {body : Lcmd} {k : Nat} {W : List String} :
+    gateAtW frame slotArr body k W x = true
+      ↔ gpOk d = true ∧ (frame q).isSome = true ∧ q ∉ W := by
+  have hc := icase_faLoad hl frame
+  have hm := slotMov?_faLoad hl
+  obtain ⟨rfl, hq, -⟩ := faLoad?_eq_some.1 hl
+  have hu : LprogAsmPrinter.untagCaret "LEA:64" = "LEA:64" :=
+    LprogAsmPrinter.untagCaret_of_caret_free (by decide)
+  have hk : classifyK (.Lopn [.reg d] "LEA:64" [.reg q]) = none := by
+    simp [classifyK, castTagW]
+  by_cases hd : gpOk d = true
+  · have hn : faNamesB slotArr (.Lopn [.reg d] "LEA:64" [.reg q]) = true := by
+      simp [faNamesB, hl]
+    simp [gateAtW, hn, hl, hc, gateReadSet, carryI?, castReadB, hk,
+      copyInB_of_slotMov_none hm, readOkB, readNames, readsRdx, JasminLsemAddrCongr.rdxOp,
+      JasminLsemAddrCongr.rdxShape, srcNames, cellBase, carryIns, hu,
+      cellParts?_of_faB hq, DecodePrintedAddr.cellParts?_gp hd, hd]
+    grind
+  · simp [gateAtW, hl, hc, carryI?, hd]
+
+/-- **The gate accepts the pointer load of a frame array in a body that does not write its
+    name.** At the load `LEA:64 d, q` into a general-purpose `d`, with a frame address of
+    `q`, in a body without an instruction that has the destination `q`, `instrGateBW` holds. -/
+theorem instrGateBW_faLoad {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat} {x : LinstrR}
+    {d q : String} (hl : faLoad? slotArr x = some (d, q)) (hd : gpOk d = true)
+    (hq : (frame q).isSome = true) (hw : ∀ i ∈ body, q ∉ dstNames i.li_i) :
+    instrGateBW frame slotArr body k x = true :=
+  (gateAtW_faLoad_iff hl).2 ⟨hd, hq, fun h => by
+    obtain ⟨i, hi, hi'⟩ := dst_of_mem_oneBitAt h
+    exact hw i hi hi'⟩
+
+/-- **The gate accepts the pointer load that the allocator emits** (`ptrLoad`) for a
+    frame-array name that is the slot of an array, has a frame address and is the destination
+    of no instruction of the body. -/
+theorem instrGateBW_ptrLoad {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat} {q : String}
+    (hfa : faB q = true) (hA : (slotArr q).isSome = true) (hq : (frame q).isSome = true)
+    (hw : ∀ i ∈ body, q ∉ dstNames i.li_i) :
+    instrGateBW frame slotArr body k (ptrLoad q) = true := by
+  rw [ptrLoad_fa hfa]
+  exact instrGateBW_faLoad (faLoad?_eq_some.2 ⟨rfl, hfa, hA⟩) (by decide +kernel) hq hw
 
 /-- **The gate of the image simulation with carry chains**: every instruction but the last
     passes `instrGateBW`, the last is the return, and every array-pointer reload follows a
@@ -1886,7 +2221,8 @@ theorem save_frameW {frame : String → Option (BitVec 64)}
           castTagW, hc] at hg
 
 /-- At an indexed access whose pointer register was reloaded from the frame word of an
-    array, the pointer register holds the base of the array. -/
+    array or by the pointer load of a frame array, the pointer register holds the base of
+    the array. -/
 theorem ImgGateW.ptr_of_reloadW {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
     {body : Lcmd} {X : Nat → Prop} (hsep : ImgSep frame slotArr base rsp)
@@ -1899,20 +2235,24 @@ theorem ImgGateW.ptr_of_reloadW {frame : String → Option (BitVec 64)}
   have hrl := hrel.reload b q a A n hr hq ha hbf
   have hrs : reloadSavedB slotArr body = true := hgate.saved
   have hp : frameVal sa.mem q a = base A := by
-    rcases reloadSavedB_spec hrs hi hm (by rw [hq]; rfl) with ⟨j, R, hj, hS, hqR⟩ | ⟨R, hqR, hR⟩
-    · subst hqR
-      rw [frameVal_of_not_fa (faB_slotOfReg R)]
-      exact (hrel.saved j R A n a hS hq ha).1 (by omega)
-    · subst hqR
-      rw [frameVal_of_not_fa (faB_slotOfReg R)]
-      exact hrel.held R A n a hR hq ha
+    rcases hm with hm | hl
+    · rcases reloadSavedB_spec hrs hi hm (by rw [hq]; rfl) with
+        ⟨j, R, hj, hS, hqR⟩ | ⟨R, hqR, hR⟩
+      · subst hqR
+        rw [frameVal_of_not_fa (faB_slotOfReg R)]
+        exact (hrel.saved j R A n a hS hq ha).1 (by omega)
+      · subst hqR
+        rw [frameVal_of_not_fa (faB_slotOfReg R)]
+        exact hrel.held R A n a hR hq ha
+    · obtain ⟨-, hfa, -⟩ := faLoad?_eq_some.1 hl
+      rw [frameVal_of_fa hfa, hsep.faBase q A n a hq hfa ha]
   refine ⟨q, hq, ?_⟩
   rw [getW_eq, hrl]
   simp [castW, hp]
 
-/-- A step at an instruction that is no move, advancing the program counter and keeping the
-    frame words of the array pointers, keeps the save, reload and entry-held components of
-    the relation. -/
+/-- A step at an instruction that is neither a move nor the pointer load of a frame array,
+    advancing the program counter and keeping the frame words of the array pointers, keeps
+    the save, reload and entry-held components of the relation. -/
 theorem saved_reload_nextW {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {body : Lcmd}
     (hphys : physImgB slotArr body = true) {s : LstateMF} {sa sa' : LstateA} {zf : Bool}
@@ -1921,7 +2261,8 @@ theorem saved_reload_nextW {frame : String → Option (BitVec 64)}
     (hpc : sa'.reg.lpc = sa.reg.lpc + 1)
     (hmem : ∀ q a, (slotArr q).isSome = true → frame q = some a → faB q = false →
       read64 sa'.mem a = read64 sa.mem a)
-    (hreg : ∀ b, frame b = none → b ∉ dstNames bi.li_i → sa'.reg.lvm b = sa.reg.lvm b) :
+    (hreg : ∀ b, frame b = none → b ∉ dstNames bi.li_i → sa'.reg.lvm b = sa.reg.lvm b)
+    (hnl : faLoad? slotArr bi.li_i = none := by first | assumption | simp [faLoad?, *]) :
     (∀ k R A n a, SaveAt body k R → slotArr (slotOfReg R) = some (A, n) →
       frame (slotOfReg R) = some a →
         (k < sa'.reg.lpc → read64 sa'.mem a = base A)
@@ -2379,6 +2720,7 @@ theorem rel_castW {frame : String → Option (BitVec 64)}
       cases hm2
   · intro b q a A' n hbi hq ha hbf
     rw [hpc] at hbi
+    have hnl : faLoad? slotArr bi.li_i = none := faLoad?_of_icase (frame := frame) (by simp [hic])
     obtain ⟨ds, o', ss, hx', hnd, h'⟩ := reloadOf_succ_none_eq hb hnm b hbi
     have hbd : b ∉ dstNames bi.li_i := by rw [hx']; exact not_mem_dstNames_of_dstHit hnd
     have hbD : b ≠ D := fun e => hbd (by
@@ -3194,6 +3536,7 @@ theorem rel_regW {frame : String → Option (BitVec 64)}
     ∃ sa', fstepA frame (normA bi.li_i, .reg none) sa zf = some (sa', t.zf)
       ∧ ImgRelW frame slotArr base body t sa' t.zf := by
   obtain ⟨ds, o, ss, hx, -, -⟩ := icase_reg hc
+  have hnl : faLoad? slotArr bi.li_i = none := faLoad?_of_regGateBW hg
   by_cases hcv : ∃ D C A B, bi.li_i = .Lopn [.reg D] "CMOV:64" [.reg C, .reg A, .reg B]
       ∧ C ∈ oneBitAt frame body sa.reg.lpc
   · obtain ⟨D, C, A, B, hx', hCW⟩ := hcv
@@ -4114,6 +4457,120 @@ theorem gateAtW_notW {frame : String → Option (BitVec 64)}
     simpa [castReadB, hk, hcp] using hg.1.2
   exact readOkB_gateReadSet_spec hro hr hc hs hl
 
+/-- **The pointer load of a frame array against the cast on the image.** Let the states be
+    related by `ImgRelW` at the load `LEA:64 d, q` of the frame-array name `q` at the frame
+    address `a`, let `d` have no frame word, and let `q`, if it lies in the width analysis, be
+    written by no untagged immediate move of the body (`movlNames`). Where the image steps the
+    cast `CASTW_64_64 d, q` at the tag `.reg (some 64)` to `t`, the address machine steps the
+    load to the state `sa'` that has `a` in `d`, and `t` and `sa'` satisfy each field of
+    `ImgRelW` other than `reload`, in the order of the structure: `pc`, `regs`, `slots`, `zf`,
+    `cf`, `of`, `wid`, `cells`, `saved`, `held`, `bits`. -/
+theorem faLoad_stepW {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {body : Lcmd}
+    (hphys : physImgB slotArr body = true) (P : LprogM) {s t : LstateMF}
+    {sa : LstateA} {zf : Bool} (hrel : ImgRelW frame slotArr base body s sa zf) {bi : Linstr}
+    (hb : body[sa.reg.lpc]? = some bi) {d q : String}
+    (hl : faLoad? slotArr bi.li_i = some (d, q)) (hd : frame d = none) {a : BitVec 64}
+    (ha : frame q = some a)
+    (hqN : q ∈ oneBitAt frame body sa.reg.lpc → q ∉ movlNames body)
+    (hs : evalInstrPMemFk true P (.Lopn [.reg d] "CASTW_64_64" [.reg q], .reg (some 64)) s
+      = some t) :
+    let sa' : LstateA := { sa with reg := (sa.reg.setReg d a).nextPc }
+    fstepA frame (normA bi.li_i, .reg none) sa zf = some (sa', t.zf)
+      ∧ sa'.reg.lpc = t.prog.base.reg.lpc
+      ∧ (∀ r, frame r = none →
+          RegVal (oneBitAt frame body sa'.reg.lpc) r (t.prog.base.reg.lvm r) (sa'.reg.lvm r))
+      ∧ (∀ q' a', frame q' = some a' →
+          SlotVal (movlNames body) (oneBitAt frame body sa'.reg.lpc) q'
+            (t.prog.base.reg.lvm q') (frameVal sa'.mem q' a'))
+      ∧ t.zf = zf
+      ∧ sa'.cf = t.prog.base.cf
+      ∧ sa'.of = t.prog.base.of
+      ∧ (∀ r, gpOk r = true → r ∉ oneBitAt frame body sa'.reg.lpc → (sa'.reg.lvm r).1 = 64)
+      ∧ (∀ q' A n, slotArr q' = some (A, n) → ∃ arr, t.prog.base.getArr A 64 n = some arr ∧
+          ∀ j (hj : j < n), read64 sa'.mem (cellAt (base A) j) = arr ⟨j, hj⟩)
+      ∧ (∀ k R A n a', SaveAt body k R → slotArr (slotOfReg R) = some (A, n) →
+          frame (slotOfReg R) = some a' →
+            (k < sa'.reg.lpc → read64 sa'.mem a' = base A)
+              ∧ (sa'.reg.lpc ≤ k → sa'.reg.getW R 64 = some (base A)))
+      ∧ HeldAt frame slotArr base sa'.mem
+      ∧ (∀ r, gpOk r = true → r ∉ castDsts body →
+          (sa'.reg.lvm r).1 = 64 ∨ (sa'.reg.lvm r).1 = 1) := by
+  intro sa'
+  obtain ⟨hx, hfa, -⟩ := faLoad?_eq_some.1 hl
+  have hnm := slotMov?_faLoad hl
+  have hW := oneBitAt_succ_faLoad frame hb hl
+  have hpc : sa'.reg.lpc = sa.reg.lpc + 1 := by simp [sa']
+  have hsq := hrel.slots q a ha
+  rw [frameVal_of_fa hfa] at hsq
+  -- the word that the cast writes is the frame address
+  have hv : (s.prog.base.reg.lvm q).2.zeroExtend 64 = a := by
+    rcases hsq with h | ⟨hqW, h, hz⟩
+    · rw [h]; simp
+    · rw [h]; simpa using hz (hqN hqW)
+  rw [eval_cast64, hv] at hs
+  cases hs
+  refine ⟨?_, ?_, fun r hr => ?_, fun q' a' ha' => ?_, hrel.zf, hrel.cf, hrel.of,
+    fun r hr hrW => ?_, fun q' A n hq' => ?_, fun k R A n a' hS hA ha' => ?_, hrel.held,
+    bits_setReg hrel.bits d a (Or.inl rfl)⟩
+  · rw [normA_faLoad hl, hx, fstepA_leaFa frame hfa ha, hrel.zf]
+  · simp [sa', LstateM.setReg, LstateM.nextPc, hrel.pc]
+  · rw [hpc, hW]
+    by_cases e : r = d
+    · exact Or.inl (by simp [sa', LstateM.setReg, LstateM.nextPc, e])
+    · exact (hrel.regs r hr).of_eq (by simp [LstateM.setReg, LstateM.nextPc, e])
+        (by simp [sa', e]) id
+  · rw [hpc, hW]
+    have e : q' ≠ d := by grind
+    exact (hrel.slots q' a' ha').of_eq (by simp [LstateM.setReg, LstateM.nextPc, e]) rfl id
+  · rw [hpc, hW] at hrW
+    by_cases e : r = d
+    · simp [sa', e]
+    · simp [sa', e, hrel.wid r hr hrW]
+  · obtain ⟨arr, h1, h2⟩ := hrel.cells q' A n hq'
+    exact ⟨arr, by simpa using h1, h2⟩
+  · -- the load is no save, and no save follows an instruction that is no move
+    obtain ⟨i', hi', hm'⟩ := hS
+    rw [hpc]
+    refine ⟨fun hk => ?_, fun hk => ?_⟩
+    · have hlt : k < sa.reg.lpc := by grind
+      exact (hrel.saved k R A n a' ⟨i', hi', hm'⟩ hA ha').1 hlt
+    · have hent := (physImgB_slotStore hphys hi' hm' (by simp [hA])).2
+      obtain ⟨d', src, hm2, -⟩ := entryRegB_spec hent (show sa.reg.lpc < k by omega) hb
+      simp [hnm] at hm2
+
+/-- **The pointer load of a frame array keeps `ImgRelW`**: the cast `CASTW_64_64 d, q` on the
+    image against the load `LEA:64 d, q` on the address machine. After the step `d` is
+    reloaded from `q` and holds the frame address of `q`. -/
+theorem rel_leaFW {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
+    {body : Lcmd} (hsep : ImgSep frame slotArr base rsp) (hphys : physImgB slotArr body = true)
+    (P : LprogM) {s t : LstateMF} {sa : LstateA} {zf : Bool}
+    (hrel : ImgRelW frame slotArr base body s sa zf) {bi : Linstr}
+    (hb : body[sa.reg.lpc]? = some bi) {d q : String}
+    (hl : faLoad? slotArr bi.li_i = some (d, q)) (hgd : gpOk d = true)
+    (hq : (frame q).isSome = true)
+    (hqN : q ∈ oneBitAt frame body sa.reg.lpc → q ∉ movlNames body)
+    (hs : evalInstrPMemFk true P (.Lopn [.reg d] "CASTW_64_64" [.reg q], .reg (some 64)) s
+      = some t) :
+    ∃ sa', fstepA frame (normA bi.li_i, .reg none) sa zf = some (sa', t.zf)
+      ∧ ImgRelW frame slotArr base body t sa' t.zf := by
+  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hq
+  obtain ⟨hx, hfa, -⟩ := faLoad?_eq_some.1 hl
+  obtain ⟨hst, hpc, hregs, hslots, -, hcf, hof, hwid, hcells, hsaved, hheld, hbits⟩ :=
+    faLoad_stepW hphys P hrel hb hl (hsep.gp d hgd) ha hqN hs
+  refine ⟨_, hst, hpc, hregs, hslots, rfl, hcf, hof, hwid, hcells, hsaved,
+    fun b q' a' A n h hq' ha' hbf => ?_, hheld, hbits⟩
+  simp only [LstateN.lpc_nextPc, LstateN.lpc_setReg] at h
+  rw [reloadOf_succ_lopn hb (slotMov?_faLoad hl) hx] at h
+  split_ifs at h with hhit
+  · have hinto := faLoadInto?_eq_some.1 h
+    obtain ⟨rfl, rfl⟩ : b = d ∧ q' = q := by grind
+    obtain rfl : a' = a := by grind
+    simp [frameVal_of_fa hfa]
+  · have hbd : b ≠ d := by grind [dstHitB]
+    simpa [hbd] using hrel.reload b q' a' A n h hq' ha' hbf
+
 /-! ## 6. Carry-chain instructions -/
 
 /-- A word source of a carry-chain instruction, a general-purpose name or a frame slot outside
@@ -4458,9 +4915,20 @@ theorem ImgGateW.img_stepW {frame : String → Option (BitVec 64)}
         ∧ ImgRelW frame slotArr base c t sa1 t.zf := by
   have hg : instrGateBW frame slotArr c sa.reg.lpc bi.li_i = true :=
     hgate.instr _ _ hb (by omega) hX
+  rcases hl : faLoad? slotArr bi.li_i with _ | ⟨d, q⟩
+  swap
+  · -- the pointer load of a frame array
+    obtain ⟨hgd, hq, hqW⟩ := (gateAtW_faLoad_iff hl).1 hg
+    have hx := (faLoad?_eq_some.1 hl).1
+    rw [imgInstr_faLoad hl] at hstep
+    obtain ⟨sa', hst, hr⟩ :=
+      rel_leaFW hsep hphys P hrel hb hl hgd hq (fun h => absurd h hqW) hstep
+    refine ⟨haltedA_of hb (by rw [hx]; simp),
+      loadSafe_of hb (by intro D B I e; rw [normA_faLoad hl, hx] at e; simp at e), sa', ?_, hr⟩
+    rw [stepA_lopn frame hb hx, ← hst, tagAt_faLoad hl]
   have hnf : ∀ q ∈ JasminLsemExportRewrites.instrNames bi.li_i, faB q = false :=
     not_fa_of_gateAtW hg
-  simp only [instrGateBW, gateAtW, Bool.and_eq_true] at hg
+  simp only [instrGateBW, gateAtW, hl, Bool.and_eq_true] at hg
   obtain ⟨⟨-, hrd0⟩, hg⟩ := hg
   rcases hkc : classifyK bi.li_i with _ | ⟨D, A, m, w⟩
   swap

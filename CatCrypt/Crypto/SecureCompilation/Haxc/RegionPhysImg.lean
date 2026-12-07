@@ -269,7 +269,7 @@ theorem baseReloaded_of_pair {slotArr : String → Option (String × Nat)} {body
     | none => intro hf; cases hf
     | some q => intro hf; cases hf; exact ⟨q, rfl, rfl⟩
   obtain ⟨q, hq, hqe⟩ := hq
-  refine ⟨_, _, q, rfl, ?_, hsave p' hp' q hq, abiSlotOfExt_faB hq⟩
+  refine ⟨_, _, q, rfl, ?_, hsave p' hp' q hq⟩
   rw [← hkey]
   simp only [he, Option.map_some, hqe]
 
@@ -291,9 +291,9 @@ theorem regBaseReloaded_of_pair {slotArr : String → Option (String × Nat)} {b
           | some saveName => some (physNameForBody body1 (physTableOut body1 []) p.1, saveName)
           | none => none)).find? (fun p => p.1 == base)).map Prod.snd)
       b := by
-  obtain ⟨b', y', q, he, hq, hs, hfa⟩ := baseReloaded_of_pair (y := b) hcf hsave hfr hb
+  obtain ⟨b', y', q, he, hq, hs⟩ := baseReloaded_of_pair (y := b) hcf hsave hfr hb
   simp only [remapOperand, LOperand.arrIdx.injEq] at he
-  exact ⟨b', q, by simp only [remapOperand, he.1], hq, hs, hfa⟩
+  exact ⟨b', q, by simp only [remapOperand, he.1], hq, hs⟩
 
 /-! ## 3. The export body of the region route -/
 
@@ -343,7 +343,7 @@ theorem arrImmFree_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String
       (fun o => remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o)
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hne : ∀ i ∈ body1, ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM") :
     ∀ j ∈ (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind).1.lfd_body, isArrImmB j.li_i = false := by
@@ -549,9 +549,15 @@ theorem physImgB_regionExport (fname : String) (σ : AbiLayout)
   have harr' : ∀ i ∈ regionAllocBody (nfAbiNames fname σ) Γ.length ts r, ∀ q n,
       LOperand.arr q n ∈ lopnOperands i.li_i →
         slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)) q = none :=
-    fun i hi q n hx => slotArr_none_of_prefix hslot (harr i hi q n hx)
+    fun i hi q n hx => by
+      cases h : slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)) q with
+      | none => rfl
+      | some _ =>
+        have := hslot q (by simp [h])
+        rw [harr i hi q n hx] at this
+        cases this
   unfold calleeAllocCert
   exact physImgB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-    hshape harr' hslot
+    hshape harr' (fun q h => .inl (hslot q h))
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImg

@@ -120,7 +120,7 @@ theorem gateForm_of_frameAgree {b b' : Lcmd} {i : LinstrR} (h : GateForm b i)
   | alu m d s h1 h2 h3 => exact .alu m d s h1 h2 h3
   | aluImm m d v h1 h2 h3 h4 => exact .aluImm m d v h1 h2 h3 h4
   | cmpImm d v h1 h2 => exact .cmpImm d v h1 h2
-  | shiftImm m d k h1 h2 h3 h4 => exact .shiftImm m d k h1 h2 h3 h4
+  | shiftImm m d k h1 h2 h3 => exact .shiftImm m d k h1 h2 h3
   | sarImm d k h1 h2 h3 => exact .sarImm d k h1 h2 h3
   | shiftReg m d a b' h1 h2 h3 h4 => exact .shiftReg m d a b' h1 h2 h3 h4
   | cast o d a h1 h2 h3 => exact .cast o d a h1 h2 h3

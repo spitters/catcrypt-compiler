@@ -30,7 +30,10 @@ saves (`mem_extraSaves_ne`), so no array-slot save behind the park reads `RSI`.
 ## Main results
 
 * `saveFreshB_sublist`: the condition on sublists, from a smaller set of names.
-* `saveFreshB_scheduleBody`, `slotAfterSlotReloadFreeB_scheduleBody`: the scheduler.
+* `SlotDstSave`, `slotDstSave_of_physImgB`: a body of the image class writes array slots only
+  as save slots `qsave.R`.
+* `saveFreshB_scheduleBody`, `slotAfterSlotReloadFreeB_scheduleBody`: the scheduler, on a body
+  of `SlotDstSave`.
 * `saveFreshB_copyPropagateBody`, `slotAfterSlotReloadFreeB_copyPropagateBody`: the copy
   propagation.
 * `slotAfterSlotLoadFreeB_of_reload`: the order condition of `loadSideB` from that of
@@ -172,10 +175,32 @@ section Sched
 open CatCrypt.Crypto.SecureCompilation.VIR.LprogScheduler
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSched
 
-/-- An instruction that is no barrier writes no array slot, when every array slot is a frame
-    slot. -/
-theorem noWrite_of_not_isBarrierOp (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
-    {j : Linstr} (hb : isBarrierOp j.li_i = false) : noSlotWriteB slotArr j = true := by
+/-- **Every array-slot destination of the body is a save slot.** The condition does not
+    depend on positions, so sublists and permutations of the body keep it. -/
+def SlotDstSave (slotArr : String → Option (String × Nat)) (b : Lcmd) : Prop :=
+  ∀ j ∈ b, ∀ ds o ss, j.li_i = .Lopn ds o ss → ∀ q, LOperand.reg q ∈ ds →
+    (slotArr q).isSome = true → hasPrefix q "qsave." = true
+
+/-- A body in the image class writes array slots only as save slots. -/
+theorem slotDstSave_of_physImgB {b : Lcmd} (h : physImgB slotArr b = true) :
+    SlotDstSave slotArr b := by
+  intro j hj ds o ss he q hx hs
+  obtain ⟨k, hk⟩ := List.getElem?_of_mem hj
+  have hw := (PhysImgFold.physImgB_getElem h hk).2
+  rw [he] at hw
+  exact slotDst_qsave_of_slotWriteB hw hx hs
+
+/-- `SlotDstSave` on a body whose instructions are instructions of the body. -/
+theorem SlotDstSave.of_subset {b b' : Lcmd} (h : SlotDstSave slotArr b) (hs : b' ⊆ b) :
+    SlotDstSave slotArr b' :=
+  fun j hj => h j (hs hj)
+
+/-- **An instruction that is no barrier writes no array slot**, when its array-slot
+    destinations are save slots. -/
+theorem noWrite_of_not_isBarrierOp {j : Linstr}
+    (hsd : ∀ ds o ss, j.li_i = .Lopn ds o ss → ∀ q, LOperand.reg q ∈ ds →
+      (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hb : isBarrierOp j.li_i = false) : noSlotWriteB slotArr j = true := by
   unfold noSlotWriteB
   cases hj : j.li_i with
   | Lopn ds o ss =>
@@ -185,7 +210,9 @@ theorem noWrite_of_not_isBarrierOp (hq : ∀ q, (slotArr q).isSome = true → ha
     cases x with
     | reg n =>
       cases hxq
-      simp [slotArr_none_of_prefix hq (slotDst_of_not_isBarrierOp hb hx)]
+      have h0 : slotArr q = none := Option.not_isSome_iff_eq_none.mp fun hs =>
+        absurd (hsd ds o ss hj q hx hs) (by simp [slotDst_of_not_isBarrierOp hb hx])
+      simp [h0]
     | _ => cases hxq
   | _ => simp [writtenNames]
 
@@ -198,69 +225,79 @@ theorem not_isBarrierOp_of_indep {i i' : LinstrR} (hind : indep i i' = true) :
     exact h.1.1.1.1.2
   exact ⟨h1 hind, h1 (by rw [indep_symm]; exact hind)⟩
 
-theorem saveFreshB_swap (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
-    ∀ (A : Lcmd) {C : Lcmd} {x y : Linstr} {S : List String}, indep x.li_i y.li_i = true →
+/-- `saveFreshB` under the transposition of two instructions that write no array slot. -/
+theorem saveFreshB_swap :
+    ∀ (A : Lcmd) {C : Lcmd} {x y : Linstr} {S : List String},
+      noSlotWriteB slotArr x = true → noSlotWriteB slotArr y = true →
       saveFreshB slotArr S (A ++ x :: y :: C) = true →
       saveFreshB slotArr S (A ++ y :: x :: C) = true
-  | [], C, x, y, S, hind, h => by
-    obtain ⟨hbx, hby⟩ := not_isBarrierOp_of_indep hind
-    have hx := slotSaveSrc?_of_noWrite (noWrite_of_not_isBarrierOp hq hbx)
-    have hy := slotSaveSrc?_of_noWrite (noWrite_of_not_isBarrierOp hq hby)
+  | [], C, x, y, S, hwx, hwy, h => by
+    have hx := slotSaveSrc?_of_noWrite hwx
+    have hy := slotSaveSrc?_of_noWrite hwy
     simp only [List.nil_append, saveFreshB_cons_none hx, saveFreshB_cons_none hy] at h ⊢
     refine saveFreshB_sublist (List.Sublist.refl C) (fun z hz => ?_) h
     simp only [List.mem_append] at hz ⊢
     tauto
-  | a :: A, C, x, y, S, hind, h => by
+  | a :: A, C, x, y, S, hwx, hwy, h => by
     simp only [List.cons_append] at h ⊢
     cases ha : slotSaveSrc? slotArr a with
     | some X =>
       rw [saveFreshB_cons_some ha, Bool.and_eq_true] at h ⊢
-      exact ⟨h.1, saveFreshB_swap hq A hind h.2⟩
+      exact ⟨h.1, saveFreshB_swap A hwx hwy h.2⟩
     | none =>
       rw [saveFreshB_cons_none ha] at h ⊢
-      exact saveFreshB_swap hq A hind h
+      exact saveFreshB_swap A hwx hwy h
 
-theorem slotAfter_swap (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
-    ∀ (A : Lcmd) {C : Lcmd} {x y : Linstr} {s : Bool}, indep x.li_i y.li_i = true →
+/-- `slotAfterSlotReloadFreeB` under the transposition of two instructions that write no
+    array slot. -/
+theorem slotAfter_swap :
+    ∀ (A : Lcmd) {C : Lcmd} {x y : Linstr} {s : Bool},
+      noSlotWriteB slotArr x = true → noSlotWriteB slotArr y = true →
       slotAfterSlotReloadFreeB slotArr s (A ++ x :: y :: C) = true →
       slotAfterSlotReloadFreeB slotArr s (A ++ y :: x :: C) = true
-  | [], C, x, y, s, hind, h => by
-    obtain ⟨hbx, hby⟩ := not_isBarrierOp_of_indep hind
-    have hx := noWrite_of_not_isBarrierOp (slotArr := slotArr) hq hbx
-    have hy := noWrite_of_not_isBarrierOp (slotArr := slotArr) hq hby
+  | [], C, x, y, s, hx, hy, h => by
     simp only [noSlotWriteB] at hx hy
     simp only [List.nil_append, slotAfterSlotReloadFreeB, hx, hy, Bool.or_true, Bool.true_and]
       at h ⊢
     rwa [Bool.or_assoc, Bool.or_comm (slotSrcReloadB slotArr y), ← Bool.or_assoc]
-  | a :: A, C, x, y, s, hind, h => by
+  | a :: A, C, x, y, s, hx, hy, h => by
     simp only [List.cons_append, slotAfterSlotReloadFreeB, Bool.and_eq_true] at h ⊢
-    exact ⟨h.1, slotAfter_swap hq A hind h.2⟩
+    exact ⟨h.1, slotAfter_swap A hx hy h.2⟩
 
-/-- **The scheduler keeps `saveFreshB`**, when every array slot is a frame slot. -/
-theorem saveFreshB_scheduleBody (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
-    {b : Lcmd} {S : List String} (h : saveFreshB slotArr S b = true) :
-    saveFreshB slotArr S (scheduleBody b) = true := by
+/-- A body condition kept along the transpositions of the scheduler, when every transposition
+    of two instructions that write no array slot keeps it and the array-slot destinations of
+    the body are save slots. -/
+theorem scheduleBody_of_swap (P : Lcmd → Prop)
+    (hP : ∀ (A C : Lcmd) (x y : Linstr), noSlotWriteB slotArr x = true →
+      noSlotWriteB slotArr y = true → P (A ++ x :: y :: C) → P (A ++ y :: x :: C))
+    {b : Lcmd} (hsd : SlotDstSave slotArr b) (h : P b) : P (scheduleBody b) := by
   have hr := scheduleBody_schedSwap b
   generalize scheduleBody b = b' at hr ⊢
-  induction hr with
-  | refl => exact h
-  | tail _ hs ih =>
-    obtain ⟨A, C, x, y, rfl, rfl, hind⟩ := hs
-    exact saveFreshB_swap hq A hind ih
+  have key : SlotDstSave slotArr b' ∧ P b' := by
+    induction hr with
+    | refl => exact ⟨hsd, h⟩
+    | tail _ hs ih =>
+      obtain ⟨A, C, x, y, rfl, rfl, hind⟩ := hs
+      obtain ⟨hbx, hby⟩ := not_isBarrierOp_of_indep hind
+      refine ⟨ih.1.of_subset (by intro j; simp; tauto), hP A C x y
+        (noWrite_of_not_isBarrierOp (ih.1 x (by simp)) hbx)
+        (noWrite_of_not_isBarrierOp (ih.1 y (by simp)) hby) ih.2⟩
+  exact key.2
 
-/-- **The scheduler keeps `slotAfterSlotReloadFreeB`**, when every array slot is a frame
-    slot. -/
-theorem slotAfterSlotReloadFreeB_scheduleBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
-    {b : Lcmd} {s : Bool} (h : slotAfterSlotReloadFreeB slotArr s b = true) :
-    slotAfterSlotReloadFreeB slotArr s (scheduleBody b) = true := by
-  have hr := scheduleBody_schedSwap b
-  generalize scheduleBody b = b' at hr ⊢
-  induction hr with
-  | refl => exact h
-  | tail _ hs ih =>
-    obtain ⟨A, C, x, y, rfl, rfl, hind⟩ := hs
-    exact slotAfter_swap hq A hind ih
+/-- **The scheduler keeps `saveFreshB`** on a body whose array-slot destinations are save
+    slots. -/
+theorem saveFreshB_scheduleBody {b : Lcmd} {S : List String} (hsd : SlotDstSave slotArr b)
+    (h : saveFreshB slotArr S b = true) : saveFreshB slotArr S (scheduleBody b) = true :=
+  scheduleBody_of_swap (fun b => saveFreshB slotArr S b = true)
+    (fun A _ _ _ hx hy => saveFreshB_swap A hx hy) hsd h
+
+/-- **The scheduler keeps `slotAfterSlotReloadFreeB`** on a body whose array-slot
+    destinations are save slots. -/
+theorem slotAfterSlotReloadFreeB_scheduleBody {b : Lcmd} {s : Bool}
+    (hsd : SlotDstSave slotArr b) (h : slotAfterSlotReloadFreeB slotArr s b = true) :
+    slotAfterSlotReloadFreeB slotArr s (scheduleBody b) = true :=
+  scheduleBody_of_swap (fun b => slotAfterSlotReloadFreeB slotArr s b = true)
+    (fun A _ _ _ hx hy => slotAfter_swap A hx hy) hsd h
 
 end Sched
 
@@ -342,7 +379,7 @@ theorem moveShape_dst {i : Linstr} {f : MoveFact} (h : moveShape i = some f) :
 /-- The move propagation keeps `saveFreshB`, from a set of names `S` of the output inside the
     set `T` of the input, when the names of every fact lie in `S`. -/
 theorem saveFreshB_propagateAux
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (b : Lcmd) (facts : List MoveFact) {S T : List String}, S ⊆ T → FactsIn S facts →
       saveFreshB slotArr T b = true → saveFreshB slotArr S (propagateAux facts b) = true
   | [], _, _, _, _, _, _ => rfl
@@ -429,7 +466,7 @@ theorem saveFreshB_propagateAux
 
 /-- **The copy propagation keeps `saveFreshB`**, when every array slot is a frame slot. -/
 theorem saveFreshB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {b : Lcmd} {S : List String} (h : saveFreshB slotArr S b = true) :
     saveFreshB slotArr S (copyPropagateBody b) = true :=
   saveFreshB_sublist (deadElimBody_sublist _) (fun _ hx => hx)
@@ -439,7 +476,7 @@ theorem saveFreshB_copyPropagateBody
     reload of its output from an array slot is a reload of the input, since a rewritten source
     is a general-purpose name or an immediate. -/
 theorem slotAfter_propagateAux
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (b : Lcmd) (facts : List MoveFact) {s s' : Bool}, (s' = true → s = true) →
       (∀ f ∈ facts, isFactSrc f.2.1 = true) →
       slotAfterSlotReloadFreeB slotArr s b = true →
@@ -495,7 +532,7 @@ theorem slotAfter_propagateAux
 /-- **The copy propagation keeps `slotAfterSlotReloadFreeB`**, when every array slot is a frame
     slot. -/
 theorem slotAfterSlotReloadFreeB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {b : Lcmd} {s : Bool} (h : slotAfterSlotReloadFreeB slotArr s b = true) :
     slotAfterSlotReloadFreeB slotArr s (copyPropagateBody b) = true :=
   slotAfterSlotReloadFreeB_sublist (deadElimBody_sublist _) id
@@ -540,7 +577,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc
 
 /-- **The fusion keeps `saveFreshB`**, under the invariants of `fuse_step`. -/
 theorem fuse_saveFresh (s : Bool)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (rest : Lcmd) (ef ep : ScratchEnv) (pend : List (String × String)) (seen : List String),
       fuseSiteOkB slotArr rest = true → homeOkB slotArr ep rest = true → EnvAgree ef ep →
       EnvScratch ef → (∀ p ∈ pend, slotArr p.1 = none) →
@@ -567,19 +604,21 @@ theorem fuse_saveFresh (s : Bool)
         · exact noWrite_of_dstOkB (hR j hj)
         · exact noWrite_of_dstOkB hj
 
-/-- The check of `saveFreshB` with every `qsave.` destination taken as an array slot and the
-    names of every instruction added to `seen`; it does not depend on the slot layout. -/
+/-- The check of `saveFreshB` with every `qsave.` destination and every frame-array destination
+    taken as an array slot and the names of every instruction added to `seen`; it does not
+    depend on the slot layout. -/
 def saveFreshMaxB : List String → Lcmd → Bool
   | _, [] => true
   | seen, i :: is =>
       (match asWideReload i.li_i with
-        | some (q, X, _) => !hasPrefix q "qsave." || !seen.contains X
+        | some (q, X, _) => !(hasPrefix q "qsave." || faB q) || !seen.contains X
         | none => true) && saveFreshMaxB (seen ++ instrNames i.li_i) is
 
 /-- **`saveFreshB` on a body with a prefix checked by `saveFreshMaxB`**, when every array slot
-    is a frame slot: the rest is checked from every set of names inside those of the prefix. -/
+    is a `qsave.` slot or a frame-array slot: the rest is checked from every set of names
+    inside those of the prefix. -/
 theorem saveFreshB_append_of_max
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (l1 : Lcmd) {l2 : Lcmd} {S T : List String}, S ⊆ T → saveFreshMaxB T l1 = true →
       (∀ S', S' ⊆ T ++ l1.flatMap (fun j => instrNames j.li_i) →
         saveFreshB slotArr S' l2 = true) →
@@ -596,7 +635,9 @@ theorem saveFreshB_append_of_max
       obtain ⟨q, mn, hi, hmn, hqs⟩ := slotSaveSrc?_eq_some ha
       have hX : X ∉ T := by
         have := h1.1
-        simp only [hi, CatCrypt.Crypto.Optimizer.LoadCSE.asWideReload, hmn, ite_true, hq q hqs,
+        have hqf : (hasPrefix q "qsave." || faB q) = true := by
+          rcases hq q hqs with h | h <;> simp [h]
+        simp only [hi, CatCrypt.Crypto.Optimizer.LoadCSE.asWideReload, hmn, ite_true, hqf,
           Bool.not_true, Bool.false_or] at this
         simpa [List.contains_iff_mem] using this
       rw [saveFreshB_cons_some ha, Bool.and_eq_true]
@@ -681,8 +722,9 @@ theorem prologueTail_names :
   decide +kernel
 
 /-- **The prologue and its saves satisfy `saveFreshB`** in front of a body that writes no array
-    slot, when every array slot is a frame slot. -/
-theorem saveFreshB_prologue (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    slot, when every array slot is a `qsave.` slot or a frame-array slot. -/
+theorem saveFreshB_prologue
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (virt : Lfundef) (tbl : Array Nat) (abiArgs : List String) {Y : Lcmd}
     (hY : ∀ j ∈ Y, noSlotWriteB slotArr j = true) :
     saveFreshB slotArr [] ((buildPrologue virt tbl (fun _ => none) ++ extraSaves abiArgs) ++ Y)
@@ -749,32 +791,32 @@ theorem saveFreshB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hidx : ∀ i ∈ body1, isAccB i.li_i = false → ∀ x ∈ lopnOperands i.li_i, noIdxB x = true)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     let b0 := (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind).1.lfd_body
     saveFreshB slotArr [] (fuseMulHiBody b0 true) = true := by
   intro b0
   have hsite := fuseSiteOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hhome := homeOkB_lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
-    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot
+    abiArgs abiTyin posBind body1 hb1 mbr hmbr hcf hshape harr hidx hslot'
   have hb : saveFreshB slotArr [] b0 = true := by
     simp only [b0]
     rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
       posBind body1 hb1 mbr hmbr hcf, reloadArrImmBody_filter_flatMap]
     obtain ⟨-, -, -, hD⟩ := physExpand_flatMap_side (certShiftImm shiftImm body1) body1 mbr hcf
-      hshape harr hidx hslot
-    refine saveFreshB_prologue hslot _ _ abiArgs fun j hj => ?_
+      hshape harr hidx hslot'
+    refine saveFreshB_prologue hslot' _ _ abiArgs fun j hj => ?_
     rcases List.mem_append.mp hj with hj | hj
     · exact noWrite_of_dstOkB (dstOkB_of_dstOk
-        (buildArgPtrMaterialize_dstOk hslot _ _ _ _ j hj))
+        (buildArgPtrMaterialize_dstOk hslot' _ _ _ _ j hj))
     · unfold insertEpilogue at hj
       simp only [List.mem_append, List.mem_singleton] at hj
       rcases hj with (hj | hj) | hj
       · exact noWrite_of_dstOkB (hD j (List.dropLast_subset _ hj))
-      · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot j hj))
+      · exact noWrite_of_dstOkB (dstOkB_of_dstOk (calleeSaveRestoreEpilogue_dstOk hslot' j hj))
       · subst hj; rfl
-  exact fuse_saveFresh true hslot b0 [] [] [] [] hsite hhome (EnvAgree.refl _)
+  exact fuse_saveFresh true hslot' b0 [] [] [] [] hsite hhome (EnvAgree.refl _)
     (fun _ hp => by cases hp) (fun _ hp => by cases hp) hb
 
 end Export
@@ -822,7 +864,8 @@ theorem slotMov?_of_isSome {d o u : String} (h : (slotMov? (.Lopn [.reg d] o [.r
 /-- **The scan invariant of `loadChkB_of_fresh`.** Every binding of the environment has a holder
     that is no memory name when its key is a register name, a holder that is a general-purpose
     or memory name, and a key in `seen` or an array-slot holder. -/
-theorem loadChkB_scan (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+theorem loadChkB_scan
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (b : Lcmd) (seen : List String) (env : LoadEnv),
       saveFreshB slotArr seen b = true → memMovFreeB b = true →
       (∀ j ∈ b, ∀ d s mn, asWideReload j.li_i = some (d, s, mn) →
@@ -908,7 +951,7 @@ theorem loadChkB_scan (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qs
     is an array slot, and every other holder is a general-purpose name that is no array
     slot. -/
 theorem loadChkB_of_fresh {b : Lcmd}
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hf : saveFreshB slotArr [] b = true) (hm : memMovFreeB b = true)
     (hd : ∀ j ∈ b, ∀ d s mn, asWideReload j.li_i = some (d, s, mn) →
       gpNameB d = true ∨ isMemName d = true) : loadChkB slotArr [] b = true :=

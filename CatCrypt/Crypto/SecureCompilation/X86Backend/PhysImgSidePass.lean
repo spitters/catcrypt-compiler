@@ -32,8 +32,10 @@ operands of its `MULXHI`, `RDX` and the reload scratches (`FuseOut`). A flag-onl
 has the fixed printer shape in the re-allocation, so the re-allocation keeps its names.
 The redirect of a 64-bit copy by the load CSE onto a holder is the one rewrite that can read
 an array slot. On a body with no 64-bit move between two memory names (`memMovFreeB`) every
-holder of a redirect is a register name (`LoadCSE.loadCSEAux_pointwise_reg`), and an array
-slot, a `qsave.` slot, is a memory name.
+holder of a redirect is a register name (`LoadCSE.loadCSEAux_pointwise_reg`); on a body where
+no 64-bit reload writes a frame-array name (`reloadDstNoFaB`) no holder is a frame-array name
+(`loadCSEAux_holder`), and an array slot is a `qsave.` slot, a memory name, or a frame-array
+slot.
 
 ## Main results
 
@@ -51,7 +53,8 @@ slot, a `qsave.` slot, is a memory name.
 * `copyNoSlotB_fuseMulHiBody`, `copyNoSlotB_elimReloads`, `copyNoSlotB_reloadElimBody`,
   `copyNoSlotB_scheduleBody`, `copyNoSlotB_copyPropagateBody`, `copyNoSlotB_loadCSE`,
   `copyNoSlotB_optimizeBasicBlocks`: the fusion keeps `copyNoSlotB` when no operand of a
-  `MULXHI` is an array slot (`mulHiNoSlotB`), and the load CSE under `memMovFreeB`.
+  `MULXHI` is an array slot (`mulHiNoSlotB`), and the load CSE under `memMovFreeB` and
+  `reloadDstNoFaB`.
 * `cellBaseFreeB_sublist`, `flagTiedB_sublist`, `copyNoSlotB_sublist`: every sublist keeps the
   predicates.
 * `copyNoSlotB_postOpt`, `cellBaseFreeB_postOpt`, `flagTiedB_reallocStage`,
@@ -169,9 +172,11 @@ theorem forall_of_perm {P : Linstr → Prop} {b b' : Lcmd} (hs : b'.Perm b)
   fun j hj => h j (hs.subset hj)
 
 /-- Under the slot hypothesis, a general-purpose name is no array slot. -/
-theorem slotArr_physGP (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem slotArr_physGP
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {x : String} (h : LcmdCopyPropagate.isPhysGP x = true) : slotArr x = none :=
   slotArr_none_of_prefix hq (gpNameB_prefix (by rwa [← isPhysGP_eq_gpNameB])).1
+    (PhysImgFold.faB_of_gpNameB (by rwa [← isPhysGP_eq_gpNameB]))
 
 /-! ## 2. The high-product fusion -/
 
@@ -309,7 +314,8 @@ def mulHiNoSlotB (slotArr : String → Option (String × Nat)) (b : Lcmd) : Bool
 /-- **`copyNoSlotB_fuseMulHiBody`**: the fusion keeps `copyNoSlotB` when every array slot is a
     `qsave.` slot and no operand of a `MULXHI` is an array slot. -/
 theorem copyNoSlotB_fuseMulHiBody (s : Bool)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : copyNoSlotB slotArr b = true) (hm : mulHiNoSlotB slotArr b = true) :
     copyNoSlotB slotArr (fuseMulHiBody b s) = true := by
   refine copyNoSlotB_iff.mpr (forall_fuseMulHiBody s (copyNoSlotB_iff.mp h) ?_)
@@ -323,7 +329,8 @@ theorem copyNoSlotB_fuseMulHiBody (s : Bool)
     Option.isNone_iff_eq_none] at hmi
   have hgp : ∀ n, n = "RDX" ∨ n = reloadScratch ∨ n = reloadScratch2 →
       slotArr n = none := by
-    rintro n (rfl | rfl | rfl) <;> exact slotArr_none_of_prefix hq (by decide)
+    rintro n (rfl | rfl | rfl) <;>
+      exact slotArr_none_of_prefix hq (by decide +kernel)
   rcases hy with rfl | rfl | rfl | hy
   · exact hmi.1.2
   · exact hmi.2
@@ -616,7 +623,8 @@ theorem flagTiedB_optimizeBasicBlocks {b : Lcmd} (h : flagTiedB b = true) :
 
 /-! ### The copy condition through the optimiser -/
 
-theorem copyOk_rwClosed (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+theorem copyOk_rwClosed
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     RwClosed (CopyOk slotArr) := by
   intro i dsts opn srcs g hi he hg d x he'
   dsimp only at he'
@@ -686,35 +694,126 @@ theorem memMov_rwClosed :
       simp only [CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov, hw,
         isMemName_of_isPhysGP (by simpa [isFactSrc] using hf), Bool.and_false]
 
+/-- The destination of a 64-bit reload (`LoadCSE.asWideReload`) of the instruction is no
+    frame-array name. -/
+def ReloadDstOk (j : Linstr) : Prop :=
+  ∀ d s mn, CatCrypt.Crypto.Optimizer.LoadCSE.asWideReload j.li_i = some (d, s, mn) →
+    faB d = false
+
+/-- No 64-bit reload of the body writes a frame-array name. -/
+def reloadDstNoFaB (b : Lcmd) : Bool :=
+  b.all fun j => match CatCrypt.Crypto.Optimizer.LoadCSE.asWideReload j.li_i with
+    | some (d, _, _) => !faB d
+    | none => true
+
+theorem reloadDstNoFaB_iff {b : Lcmd} : reloadDstNoFaB b = true ↔ ∀ j ∈ b, ReloadDstOk j := by
+  unfold reloadDstNoFaB ReloadDstOk
+  rw [List.all_eq_true]
+  refine forall₂_congr fun j _ => ?_
+  cases hw : CatCrypt.Crypto.Optimizer.LoadCSE.asWideReload j.li_i with
+  | none => simp
+  | some p =>
+    obtain ⟨d, s, mn⟩ := p
+    simp
+
+open CatCrypt.Crypto.Optimizer.LoadCSE in
+theorem reloadDstOk_rwClosed : RwClosed ReloadDstOk := by
+  intro i dsts opn srcs g hi he hg d s mn hw
+  dsimp only at hw
+  obtain ⟨hl, hmn⟩ := asWideReload_eq hw
+  simp only [LinstrR.Lopn.injEq] at hl
+  obtain ⟨rfl, rfl, hs⟩ := hl
+  rcases srcs with _ | ⟨a, _ | ⟨_, _⟩⟩ <;>
+    simp only [List.map_cons, List.map_nil, List.cons.injEq, reduceCtorEq, and_false,
+      and_true] at hs
+  rcases hg a with ha | ⟨u, rfl, -, -⟩
+  · rw [ha] at hs
+    subst hs
+    exact hi d s opn (by rw [he]; simp [asWideReload, hmn])
+  · exact hi d u opn (by rw [he]; simp [asWideReload, hmn])
+
+open CatCrypt.Crypto.Optimizer.LoadCSE in
+theorem reloadDstOk_mvClosed : MvClosed ReloadDstOk := by
+  intro i d mn s r hi he hmn d' s' mn' hw
+  dsimp only at hw
+  simp only [asWideReload, hmn, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hw
+  obtain ⟨rfl, -, -⟩ := hw
+  exact hi d s mn (by rw [he]; simp [asWideReload, hmn])
+
+open CatCrypt.Crypto.Optimizer.LoadCSE in
+/-- A step of the load CSE at an instruction whose reload destination is no frame-array name
+    keeps the holders of the environment free of frame-array names. -/
+theorem stepLoad_env_reloadDstOk (h : LoadEnv) (i : Linstr) (hh : ∀ p ∈ h, faB p.2 = false)
+    (hi : ReloadDstOk i) : ∀ p ∈ (stepLoad h i).2, faB p.2 = false := by
+  cases hr : asWideReload i.li_i with
+  | none =>
+    rw [stepLoad_env_of_not_wideReload h i hr]
+    intro p hp
+    exact hh p (mem_foldl_killReg _ _ _ (mem_foldl_killSlot _ _ _ hp).1).1
+  | some dsm =>
+    obtain ⟨d, s, mn⟩ := dsm
+    rw [stepLoad_env_of_wideReload h i hr]
+    intro p hp
+    rcases CatCrypt.Crypto.SecureCompilation.VIR.LprogStoreToLoad.mem_set hp with
+      ⟨hmem, _⟩ | rfl
+    · exact hh p (mem_killReg (mem_killSlot hmem).1).1
+    · exact hi d s mn hr
+
+open CatCrypt.Crypto.Optimizer.LoadCSE in
+/-- **The holders of the load CSE.** On a body with no 64-bit move between two memory names
+    and no 64-bit reload into a frame-array name, every instruction of the scan is one of the
+    body or a 64-bit move from a holder that is neither a memory name nor a frame-array
+    name. -/
+theorem loadCSEAux_holder : ∀ (b : Lcmd) (h : LoadEnv), MemHolderRegKey h →
+    (∀ p ∈ h, faB p.2 = false) → (∀ j ∈ b, isMemToMemMov j.li_i = false) →
+    (∀ j ∈ b, ReloadDstOk j) → ∀ j ∈ loadCSEAux h b, j ∈ b ∨
+      ∃ d r mn, j.li_i = .Lopn [.reg d] mn [.reg r] ∧ isMemName r = false ∧ faB r = false
+  | [], _, _, _, _, _ => by simp
+  | i :: is, h, hk, hh, hm, hf => by
+    rw [loadCSEAux_cons]
+    intro j hj
+    rcases List.mem_cons.mp hj with rfl | hj
+    · rcases stepLoad_cases h i with he | ⟨d, s, r, mn, -, hfd, ⟨-, -, hsr⟩, he⟩
+      · exact .inl (by rw [he]; exact List.mem_cons_self)
+      · exact .inr ⟨d, r, mn, by rw [he], holder_not_mem hk hfd hsr,
+          hh (s, r) (CatCrypt.Crypto.SecureCompilation.VIR.LprogStoreToLoad.mem_of_find hfd)⟩
+    · rcases loadCSEAux_holder is _
+          (stepLoad_memHolderRegKey h i hk (hm i List.mem_cons_self))
+          (stepLoad_env_reloadDstOk h i hh (hf i List.mem_cons_self))
+          (fun j hj => hm j (List.mem_cons_of_mem _ hj))
+          (fun j hj => hf j (List.mem_cons_of_mem _ hj)) j hj with hj | hj
+      · exact .inl (List.mem_cons_of_mem _ hj)
+      · exact .inr hj
+
 /-- The redirects of the load CSE keep `CopyOk` on a body with no 64-bit move between two
-    memory names, when every array slot is a `qsave.` slot: every holder of a redirect is a
-    register name. -/
+    memory names and no 64-bit reload into a frame-array name, when every array slot is a
+    `qsave.` slot or a frame-array slot: every holder of a redirect is neither a memory name
+    nor a frame-array name. -/
 theorem copyOk_loadCSE
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : ∀ j ∈ b, CopyOk slotArr j)
-    (hm : ∀ j ∈ b, CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false) :
+    (hm : ∀ j ∈ b, CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false)
+    (hf : ∀ j ∈ b, ReloadDstOk j) :
     ∀ j ∈ CatCrypt.Crypto.Optimizer.LoadCSE.loadCSE b, CopyOk slotArr j := by
   intro j hj
-  obtain ⟨n, hn⟩ := List.mem_iff_getElem?.mp hj
-  rw [CatCrypt.Crypto.Optimizer.LoadCSE.loadCSE_eq] at hn
-  rcases CatCrypt.Crypto.Optimizer.LoadCSE.loadCSEAux_pointwise_reg [] b
-      CatCrypt.Crypto.Optimizer.LoadCSE.memHolderRegKey_nil hm n with
-    he | ⟨i, d, s, r, mn, -, -, -, hr, he⟩
-  · rw [he] at hn
-    exact h j (List.mem_of_getElem? hn)
-  · rw [he, Option.some.injEq] at hn
-    subst hn
-    intro d' x hx
-    dsimp only at hx
+  rw [CatCrypt.Crypto.Optimizer.LoadCSE.loadCSE_eq] at hj
+  rcases loadCSEAux_holder b [] CatCrypt.Crypto.Optimizer.LoadCSE.memHolderRegKey_nil
+      (by simp) hm hf j hj with hj | ⟨d, r, mn, he, hr, hfa⟩
+  · exact h j hj
+  · intro d' x hx
+    rw [he] at hx
     simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq, and_true] at hx
     rw [← hx.2.2]
-    refine slotArr_none_of_prefix hq ?_
-    have hs := CatCrypt.Crypto.SecureCompilation.X86Backend.LcmdReloadElim.isSlotName_eq_hasPrefix r
-    rw [show CatCrypt.Crypto.SecureCompilation.X86Backend.LcmdReloadElim.isSlotName r =
-      CatCrypt.Crypto.Optimizer.LoadCSE.isMemName r from rfl, hr] at hs
-    cases hk : hasPrefix r "qsave." with
-    | false => rfl
-    | true => simp [hk] at hs
+    refine Option.not_isSome_iff_eq_none.mp fun hsl => ?_
+    rcases hq _ hsl with hk | hk
+    · have hs :=
+        CatCrypt.Crypto.SecureCompilation.X86Backend.LcmdReloadElim.isSlotName_eq_hasPrefix r
+      rw [show CatCrypt.Crypto.SecureCompilation.X86Backend.LcmdReloadElim.isSlotName r =
+        CatCrypt.Crypto.Optimizer.LoadCSE.isMemName r from rfl, hr] at hs
+      simp [hk] at hs
+    · rw [hfa] at hk
+      cases hk
 
 /-- **`copyNoSlotB_elimReloads`**: the redundant-reload elimination keeps `copyNoSlotB`. -/
 theorem copyNoSlotB_elimReloads {b : Lcmd} (h : copyNoSlotB slotArr b = true) :
@@ -734,38 +833,50 @@ theorem copyNoSlotB_scheduleBody {b : Lcmd} (h : copyNoSlotB slotArr b = true) :
 /-- **`copyNoSlotB_copyPropagateBody`**: the copy propagation keeps `copyNoSlotB` when every
     array slot is a `qsave.` slot: its fact sources are general-purpose registers. -/
 theorem copyNoSlotB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : copyNoSlotB slotArr b = true) : copyNoSlotB slotArr (copyPropagateBody b) = true :=
   copyNoSlotB_iff.mpr (forall_copyPropagateBody (copyOk_rwClosed hq) (copyNoSlotB_iff.mp h))
 
 /-- **`copyNoSlotB_loadCSE`**: the load CSE keeps `copyNoSlotB` when every array slot is a
-    `qsave.` slot and no 64-bit move is between two memory names (`memMovFreeB`). -/
+    `qsave.` slot or a frame-array slot, no 64-bit move is between two memory names
+    (`memMovFreeB`) and no 64-bit reload writes a frame-array name (`reloadDstNoFaB`). -/
 theorem copyNoSlotB_loadCSE
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
-    (h : copyNoSlotB slotArr b = true) (hm : memMovFreeB b = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
+    (h : copyNoSlotB slotArr b = true) (hm : memMovFreeB b = true)
+    (hf : reloadDstNoFaB b = true) :
     copyNoSlotB slotArr (CatCrypt.Crypto.Optimizer.LoadCSE.loadCSE b) = true :=
-  copyNoSlotB_iff.mpr (copyOk_loadCSE hq (copyNoSlotB_iff.mp h) (memMovFreeB_iff.mp hm))
+  copyNoSlotB_iff.mpr (copyOk_loadCSE hq (copyNoSlotB_iff.mp h) (memMovFreeB_iff.mp hm)
+    (reloadDstNoFaB_iff.mp hf))
 
 /-- **`copyNoSlotB_optimizeBasicBlocks`**: the basic-block optimiser keeps `copyNoSlotB` when
-    every array slot is a `qsave.` slot and no 64-bit move is between two memory names. -/
+    every array slot is a `qsave.` slot or a frame-array slot, no 64-bit move is between two
+    memory names and no 64-bit reload writes a frame-array name. -/
 theorem copyNoSlotB_optimizeBasicBlocks
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
-    (h : copyNoSlotB slotArr b = true) (hm : memMovFreeB b = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
+    (h : copyNoSlotB slotArr b = true) (hm : memMovFreeB b = true)
+    (hf : reloadDstNoFaB b = true) :
     copyNoSlotB slotArr (optimizeBasicBlocks b) = true := by
   have hP : ∀ j ∈ b, CopyOk slotArr j ∧
-      CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false :=
-    fun j hj => ⟨copyNoSlotB_iff.mp h j hj, memMovFreeB_iff.mp hm j hj⟩
+      CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false ∧ ReloadDstOk j :=
+    fun j hj => ⟨copyNoSlotB_iff.mp h j hj, memMovFreeB_iff.mp hm j hj,
+      reloadDstNoFaB_iff.mp hf j hj⟩
   have hrw : RwClosed (fun j => CopyOk slotArr j ∧
-      CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false) :=
+      CatCrypt.Crypto.Optimizer.LoadCSE.isMemToMemMov j.li_i = false ∧ ReloadDstOk j) :=
     fun i dsts opn srcs g hi he hg =>
       ⟨copyOk_rwClosed hq i dsts opn srcs g hi.1 he hg,
-        memMov_rwClosed i dsts opn srcs g hi.2 he hg⟩
+        memMov_rwClosed i dsts opn srcs g hi.2.1 he hg,
+        reloadDstOk_rwClosed i dsts opn srcs g hi.2.2 he hg⟩
   refine copyNoSlotB_iff.mpr fun j hj => (forall_optimizeBasicBlocks hP ?_ j hj).1
   intro seg _ _ hs
   have hpre := forall_preLoad hrw hs
   intro k hk
-  exact ⟨copyOk_loadCSE hq (fun j hj => (hpre j hj).1) (fun j hj => (hpre j hj).2) k hk,
-    CatCrypt.Crypto.Optimizer.LoadCSE.loadCSE_noMemToMemMov _ (fun j hj => (hpre j hj).2) k hk⟩
+  exact ⟨copyOk_loadCSE hq (fun j hj => (hpre j hj).1) (fun j hj => (hpre j hj).2.1)
+      (fun j hj => (hpre j hj).2.2) k hk,
+    CatCrypt.Crypto.Optimizer.LoadCSE.loadCSE_noMemToMemMov _ (fun j hj => (hpre j hj).2.1) k hk,
+    forall_loadCSE reloadDstOk_mvClosed (fun j hj => (hpre j hj).2.2) k hk⟩
 
 end Opt
 
@@ -1379,18 +1490,21 @@ theorem copyNoSlotB_sublist {b b' : Lcmd} (hs : b'.Sublist b)
     (h : copyNoSlotB slotArr b = true) : copyNoSlotB slotArr b' = true :=
   copyNoSlotB_iff.mpr (forall_of_sublist hs (copyNoSlotB_iff.mp h))
 
-/-- **Conjunct 4 of the side conditions.** When every array slot is a `qsave.` slot, no 64-bit
-    copy of the allocated body `b0` reads an array slot, no operand of a `MULXHI` of `b0` is an
-    array slot, `b1` is a sublist of the fusion of `b0` (the dead-write elimination
-    `deadWriteRet` gives one), and no 64-bit move of `b1` is between two memory names, no
-    64-bit copy of the optimised `b1` reads an array slot. -/
+/-- **Conjunct 4 of the side conditions.** When every array slot is a `qsave.` slot or a
+    frame-array slot, no 64-bit copy of the allocated body `b0` reads an array slot, no operand
+    of a `MULXHI` of `b0` is an array slot, `b1` is a sublist of the fusion of `b0` (the
+    dead-write elimination `deadWriteRet` gives one), no 64-bit move of `b1` is between two
+    memory names and no 64-bit reload of `b1` writes a frame-array name, no 64-bit copy of the
+    optimised `b1` reads an array slot. -/
 theorem copyNoSlotB_postOpt
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b0 b1 : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b0 b1 : Lcmd}
     (h : copyNoSlotB slotArr b0 = true) (hm : mulHiNoSlotB slotArr b0 = true)
-    (hs : b1.Sublist (fuseMulHiBody b0 true)) (hh : memMovFreeB b1 = true) :
+    (hs : b1.Sublist (fuseMulHiBody b0 true)) (hh : memMovFreeB b1 = true)
+    (hf : reloadDstNoFaB b1 = true) :
     copyNoSlotB slotArr (optimizeBasicBlocks b1) = true :=
   copyNoSlotB_optimizeBasicBlocks hq
-    (copyNoSlotB_sublist hs (copyNoSlotB_fuseMulHiBody true hq h hm)) hh
+    (copyNoSlotB_sublist hs (copyNoSlotB_fuseMulHiBody true hq h hm)) hh hf
 
 /-- **Conjunct 5 of the side conditions.** When no indexed access of the allocated body `b0`
     has a cell base and `b1` is a sublist of the fusion of `b0`, no indexed access of the

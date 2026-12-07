@@ -354,7 +354,7 @@ theorem fieldDom_isArrB_renOf (h : fieldDomB e σ = true) (hB : FieldBody e σ f
     isArrB (regionCoParts σ exportReg b t r.code r.res cert).cells
       (renOf (regionCoParts σ exportReg b t r.code r.res cert).ps y) = false := by
   have hcl := fieldDom_cells (b := b) (t := t) (r := r) (cert := cert) ha
-  obtain ⟨B, tbl, hc, rfl⟩ := cert_allocCertOf h hB
+  obtain ⟨B, tbl, hc, hfaN, rfl⟩ := cert_allocCertOf_noFa h hB
   have hya : isArgNameB σ y = false := by
     cases hb : isArgNameB σ y
     · rfl
@@ -364,8 +364,11 @@ theorem fieldDom_isArrB_renOf (h : fieldDomB e σ = true) (hB : FieldBody e σ f
   have hfix : renOf (regionCoParts σ exportReg b t r.code r.res (allocCertOf B tbl)).ps y = y := by
     change renOf (certArgs σ (allocCertOf B tbl)) y = y
     unfold certArgs
-    rw [RegionAllocMapComplete.renOf_filter_allocCertOf]
-    simp [hya]
+    rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+      (fun s => isArgNameB σ s || faB s) y]
+    rw [if_neg]
+    rintro ⟨hm, hp⟩
+    simp [hya, hfaN y hm] at hp
   rw [hfix]
   cases hA : isArrB (regionCoParts σ exportReg b t r.code r.res (allocCertOf B tbl)).cells y
   · rfl
@@ -376,7 +379,8 @@ theorem fieldDom_isArrB_renOf (h : fieldDomB e σ = true) (hB : FieldBody e σ f
   simp only [beq_iff_eq] at hpe
   change renOf (certArgs σ (allocCertOf B tbl)) (argName j) = y at hpe
   unfold certArgs at hpe
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf] at hpe
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun s => isArgNameB σ s || faB s) (argName j)] at hpe
   split_ifs at hpe
   · exact (physName_allocName hc _).not_codeName (hpe ▸ hy)
   · exact hj j hpe.symm

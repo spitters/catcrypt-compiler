@@ -22,316 +22,316 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Mul_fieldDom'	Ca
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Sqr_fieldDom'	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomFrame.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Sqr_fieldDom	-	same statement over fieldDomB', moved to FieldDomComplete
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Add_fieldDom'	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomFrame.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Add_fieldDom	-	same statement over fieldDomB', moved to FieldDomComplete
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Sub_fieldDom'	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomFrame.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.bls12381Sub_fieldDom	-	same statement over fieldDomB', moved to FieldDomComplete
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.EventSig	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree.bind	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree.bind_ret_left	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree.ret_bind	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_ret	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_vis	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.Stmt	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallEvent	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.callEvents	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_nil	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_sarith	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_scall	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenoteArith	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenoteArith_nil	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenoteArith_cons	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_callfree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_itreeDenote_callfree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_scall	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	docs/itree-r4-sizing-2026-11-12.md	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	docs/itree-r4-sizing-2026-11-12.md	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP_ret	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	docs/itree-r4-sizing-2026-11-12.md	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP_vis	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	docs/itree-r4-sizing-2026-11-12.md	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP_callfree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	docs/itree-r4-sizing-2026-11-12.md	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.callfree_compile_rHoare	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	docs/itree-r4-sizing-2026-11-12.md	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.callfree_compile_rHoare_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	docs/itree-r4-sizing-2026-11-12.md	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTSecPreserve.spDenote_eq_preserves_sdist	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTSecPreserve.lean	-	docs/itree-r4-sizing-2026-11-12.md	sdist transfer at compileA is HandlerRC (Haxc/RCHandlerInstance)
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTSecPreserve.interpSP_progEquiv	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTSecPreserve.lean	-	docs/itree-r4-sizing-2026-11-12.md	sdist transfer at compileA is HandlerRC (Haxc/RCHandlerInstance)
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTSecPreserve.sdist_transfer_of_srcDenote_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTSecPreserve.lean	-	docs/itree-r4-sizing-2026-11-12.md	sdist transfer at compileA is HandlerRC (Haxc/RCHandlerInstance)
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.itreeDenote_append_arith	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.CallSeg	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.CallSeg.toStmts	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.segToStmts	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.segToStmts_nil	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.segToStmts_cons	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.SegsAgree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.itreeDenote_segs_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.interpSP_segs_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.wholeFn_progEquiv	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.wholeFn_compile_rHoare	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.sdist_transfer_of_segsAgree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
-CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.SegsAgree_refl	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	docs/itree-r4-sizing-2026-11-12.md	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.EventSig	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree.bind	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree.bind_ret_left	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallTree.ret_bind	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_ret	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_vis	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.Stmt	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.CallEvent	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.callEvents	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_nil	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_sarith	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_scall	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenoteArith	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenoteArith_nil	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenoteArith_cons	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.itreeDenote_callfree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_itreeDenote_callfree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITree.interp_scall	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITree.lean	-	-	LowCT call trees retired; call trees of compileA are Haxc/NFCallTree and TargetCallTree
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	-	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP_ret	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	-	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP_vis	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	-	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.interpSP_callfree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	-	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.callfree_compile_rHoare	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	-	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTITreePRHL.callfree_compile_rHoare_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTITreePRHL.lean	-	-	interpSP over the compileA call trees is Haxc/CallTreeInterpSP
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTSecPreserve.spDenote_eq_preserves_sdist	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTSecPreserve.lean	-	-	sdist transfer at compileA is HandlerRC (Haxc/RCHandlerInstance)
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTSecPreserve.interpSP_progEquiv	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTSecPreserve.lean	-	-	sdist transfer at compileA is HandlerRC (Haxc/RCHandlerInstance)
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTSecPreserve.sdist_transfer_of_srcDenote_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTSecPreserve.lean	-	-	sdist transfer at compileA is HandlerRC (Haxc/RCHandlerInstance)
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.itreeDenote_append_arith	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.CallSeg	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.CallSeg.toStmts	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.segToStmts	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.segToStmts_nil	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.segToStmts_cons	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.SegsAgree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.itreeDenote_segs_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.interpSP_segs_eq	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.wholeFn_progEquiv	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.wholeFn_compile_rHoare	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.sdist_transfer_of_segsAgree	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
+CatCrypt.Crypto.SecureCompilation.X86Backend.LowCTCallCompose.SegsAgree_refl	CatCrypt/Crypto/SecureCompilation/X86Backend/LowCTCallCompose.lean	-	-	lowerSeq route retired with the LowCT call trees; CallSeg lives in dev CompileRobust
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeFrontBody.RuttS.mono_fail	CatCrypt/Crypto/SecureCompilation/Haxc/NFCallTreeFrontBody.lean	CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeFrontBody.RuttSA.mono_fail	-	the front relation is RuttSA at a skip predicate; RuttS is its instance at h1 (ruttSA_iff_ruttS)
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeFrontModule.RuttS.of_ret_fail	CatCrypt/Crypto/SecureCompilation/Haxc/NFCallTreeFrontModule.lean	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRuttSA.RuttSA.of_ret_fail	-	the front relation is RuttSA at a skip predicate; RuttS is its instance at h1 (ruttSA_iff_ruttS)
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeFrontModule.RuttS.substK	CatCrypt/Crypto/SecureCompilation/Haxc/NFCallTreeFrontModule.lean	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRuttSAComp.RuttSA.substK	-	the front relation is RuttSA at a skip predicate; RuttS is its instance at h1 (ruttSA_iff_ruttS)
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeSubst.RuttS.substT	CatCrypt/Crypto/SecureCompilation/Haxc/NFCallTreeSubst.lean	CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeSubst.RuttSA.substT	-	the front relation is RuttSA at a skip predicate; RuttS is its instance at h1 (ruttSA_iff_ruttS)
-CatCrypt.Crypto.Jasmin.AES.aesRounds_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.AES.aes_code_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.AES.aes_jazz_equiv	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.AES.aesenc_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.AES.aesenclast_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.AES.keyExpansion_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.AES.vpxor_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
-CatCrypt.Crypto.Jasmin.LowCTReflect.CompEncodeLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.CosetTwistLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.FfsamplingLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.LdlPrecomputeLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.NtruGenLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.NtruSolveLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.NttForwardLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.NttInverseLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.ZeroExtendLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.LowCTReflect.Phase2LdeBridgeToHaxExtraction	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	docs/vacuity-review-jasmin-2026-11-17.md	named hypothesis defined as True; no theorem used it
-CatCrypt.Crypto.Jasmin.TransEnv	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.TransResult	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.boolLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.intLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.arrLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.wordLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.readVar	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.readGVar	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.writeVar	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.evalSop1	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.evalSop2	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translatePExpr	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translatePExprAll	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateWriteLVal	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateWriteLVals	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.rangeIndices	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateInstrR	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateForLoop	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateCmd	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateCmd_cfor_newSid	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateCmd_newSid	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateInstrR_newSid	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateFun	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.buildTransEnv	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateProg	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.translateVar_sword_ty	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.readVar_sword_eq	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.writeVar_sarr_eq	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: RawCode translation of JasminAST
-CatCrypt.Crypto.Jasmin.eval_put_wordLoc	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.eval_put_intLoc	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.countX	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.countI	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.countY	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.wordConstU64	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.countLoopFun	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.countI_id_ne_countX_id	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.translateFun_countLoop_eval	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_zero_eval_ne_pure	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.exists_state_encoded	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.not_forall_leafImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.not_forall_leafImplOkNewSid	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.not_forall_callNImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.not_forall_limbStoreImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.not_forall_selectImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.not_forall_cloneImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.towerLoc_id_ne	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.rsTower_of_locatedLookup	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translatePExpr_locToPExpr_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translatePExprAll_locToPExpr_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_locToLVal_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.AES.aesRounds_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.AES.aes_code_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.AES.aes_jazz_equiv	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.AES.aesenc_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.AES.aesenclast_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.AES.keyExpansion_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.AES.vpxor_correct	CatCrypt/Crypto/Jasmin/AES/AESEquiv.lean	-	-	vacuous statement (both sides the same definition); AES-NI key expansion is now expandRound_correct against the instruction semantics
+CatCrypt.Crypto.Jasmin.LowCTReflect.CompEncodeLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.CosetTwistLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.FfsamplingLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.LdlPrecomputeLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.NtruGenLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.NtruSolveLeafCorrect	CatCrypt/Crypto/Jasmin/FalconReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.NttForwardLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.NttInverseLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.ZeroExtendLeafCorrect	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.LowCTReflect.Phase2LdeBridgeToHaxExtraction	CatCrypt/Crypto/Jasmin/Plonky3LdeReflect.lean	-	-	named hypothesis defined as True; no theorem used it
+CatCrypt.Crypto.Jasmin.TransEnv	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.TransResult	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.boolLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.intLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.arrLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.wordLoc	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.readVar	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.readGVar	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.writeVar	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.evalSop1	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.evalSop2	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translatePExpr	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translatePExprAll	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateWriteLVal	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateWriteLVals	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.rangeIndices	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateInstrR	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateForLoop	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateCmd	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateCmd_cfor_newSid	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateCmd_newSid	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateInstrR_newSid	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateFun	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.buildTransEnv	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateProg	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.translateVar_sword_ty	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.readVar_sword_eq	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.writeVar_sarr_eq	CatCrypt/Crypto/Jasmin/JasminTranslate.lean	-	-	route R1 retired: RawCode translation of JasminAST
+CatCrypt.Crypto.Jasmin.eval_put_wordLoc	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.eval_put_intLoc	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.countX	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.countI	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.countY	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.wordConstU64	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.countLoopFun	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.countI_id_ne_countX_id	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.translateFun_countLoop_eval	CatCrypt/Crypto/Jasmin/JasminTranslateLoopScope.lean	-	-	route R1 retired
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_zero_eval_ne_pure	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.exists_state_encoded	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.not_forall_leafImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.not_forall_leafImplOkNewSid	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.not_forall_callNImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.not_forall_limbStoreImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.not_forall_selectImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.not_forall_cloneImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.towerLoc_id_ne	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.rsTower_of_locatedLookup	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translatePExpr_locToPExpr_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translatePExprAll_locToPExpr_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_locToLVal_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
 CatCrypt.Crypto.Jasmin.LowCT.intToWord_U64_toNat	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.intToWord_U64_toNat	-	moved into LowCTMirrorCorres
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_store64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cloneTower_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cmov_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.emptyTransEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_ccall_emptyTransEnv_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.limbStoreImplOk_storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.cloneImplOk_of_two_le	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.selectImplOk_of_two_le	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.leafImplOk_storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.callNUpdate_storeLeafSpec_rsTower	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.callNImplOk_storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.sdistr_pure_inj	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_ccall_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_store64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cloneTower_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cmov_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.emptyTransEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_ccall_emptyTransEnv_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.limbStoreImplOk_storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.cloneImplOk_of_two_le	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.selectImplOk_of_two_le	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.leafImplOk_storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.callNUpdate_storeLeafSpec_rsTower	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.callNImplOk_storeLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.sdistr_pure_inj	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_ccall_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
 CatCrypt.Crypto.Jasmin.LowCT.callResultArr	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.callResultArr	-	moved into LowCTMirrorCorres
-CatCrypt.Crypto.Jasmin.LowCT.callResultArr_cons	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.towerArgVal	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translatePExprAll_locToPExpr_eval_eq	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.argVals_eq	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_single_cons	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_single_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_locToLVal_results	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_dests_callNUpdate	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.pureLeafEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.pureCallSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_ccall_pureLeafEnv_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.leafImplOk_pureLeafEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.leafImplOkNewSid_of_leafImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.callNImplOk_pureLeafEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addArrays	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addArrays_length_le	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addLeafTable	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addLeafSpec_call_add	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.leafImplOkNewSid_addLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.callNLeafName_eq_add_zero	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addCallNLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addCallNLeafSpec_call_add	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.callNImplOk_addCallNLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addProgState	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addCallProg	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addCallProg_exec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.LowCT.addProg_simulates	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: leaf oracles of the R1 simulation
-CatCrypt.Crypto.Jasmin.RawCode.semEquiv	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.ExprPassCorrect	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.CmdPassCorrect	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.ProgPassCorrect	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.exprPassCorrect_comp	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.exprPassCorrect_id	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.mapInstrExprs	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.mapCmdExprs	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuelBoundInstr	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuelBoundCmd	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuelBoundInstr_fuelBoundList	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuelBoundCmd_nil	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuelBoundCmd_cons	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuelBoundCmd_pos	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translatePExprAll_map	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translateForLoop_map_eval	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translateCmd_cons_eval	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translateCmd_cons_newSid	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.exprPass_lifting_joint	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.exprPass_lifts_to_instr	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.exprPass_lifts_to_cmd	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translateForLoop_fuel_step	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.fuel_step_joint	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translateCmd_fuel_step	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.translateCmd_fuel_step_newSid	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass framework over translateCmd
-CatCrypt.Crypto.Jasmin.foldApp1	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.foldApp2	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.foldIf	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.constFoldExpr	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.foldApp1_spec	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.foldApp2_spec	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.foldIf_spec	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.constFoldExpr_correct	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.isNopInstr	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.nopElimCmd	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.translateWriteLVal_Lnone	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.translate_cassgn_lnone_const_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.translate_cassgn_lnone_bool_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.translate_cassgn_lnone_arrinit_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.isNopInstr_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.nopElimCmd_cons_nop	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.nopElimCmd_cons_keep	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.nopElimCmd_correct_sufficient_fuel	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: pass on no pipeline
-CatCrypt.Crypto.Jasmin.JasminISA	CatCrypt/Crypto/Jasmin/ISA.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	class JasminISA without instance retired
-CatCrypt.Crypto.Jasmin.AES.vKey	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vMsg	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vCipher	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vRKeys	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vState	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vTmp1	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vTmp2	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vRCon	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.vI	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.mkVarI	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.mkGVar	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.mkLVar	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.mkPVar	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.expandRound	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.keysExpandBody	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.keysExpandFun	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesencRound	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesenclastRound	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesRoundsBody	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesRoundsFun	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesBody	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesFun	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesProg	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesEntryFn	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.AES.aesTranslated	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: AES Jasmin program used by no kept route
-CatCrypt.Crypto.Jasmin.LowCT.bitVec_ofNat_ne_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.callFree_forBodyN	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.callFree_toJasmin_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.CallNImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.cif_cond_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.cloneCall_toJasmin_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.CloneImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.coerceValue_sint_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.coerceValue_u64_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.eval_put_bind_heap	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.HeapInv	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.heapInv_rsSetScalar	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.heapInv_rsSetTower_init	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.heapInv_set_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.InlineRegistryRefines	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.intToWord_U64_ofNat	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.jarray_default_eq	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.jasminFuel	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.jasminFuel_forBodyN_le_RFor	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.jasminFuel_gt_length	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.jasminFuel_pos	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.LeafImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.LeafImplOkNewSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.length_unrollForJ	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.LimbStoreImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.limbStore_toJasmin_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustCallNSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustCallSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustCallSimulates_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustCloneCallSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustCloneCallSimulates_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustExec_forBodyN_of_RFor	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates_emptyInlineRegistry	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates_withCalls	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates_with_inlines	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.RustExecWithCalls.BranchScopeMerges	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.RustExecWithCalls.branchScopeMerges_of_callFree	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.RustExecWithCalls.CloneCallsWellTyped	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustLimbStoreSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.rustSelectSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.ScalarInv	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarInv_after_scalar_set	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarInv_rsSetScalar_other	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarInv_rsSetTower	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarInv_set_scalar_eq	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarInv_set_tower	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.ScalarsBounded	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_rsSetScalar	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_rsSetScalar_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_rsSetTower	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarSetsSmall	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarSetsSmall_forBodyN	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.scalarSetsSmall_val	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.SelectImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.toJasminCmdWithInlines_eq_toJasminCmd_of_callFree	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.towerLoc	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.towerLoc_id_ne_of_ne_name	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_append_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_append_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_val_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_val_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cif_eval_false	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cif_eval_true	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cif_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_sarr_init_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_sarr_init_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_u64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_u64_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_u64_val_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translatePExpr_pvar_u64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.translatePExpr_word_of_int_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.truncateWord_u64_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.whileFree_forBodyN	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.wordLoc_id_ne_of_ne_name	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.wordLoc_id_ne_towerLoc_id	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.writeVar_sarr_default	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.writeVar_u64_val	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.Jasmin.LowCT.writeVar_u64_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	route R1 retired: simulation half of LowCTToJasmin
-CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.CorresTrans	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	R1 half of the paired correspondence removed
+CatCrypt.Crypto.Jasmin.LowCT.callResultArr_cons	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.towerArgVal	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translatePExprAll_locToPExpr_eval_eq	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.argVals_eq	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_single_cons	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_single_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_locToLVal_results	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateWriteLVals_dests_callNUpdate	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.pureLeafEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.pureCallSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_ccall_pureLeafEnv_eval	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.leafImplOk_pureLeafEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.leafImplOkNewSid_of_leafImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.callNImplOk_pureLeafEnv	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addArrays	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addArrays_length_le	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addLeafTable	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addLeafSpec_call_add	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.leafImplOkNewSid_addLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.callNLeafName_eq_add_zero	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addCallNLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addCallNLeafSpec_call_add	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.callNImplOk_addCallNLeafSpec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addProgState	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addCallProg	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addCallProg_exec	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.LowCT.addProg_simulates	CatCrypt/Crypto/Jasmin/LowCTToJasminImplOk.lean	-	-	route R1 retired: leaf oracles of the R1 simulation
+CatCrypt.Crypto.Jasmin.RawCode.semEquiv	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.ExprPassCorrect	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.CmdPassCorrect	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.ProgPassCorrect	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.exprPassCorrect_comp	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.exprPassCorrect_id	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.mapInstrExprs	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.mapCmdExprs	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuelBoundInstr	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuelBoundCmd	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuelBoundInstr_fuelBoundList	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuelBoundCmd_nil	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuelBoundCmd_cons	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuelBoundCmd_pos	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translatePExprAll_map	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translateForLoop_map_eval	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translateCmd_cons_eval	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translateCmd_cons_newSid	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.exprPass_lifting_joint	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.exprPass_lifts_to_instr	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.exprPass_lifts_to_cmd	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translateForLoop_fuel_step	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.fuel_step_joint	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translateCmd_fuel_step	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.translateCmd_fuel_step_newSid	CatCrypt/Crypto/Jasmin/PassFramework.lean	-	-	route R1 retired: pass framework over translateCmd
+CatCrypt.Crypto.Jasmin.foldApp1	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.foldApp2	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.foldIf	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.constFoldExpr	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.foldApp1_spec	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.foldApp2_spec	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.foldIf_spec	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.constFoldExpr_correct	CatCrypt/Crypto/Jasmin/Passes/ConstantFold.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.isNopInstr	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.nopElimCmd	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.translateWriteLVal_Lnone	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.translate_cassgn_lnone_const_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.translate_cassgn_lnone_bool_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.translate_cassgn_lnone_arrinit_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.isNopInstr_eval	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.nopElimCmd_cons_nop	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.nopElimCmd_cons_keep	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.nopElimCmd_correct_sufficient_fuel	CatCrypt/Crypto/Jasmin/Passes/NopElim.lean	-	-	route R1 retired: pass on no pipeline
+CatCrypt.Crypto.Jasmin.JasminISA	CatCrypt/Crypto/Jasmin/ISA.lean	-	-	class JasminISA without instance retired
+CatCrypt.Crypto.Jasmin.AES.vKey	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vMsg	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vCipher	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vRKeys	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vState	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vTmp1	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vTmp2	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vRCon	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.vI	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.mkVarI	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.mkGVar	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.mkLVar	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.mkPVar	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.expandRound	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.keysExpandBody	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.keysExpandFun	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesencRound	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesenclastRound	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesRoundsBody	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesRoundsFun	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesBody	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesFun	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesProg	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesEntryFn	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.AES.aesTranslated	CatCrypt/Crypto/Jasmin/AES/AESJazz.lean	-	-	route R1 retired: AES Jasmin program used by no kept route
+CatCrypt.Crypto.Jasmin.LowCT.bitVec_ofNat_ne_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.callFree_forBodyN	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.callFree_toJasmin_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.CallNImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.cif_cond_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.cloneCall_toJasmin_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.CloneImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.coerceValue_sint_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.coerceValue_u64_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.eval_put_bind_heap	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.HeapInv	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.heapInv_rsSetScalar	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.heapInv_rsSetTower_init	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.heapInv_set_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.InlineRegistryRefines	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.intToWord_U64_ofNat	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.jarray_default_eq	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.jasminFuel	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.jasminFuel_forBodyN_le_RFor	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.jasminFuel_gt_length	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.jasminFuel_pos	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.LeafImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.LeafImplOkNewSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.length_unrollForJ	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.LimbStoreImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.limbStore_toJasmin_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustCallNSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustCallSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustCallSimulates_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustCloneCallSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustCloneCallSimulates_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustExec_forBodyN_of_RFor	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates_emptyInlineRegistry	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates_withCalls	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustExecSimulates_with_inlines	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.RustExecWithCalls.BranchScopeMerges	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.RustExecWithCalls.branchScopeMerges_of_callFree	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.RustExecWithCalls.CloneCallsWellTyped	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustLimbStoreSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.rustSelectSimulates	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.ScalarInv	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarInv_after_scalar_set	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarInv_rsSetScalar_other	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarInv_rsSetTower	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarInv_set_scalar_eq	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarInv_set_tower	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.ScalarsBounded	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_rsSetScalar	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_rsSetScalar_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_rsSetTower	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarsBounded_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarSetsSmall	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarSetsSmall_forBodyN	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.scalarSetsSmall_val	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.SelectImplOk	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.toJasminCmdWithInlines_eq_toJasminCmd_of_callFree	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.towerLoc	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.towerLoc_id_ne_of_ne_name	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_append_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_append_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_val_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cassgn_u64_val_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cif_eval_false	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cif_eval_true	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cif_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_sarr_init_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_sarr_init_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_u64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_u64_newSid	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translateCmd_cons_cassgn_u64_val_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translatePExpr_pvar_u64_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.translatePExpr_word_of_int_eval	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.truncateWord_u64_u64	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.whileFree_forBodyN	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.wordLoc_id_ne_of_ne_name	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.wordLoc_id_ne_towerLoc_id	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.writeVar_sarr_default	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.writeVar_u64_val	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.Jasmin.LowCT.writeVar_u64_zero	CatCrypt/Crypto/Jasmin/LowCTToJasmin.lean	-	-	route R1 retired: simulation half of LowCTToJasmin
+CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.CorresTrans	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	-	R1 half of the paired correspondence removed
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresTrans_append	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	CatCrypt.Crypto.SecureCompilation.VIR.ComJasminBridgeProgram.corresSem_append	-	renamed on the mirror half
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresTrans_call	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresSem_call	-	renamed on the mirror half
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresTrans_call_copy	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresSem_call_copy	-	renamed on the mirror half
@@ -347,30 +347,30 @@ CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresTrans_select	CatCr
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresTrans_unrollForJ	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresSem_unrollForJ	-	renamed on the mirror half
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.corresTrans_weaken	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	CatCrypt.Crypto.SecureCompilation.VIR.ComJasminBridgeProgram.corresSem_weaken	-	renamed on the mirror half
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.toJasminCmd_corresTrans	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.toJasminCmd_corresSem	-	renamed on the mirror half
-CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.TransDet	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	R1 half of the paired correspondence removed
-CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.translateCmd_copy_eval	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	R1 half of the paired correspondence removed
-CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.translateWriteLVals_callOuts_eval	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	docs/jasmin-r1-retire-plan-2026-11-17.md	R1 half of the paired correspondence removed
+CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.TransDet	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	-	R1 half of the paired correspondence removed
+CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.translateCmd_copy_eval	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	-	R1 half of the paired correspondence removed
+CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres.translateWriteLVals_callOuts_eval	CatCrypt/Crypto/SecureCompilation/VIR/LowCTMirrorCorres.lean	-	-	R1 half of the paired correspondence removed
 CatCrypt.Crypto.SecureCompilation.Haxc.liftRApprox_pure_right_of_mass	CatCrypt/Crypto/SecureCompilation/Haxc/RCReactiveLinked.lean	CatCrypt.Prob.liftRApprox_pure_right_of_mass	-	moved to core Relational/ApproxPointMass (owner 2026-11-17 "Core-move ok")
 CatCrypt.Crypto.SecureCompilation.Haxc.rHoareApprox_pure_right_of_mass	CatCrypt/Crypto/SecureCompilation/Haxc/RCReactiveLinked.lean	CatCrypt.Relational.rHoareApprox_pure_right_of_mass	-	moved to core Relational/ApproxPointMass (owner 2026-11-17 "Core-move ok")
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.NoLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.NoLoadStore.var_inv	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.StoreHead	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.chainTail_export_loadB	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.NoLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.NoLoadStore.var_inv	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.StoreHead	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.chainTail_export_loadB	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub_noLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomPosShapeField.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub	-	hypothesis hC no longer needed: KnownAt admits self moves (route A)
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub_of_noLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomPosShape.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub_of_loadsChainK	-	hypotheses hC and hR no longer needed (route A)
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub_of_noLoadStoreNF	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub	-	hypothesis hN no longer needed (route A)
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub_of_posShape_noLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomPosShapeHyps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_foldPos_addSub_of_posShape	-	hypothesis hC no longer needed (route A)
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_noLoadStore_code	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.loadB_reg	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.loadsChainS_export_head	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.loadsChainS_export_noLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.fieldDom_noLoadStore_code	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.loadB_reg	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.loadsChainS_export_head	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.loadsChainS_export_noLoadStore	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.selfNopI_cases	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomPosShapeField.lean	CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.selfNopI_eq_or_selfMovI	-	a self no-op is the identity or a self move
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.storeB_reg	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	docs/g12f7-hn-design-2026-11-18.md	support of the no-load-store hypothesis hC/hN, which route A removes
+CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete.storeB_reg	CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomNoLoadStore.lean	-	-	support of the no-load-store hypothesis hC/hN, which route A removes
 CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.sigPF	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRutt.lean	UCMonad.ITreeNUC.sigPF	-	moved to NFCallTree, where CallTree is the free monad of sigPF E; sigPF then moved to CatCryptCore.Crypto.UCMonad.EventSig (row ITREEN-MOVE)
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.fuelLe_refl	CatCrypt/Crypto/SecureCompilation/Haxc/RCHandlerStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeInterpSPFuel.fuelLe_refl	-	moved beside FuelLe
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.fuelLe_trans	CatCrypt/Crypto/SecureCompilation/Haxc/RCHandlerStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeInterpSPFuel.fuelLe_trans	-	moved beside FuelLe
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.fuelMono_le	CatCrypt/Crypto/SecureCompilation/Haxc/RCHandlerStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeInterpSPFuel.fuelMono_le	-	moved beside FuelLe
-CatCrypt.Crypto.SecureCompilation.VIR.Plonky3LdeFromLowCT.lde_bridge_hypothesis_holds	bench/plonky3_compare/lde_from_rustcmd.lean	-	docs/compiler-push-review-2026-11-20.md	proof of True for a named hypothesis whose definition was deleted; the driver no longer elaborated
+CatCrypt.Crypto.SecureCompilation.VIR.Plonky3LdeFromLowCT.lde_bridge_hypothesis_holds	bench/plonky3_compare/lde_from_rustcmd.lean	-	-	proof of True for a named hypothesis whose definition was deleted; the driver no longer elaborated
 CatCrypt.Crypto.SecureCompilation.Haxc.interpStS	CatCrypt/Crypto/SecureCompilation/Haxc/RCReactiveLinkedStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.interpStS	-	moved beside interpStOpt
 CatCrypt.Crypto.SecureCompilation.Haxc.interpStS_ret_some	CatCrypt/Crypto/SecureCompilation/Haxc/RCReactiveLinkedStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.interpStS_ret_some	-	moved beside interpStOpt
 CatCrypt.Crypto.SecureCompilation.Haxc.interpStS_ret_none	CatCrypt/Crypto/SecureCompilation/Haxc/RCReactiveLinkedStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.interpStS_ret_none	-	moved beside interpStOpt
@@ -384,28 +384,28 @@ CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.stSrc_keyedSt	CatCrypt/
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.stTgt_keyedSt	CatCrypt/Crypto/SecureCompilation/Haxc/RCHandlerStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerKeyed.stTgt_keyedSt	-	moved unchanged with keyedSt
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.handlerCoupledSt_keyedSt	CatCrypt/Crypto/SecureCompilation/Haxc/RCHandlerStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerKeyed.handlerCoupledSt_keyedSt	-	moved unchanged with keyedSt
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerStateful.handlerRCKeyed_of_handlerRCSt	CatCrypt/Crypto/SecureCompilation/Haxc/RCHandlerStateful.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerKeyed.handlerRCKeyed_of_handlerRCSt	-	moved unchanged with keyedSt
-CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Real	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Ideal	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Advantage	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.kmac_birthday_bound	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.kmac_birthday_mono	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.kmac_birthday_zero	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.kmac_prf_security	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Real_isPure	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Ideal_isPure	CatCrypt/Crypto/Hash/KMAC.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
-CatCrypt.Crypto.Hash.CSHAKE.cshake_domain_separation	CatCrypt/Crypto/Hash/CSHAKE.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: restated a field of the model or compared two numerals under a security name
-CatCrypt.Crypto.Hash.CSHAKE.CSHAKELevel.cshake128_security	CatCrypt/Crypto/Hash/CSHAKE.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: restated a field of the model or compared two numerals under a security name
-CatCrypt.Crypto.Hash.CSHAKE.CSHAKELevel.cshake256_security	CatCrypt/Crypto/Hash/CSHAKE.lean	-	docs/nsa1-handback-2026-11-22.md	owner 2026-11-22: restated a field of the model or compared two numerals under a security name
-CatCrypt.Crypto.Hash.Security.RPAssumption	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.Hash.Security.RP_Advantage	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.Hash.Security.shake_rom_security	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.Hash.Security.hash_real	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.Hash.Security.hash_ideal	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.Hash.Security.hash_real_eq_ideal	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.Hash.Security.hash_uc_secure	CatCrypt/Crypto/Hash/Security.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
-CatCrypt.Crypto.SecureCompilation.Dialects.CryptoDialectVerifiedMiddle.RHP_leakage_verified_middle_dialect	CatCrypt/Crypto/SecureCompilation/Dialects/CryptoDialectVerifiedMiddle.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22: empty statement (the existential context is the given one, closed by rfl)
-CatCrypt.Crypto.Jasmin.ChaCha20Block.ChaCha20PrfBound	CatCrypt/Crypto/Jasmin/ChaCha20Block.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22 "1 3 4 agreed": numeric bound over all adversaries on a computational game, false for unbounded distinguishers, and the theorem that takes it
-CatCrypt.Crypto.Jasmin.ChaCha20Block.chacha20_sdist	CatCrypt/Crypto/Jasmin/ChaCha20Block.lean	-	docs/vacuity-scan-2026-11-22.md	owner 2026-11-22 "1 3 4 agreed": numeric bound over all adversaries on a computational game, false for unbounded distinguishers, and the theorem that takes it
+CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Real	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Ideal	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Advantage	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.kmac_birthday_bound	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.kmac_birthday_mono	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.kmac_birthday_zero	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.kmac_prf_security	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Real_isPure	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.KMAC.KMAC_PRF_Ideal_isPure	CatCrypt/Crypto/Hash/KMAC.lean	-	-	owner 2026-11-22: assumed reduction and a bound forced to about 1; removed with what only stated it
+CatCrypt.Crypto.Hash.CSHAKE.cshake_domain_separation	CatCrypt/Crypto/Hash/CSHAKE.lean	-	-	owner 2026-11-22: restated a field of the model or compared two numerals under a security name
+CatCrypt.Crypto.Hash.CSHAKE.CSHAKELevel.cshake128_security	CatCrypt/Crypto/Hash/CSHAKE.lean	-	-	owner 2026-11-22: restated a field of the model or compared two numerals under a security name
+CatCrypt.Crypto.Hash.CSHAKE.CSHAKELevel.cshake256_security	CatCrypt/Crypto/Hash/CSHAKE.lean	-	-	owner 2026-11-22: restated a field of the model or compared two numerals under a security name
+CatCrypt.Crypto.Hash.Security.RPAssumption	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.Hash.Security.RP_Advantage	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.Hash.Security.shake_rom_security	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.Hash.Security.hash_real	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.Hash.Security.hash_ideal	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.Hash.Security.hash_real_eq_ideal	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.Hash.Security.hash_uc_secure	CatCrypt/Crypto/Hash/Security.lean	-	-	owner 2026-11-22: empty statement (point mass against uniform, or identity UC wrapper) with what only stated it
+CatCrypt.Crypto.SecureCompilation.Dialects.CryptoDialectVerifiedMiddle.RHP_leakage_verified_middle_dialect	CatCrypt/Crypto/SecureCompilation/Dialects/CryptoDialectVerifiedMiddle.lean	-	-	owner 2026-11-22: empty statement (the existential context is the given one, closed by rfl)
+CatCrypt.Crypto.Jasmin.ChaCha20Block.ChaCha20PrfBound	CatCrypt/Crypto/Jasmin/ChaCha20Block.lean	-	-	owner 2026-11-22 "1 3 4 agreed": numeric bound over all adversaries on a computational game, false for unbounded distinguishers, and the theorem that takes it
+CatCrypt.Crypto.Jasmin.ChaCha20Block.chacha20_sdist	CatCrypt/Crypto/Jasmin/ChaCha20Block.lean	-	-	owner 2026-11-22 "1 3 4 agreed": numeric bound over all adversaries on a computational game, false for unbounded distinguishers, and the theorem that takes it
 Aeneas.Std.core.iter.adapters.enumerate.Enumerate	CatCrypt/Crypto/SecureCompilation/AeneasFront/IterModel.lean	HaxLean.Aeneas.Std.core.iter.adapters.enumerate.Enumerate	-	namespace move of the vendored Rust model (VCVio#1093, owner 2026-11-12); printed output still names it through alias_namespace
 Aeneas.Std.core.iter.adapters.enumerate.IteratorEnumerate.next	CatCrypt/Crypto/SecureCompilation/AeneasFront/IterModel.lean	HaxLean.Aeneas.Std.core.iter.adapters.enumerate.IteratorEnumerate.next	-	namespace move of the vendored Rust model (VCVio#1093, owner 2026-11-12); printed output still names it through alias_namespace
 Aeneas.Std.core.iter.adapters.step_by.IteratorStepBy.next	CatCrypt/Crypto/SecureCompilation/AeneasFront/IterModel.lean	HaxLean.Aeneas.Std.core.iter.adapters.step_by.IteratorStepBy.next	-	namespace move of the vendored Rust model (VCVio#1093, owner 2026-11-12); printed output still names it through alias_namespace
@@ -432,10 +432,112 @@ Aeneas.Std.core.slice.iter.Iter	CatCrypt/Crypto/SecureCompilation/AeneasFront/It
 Aeneas.Std.core.slice.iter.IteratorSliceIter.next	CatCrypt/Crypto/SecureCompilation/AeneasFront/IterModel.lean	HaxLean.Aeneas.Std.core.slice.iter.IteratorSliceIter.next	-	namespace move of the vendored Rust model (VCVio#1093, owner 2026-11-12); printed output still names it through alias_namespace
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTree.EventSig	CatCrypt/Crypto/SecureCompilation/Haxc/NFCallTree.lean	UCMonad.ITreeNUC.EventSig	-	moved to CatCryptCore.Crypto.UCMonad.EventSig, one event signature for the bounded interaction trees (row ITREEN-MOVE)
 CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTree.sigPF	CatCrypt/Crypto/SecureCompilation/Haxc/NFCallTree.lean	UCMonad.ITreeNUC.sigPF	-	moved to CatCryptCore.Crypto.UCMonad.EventSig, one event signature for the bounded interaction trees (row ITREEN-MOVE)
-CatCrypt.Quantum.QPLExtended.GroverOps	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
-CatCrypt.Quantum.QPLExtended.BB84Ops	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
-CatCrypt.Quantum.QPLExtended.OracleOps	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
-CatCrypt.Quantum.QPLExtended.ProgramLevel	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
-CatCrypt.Quantum.QPLExtended.groverXQPL	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
-CatCrypt.Quantum.QPLExtended.bb84XQPL	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
-CatCrypt.Quantum.QPLExtended.deutschJozsaXQPL	CatCrypt/Quantum/QPLExtended.lean	-	coord/qrisp-public.md	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.faLoad?	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage.faLoad?	-	moved to JasminLsemAddrImage unchanged (FRAME B1, frame-repair)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.faLoad?_eq_some	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage.faLoad?_eq_some	-	moved to JasminLsemAddrImage unchanged (FRAME B1, frame-repair)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.normA_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage.normA_faLoad	-	moved to JasminLsemAddrImage unchanged (FRAME B1, frame-repair)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.slotMov?_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage.slotMov?_faLoad	-	moved to JasminLsemAddrImage unchanged (FRAME B1, frame-repair)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.icase_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim.icase_faLoad	-	moved to X86Backend/ImageAddrSim with the same statement, beside the frame-array step of the address machine (row FRAME-F5)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.symStep_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim.symStep_faLoad	-	moved to X86Backend/ImageAddrSim with the same statement, beside the frame-array step of the address machine (row FRAME-F5)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.regGateB_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim.regGateB_faLoad	-	moved to X86Backend/ImageAddrSim with the same statement, beside the frame-array step of the address machine (row FRAME-F5)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.tagAt_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW.tagAt_faLoad	-	moved to X86Backend/ImageAddrSimW with the same statement, beside the width analysis of the address machine (row FRAME-W)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.regGateBW_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW.regGateBW_faLoad	-	moved to X86Backend/ImageAddrSimW with the same statement, beside the width analysis of the address machine (row FRAME-W)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.oneBitStep_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW.oneBitStep_faLoad	-	moved to X86Backend/ImageAddrSimW with the same statement, beside the width analysis of the address machine (row FRAME-W)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.oneBitAt_succ_faLoad	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW.oneBitAt_succ_faLoad	-	moved to X86Backend/ImageAddrSimW with the same statement, beside the width analysis of the address machine (row FRAME-W)
+CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrLoad.faLoad_stepW	CatCrypt/Crypto/SecureCompilation/X86Backend/FrameArrLoad.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW.faLoad_stepW	-	moved to X86Backend/ImageAddrSimW with the same statement, beside the width analysis of the address machine (row FRAME-W)
+CatCrypt.Crypto.SecureCompilation.RelationalWRP.id_supPreserving	CatCrypt/Crypto/SecureCompilation/RelationalWRPMachine.lean	-	-	moved to refinement-wp as RefinementWP.Concretization.id_supPreserving (RefinementWP/Compose), same statement
+CatCrypt.Crypto.SecureCompilation.RelationalWRP.id_relComp_ofProp_graph	CatCrypt/Crypto/SecureCompilation/RelationalWRPMachine.lean	-	-	moved to refinement-wp as RefinementWP.Concretization.id_relComp_ofProp_graph (RefinementWP/Compose), same statement
+CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep.haxc_correct_auto_keep	CatCrypt/Crypto/SecureCompilation/Haxc/LinkKeep.lean	CatCrypt.Crypto.SecureCompilation.Haxc.haxc_correct_auto	-	folded into the restated haxc_correct_auto (owner 2026-11-22 "no second theorem stays")
+CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls.LinkSteps	CatCrypt/Crypto/SecureCompilation/Haxc/ModuleCalls.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LinkStepsTyped.LinkAgrees	-	LinkSteps and LinkedKernel are jointly false (paramsEnv drops surplus arguments); replaced by LinkAgrees (owner 2026-11-22 "Do the rounding out")
+CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls.runs_foldl_linkFn	CatCrypt/Crypto/SecureCompilation/Haxc/ModuleCalls.lean	-	-	LinkSteps and LinkedKernel are jointly false (paramsEnv drops surplus arguments); replaced by LinkAgrees; lemma about LinkSteps only (row HAXC-LINKSTEPS) (owner 2026-11-22 "Do the rounding out")
+CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls.narrowOk_foldl_linkFn	CatCrypt/Crypto/SecureCompilation/Haxc/ModuleCalls.lean	-	-	LinkSteps and LinkedKernel are jointly false (paramsEnv drops surplus arguments); replaced by LinkAgrees; lemma about LinkSteps only (row HAXC-LINKSTEPS) (owner 2026-11-22 "Do the rounding out")
+CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls.haxRuns_foldl_linkFn	CatCrypt/Crypto/SecureCompilation/Haxc/ModuleCalls.lean	-	-	LinkSteps and LinkedKernel are jointly false (paramsEnv drops surplus arguments); replaced by LinkAgrees; lemma about LinkSteps only (row HAXC-LINKSTEPS) (owner 2026-11-22 "Do the rounding out")
+CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls.compileModule_correct	CatCrypt/Crypto/SecureCompilation/Haxc/ModuleCalls.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LinkStepsTyped.compileModule_correct	-	LinkSteps and LinkedKernel are jointly false (paramsEnv drops surplus arguments); replaced by LinkAgrees (owner 2026-11-22 "Do the rounding out")
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil.zeroRoot?	CatCrypt/Crypto/SecureCompilation/Haxc/FrameRootsNil.lean	CatCrypt.Crypto.SecureCompilation.Haxc.zeroRoot?	-	duplicate of the RegionBackend definition that the F8 gate uses; FrameRootsNil states its lemmas at the RegionBackend one (FRAME-F8-INT)
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil.firstByName	CatCrypt/Crypto/SecureCompilation/Haxc/FrameRootsNil.lean	CatCrypt.Crypto.SecureCompilation.Haxc.firstByName	-	duplicate of the RegionBackend definition that the F8 gate uses; FrameRootsNil states its lemmas at the RegionBackend one (FRAME-F8-INT)
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil.frameRootsOf	CatCrypt/Crypto/SecureCompilation/Haxc/FrameRootsNil.lean	CatCrypt.Crypto.SecureCompilation.Haxc.frameRootsOf	-	duplicate of the RegionBackend definition that the F8 gate uses; FrameRootsNil states its lemmas at the RegionBackend one (FRAME-F8-INT)
+CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil.frameRootsOf_eq_nil	CatCrypt/Crypto/SecureCompilation/Haxc/FrameRootsNil.lean	CatCrypt.Crypto.SecureCompilation.Haxc.frameRootsOf_eq_nil	-	duplicate of the RegionBackend definition that the F8 gate uses; FrameRootsNil states its lemmas at the RegionBackend one (FRAME-F8-INT)
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall.cellBody_of_cellArrsOf_nil	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkRoute.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall.cellBody_of_cellAccB_nil	-	stated at slotArrOf; every linked route now uses the cellAccB conjunct of the image gate, which holds at every slot map (FRAME-F8-INT follow-up)
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall.cellArrsOf_nil_of_regionCells_nil	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkRoute.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall.calleeImgBT_cellAccB	-	only fed cellBody_of_cellArrsOf_nil (FRAME-F8-INT follow-up)
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame.frameNonnegFB	CatCrypt/Crypto/SecureCompilation/X86Backend/CalleeStackRoomFrame.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall.frameNonnegB	-	frameNonnegB lost the conjunct that refused frame-array names, so the two checks are the same definition (FRAME-F10B)
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame.frameAbove_of_frameNonnegFB	CatCrypt/Crypto/SecureCompilation/X86Backend/CalleeStackRoomFrame.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall.frameAbove_of_frameNonnegB	-	soundness of the deleted duplicate check (FRAME-F10B)
+CatCrypt.Crypto.SecureCompilation.Haxc.frameNonnegFB_of_frameNonnegB	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall.frameNonnegB	-	bridge between two equal checks; callers pass the frameNonnegB fact directly (FRAME-F10B)
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.cswb_pure_pure_inv	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRutt.lean	ITree.CrossSignatureWeakBisim.pure_pure_iff	-	SIGREL-UNIFY-C2: the core inversion lemma of CrossSignatureWeakBisim
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.cswb_pure_query_false	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRutt.lean	ITree.CrossSignatureWeakBisim.not_pure_query	-	SIGREL-UNIFY-C2: the core inversion lemma of CrossSignatureWeakBisim
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.cswb_query_pure_false	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRutt.lean	ITree.CrossSignatureWeakBisim.not_query_pure	-	SIGREL-UNIFY-C2: the core inversion lemma of CrossSignatureWeakBisim
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.cswb_query_query_inv	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRutt.lean	ITree.CrossSignatureWeakBisim.query_query_iff	-	SIGREL-UNIFY-C2: the core inversion lemma of CrossSignatureWeakBisim
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree.idRelLift	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRuttHFree.lean	PFunctor.RelLift.id	-	SIGREL-UNIFY-C2: the identity relation lift of core RelLiftStateT
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree.toSigRel	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRuttHFree.lean	CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.toSigRel	-	SIGREL-UNIFY-C2: moved below CallTreeRutt.sigRel, same body
+CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree.rutt_false_iff_hFreeRel	CatCrypt/Crypto/SecureCompilation/Haxc/CallTreeRuttHFree.lean	CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt.rutt_false_iff_hFreeRel	-	SIGREL-UNIFY-C2: moved, same statement and proof
+CatCrypt.Crypto.SecureCompilation.Haxc.coRef_bytes_copy_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.coRef_bytes_copy_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): same statement, proved through the run (RegionCoRefRun); the regionExp chain is deleted
+CatCrypt.Crypto.SecureCompilation.Haxc.coRef_bytes_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.coRef_bytes_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): same statement, proved through the run (RegionCoRefRun); the regionExp chain is deleted
+CatCrypt.Crypto.SecureCompilation.Haxc.regionCo_bytes_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.regionCo_bytes_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): same statement, proved through the run (RegionCoRefRun); the regionExp chain is deleted
+CatCrypt.Crypto.SecureCompilation.Haxc.regionWide_bytes_ct_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCtRun.regionWide_bytes_ct_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): same statement, proved through the run (RegionCtRun)
+CatCrypt.Crypto.SecureCompilation.Haxc.regionCo_bytes_of_regionExp_virt	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode.regionCo_bytes_of_frame_virt	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): the gate checks the renamed code; the byte theorem at the frame export replaces it
+CatCrypt.Crypto.SecureCompilation.Haxc.coRef_bytes	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.coRef_bytes_copy	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionCo_bytes	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionFused_memFCT	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionFused_memFCT_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionImage_memFCT	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionImage_memFCT_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionImgPub_tvPub	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionImgPub_tvPub_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionRef_memFCT	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionRef_memFCT_of_regionExp	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.regionWide_bytes_ct	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): superseded chain of the pre-renaming gate, no user
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode.regionBack'	CatCrypt/Crypto/SecureCompilation/Haxc/RegionFrameCode.lean	CatCrypt.Crypto.SecureCompilation.Haxc.regionBack	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): regionBack is now the gate at the frame renaming
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode.regionBack'_eq_of_roots_nil	CatCrypt/Crypto/SecureCompilation/Haxc/RegionFrameCode.lean	-	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): the primed copy is gone
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode.regionBack_spec'	CatCrypt/Crypto/SecureCompilation/Haxc/RegionFrameCode.lean	CatCrypt.Crypto.SecureCompilation.Haxc.regionBack_spec	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): regionBack_spec states the frame gate
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.coRef_bytes_copy_of_regionExp'	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.coRef_bytes_copy_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): renamed without the prime, statement written out
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.coRef_bytes_of_regionExp'	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.coRef_bytes_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): renamed without the prime, statement written out
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.regionCo_bytes_of_regionExp'	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCoRefRun.regionCo_bytes_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): renamed without the prime, statement written out
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionCtRun.regionWide_bytes_ct_of_regionExp'	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCtRun.lean	CatCrypt.Crypto.SecureCompilation.Haxc.RegionCtRun.regionWide_bytes_ct_of_regionExp	-	owner 2026-12-02 "1 2 ok" (F10B-GATE-FRAMECODE): renamed without the prime, statement written out
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose.regionFreshB	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCompose.lean	CatCrypt.Crypto.SecureCompilation.Haxc.regionFreshB	-	moved down to RegionGate, where the gate uses it; definition unchanged
+CatCrypt.Crypto.SecureCompilation.Haxc.regionCallee_some_stackArr	CatCrypt/Crypto/SecureCompilation/Haxc/RegionGate.lean	-	-	false after the gate accepts register results: a calling body no longer implies an array result
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns.glue_congrA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheckAns.glue_congrR	-	generalised from a word answer to every call result
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.answers_of_backRAA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.answers_of_backRAR	-	generalised from a word reader to every call result
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.ret_of_typedSkW	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.ret_of_typedSkK	-	concludes a link result, covering array results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeBackKinds.ruttF_regionRef_kindsA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeBackKinds.ruttF_regionRef_kindsR	-	replaced by the form at call-result answers
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.ruttF_regionRef_kindsR	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeBackKinds.ruttF_regionRef_kindsR	-	moved down, statement unchanged
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Linked.linkSigOk_of_compileA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.linkSigOk_of_compileA	-	moved down, statement unchanged
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.r3FA_typed	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.r3FA_of_front	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.ruttF_contracts_targetDA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.compRA_of_contractRACA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.ruttF_front_targetDA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.ruttF_extChain_targetA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.ruttF_regionBack_targetA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.ruttF_regionRef_wordA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.ret_of_typedSk	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.chainSA_typed	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.chainSA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleAns.chainSA_leaf	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.chainSA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.ruttF_regionRef_backA_ins	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.ruttF_regionRef_backA	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.BackRAA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.ruttF_regionRef_backA	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.backRAA_iff_backRA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.ruttF_regionRef_backA	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.callRet_of_glueA	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBackAns.callRet_of_glueR	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.allEv_evOK_of_linkedWords	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.notArrTy	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.regCallB	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.regCallB_wideTy	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.arrArgsOf_of_notArr	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.resLen_of_notArr	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.narrowPrep_callsAll_regCallB	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.mem_sigVariants_words	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.regCallB_of_mem_fieldDeclsFor	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.extChain_callsAll_regCallB	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.RegEv	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.allEv_mfTree_of_callsAll	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.evOK_of_regEv	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Ev.notArrTy_wideTy	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.R3UWord.kindOfTy_word_or_int	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.R3UWord.LinkedKernel.calleeData_word	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Crypto.SecureCompilation.Haxc.R3UWord.calleeData_word_of_kernels	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeModuleKinds.r3FA_typedK	-	word-only chain; the successor holds at array parameters and results
+CatCrypt.Quantum.QPLExtended.GroverOps	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Quantum.QPLExtended.BB84Ops	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Quantum.QPLExtended.OracleOps	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Quantum.QPLExtended.ProgramLevel	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Quantum.QPLExtended.groverXQPL	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Quantum.QPLExtended.bb84XQPL	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Quantum.QPLExtended.deutschJozsaXQPL	CatCrypt/Quantum/QPLExtended.lean	-	-	example operation set with placeholder semantics, or an example over one; moved out of the compiler (owner 2026-12-05)
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Shape.r3FG_of_shape	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3TypedAns.r3FA_of_shape_int	-	deleted on the owner's instruction 2026-12-05; the module goes with it
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCall.r3FG_of_shape_int	catcrypt-compiler	CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3TypedAns.r3FA_of_shape_int	-	deleted on the owner's instruction 2026-12-05

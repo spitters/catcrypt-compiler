@@ -97,9 +97,9 @@ theorem leanFront_correct_linked {A β : Type} [HaxEnc β] [HaxEnc.Plain β] (m 
   obtain ⟨prog, hd, h⟩ := haxc_correct_auto m σ fname P bytes hc sa hsep _
     (haxRuns_of_fnCorres m σ fuelC hsp ps G f hf hnd sa a hG hcanon hn) hndL hk
   refine ⟨prog, hd, ?_⟩
-  rcases h with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, hC, -⟩
+  rcases h with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, ⟨sa', hh, hR, -⟩, -⟩
   · exact .inl ⟨sa', hh, hR⟩
-  · exact .inr hC
+  · exact .inr ⟨sa', hh, hR⟩
 
 /-- **Compiled bytes compute the function of an ascent result, scalar layout, with linked
     kernels.** The statement of `leanFront_correct_linked` for a layout whose parameters are

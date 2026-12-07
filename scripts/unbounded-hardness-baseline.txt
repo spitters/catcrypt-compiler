@@ -10,7 +10,7 @@ nested_use=0
 point_mass=0
 point_mass_use=0
 same_body=0
-free_witness=25
+free_witness=27
 returned_arg=0
 sites=single
 sites=multiline
@@ -33,21 +33,23 @@ site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/CrateStructs.lean	haxc_
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/Decompile.lean	decompile_correct
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/ExportSafety.lean	haxc_contract_safe
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/ExportSafety.lean	haxc_safe
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	coRef_bytes
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	coRef_bytes_copy
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	coRef_bytes_copy_of_regionExp
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	coRef_bytes_of_regionExp
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	compileRegion_correct
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	compileRegion_correct_saved
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	compileRegion_correct_wide
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	compileRegion_correct_wide_saved
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	regionBack_correct
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	regionCo_bytes
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	regionCo_bytes_of_regionExp
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	regionCo_bytes_of_regionExp_virt
-site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionBackend.lean	renImage_bytes
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionGate.lean	renImage_bytes
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean	NFEntry.compileR_correct_linked
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean	NFEntry.compileR_correct_linked_saved
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean	haxc_correct_auto
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean	haxc_correct_auto_one
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean	haxc_correct_auto_saved
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	coRef_bytes_copy_of_regionExp
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	coRef_bytes_copy_run
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	coRef_bytes_of_regionExp
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	coRef_bytes_run
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	regionCo_bytes_of_regionExp
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	regionCo_bytes_run
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionCoRefRun.lean	regionCo_bytes_run_virt
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionFrameCodeCo.lean	regionCo_bytes_of_frame
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/RegionFrameCodeCo.lean	regionCo_bytes_of_frame_virt

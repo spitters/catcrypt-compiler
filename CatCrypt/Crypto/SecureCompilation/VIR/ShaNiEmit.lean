@@ -24,9 +24,9 @@ mnemonics (Intel SDM Vol. 2, Aug 2023):
   (the four words `(a, b, e, f)` after two rounds). The `mk` operand packs
   `W[i] + K[i]` for the two rounds in its low and high 64-bit halves.
 * `SHA256MSG1 xmm, xmm`        — partial message-schedule step:
-  for each of the four lanes `j ∈ {0,1,2,3}`, computes
-  `W[i+j] := W[i-16+j] + σ0(W[i-15+j])` — combining the operand-1
-  window `W[i-16..i-13]` with the operand-2 window `W[i-12..i-9]`.
+  lane `j ∈ {0,1,2,3}` of the result is `W[i-16+j] + σ0(W[i-15+j])`, for the
+  operand-1 window `W[i-16..i-13]` and the operand-2 window `W[i-12..i-9]`, of
+  which only `W[i-12]` (lane 0) is read.
 * `SHA256MSG2 xmm, xmm`        — final message-schedule step:
   combines partial-schedule output (`W'[i-4..i-1]`) with the operand-2
   window `W[i-7..i-4]` and folds in `σ1(W[i-2..i-1])` to produce the
@@ -235,30 +235,21 @@ def sha256rnds2_lane (abef cdgh mk : BitVec 128) : BitVec 128 :=
     sha256RoundFunc.compose_two (a, b, c, d, e, f, g, h) mk0 mk1
   packABEF a' b' e' f'
 
-/-- **`SHA256MSG1` denotation.** Partial message-schedule step.
-
-    Per Intel SDM: for each of 4 lanes `j`,
-      `dst[j] := src1[j] + σ0(src2[j])` where σ0 = `smallSigma0`.
-
-    Operand layout (lane = window index relative to step `i`):
-      * `src1` = `W[i-16..i-13]` (4 lanes)
-      * `src2` = `W[i-15..i-12]` (4 lanes; only its LOW 32 bits enter σ0
-                with lane shift). Per the SDM pseudocode, lane `j` of the
-                result uses `σ0` of lane `j` of `src2`. -/
+/-- **`SHA256MSG1` denotation** (Intel SDM Vol. 2, "SHA256MSG1"). With `W0` to `W3` the
+    lanes of `src1` (lane 0 lowest) and `W4` lane 0 of `src2`, lane `j` of the result is
+    `Wj + σ0(W(j+1))`, `σ0` = `smallSigma0`. On the schedule windows `src1 = W[i-16..i-13]`
+    and `src2 = W[i-12..i-9]`, lane `j` is `W[i-16+j] + σ0(W[i-15+j])`. -/
 def sha256msg1_lane (src1 src2 : BitVec 128) : BitVec 128 :=
-  let s1_0 := laneOf128 src1 0
-  let s1_1 := laneOf128 src1 1
-  let s1_2 := laneOf128 src1 2
-  let s1_3 := laneOf128 src1 3
-  let s2_0 := laneOf128 src2 0
-  let s2_1 := laneOf128 src2 1
-  let s2_2 := laneOf128 src2 2
-  let s2_3 := laneOf128 src2 3
+  let w0 := laneOf128 src1 0
+  let w1 := laneOf128 src1 1
+  let w2 := laneOf128 src1 2
+  let w3 := laneOf128 src1 3
+  let w4 := laneOf128 src2 0
   packLanes
-    (s1_0 + sha256RoundFunc.smallSigma0 s2_0)
-    (s1_1 + sha256RoundFunc.smallSigma0 s2_1)
-    (s1_2 + sha256RoundFunc.smallSigma0 s2_2)
-    (s1_3 + sha256RoundFunc.smallSigma0 s2_3)
+    (w0 + sha256RoundFunc.smallSigma0 w1)
+    (w1 + sha256RoundFunc.smallSigma0 w2)
+    (w2 + sha256RoundFunc.smallSigma0 w3)
+    (w3 + sha256RoundFunc.smallSigma0 w4)
 
 /-- **`SHA256MSG2` denotation.** Final message-schedule step.
 
@@ -306,15 +297,15 @@ theorem sha256rnds2_eq_sha256_round_pair (abef cdgh mk : BitVec 128) :
          sha256RoundFunc.compose_two (a, b, c, d, e, f, g, h) mk0 mk1
        packABEF a' b' e' f') := rfl
 
-/-- **`SHA256MSG1` bridge.** The partial-schedule denotation IS the lane-wise
-    `src1[j] + σ0(src2[j])` — definitional, `rfl` closes. -/
+/-- **`SHA256MSG1` bridge.** Lane `j` of the partial-schedule denotation is
+    `src1[j] + σ0(src1[j+1])` for `j < 3` and `src1[3] + σ0(src2[0])` for `j = 3`. -/
 theorem sha256msg1_eq_sigma0_partial (src1 src2 : BitVec 128) :
     sha256msg1_lane src1 src2 =
       packLanes
-        (laneOf128 src1 0 + sha256RoundFunc.smallSigma0 (laneOf128 src2 0))
-        (laneOf128 src1 1 + sha256RoundFunc.smallSigma0 (laneOf128 src2 1))
-        (laneOf128 src1 2 + sha256RoundFunc.smallSigma0 (laneOf128 src2 2))
-        (laneOf128 src1 3 + sha256RoundFunc.smallSigma0 (laneOf128 src2 3)) := rfl
+        (laneOf128 src1 0 + sha256RoundFunc.smallSigma0 (laneOf128 src1 1))
+        (laneOf128 src1 1 + sha256RoundFunc.smallSigma0 (laneOf128 src1 2))
+        (laneOf128 src1 2 + sha256RoundFunc.smallSigma0 (laneOf128 src1 3))
+        (laneOf128 src1 3 + sha256RoundFunc.smallSigma0 (laneOf128 src2 0)) := rfl
 
 /-- **`SHA256MSG2` bridge.** The final-schedule denotation IS the σ1
     completion chain — definitional, `rfl` closes. -/
@@ -339,19 +330,15 @@ theorem shaniOp_complete (op : ShaNiOp) :
     op = .sha256rnds2 ∨ op = .sha256msg1 ∨ op = .sha256msg2 := by
   cases op <;> simp
 
-/-- `SHA256MSG1` with zero `src2` reduces to the identity on `src1`
-    (since `σ0(0) = 0` and `x + 0 = x`). -/
+/-- `SHA256MSG1` with zero `src2` leaves lane 3 equal to `src1[3]` (since `σ0(0) = 0`). -/
 theorem sha256msg1_zero_src2 (src1 : BitVec 128) :
     sha256msg1_lane src1 0 =
       packLanes
-        (laneOf128 src1 0)
-        (laneOf128 src1 1)
-        (laneOf128 src1 2)
+        (laneOf128 src1 0 + sha256RoundFunc.smallSigma0 (laneOf128 src1 1))
+        (laneOf128 src1 1 + sha256RoundFunc.smallSigma0 (laneOf128 src1 2))
+        (laneOf128 src1 2 + sha256RoundFunc.smallSigma0 (laneOf128 src1 3))
         (laneOf128 src1 3) := by
-  unfold sha256msg1_lane sha256RoundFunc.smallSigma0 sha256RoundFunc.rotr
-  -- After unfolding, every `laneOf128 0 _` is `0`, every σ0 of 0 is 0,
-  -- and `x + 0 = x` on `BitVec`. Discharged by `decide` on the lane indices.
-  simp [laneOf128, BitVec.extractLsb']
+  simp [sha256msg1_lane, sha256RoundFunc.smallSigma0, sha256RoundFunc.rotr, laneOf128]
 
 /-! ## 7. Render helpers for the emitted jazz
 

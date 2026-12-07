@@ -26,15 +26,15 @@ as a linked callee, in place of its inlining.
   stack room of the call.
 * `sameCallees_compileA_eq`: `compileA` reads the linked functions through their callees and
   their data.
-* `foldl_linkFn`, `runs_foldl_linkFn`: the module with functions linked in turn, and a run
-  of a module as a run of that module under `LinkSteps`.
+* `foldl_linkFn`, `narrowOk_linkFn`: the module with functions linked in turn, and linking
+  a function of the module keeps `narrowOk`.
 * `callOrder`, `compileCallee`, `compileModule`: the call order of the functions of a module
   (refusing a cycle), a function compiled alone as a callee, and the driver that compiles
   the entry with the compiled callees linked.
-* `compileCallee_compileA`, `compileModule_eq`, `compileModule_correct`: a compiled callee
-  is a result of `compileA`, the driver result is `compileA` on the module with linked
-  functions of the same callees and data, and its correctness against the source runs of
-  the inlining module.
+* `compileCallee_compileA`, `compileModule_eq`: a compiled callee is a result of `compileA`,
+  and the driver result is `compileA` on the module with linked functions of the same
+  callees and data. The correctness of the driver against the source runs of the inlining
+  module is `LinkStepsTyped.compileModule_correct`.
 -/
 
 namespace CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls
@@ -171,8 +171,7 @@ theorem sameCallees_compileARegion_eq {m₁ m₂ : HaxModule} (he : m₁.entry =
     unfold haxToNF
     split_ifs with h1 h2 h2
     · simp only [HaxModule.linkedFns, HaxModule.prepared] at hl ⊢
-      rw [hl]
-      simp only [hinl]
+      simp [hl, hinl]
     · exact absurd (by simpa [hN, hS, HaxModule.prepared] using h1) h2
     · exact absurd (by simpa [hN, hS, HaxModule.prepared] using h2) h1
     · rfl
@@ -251,26 +250,6 @@ theorem foldl_linkFn (ls : List LinkedFn) (m : HaxModule) :
       funext f
       exact Bool.and_comm _ _
 
-/-- **The functions linked in turn, step by step**: at each step the module has a function
-    `f` of the name of the next linked function `l`, and the meaning of `l` returns every
-    value the reference meaning of `f` returns at the reference tables of the module of that
-    step (the hypothesis of `HaxModule.runs_linkFn`). -/
-def LinkSteps (bi : _root_.Hax.Builtins) : HaxModule → List LinkedFn → Prop
-  | _, [] => True
-  | m, l :: ls => (∃ f, m.fns.find? (·.name == l.name) = some f ∧
-      ∀ fuelC n vals v, f.refSem (CatCrypt.Crypto.Hax.refBi m.fns (m.linkTable bi) fuelC n)
-        fuelC vals = some v → l.sem vals = some v) ∧ LinkSteps bi (m.linkFn l) ls
-
-/-- **A run of a module is a run of the module with functions linked in turn**, under
-    `LinkSteps`: `HaxModule.runs_linkFn` at each step. -/
-theorem runs_foldl_linkFn (bi : _root_.Hax.Builtins) (σ : AbiLayout) :
-    ∀ (ls : List LinkedFn) (m : HaxModule), LinkSteps bi m ls → ∀ {sa : AState}
-      {v : _root_.Hax.Value}, HaxModule.Runs bi σ m sa v →
-        HaxModule.Runs bi σ (ls.foldl HaxModule.linkFn m) sa v
-  | [], _, _, _, _, h => h
-  | l :: ls, m, ⟨⟨_, hf, hsem⟩, hs⟩, _, _, h =>
-      runs_foldl_linkFn bi σ ls (m.linkFn l) hs (HaxModule.runs_linkFn bi σ m hf hsem h)
-
 /-- Linking a function of the module keeps `narrowOk`: the linked function has the name of a
     function of the module, so the names `narrowOk` reads are those of the module. -/
 theorem narrowOk_linkFn (σ : AbiLayout) {m : HaxModule} {l : LinkedFn}
@@ -296,23 +275,6 @@ theorem narrowOk_linkFn (σ : AbiLayout) {m : HaxModule} {l : LinkedFn}
       simp [h2, hl']
   simp only [narrowOk, HaxModule.linkFn, Bool.and_assoc] at key ⊢
   rw [key]
-
-/-- Linking functions in turn keeps `narrowOk`. -/
-theorem narrowOk_foldl_linkFn (bi : _root_.Hax.Builtins) (σ : AbiLayout) :
-    ∀ (ls : List LinkedFn) (m : HaxModule), LinkSteps bi m ls →
-      narrowOk (ls.foldl HaxModule.linkFn m) σ = narrowOk m σ
-  | [], _, _ => rfl
-  | l :: ls, m, ⟨⟨_, hf, _⟩, hs⟩ =>
-      (narrowOk_foldl_linkFn bi σ ls (m.linkFn l) hs).trans (narrowOk_linkFn σ hf)
-
-/-- **A source run of a module is a source run of the module with functions linked in turn**:
-    `runs_foldl_linkFn` at the entry state `narrowEntry`, which the linking keeps. -/
-theorem haxRuns_foldl_linkFn (σ : AbiLayout) (ls : List LinkedFn) (m : HaxModule)
-    (hs : LinkSteps CatCrypt.Crypto.Hax.hax64WExit m ls) {sa : AState} {v : _root_.Hax.Value}
-    (h : haxRuns σ m sa v) : haxRuns σ (ls.foldl HaxModule.linkFn m) sa v := by
-  unfold haxRuns haxRunsW at *
-  rw [narrowEntry, narrowOk_foldl_linkFn _ σ ls m hs, ← narrowEntry]
-  exact runs_foldl_linkFn _ σ ls m hs h
 
 /-! ## 4. The driver -/
 
@@ -507,56 +469,5 @@ theorem compileModule_eq {m : HaxModule} {σ : AbiLayout} {fname : String}
   · rfl
   · simp only [List.map_append, List.map_reverse, hcal]
   · exact hdat m.linked
-
-/-- **Correctness of the driver against the source runs of the inlining module.** Let
-    `compileModule` return `(P, bytes)` on the module `m`. Then the functions of `m` have a
-    call order and compiled callees `ks`, and for every list `ls` of linked functions with
-    the callees and the data of the stubs of `ks` (for instance `CompiledCallee.linkedWith`
-    at the meanings of the functions, `sameData_linkedWith`) such that
-
-    * the linked functions of the module with `ls` linked in turn have distinct names and
-      are linked kernels (`LinkedKernel`; a region-compiled callee with a `u64` result is
-      one by `LinkedWordKernel.toKernel`, with the call-site precondition
-      `callSitePre_ofRegion`), and
-    * the meaning of each function of `ls` returns the values of the reference meaning of the
-      function it replaces at each step (`LinkSteps`),
-
-    the bytes decode to a program `prog`, and from every entry state `sa` satisfying
-    `σ.Regions`, every value `v` of a source run of `m` from `sa`, at the table of `m`, which
-    runs the callees by their reference reading, is read back by `σ` as in
-    `haxc_correct_auto`. The bytes are those of `compileA` on the module with `ls` linked
-    (`compileModule_eq`), the source run of `m` is one of that module
-    (`runs_foldl_linkFn`), and the runs are `haxc_correct_auto`. -/
-theorem compileModule_correct {m : HaxModule} {σ : AbiLayout} {fname : String}
-    {plan : String → Option CalleePlan} {P : Lprog} {bytes : List (BitVec 8)}
-    (h : compileModule m σ fname plan = some (P, bytes)) :
-    ∃ order ks, callOrder m.fns = some order
-      ∧ order.mapM (fun f => (plan f.name).bind fun pl => compileCallee pl f) = some ks
-      ∧ ∀ ls : List LinkedFn, List.Forall₂ SameData ks ls →
-        ((ls.foldl HaxModule.linkFn m).linked.map (·.name)).Nodup →
-        (∀ l ∈ (ls.foldl HaxModule.linkFn m).linked, LinkedKernel l) →
-        LinkSteps CatCrypt.Crypto.Hax.hax64WExit m ls →
-        ∀ (sa : AState), σ.Regions sa → ∀ v, haxRuns σ m sa v →
-          ∃ prog, decodeLprog bytes = some prog ∧
-            ((∃ sa', Halts aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v)
-            ∨ ∃ cs : List CalleeData,
-              cs.Sublist ((ls.foldl HaxModule.linkFn m).linked.filterMap LinkedFn.calleeData)
-              ∧ cs ≠ [] ∧ (cs.map (·.name)).Nodup
-              ∧ ∃ (pc Q : List RInstr) (k : String → Nat) (q : String → List RInstr),
-                (∀ c ∈ cs, decodeLprog c.bytes = some (q c.name))
-                ∧ decodeLprog (cs.flatMap (·.bytes)) = some Q
-                ∧ (∀ c ∈ cs, ∃ A B, Q = A ++ shiftProg A.length (q c.name) ++ B
-                  ∧ A.length = k c.name)
-                ∧ prog = pc ++ shiftProg pc.length Q
-                ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v)
-                ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
-                  ∧ σ.ResultOf sa sa' v) := by
-  obtain ⟨order, ks, ho, hks, hc⟩ := compileModule_eq h
-  refine ⟨order, ks, ho, hks, fun ls hls hnd hk hsteps sa hsep v hrun => ?_⟩
-  obtain ⟨prog, hd, h⟩ := haxc_correct_auto _ σ fname P bytes (hc ls hls) sa hsep v
-    (haxRuns_foldl_linkFn σ ls m hsteps hrun) hnd hk
-  rcases h with ⟨sa', hh, hR, -⟩ | h
-  · exact ⟨prog, hd, .inl ⟨sa', hh, hR⟩⟩
-  · exact ⟨prog, hd, .inr h⟩
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.ModuleCalls

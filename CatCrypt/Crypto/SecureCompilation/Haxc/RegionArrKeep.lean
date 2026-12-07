@@ -77,6 +77,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics (Halts)
 open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState AMem read64 write64 InRange8)
 open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (Loc wordsLocs frameWords regionWords)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionFrameOkB)
 
 /-! ## 1. A run that writes no array of a name keeps it -/
 
@@ -217,16 +218,16 @@ theorem emptiedEntry_getArr {σ : AbiLayout} {nm : String → String}
     ∃ arr, (emptiedEntry σ ps R body sa).getArr (renOf ps A) 64 n = some arr
       ∧ ∀ j (hj : j < n), read64 sa.mem (cellAt (abiBase (abiReg σ) sa A) j) = arr ⟨j, hj⟩ := by
   obtain ⟨-, hrel, -⟩ := renImage_entry hg hU sa hreg ""
-  have hq' : slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)) q = some (renOf ps A, n) := by
-    simp [slotArrC, slotRen, hq, hA]
+  have hq' : slotArrC R (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf ps)) q
+      = some (renOf ps A, n) := by
+    simp [slotArrC, slotRen, slotArrR_of_not_fa (slotArrOf_not_fa q A n hq), hq, hA]
   obtain ⟨arr, h1, h2⟩ := hrel.cells q (renOf ps A) n hq'
   have hun : unren ps (renOf ps A) = A := by
     obtain ⟨j, a, hj, -, rfl, -⟩ := slotArrOf_some hq
     exact hU j (List.getElem?_eq_some_iff.mp hj).1
   refine ⟨arr, h1, fun j hj => ?_⟩
   have h3 := h2 j hj
-  simp only [baseR, hun] at h3
-  exact h3
+  rwa [baseRF_slotArrOf hq hun] at h3
 
 /-! ## 2b. The cells of a cell array without a cell store -/
 
@@ -237,10 +238,11 @@ def cellNamesOf (A : String) (n : Nat) : List String :=
 /-- **The cell check of a cell array**: the printed body `body` passes the gate of its image
     simulation `regionImgB` with the cell names of `(A, n)` observed beside `outs`, and no
     instruction of the image of its cell body writes a cell name of `(A, n)` (`regKeepB`),
-    at the slot map `slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))` of `renImageB`. -/
+    at the slot map `slotArrC R (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf ps))` of
+    `renImageB`. -/
 def cellKeepB (σ : AbiLayout) (nm : String → String) (ps : List (String × String))
     (R : Slots) (outs : List String) (body : Lcmd) (A : String) (n : Nat) : Bool :=
-  let sl := slotArrC R (slotRen (slotArrOf σ nm) (renOf ps))
+  let sl := slotArrC R (slotRen (FrameSlotMap.slotArrR σ nm body) (renOf ps))
   regionImgB sl R (outs ++ cellNamesOf A n) body
     && (virtImg sl (cellBody sl body)).all fun i => (cellNamesOf A n).all fun q => regKeepB q i
 
@@ -269,17 +271,19 @@ theorem renImage_cellKeep {σ : AbiLayout} {nm : String → String} {ps : List (
   simp only [cellKeepB, Bool.and_eq_true, List.all_eq_true] at hk
   obtain ⟨himg, hkeep⟩ := hk
   have E := entryB_spec hent sa
+  obtain ⟨hN, hpos, -⟩ := cellsFrameB_spec hN
   have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
   have hred : ∀ A j, cellIdx R (memName A (8 * j)) = some (A, j) →
       Ascent.AddrMem.Disjoint8 (X86Backend.DecodePrintedAddr.redW
-        (X86Backend.DecodePrintedCFG.frameRsp body sa)) (cellAt (baseR σ sa ps A) j) := by
+        (X86Backend.DecodePrintedCFG.frameRsp body sa))
+        (cellAt (FrameSlotMap.baseRF σ sa ps body A) j) := by
     intro A j hc
     obtain ⟨n, hn, hj, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hc
     have hk : X86Backend.DecodeGenMem.regK (rsOf σ) (unren ps A) j := by
       unfold X86Backend.DecodeGenMem.regK
       rw [(hlen _ hn).1]
       exact hj
-    rw [redW_frameRsp]
+    rw [baseRF_of_regLen (hlen _ hn).1 (by omega), redW_frameRsp]
     have h2 := X86Backend.ImageAddrFrame.frameOkB_red hfr
     exact X86Backend.DecodeGenNode.frameSep_of_regions E.rs hreg (unren ps A) j hk _ h2.1 h2.2
   have hok := X86Backend.IdxInvCheck.runIdxOk_of_idxInvCheckB hidx fn
@@ -289,12 +293,14 @@ theorem renImage_cellKeep {σ : AbiLayout} {nm : String → String} {ps : List (
   obtain ⟨f', t', hr', -⟩ :=
     X86Backend.OwnedLprogTVChecked.ownedCheckMC_sound hck fn _ t rfl rfl fuel hck'
   obtain ⟨prog, sa', s', hdec, hh, -, -, hslots, -, hm', -⟩ :=
-    regionImg_sim (σ := σ) (base := baseR σ sa ps) hphys himg hsep N.gp N.body hred fn f' _ t'
-      rfl hrel hr'
+    regionImg_sim (σ := σ) (base := FrameSlotMap.baseRF σ sa ps body) hphys himg hsep N.gp
+      N.body hred fn f' _ t' rfl hrel hr'
   refine ⟨prog, sa', hdec, hh, fun j hj => ?_⟩
   have hc := X86Backend.ImageStraightCells.cellIdx_memName N.dist hA hj
-  have hfc : frameC (baseR σ sa ps) R (frameE body sa) (memName A (8 * j))
-      = some (cellAt (baseR σ sa ps A) j) := by
+  have hb : FrameSlotMap.baseRF σ sa ps body A = baseR σ sa ps A :=
+    baseRF_of_regLen (hlen _ hA).1 (hpos _ hA)
+  have hfc : frameC (FrameSlotMap.baseRF σ sa ps body) R (frameE body sa) (memName A (8 * j))
+      = some (cellAt (FrameSlotMap.baseRF σ sa ps body A) j) := by
     simp only [frameC, hc]
   have hmemC : memName A (8 * j) ∈ cellNamesOf A n :=
     List.mem_map.2 ⟨j, List.mem_range.2 hj, rfl⟩
@@ -305,11 +311,12 @@ theorem renImage_cellKeep {σ : AbiLayout} {nm : String → String} {ps : List (
     (JasminLsemMemChecked.lsemFuelMemF_of_checked _ f' _ t' hr')
   have h3 := hrel.slots _ _ hfc
   rw [X86Backend.ImageAddrSim.frameVal_of_not_fa (not_fa_of_regionImgB himg _ hmem)] at h3
-  have h4 : read64 s'.mem (cellAt (baseR σ sa ps A) j)
-      = read64 sa.mem (cellAt (baseR σ sa ps A) j) := by
+  have h4 : read64 s'.mem (cellAt (FrameSlotMap.baseRF σ sa ps body A) j)
+      = read64 sa.mem (cellAt (FrameSlotMap.baseRF σ sa ps body A) j) := by
     have h5 := h1.symm.trans (h2.trans h3)
     simpa [entryA] using h5
   have hr := X86Backend.DecodePrintedAddr.read64_eq_of_agree hm' (hred A j hc)
+  rw [hb] at h4 hr
   simp only [baseR] at h4 hr
   rw [← hr, h4]
 
@@ -470,12 +477,13 @@ theorem renImage_bytes_ro {σ : AbiLayout} {nm : String → String}
 
 /-- **The read-only check of the back half**: `roKeepB` at the pairs, the cell arrays and
     the reference of the parts `regionCoParts` that the gate of `regionBack` computes from
-    the webs of the export of the legalised program, the first body of the printed program of its
-    allocation and the allocation certificate; `false` when a stage declines. -/
+    the export the gate checks (`regionGateExp`, the webs of the export of the legalised
+    program at the frame renaming), the first body of the printed program of its allocation
+    and the allocation certificate; `false` when a stage declines. -/
 def regionROB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (p : NFProg jasminDialect Γ [t]) : Bool :=
   match (exportR Γ.length a.fname (legalizeRegion p) Γ.length 0).map
-        (regionWebsAt (regionWebsEx σ exportReg) none),
+        (fun r0 => regionGateExp a none t (regionWebsAt (regionWebsEx σ exportReg) none r0)),
       regionLprogC a (legalizeRegion p) none (regionWebsEx σ exportReg) with
   | some r, some (P, cert) =>
       match firstBody (regionPrinted P) with
@@ -489,19 +497,20 @@ def regionROB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : Jas
   | _, _ => false
 
 /-- **The facts of `regionBack_spec` with the read-only check.** A result of
-    `regionBack σ a p` on a program that passes `regionROB` has the export, its webs, the
-    printed body, the certificate and the checks of `regionBack_spec`, and the parts of the
-    gate at that body pass `roKeepB`. -/
+    `regionBack σ a p` on a program that passes `regionROB` has the export, the export the
+    gate checks, the printed body, the certificate and the checks of `regionBack_spec`, and
+    the parts of the gate at that body pass `roKeepB`. -/
 theorem regionBack_spec_ro {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
     {bytes : List (BitVec 8)} (h : regionBack σ a p = some (P, bytes))
     (hro : regionROB σ a p = true) :
     regionExportableB (legalizeRegion p) = true ∧ ∃ r0 r b cert,
       exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-      ∧ r = regionWebsAt (regionWebsEx σ exportReg) none r0
+      ∧ r = regionGateExp a none t (regionWebsAt (regionWebsEx σ exportReg) none r0)
       ∧ X86Backend.LprogBytes.encodeLfundefBytesChecked b = some bytes
       ∧ regionCoB σ exportReg b t r.code r.res cert = true
       ∧ regionCtB σ exportReg b t r.code r.res cert = true
+      ∧ regionFrameOkB σ a none t (regionWebsAt (regionWebsEx σ exportReg) none r0) = true
       ∧ (∃ P0, regionLprogC a (legalizeRegion p) none (regionWebsEx σ exportReg)
         = some (P0, cert))
       ∧ roKeepB σ exportReg (regionCoParts σ exportReg b t r.code r.res cert).ps
@@ -528,13 +537,13 @@ theorem regionBack_spec_ro {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDial
               split at h
               · rename_i hg
                 obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-                rw [Bool.and_eq_true] at hg
+                simp only [Bool.and_eq_true] at hg
                 unfold regionROB at hro
                 rw [hr, Option.map_some, hP] at hro
                 simp only [hb] at hro
-                refine ⟨hB, r, _, b, cert, hr, rfl, hbs, ?_, hg.2, ⟨P0, hP⟩, hro⟩
+                refine ⟨hB, r, _, b, cert, hr, rfl, hbs, ?_, hg.2, hg.1.1, ⟨P0, hP⟩, hro⟩
                 rw [← regionCoB_none_fn σ exportReg b t _ _ cert a.fname]
-                exact hg.1
+                exact hg.1.2
               · cases h
             · cases h
           · cases h

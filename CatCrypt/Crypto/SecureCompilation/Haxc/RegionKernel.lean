@@ -32,7 +32,7 @@ public relation `σ.PubAgree`.
 * `regionPre`, `regionPost`, `regionSig`: the interface of a region-compiled callee.
 * `regionPre_bytes_ct`: the decoded block is constant time under `ctRegime` between
   publicly related entry states that satisfy `regionPre`, from the source constant time of
-  the program and `regionWide_bytes_ct`.
+  the program and `regionWide_bytes_ct_of_frame`.
 * `calleeSpec_of_regionBack`: the leaky run of the decoded block meets `regionSig`, from
   the keep check, `regionBack_correct` and `regionPre_bytes_ct`.
 * `LinkedFn.ofRegion`: the linked function of a region-compiled kernel, with the value-level
@@ -77,6 +77,7 @@ open CatCrypt.Crypto.SecureCompilation.CT (ConstantTimeRel)
 open CatCrypt.Crypto.SecureCompilation.VIR.ComLevelCheck (Labels)
 open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak (NFCT)
 open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLeakModel)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionWide_bytes_ct_of_frame)
 
 /-! ## 1. The interface of a region-compiled callee -/
 
@@ -124,10 +125,9 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes (encodeLfundefBytes
     that is constant time at the source events for labels `L` that agree with the public
     data of `σ`, at every fuel. Then the leaky runs of `q` under `ctRegime`, with no side
     condition on the steps, from entry states that agree on the public data of `σ` and
-    satisfy `regionPre σ p` have equal traces. The proof is `regionWide_bytes_ct_of_regionExp`
+    satisfy `regionPre σ p` have equal traces. The proof is `regionWide_bytes_ct_of_frame`
     at the webs of the export and the printed body of `regionBack_spec`, with the valuations of
-    both entry
-    states from the precondition. -/
+    both entry states from the precondition. -/
 theorem regionPre_bytes_ct {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog} {bytes : List (BitVec 8)}
     (h : regionBack σ a p = some (P, bytes)) (L : Labels Γ)
@@ -137,14 +137,14 @@ theorem regionPre_bytes_ct {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDial
       (fun s₁ s₂ => σ.PubAgree s₁ s₂ ∧ regionPre σ p s₁ ∧ regionPre σ p s₂)
       (fun s tr => ∃ s', RunL ctRegime (fun _ _ => True) q 0 s tr s') := by
   have hcf := callFree_of_regionBack h
-  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, hck, -⟩ := regionBack_spec h
+  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, hck, hok, -⟩ := regionBack_spec h
   obtain ⟨hlk, hprW, hgW⟩ := regionCtB_spec hck
   rw [encodeLfundefBytesChecked_eq hb] at hq
   rintro sa₁ sa₂ u₁ u₂ ⟨hag, ⟨h₁, V₁, fuel, v₁, hV₁, hv₁⟩, ⟨h₂, V₂, -, -, hV₂, -⟩⟩ hb₁ hb₂
-  exact regionWide_bytes_ct_of_regionExp JLeakParams.owned a.fname fuel
+  exact regionWide_bytes_ct_of_frame JLeakParams.owned a.fname fuel
     (regionExportableB_sound hB) (legalizeRegion_callFree hcf)
     (nfCT_restrict _ σ (fun _ => True) (nfct_legalizeRegion (fun _ => rfl) (hsrc fuel)))
-    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hco
+    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hok hco
     hlk hprW hgW (fun _ _ => True) hq
     sa₁ sa₂ u₁ u₂
     ⟨V₁, V₂, pubEqV_of_pubAgree hL hag hV₁ hV₂, hV₁, hV₂, h₁, h₂, trivial, trivial, hag.1,
@@ -477,6 +477,42 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (rsOK abiBase ab
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (bodyNamesI frameIn frameIn_eq)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (entryOf)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameOkB imgSep_of_frameOk)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame (callerSep_of_frameOk)
+
+/-- **The two separations of a calling body with frame arrays.** At a layout `σ` whose
+    regions `rs` pass `rsOK` and whose frame range is at most `2 ^ 64 - 8` bytes wide, an entry
+    state `sa0` with `σ.Regions sa0`, a body accepted by `stackRoomB`, `frameNonnegB` and
+    `frameOkB`, and a slot map `slotArr` with bases `base` whose slots have frame words, whose
+    slots without a frame-array name hold regions at their length and entry base, and whose
+    frame-array slots `fa.<o>.<n>` are their own arrays with the base at their frame word, the
+    restricted frame of the body, `slotArr` and `base` satisfy the image separation `ImgSep`
+    (`imgSep_of_frameOk`) and the caller separation `CallerSep` at `G`
+    (`callerSep_of_frameOk`). -/
+theorem sep_of_frameOk {σ : AbiLayout} {rs : List Region} (hrs : rsOK σ rs = true)
+    {sa0 : AState} (hreg0 : σ.Regions sa0) (hspan : σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8)
+    {body : Lcmd} {G : Nat} (hroomB : stackRoomB σ body G = true)
+    (hn : frameNonnegB body G = true) (hf : frameOkB σ body = true)
+    {slotArr : String → Option (String × Nat)} {base : String → BitVec 64}
+    (hsl : ∀ q A n, slotArr q = some (A, n) → faB q = false →
+      regLen rs A = n ∧ faB A = false ∧ base A = abiBase (abiReg σ) sa0 A)
+    (hslf : ∀ q A n, slotArr q = some (A, n) →
+      ∃ a, frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)) q = some a)
+    (hfa : ∀ q A n, slotArr q = some (A, n) → faB q = true →
+      A = q ∧ (∃ o, faParts? q = some (o, n))
+        ∧ ∀ a, frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)) q = some a →
+          base q = a) :
+    ImgSep (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr base
+        (frameRsp body sa0)
+      ∧ CallerSep (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
+        base (frameRsp body sa0) G :=
+  ⟨imgSep_of_frameOk hrs hreg0 hspan hf hsl hslf hfa,
+    callerSep_of_frameOk hrs hreg0 hspan hroomB hn hf
+      (fun q A n hq hq' => ⟨(hsl q A n hq hq').1, (hsl q A n hq hq').2.2⟩)
+      (fun q A n hq hq' => by
+        obtain ⟨hA, hp, hb⟩ := hfa q A n hq hq'
+        obtain ⟨a, ha⟩ := hslf q A n hq
+        exact ⟨hA, hp, a, ha, hb a ha⟩)⟩
 
 /-- **A linked call to a region-compiled callee.** `CheckedIsaCall.haltsC_of_linkedChecksKW`
     over the wide class `ImageAddrCallW.printedAddrCWB` and the gate `ImageAddrCallW.imgGateCBW`
@@ -488,10 +524,11 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (entryOf)
       the source program constant time at labels `Lk` that agree with the public data of
       `σk`;
     * the absence of `call` in `q` from `not_call_mem_of_keepCheckW`;
-    * the caller separation at the restricted frame of the body, the entry bases of the
-      layout `σ` of the caller and the stack register after the prologue, from the entry
-      conditions `σ.Regions sa0`, the stack room check `stackRoomB` and the frame check
-      `frameNonnegB` (`callerSep_of_regions`);
+    * the image separation and the caller separation at the restricted frame of the body, a
+      slot map `slotArr` with frame-array slots, bases `base` and the stack register after the
+      prologue, from the entry conditions `σ.Regions sa0`, the stack room check `stackRoomB`,
+      the frame checks `frameNonnegB` and `frameOkB` and the slot hypotheses `hsl`, `hslf`,
+      `hfa` (`sep_of_frameOk`);
     * the footprint bound at `G ≥ F` from `keepFoot_frame` and `footBelow_mono`.
 
     The bytes of the relocated calling body followed by the callee bytes decode to the
@@ -500,10 +537,17 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (entryOf)
 theorem haltsC_of_regionCallee
     {σ : AbiLayout} {rs : List Region} (hrs : rsOK σ rs = true) {sa0 : AState}
     (hreg0 : σ.Regions sa0) {body : Lcmd} {G : Nat} (hroomB : stackRoomB σ body G = true)
-    (hn : frameNonnegB body G = true) {slotArr : String → Option (String × Nat)}
-    (hsl : ∀ q A n, slotArr q = some (A, n) → regLen rs A = n)
-    (hsep : ImgSep (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
-      (abiBase (abiReg σ) sa0) (frameRsp body sa0))
+    (hn : frameNonnegB body G = true) (hspan : σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8)
+    (hf : frameOkB σ body = true)
+    {slotArr : String → Option (String × Nat)} {base : String → BitVec 64}
+    (hsl : ∀ q A n, slotArr q = some (A, n) → faB q = false →
+      regLen rs A = n ∧ faB A = false ∧ base A = abiBase (abiReg σ) sa0 A)
+    (hslf : ∀ q A n, slotArr q = some (A, n) →
+      ∃ a, frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)) q = some a)
+    (hfa : ∀ q A n, slotArr q = some (A, n) → faB q = true →
+      A = q ∧ (∃ o, faParts? q = some (o, n))
+        ∧ ∀ a, frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)) q = some a →
+          base q = a)
     (hphys : physImgB slotArr body = true)
     (hgate : imgGateCBW (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)))
       slotArr body = true)
@@ -545,7 +589,7 @@ theorem haltsC_of_regionCallee
     (hseg : deadSegB D (callImg slotArr (fun _ => (res, args)) body) = true)
     {Fin : LstateMF → AState → Prop}
     (hfin : ∀ t sa zf sA, ImgRel (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)))
-      slotArr (abiBase (abiReg σ) sa0) body t sa zf →
+      slotArr base body t sa zf →
       LprogBytesLinkReloc.FinLea (frameRsp body sa0) (Params.ofBody body).frame sa sA →
       Fin t sA)
     (hFin : ∀ t t' sA, AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
@@ -555,16 +599,16 @@ theorem haltsC_of_regionCallee
     {sa : LstateA} {sA : AState} (hfn : s.prog.lfn = fn) (hlen : sa.reg.lpc < body.length)
     (hL : liveW D slotArr body sa.reg.lpc = false)
     (hI0 : ImgRelF (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
-      (abiBase (abiReg σ) sa0) body (D.dead sa.reg.lpc) s sa)
+      base body (D.dead sa.reg.lpc) s sa)
     (hA : ACorr (frameRsp body sa0) sA sa) :
     decodeLprog (LprogBytes.encodeLfundefBytesReloc symBase body ++ cb)
         = some (prog ++ LprogBytesLink.shiftProg prog.length q)
       ∧ ∃ sA', RInstrSemantics.HaltsC aMachine (prog ++ LprogBytesLink.shiftProg prog.length q)
           (DecodePrintedCFG.posOf ds sa.reg.lpc) sA sA'
         ∧ Fin t sA' :=
-  haltsC_of_linkedChecksKW hsep hphys hgate hsites ctRegime
-    (calleeSpec_of_regionBack hc hcb hk Lk hsrc hLk) (not_call_mem_of_keepCheckW hk) hw
-    (callerSep_of_regions hrs hreg0 hroomB hn hsl)
+  have S := sep_of_frameOk hrs hreg0 hspan hroomB hn hf hsl hslf hfa
+  haltsC_of_linkedChecksKW S.1 hphys hgate hsites ctRegime
+    (calleeSpec_of_regionBack hc hcb hk Lk hsrc hLk) (not_call_mem_of_keepCheckW hk) hw S.2
     (footBelow_mono (fun _ _ hx => keepFoot_frame.1 hx) hFG hG) hroom hcls hshapes frameIn_eq
     symBase hcb hne hbr hP hbits hdead hflags hcond hT hshape hseg hfin hFin n hrun hfn hlen hL
     hI0 hA
@@ -576,17 +620,25 @@ theorem haltsC_of_regionCallee
 theorem haltsC_of_compileRegionCallee
     {σ : AbiLayout} {rs : List Region} (hrs : rsOK σ rs = true) {sa0 : AState}
     (hreg0 : σ.Regions sa0) {body : Lcmd} {G : Nat} (hroomB : stackRoomB σ body G = true)
-    (hn : frameNonnegB body G = true) {slotArr : String → Option (String × Nat)}
-    (hsl : ∀ q A n, slotArr q = some (A, n) → regLen rs A = n)
-    (hsep : ImgSep (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
-      (abiBase (abiReg σ) sa0) (frameRsp body sa0))
+    (hn : frameNonnegB body G = true) (hspan : σ.frameHi - σ.frameLo ≤ 2 ^ 64 - 8)
+    (hf : frameOkB σ body = true)
+    {slotArr : String → Option (String × Nat)} {base : String → BitVec 64}
+    (hsl : ∀ q A n, slotArr q = some (A, n) → faB q = false →
+      regLen rs A = n ∧ faB A = false ∧ base A = abiBase (abiReg σ) sa0 A)
+    (hslf : ∀ q A n, slotArr q = some (A, n) →
+      ∃ a, frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)) q = some a)
+    (hfa : ∀ q A n, slotArr q = some (A, n) → faB q = true →
+      A = q ∧ (∃ o, faParts? q = some (o, n))
+        ∧ ∀ a, frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)) q = some a →
+          base q = a)
     (hphys : physImgB slotArr body = true)
     (hgate : imgGateCBW (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)))
       slotArr body = true)
     (hsites : callSitesB slotArr body = true)
     {σk : AbiLayout} {ak : AbiNames} {Γk : Ctxt jasminDialect} {tk : JasminTy}
     {pk : NFProg jasminDialect Γk [tk]} {Pk : Lprog} {cb : List (BitVec 8)}
-    (hΓk : Γk.map VIR.NarrowWords.wideTy = Γk) (htk : narrowArrB tk = false) (hc : compileRegion σk ak pk = some (Pk, cb)) {q : List RInstr}
+    (hΓk : Γk.map VIR.NarrowWords.wideTy = Γk) (htk : narrowArrB tk = false)
+    (hc : compileRegion σk ak pk = some (Pk, cb)) {q : List RInstr}
     (hcb : decodeLprog cb = some q) (hne : cb ≠ []) {args : List String} {res : String}
     {clob : String → Bool} {F : Nat} (hk : keepCheckB q clob F = true) (Lk : Labels Γk)
     (hsrc : ∀ fuel, NFCT (jLeakModel JLeakParams.owned) Lk fuel pk) (hLk : PubLabelsOK σk Lk)
@@ -621,7 +673,7 @@ theorem haltsC_of_compileRegionCallee
     (hseg : deadSegB D (callImg slotArr (fun _ => (res, args)) body) = true)
     {Fin : LstateMF → AState → Prop}
     (hfin : ∀ t sa zf sA, ImgRel (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0)))
-      slotArr (abiBase (abiReg σ) sa0) body t sa zf →
+      slotArr base body t sa zf →
       LprogBytesLinkReloc.FinLea (frameRsp body sa0) (Params.ofBody body).frame sa sA →
       Fin t sA)
     (hFin : ∀ t t' sA, AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
@@ -631,16 +683,17 @@ theorem haltsC_of_compileRegionCallee
     {sa : LstateA} {sA : AState} (hfn : s.prog.lfn = fn) (hlen : sa.reg.lpc < body.length)
     (hL : liveW D slotArr body sa.reg.lpc = false)
     (hI0 : ImgRelF (frameIn body (frameP (Params.ofBody body) (frameRsp body sa0))) slotArr
-      (abiBase (abiReg σ) sa0) body (D.dead sa.reg.lpc) s sa)
+      base body (D.dead sa.reg.lpc) s sa)
     (hA : ACorr (frameRsp body sa0) sA sa) :
     decodeLprog (LprogBytes.encodeLfundefBytesReloc symBase body ++ cb)
         = some (prog ++ LprogBytesLink.shiftProg prog.length q)
       ∧ ∃ sA', RInstrSemantics.HaltsC aMachine (prog ++ LprogBytesLink.shiftProg prog.length q)
           (DecodePrintedCFG.posOf ds sa.reg.lpc) sA sA'
         ∧ Fin t sA' :=
-  haltsC_of_linkedChecksKW hsep hphys hgate hsites ctRegime
+  have S := sep_of_frameOk hrs hreg0 hspan hroomB hn hf hsl hslf hfa
+  haltsC_of_linkedChecksKW S.1 hphys hgate hsites ctRegime
     (calleeSpec_of_compileRegion hΓk htk hc hcb hk Lk hsrc hLk) (not_call_mem_of_keepCheckW hk) hw
-    (callerSep_of_regions hrs hreg0 hroomB hn hsl)
+    S.2
     (footBelow_mono (fun _ _ hx => keepFoot_frame.1 hx) hFG hG) hroom hcls hshapes frameIn_eq
     symBase hcb hne hbr hP hbits hdead hflags hcond hT hshape hseg hfin hFin n hrun hfn hlen hL
     hI0 hA

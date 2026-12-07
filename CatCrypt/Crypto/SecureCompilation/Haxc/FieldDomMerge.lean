@@ -4,6 +4,7 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomResultName
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapLive
 import CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVComplete
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomCoalesceShape
@@ -279,6 +280,18 @@ theorem fieldDom_tau_nil (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
   have hX : RegionExp fname (legalizeRegion q') (regionWebsEx σ exportReg) r := by
     rw [hr]
     exact regionExp_webs _ hr0
+  have hL' := fieldDom_legalize_loadsChain h hq hq'
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hL' hcf hEx
+  obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
+    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
+  have h10 : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
+  rw [h10, ← hr] at hr2
+  subst r2
+  have hfaN : ∀ n ∈ allocCertNames (RegionAllocMapAlign.regionAllocBody (nfAbiNames fname σ)
+      ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r), faB n = false :=
+    RegionAllocNoFa.faB_allocCertNames_of_regionExp (nfAbiNames fname σ) hX hEx hcf
+      (RegionAllocNoFa.hf_outArg_nfAbiNames fname σ)
   obtain ⟨⟨x0, hEC⟩, -⟩ := loadsChainS_export_class (fn := fname) hL le_rfl hr0
   have hl0 : ∀ i ∈ r0.code, JasminLsemMemLoop.IsLopn i := fun i hi => by
     obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hi
@@ -394,7 +407,11 @@ theorem fieldDom_tau_nil (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
         exact hArg _ (List.getElem_mem hj)
     · obtain ⟨p, hp, rfl⟩ := useNames_movesOf h' hx
       left
-      exact (List.mem_filter.mp hp).2
+      obtain ⟨hp1, hp2⟩ := List.mem_filter.mp hp
+      rw [hcert] at hp1
+      obtain ⟨hn, -⟩ := mem_allocCertOf.mp (by simpa [hd, hcert] using hp1)
+      have hf := hfaN p.1 (by simpa using hn)
+      simpa [hf] using hp2
   refine tau_nil_of_crossNames fun x hx => ?_
   have hxe := mem_regExposed_of_crossNames hne hl hsh hx
   obtain ⟨j, i, hi, hu, hE, hnd⟩ := exposed_cert hC' hl hreg hxe

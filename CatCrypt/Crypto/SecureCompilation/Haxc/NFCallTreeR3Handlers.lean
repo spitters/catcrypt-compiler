@@ -293,26 +293,9 @@ theorem r3FA_of_shape_linkedHandlers {m : HaxModule} {σ : AbiLayout} {fname : S
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
-    (hev : ∀ (T : CalleeTab), T.fns.Sublist (m.linked.filterMap LinkedFn.calleeData) →
-      ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-        (p : NFProg jasminDialect (nfCtx σ) [mapTy (catTy q.1)])
-        (q' : NFProg jasminDialect ((nfCtx σ).map NarrowWords.wideTy)
-          ([mapTy (catTy q.1)].map NarrowWords.wideTy)), haxToNF σ m = some q →
-      (extChain (linkedDecls m CatCrypt.Crypto.Hax.hax64WExit) _ q.1).run q.2
-        = some p → NarrowWords.narrowPrep p = some q' →
-      ∀ (tf : Nat) (V : Ctxt.Valuation (entryCtx (abiEntry σ))),
-        AllEv (EvOK T) (mfTree tf q' (NarrowWords.mapVal (ctMapValD (mapVal V)))))
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o →
-          NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hgood : ∀ g as r b, crateOp (m.prepared nfBody) (.call g as r) m.linkSig = some b →
       ∀ o, b.HasOp o → NFCallTreeFrontModule.OpOk (NFCallTreeFrontModule.GoodCall m) o) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
@@ -330,6 +313,6 @@ theorem r3FA_of_shape_linkedHandlers {m : HaxModule} {σ : AbiLayout} {fname : S
     (fun _ e₁ e₂ _ _ hm => linkedHandler_mapRA m e₁ e₂ hm)
     (fun f as rs x hf => linkedHandlerJ_inner m f as rs x hf)
     (fun e₁ e₂ h hX => linkedHandler_chainRA hin e₁ e₂ h hX)
-    hpar hword hin hev hspine hfs hint hgood
+    hin hspine hfs hgood
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Handlers

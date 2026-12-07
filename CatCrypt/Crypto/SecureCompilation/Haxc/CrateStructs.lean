@@ -426,7 +426,13 @@ theorem haxc_correct_structImage {sf : StructFieldTys} {m m' : HaxModule}
             ∧ decodeLprog (cs.flatMap (·.bytes)) = some Q
             ∧ (∀ c ∈ cs, ∃ A B, Q = A ++ shiftProg A.length (q c.name) ++ B ∧ A.length = k c.name)
             ∧ prog = pc ++ shiftProg pc.length Q
-            ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v)
+            ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v
+              ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+              ∧ ∀ x, SepLogic.X86.Loc.mem x
+                  ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+                (∀ p ∈ σ.regions,
+                  SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+                sa'.mem x = sa.mem x)
             ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
               ∧ σ.ResultOf sa sa' v) :=
   haxc_correct_auto m' σ fname P bytes hc sa hsep v (haxRuns_of_structImage hi hok hrun) hnd hk
@@ -457,7 +463,13 @@ theorem haxc_correct_structModule (sf : StructFieldTys) (m : HaxModule)
             ∧ decodeLprog (cs.flatMap (·.bytes)) = some Q
             ∧ (∀ c ∈ cs, ∃ A B, Q = A ++ shiftProg A.length (q c.name) ++ B ∧ A.length = k c.name)
             ∧ prog = pc ++ shiftProg pc.length Q
-            ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v)
+            ∧ (∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' v
+              ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+              ∧ ∀ x, SepLogic.X86.Loc.mem x
+                  ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+                (∀ p ∈ σ.regions,
+                  SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+                sa'.mem x = sa.mem x)
             ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
               ∧ σ.ResultOf sa sa' v) :=
   haxc_correct_structImage (structImage_structModule sf m) hok σ fname P bytes hc sa hsep v

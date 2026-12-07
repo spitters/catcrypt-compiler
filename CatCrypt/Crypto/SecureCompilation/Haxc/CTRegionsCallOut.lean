@@ -20,7 +20,9 @@ region of the layout `σ`. A callee may also write the `n` words at the address 
 `RegionSep.transCall`: when the register `rd` holds the entry value of the register of a
 pointer region of at least `n` words (`RegionSep.outRegOK`), clause 3 of `σ.Regions` separates
 the destination from every stack word of the frame range, so every stack-word fact of
-`transCall` survives.
+`transCall` survives. When `rd` holds a pointer to a frame word (`RegionSep.outFP`), the
+effect `RegionSep.transCallF` drops the stack-word facts meeting the window of the
+destination, and `RegionSep.callOKF` checks the frame words to be apart from it.
 
 The certificate check `RegionSep.memCheckXT` and the constant-time decision
 `AbiLayout.ctCheckRXT` read the target of a call: a map `w` gives its destination and a map
@@ -32,6 +34,8 @@ destination.
 
 * `RegionSep.transCall_sound_out`: the abstract effect of a call with an out array of a
   pointer region describes the state after the call, the callee and the return.
+* `RegionSep.transCall_sound_outF`, `RegionSep.transCallF_sound`: the same for an out array
+  in the caller's frame.
 * `RegionSep.run_frameSepXT`, `RegionSep.memCheckXT_sound`: under a passing `memCheckXT`,
   every run under an oracle whose answers satisfy `CallPresT` is a run whose steps satisfy
   `FrameSep F` and whose call entries satisfy `RegionSep.OutClearT`.
@@ -95,12 +99,6 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.X86Backend.Callee.haltsO_of_ora
 namespace RegionSep
 
 /-! ## 2. The destination of an out call -/
-
-/-- The register `rd` is not `%rsp` and holds, by the facts of `m`, the entry value of the
-    register of a pointer region of `σ` with at least `n` words. -/
-def outRegOK (σ : AbiLayout) (m : MA) (rd : String) (n : Nat) : Bool :=
-  rd != "%rsp" &&
-    m.ent.any fun p => p.1 == rd && σ.regions.any fun q => q.1 == p.2 && decide (n ≤ q.2)
 
 /-- The bytes of the `n` destination words from the address the register `rd` holds in the
     callee's entry state. -/
@@ -242,15 +240,161 @@ theorem outClear_of_frameOK {m : MA} {sa : AState} {F : List Int} {rd : String} 
     grind only [callOps_rsp, BitVec.ofInt_add, Inv.sp]
   exact not_destAt_of_outRegOK hR hI hok hw.1 hw.2 (haddr ▸ hx)
 
+/-- A stack word apart from the window `(e, n)` lies outside the destination of a call whose
+    register holds the entry stack pointer plus `e`. -/
+theorem not_destAt_of_winFar {sc0 : AState} {rd : String} {n : Nat} {e o : Int}
+    (hrd : sc0.regs rd = s0.regs "%rsp" + BitVec.ofInt 64 e) (hfar : winFar e n o = true)
+    {x : BitVec 64} (hx : InRange8 (s0.regs "%rsp" + BitVec.ofInt 64 o) x) :
+    ¬ destAt rd n sc0 x := by
+  rintro ⟨j, hj, hjx⟩
+  have hf := List.all_eq_true.mp hfar j (List.mem_range.mpr hj)
+  simp only [far, Bool.and_eq_true, decide_eq_true_eq] at hf
+  have hd := disjoint8_add_ofInt (s0.regs "%rsp") (e + 8 * (j : Int)) o hf.1 hf.2
+  have he : s0.regs "%rsp" + BitVec.ofInt 64 e + BitVec.ofNat 64 (8 * j)
+      = s0.regs "%rsp" + BitVec.ofInt 64 (e + 8 * (j : Int)) := by
+    rw [← BitVec.ofInt_natCast, ofInt_add_assoc]
+    push_cast
+    rfl
+  rw [hrd, he] at hjx
+  unfold InRange8 at hx hjx
+  unfold Disjoint8 at hd
+  simp only [BitVec.toNat_sub] at hd hx hjx
+  omega
+
+/-- The destination register of `outFP` holds, at the call entry, the entry stack pointer
+    plus the offset. -/
+theorem outFP_sound {m : MA} {sa : AState} {rd : String} {e : Int} {k : Nat}
+    (hI : Inv σ s0 m sa) (he : outFP m rd = some e) :
+    (runBlockA sa (callOps k)).regs rd = s0.regs "%rsp" + BitVec.ofInt 64 e := by
+  unfold outFP at he
+  split at he
+  · simp at he
+  · rename_i hne
+    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp he
+    have hmem := List.mem_of_find?_eq_some hp
+    have hpred := List.find?_some hp
+    simp only [Bool.and_eq_true, beq_iff_eq] at hpred
+    obtain ⟨j, hj, hv⟩ := hI.w.fp p hmem
+    have hj0 : j = 0 := by omega
+    subst hj0
+    rw [callOps_regs _ _ hne, ← hpred.1, hv]
+    simp
+
+/-- **Soundness of the abstract effect of a call with an out array in the frame.** If `m`
+    describes the caller's state `sa`, the destination register holds at the call entry the
+    entry stack pointer plus `e`, and the callee returns in `sc` with
+    `CallPresO clob G (destAt rd n)`, then `(transCall G clob m).killWin e n` describes the
+    state after the return. -/
+theorem transCall_sound_outF {G : Nat} {clob : String → Bool} {m : MA} {sa sc : AState}
+    {k : Nat} {rd : String} {n : Nat} {e : Int} (hI : Inv σ s0 m sa)
+    (hrd : (runBlockA sa (callOps k)).regs rd = s0.regs "%rsp" + BitVec.ofInt 64 e)
+    (hP : CallPresO clob G (destAt rd n) (runBlockA sa (callOps k)) sc) :
+    Inv σ s0 ((transCall G clob m).killWin e n) (runBlockA sc retOps) := by
+  set sc0 := runBlockA sa (callOps k) with hsc0
+  have hsp : (runBlockA sc retOps).regs "%rsp" = sa.regs "%rsp" := by
+    rw [retOps_rsp, hP.rsp, hsc0, callOps_rsp, ofInt_add_assoc]
+    simp
+  have hreg : ∀ x, clob x = false → (runBlockA sc retOps).regs x = sa.regs x := by
+    intro x hx
+    by_cases hr : x = "%rsp"
+    · subst hr; exact hsp
+    · rw [retOps_regs _ hr, hP.keep x hx, hsc0, callOps_regs _ _ hr]
+  have hreg' : ∀ x, (!clob x) = true → (runBlockA sc retOps).regs x = sa.regs x :=
+    fun x hx => hreg x (by simpa using hx)
+  have hword : ∀ e', keptSlot G m.sp e' = true → winFar e n e' = true →
+      wdAt s0 (runBlockA sc retOps) e' = wdAt s0 sa e' := by
+    intro e' hk hfar
+    simp only [keptSlot, Bool.and_eq_true, decide_eq_true_eq] at hk
+    obtain ⟨h1, h2⟩ := hk
+    have hrsp0 : sc0.regs "%rsp" = s0.regs "%rsp" + BitVec.ofInt 64 m.sp
+        + BitVec.ofInt 64 (-8) := by
+      rw [hsc0, callOps_rsp, hI.sp]
+    have haddr : s0.regs "%rsp" + BitVec.ofInt 64 e'
+        = sc0.regs "%rsp" + BitVec.ofInt 64 (e' - m.sp + 8) := by
+      rw [hrsp0, ofInt_add_assoc, ofInt_add_assoc]
+      congr 2
+      omega
+    simp only [wdAt]
+    rw [retOps_mem, haddr]
+    have hm : ∀ x, InRange8 (sc0.regs "%rsp" + BitVec.ofInt 64 (e' - m.sp + 8)) x →
+        sc.mem x = sc0.mem x := fun x hx =>
+      hP.frame x (not_inFrame_of_inRange8 (by omega) (by omega) hx)
+        (not_destAt_of_winFar hrd hfar (by rw [haddr]; exact hx))
+    rw [read64_congr hm, ← haddr, hsc0, callOps_read64]
+    rw [hI.sp, ofInt_add_assoc]
+    exact disjoint8_add_ofInt (s0.regs "%rsp") (m.sp + -8) e' (by omega) (by omega)
+  have hwf := hI.w.frame hreg' (kw := fun e' => keptSlot G m.sp e' && winFar e n e')
+    fun e' hk hin => hword e' (by simpa using (Bool.and_eq_true _ _ ▸ hk).1)
+      (by simpa using (Bool.and_eq_true _ _ ▸ hk).2)
+  have hwe : ((transCall G clob m).killWin e n).w
+      = (m.w.keepRegs fun x => !clob x).keepWords
+        (fun e' => keptSlot G m.sp e' && winFar e n e') := by
+    simp only [MA.killWin, transCall, MW.keepWords, List.filter_filter]
+    grind [List.filter_congr]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwe ▸ hwf⟩
+  · rw [hsp]; exact hI.sp
+  · intro p hp
+    simp only [MA.killWin, transCall, List.mem_filter] at hp
+    rw [hreg' _ hp.2]; exact hI.ent p hp.1
+  · intro r hr
+    simp only [MA.killWin, transCall, List.mem_filter] at hr
+    rw [hreg' _ hr.2]; exact hI.zero r hr.1
+  · intro e' he
+    simp only [MA.killWin, transCall, List.mem_filter, keptSlot, Bool.and_eq_true,
+      decide_eq_true_eq] at he
+    obtain ⟨⟨he, h1, h2⟩, hfar⟩ := he
+    refine ⟨(hI.slot e' he).1, ?_⟩
+    have hrsp0 : sc0.regs "%rsp" = s0.regs "%rsp" + BitVec.ofInt 64 m.sp
+        + BitVec.ofInt 64 (-8) := by
+      rw [hsc0, callOps_rsp, hI.sp]
+    have haddr : s0.regs "%rsp" + BitVec.ofInt 64 e'.1
+        = sc0.regs "%rsp" + BitVec.ofInt 64 (e'.1 - m.sp + 8) := by
+      rw [hrsp0, ofInt_add_assoc, ofInt_add_assoc]
+      congr 2
+      omega
+    rw [retOps_mem, haddr]
+    have hm : ∀ x, InRange8 (sc0.regs "%rsp" + BitVec.ofInt 64 (e'.1 - m.sp + 8)) x →
+        sc.mem x = sc0.mem x := fun x hx =>
+      hP.frame x (not_inFrame_of_inRange8 (by omega) (by omega) hx)
+        (not_destAt_of_winFar hrd hfar (by rw [haddr]; exact hx))
+    rw [read64_congr hm, ← haddr, hsc0, callOps_read64]
+    · exact (hI.slot e' he).2
+    · rw [hI.sp, ofInt_add_assoc]
+      exact disjoint8_add_ofInt (s0.regs "%rsp") (m.sp + -8) e'.1 (by omega) (by omega)
+  · intro f hf
+    simp only [MA.killWin, transCall, List.mem_filter, Bool.and_eq_true] at hf
+    rw [hreg' _ hf.2.1, hreg' _ hf.2.2]; exact hI.le f hf.1
+  · intro r hr
+    simp only [MA.killWin, transCall, List.mem_filter] at hr
+    rw [hreg' _ hr.2]; exact hI.nz r hr.1
+  · intro c hc
+    simp [MA.killWin, transCall] at hc
+  · intro p hp
+    simp only [MA.killWin, transCall, List.mem_filter] at hp
+    rw [hreg' _ hp.2]; exact hI.cst p hp.1
+
 end Soundness
 
 /-! ## 3. The certificate check with an out call arm -/
 
+/-- The check of a call with the optional destination `dst`: at a destination passing
+    `outRegOK` the frame words `F` lie in the frame range, and at a destination in the frame
+    they are apart from its window. -/
+def callOKF (σ : AbiLayout) (F : List Int) (dst : Option (String × Nat)) (m : MA) : Bool :=
+  match dst with
+  | none => true
+  | some d =>
+    if outRegOK σ m d.1 d.2 then frameOK σ F m
+    else
+      match outFP m d.1 with
+      | some e => F.all fun o => winFar e d.2 (m.sp + o)
+      | none => false
+
 /-- The check at index `pc` for a caller whose call to a target `t` writes, when
-    `w t = some d`, the destination of `d.2` words from the register `d.1`. A `call t` passes
-    when the certificate assigns the next index an abstract state below
-    `transCall G clob m` and, at a destination, the destination register passes `outRegOK`
-    and the frame words lie in the frame range; the other instructions are checked by
+    `w t = some d`, the destination of `d.2` words from the register `d.1`. An instruction
+    passes `safeWF` and the certificate assigns the next index an abstract state below its
+    effect `transF`; a `call t` passes `callOKF` and the certificate assigns the next index an
+    abstract state below its effect `transCallF`; the other instructions are checked by
     `checkAtM`. -/
 def checkAtMXT (σ : AbiLayout) (clob : String → Bool) (G : Nat)
     (w : Nat → Option (String × Nat)) (F : List Int) (prog : List RInstr)
@@ -259,11 +403,14 @@ def checkAtMXT (σ : AbiLayout) (clob : String → Bool) (G : Nat)
   | none => true
   | some m =>
     match prog[pc]? with
+    | some (.op i) =>
+        safeWF σ F m i && match transF σ m i with
+          | some o => succOkM M (pc + 1) o
+          | none => false
     | some (.call t) =>
-        match w t with
-        | some d => succOkM M (pc + 1) (transCall G clob m)
-            && outRegOK σ m d.1 d.2 && frameOK σ F m
-        | none => succOkM M (pc + 1) (transCall G clob m)
+        callOKF σ F (w t) m && match transCallF σ G clob (w t) m with
+          | some o => succOkM M (pc + 1) o
+          | none => false
     | _ => checkAtM σ F prog M pc
 
 /-- **The certificate check at a map of destinations**: the entry index is below `init σ` and
@@ -313,6 +460,58 @@ section Soundness
 
 variable {σ : AbiLayout} {s0 : AState}
 
+/-- **Soundness of `transCallF`.** -/
+theorem transCallF_sound {G : Nat} {clob : String → Bool} {w : Nat → Option (String × Nat)}
+    {tg : Nat} {m o : MA} {sa sc : AState} {k : Nat} (hR : σ.Regions s0)
+    (hI : Inv σ s0 m sa) (ht : transCallF σ G clob (w tg) m = some o)
+    (hP : CallPresT clob G w tg (runBlockA sa (callOps k)) sc) :
+    Inv σ s0 o (runBlockA sc retOps) := by
+  unfold transCallF at ht
+  unfold CallPresT at hP
+  split at ht
+  · rename_i hw
+    simp only [Option.some.injEq] at ht
+    subst ht
+    rw [hw] at hP
+    exact transCall_sound hI hP
+  · rename_i d hw
+    rw [hw] at hP
+    split at ht
+    · rename_i hok
+      simp only [Option.some.injEq] at ht
+      subst ht
+      exact transCall_sound_out hR hI hok hP
+    · obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.mp ht
+      exact transCall_sound_outF hI (outFP_sound hI he) hP
+
+/-- At a call entry passing `callOKF`, the callee words at the offsets `F.map (· + 8)` lie
+    outside the destination. -/
+theorem outClearT_of_callOKF {w : Nat → Option (String × Nat)} {tg : Nat} {F : List Int}
+    {m : MA} {sa : AState} {k : Nat} (hR : σ.Regions s0) (hI : Inv σ s0 m sa)
+    (hok : callOKF σ F (w tg) m = true) : OutClearT w F tg (runBlockA sa (callOps k)) := by
+  unfold callOKF at hok
+  unfold OutClearT
+  split at hok
+  · rename_i hw
+    simp [hw]
+  · rename_i d hw
+    simp only [hw]
+    split at hok
+    · rename_i hreg
+      exact outClear_of_frameOK hR hI hreg hok
+    · split at hok
+      · rename_i e he
+        intro q hq x hx
+        obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hq
+        have haddr : (runBlockA sa (callOps k)).regs "%rsp" + BitVec.ofInt 64 (o + 8)
+            = s0.regs "%rsp" + BitVec.ofInt 64 (m.sp + o) := by
+          rw [callOps_rsp, hI.sp, ofInt_add_assoc, ofInt_add_assoc]
+          congr 2
+          omega
+        exact not_destAt_of_winFar (outFP_sound hI he) (List.all_eq_true.mp hok o ho)
+          (haddr ▸ hx)
+      · simp at hok
+
 /-- **Every step of a run under an oracle at a map of destinations satisfies the separation
     condition.** Under a passing `checkAtMXT` at every index, a run under an oracle whose
     answers satisfy `CallPresT clob G w`, from an index whose abstract state describes the
@@ -339,16 +538,13 @@ theorem run_frameSepXT {r : DoitRegime} {clob : String → Bool} {G : Nat}
   | @op pc s i t s' h _ _ ih =>
     intro m hm hI
     have hck := hat h
-    simp only [checkAtMXT, hm, h, checkAtM, Bool.and_eq_true] at hck
+    simp only [checkAtMXT, hm, h, Bool.and_eq_true] at hck
     obtain ⟨hs, ht⟩ := hck
     split at ht
     · rename_i o ho
       obtain ⟨b, hb, hle⟩ := succOkM_spec ht
-      have hcell : cellAddrOK σ m i = true := by
-        simp only [safeW, Bool.and_eq_true] at hs
-        exact hs.1
-      exact .op h (frameSep_of_safeW hR hI hs)
-        (ih b hb (Inv.of_leM hle (trans_sound hR hI hcell ho)))
+      exact .op h (frameSep_of_safeWF hR hI hs)
+        (ih b hb (Inv.of_leM hle (transF_sound hR hI ho)))
     · simp at ht
   | @jcc pc s cc tgt c t s' h hcc _ ih =>
     intro m hm hI
@@ -370,25 +566,15 @@ theorem run_frameSepXT {r : DoitRegime} {clob : String → Bool} {G : Nat}
   | @call pc tgt sa sc tc tr sa' h _ hcall _ _ ih =>
     intro m hm hI
     have hck := hat h
-    simp only [checkAtMXT, hm, h] at hck
-    have hP := hO _ _ _ _ hcall
-    cases hw : w tgt with
-    | none =>
-      simp only [hw] at hck
-      obtain ⟨b, hb, hle⟩ := succOkM_spec hck
-      simp only [CallPresT, hw] at hP
+    simp only [checkAtMXT, hm, h, Bool.and_eq_true] at hck
+    obtain ⟨hok, ht⟩ := hck
+    split at ht
+    · rename_i o ho
+      obtain ⟨b, hb, hle⟩ := succOkM_spec ht
       exact .call h (blockOk_frameSep_callOps F sa (pc + 1))
-        ⟨hcall, by simp only [OutClearT, hw]⟩ (blockOk_frameSep_retOps F sc)
-        (ih b hb (Inv.of_leM hle (transCall_sound hI hP)))
-    | some d =>
-      simp only [hw, Bool.and_eq_true] at hck
-      obtain ⟨⟨hs, hok⟩, hF⟩ := hck
-      obtain ⟨b, hb, hle⟩ := succOkM_spec hs
-      simp only [CallPresT, hw] at hP
-      exact .call h (blockOk_frameSep_callOps F sa (pc + 1))
-        ⟨hcall, by simpa only [OutClearT, hw] using outClear_of_frameOK hR hI hok hF⟩
-        (blockOk_frameSep_retOps F sc)
-        (ih b hb (Inv.of_leM hle (transCall_sound_out hR hI hok hP)))
+        ⟨hcall, outClearT_of_callOKF hR hI hok⟩ (blockOk_frameSep_retOps F sc)
+        (ih b hb (Inv.of_leM hle (transCallF_sound hR hI ho (hO _ _ _ _ hcall))))
+    · simp at ht
 
 /-- **Soundness of the certificate check at a map of destinations.** Under a passing
     `memCheckXT σ clob G w F prog M`, every run of `prog` from index `0` and an entry state
@@ -481,11 +667,14 @@ open RegionSep
 
 /-- The trimmed certificate of the gate at a map of destinations on `prog`: frame words are
     kept when they lie in the frame range at the stack offsets of the stores through a
-    base other than `%rsp` and of the calls with a destination. -/
+    base other than `%rsp` and of the calls with a destination, and when they are apart from
+    the window of every store and every call destination into the frame (`winsF`). -/
 def ctCertRXT (σ : AbiLayout) (clob : String → Bool) (G : Nat)
     (w : Nat → Option (String × Nat)) (prog : List RInstr) : List (Option PubA) :=
-  trimCertL σ (storeSps prog (inferMX σ clob G prog) ++ callSpsT w prog (inferMX σ clob G prog))
-    (inferX clob G prog σ.pubAS)
+  trimWins (winsF σ w prog (inferMX σ clob G w prog))
+    (trimCertL σ
+      (storeSps prog (inferMX σ clob G w prog) ++ callSpsT w prog (inferMX σ clob G w prog))
+      (inferX clob G prog σ.pubAS))
 
 /-- The frame words of the trimmed certificate at a map of destinations. -/
 def ctFrameRXT (σ : AbiLayout) (clob : String → Bool) (G : Nat)
@@ -504,7 +693,7 @@ def ctCheckRXT (σ : AbiLayout) (clob : String → Bool) (ext : Nat → Option (
     && checkCertX ctRegime (σ.ctFrameRXT clob G w prog) ext
       (keptRegsX clob (σ.ctCertRXT clob G w prog)) (keptCellsX G (σ.ctCertRXT clob G w prog))
       prog (σ.ctCertRXT clob G w prog)
-    && memCheckXT σ clob G w (σ.ctFrameRXT clob G w prog) prog (inferMX σ clob G prog)
+    && memCheckXT σ clob G w (σ.ctFrameRXT clob G w prog) prog (inferMX σ clob G w prog)
 
 /-- The trimmed certificate of the gate at no destination. -/
 abbrev ctCertRX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (prog : List RInstr) :

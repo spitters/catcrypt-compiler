@@ -638,7 +638,11 @@ theorem cellLd_of_gateAtW {frame : String → Option (BitVec 64)}
     rcases hu with hu | hu <;>
       simp (config := { decide := true }) [hu, hs, JasminLsemAddrRun.normA, slotCmp?,
         JasminLsemAddrRun.castTagW]
-  simp only [gateAtW, carryI?, hic, Bool.and_eq_true] at hg
+  have hfl : faLoad? slotArr (.Lopn [.reg d] o [.reg n]) = none := by
+    cases hl : faLoad? slotArr (.Lopn [.reg d] o [.reg n]) with
+    | none => rfl
+    | some p => rw [cellA?_faLoad hl] at hc; cases hc
+  simp only [gateAtW, carryI?, hic, hfl, Bool.and_eq_true] at hg
   have h2 := hg.2
   have hnorm : cellA? (JasminLsemAddrRun.normA (.Lopn [.reg d] o [.reg n]))
       = some (.ld D B off) := by
@@ -1445,7 +1449,7 @@ theorem noWideArm_of_ok {P : Params} {a : AArm} (h : a.ok P = true) : NoWideArm 
       exact noWideArm_shift hp.2 hok.1.1.1.2
     | shI m D k =>
       simp only [Arm.ok, Bool.and_eq_true, isShI, Bool.or_eq_true, beq_iff_eq] at hok
-      rcases hok.1.1.1 with rfl | rfl <;> exact noWideArm_twoI (by decide) (by decide)
+      rcases hok.1.1 with rfl | rfl <;> exact noWideArm_twoI (by decide) (by decide)
     | lea D B X sc => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | andn D A S => exact noWideArm_two (by decide) (by decide)
   | st m q S =>
@@ -1668,7 +1672,7 @@ theorem regOut_nil_of_ok {P : Params} {a : AArm} (h : a.ok P = true) :
     | shl0 m D S => exact hone _ _ _
     | shI m D k =>
       simp only [Arm.ok, Bool.and_eq_true, isShI, Bool.or_eq_true, beq_iff_eq] at hok
-      rcases hok.1.1.1 with rfl | rfl <;>
+      rcases hok.1.1 with rfl | rfl <;>
         simp (config := { decide := true }) only [AArm.instr, Arm.instr,
           JasminLsemAddrRun.normA, LprogAsmPrinter.untagCaret, ↓reduceIte] <;> regout_arm
     | lea D B X sc =>
@@ -2135,7 +2139,8 @@ theorem gateAtW_of_instrGateB {frame : String → Option (BitVec 64)}
     simp [readOkB]
   unfold gateAtW
   rw [hci, hr]
-  simp only [Bool.true_or, Bool.and_true, Bool.and_eq_true, List.all_eq_true]
+  simp only [faNamesB, faLoad?_of_names hfa, Option.isSome_none, Bool.false_or, Bool.true_or,
+    Bool.and_true, Bool.and_eq_true, List.all_eq_true]
   refine ⟨fun q hq => by simp [hfa q hq], ?_⟩
   unfold instrGateB at hg
   cases hic : icase frame x with

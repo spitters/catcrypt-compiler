@@ -9,6 +9,8 @@ public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
 public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaCha
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaCha
+public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinkedData
+public import CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinkedData
 public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 
@@ -25,8 +27,8 @@ meaning the reference block function `chachaBlock` on arguments whose words lie 
 
 ## Main definitions
 
-* `chachaKAbi`, `chachaKFrame`, `chachaKPol`, `chachaKClob`: the layout at which the frame size
-  of the code is read, the frame size, the store policy and the clobber set.
+* `chachaKFrame`: the frame size of the code at the layout `chachaKAbi`; the layout, the store
+  policy `chachaKPol` and the clobber set `chachaKClob` are in `ChaChaLinkedData`.
 * `chachaKRef`: the reference block function on source values.
 * `chachaKData`: the data of the narrow-width template kernel at a frame size.
 * `chachaKernel`, `chachaKernelAbi`: the linked function of the compiled template, and its
@@ -65,31 +67,13 @@ open CatCrypt.Crypto.SecureCompilation.HashTemplate (chachaBlockBody chachaInCtx
 open CatCrypt.Crypto.Jasmin.ChaCha20Block (chachaBlock)
 open _root_.Hax (Value)
 
-/-! ## 1. The layout -/
-
-/-- **The u64-slot layout of the ChaCha20 block** at which the frame size of the code is read:
-    the input state `s` (16 slots) at `%rdi`, the output array `o` (16 slots) at `%rsi`, the
-    result the 16 slots at `%rsi`, and the stack words at the displacements from `-4096` to
-    `-8`. -/
-def chachaKAbi : AbiLayout :=
-  AbiLayout.mk [⟨"o", "%rsi", .words 16⟩, ⟨"s", "%rdi", .words 16⟩] [] (.words "%rsi" 16) []
-    (-4096) (-8) [] []
-
-/-- The registers the code of the ChaCha20 block may change: every general-purpose register
-    other than the stack register. -/
-def chachaKClob : List String :=
-  ["%rax", "%rbx", "%rcx", "%rdx", "%rsi", "%rdi", "%rbp", "%r8", "%r9", "%r10", "%r11",
-    "%r12", "%r13", "%r14", "%r15"]
+/-! ## 1. The frame -/
 
 /-- **The frame size of the code of the ChaCha20 block**: `codeFrame` of the compiled program
     under `chachaKAbi`. -/
 def chachaKFrame : Nat :=
   codeFrame chachaKAbi (nfAbiNames "chacha20_block" chachaKAbi)
     (NFProg.ofCom chachaBlockBody)
-
-/-- **The store policy of the ChaCha20 block**: the red zone of `redZone` bytes, and the out
-    window of the 16 slots of the output array at the entry value of `%rsi`. -/
-def chachaKPol : StorePol := ⟨redZone, [("%rsi", 0, 128)]⟩
 
 /-! ## 2. The meaning -/
 

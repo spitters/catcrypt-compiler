@@ -136,23 +136,23 @@ theorem physExpandR_blockOk {slotArr : String → Option (String × Nat)}
           by_cases hld : isMemLoad o = true
           · rw [ite_eq_left hld]
             by_cases hLo : o = "LOADIDX"
-            · obtain ⟨dn, b, y, hds, hss, b', y', q, hrmA, hmb, hq, hfa⟩ := hL hLo
+            · obtain ⟨dn, b, y, hds, hss, b', y', q, hrmA, hmb, hq⟩ := hL hLo
               simp only [List.cons.injEq, and_true] at hds hss
               subst hds hss
               obtain ⟨n', hn'⟩ := hreg dn
               have hd' : ∀ x ∈ [LOperand.reg n'], OperandOk slotArr x := by
                 rw [← hn']; exact hd
               rw [hrmA, hn']
-              simp only [reloadMemrefBase, hmb, ptrLoad_qsave hfa]
+              simp only [reloadMemrefBase, hmb]
               refine ⟨fun r hr => ?_, ?_⟩
               · rcases List.mem_append.mp hr with hr | hr
                 · exact emitAll_of_arm ii hs15 hs14 hmem hnil hopn
                     (reloadMemrefBase_armOut mbr (.arrIdx b' y' 8) o) r
-                    (by simpa [reloadMemrefBase, hmb, ptrLoad_qsave hfa] using hr)
+                    (by simpa [reloadMemrefBase, hmb] using hr)
                 · exact emitAll_of_arm ii hs15 hs14 hmem hd' hopn
                     (legalizeMemLoad_armOut _ _ _ _ (movFor_ok o)) r hr
               · subst hLo
-                exact loadIdx_accLocal hs15 hq ii _ n' y' _ rfl
+                exact loadIdx_accLocal_ptrLoad hs15 hq ii _ n' y' _ rfl
             · exact blockOk_append
                 (blockOk_of_arm ii hs15 hs14 hmem hnil hopn ht h34 hLo h2
                   (reloadMemrefBase_armOut mbr (rm s0) o))
@@ -198,7 +198,7 @@ theorem physExpandR_blockOk {slotArr : String → Option (String × Nat)}
             by_cases hms : isMemStore o = true
             · rw [ite_eq_left hms]
               by_cases hSo : o = "STOREIDX"
-              · obtain ⟨dn, b, y, v, hds, hss, b', y', q, hrmA, hmb, hq, hfa⟩ := hS hSo
+              · obtain ⟨dn, b, y, v, hds, hss, b', y', q, hrmA, hmb, hq⟩ := hS hSo
                 simp only [List.cons.injEq, and_true] at hds hss
                 obtain ⟨rfl, rfl⟩ := hss
                 subst hds
@@ -206,16 +206,16 @@ theorem physExpandR_blockOk {slotArr : String → Option (String × Nat)}
                 obtain ⟨v', hv'⟩ := hreg v
                 have hd' : ∀ x ∈ [LOperand.reg n'], OperandOk slotArr x := by
                   rw [← hn']; exact hd
-                simp only [hrmA, hn', hv', reloadMemrefBase, hmb, ptrLoad_qsave hfa]
+                simp only [hrmA, hn', hv', reloadMemrefBase, hmb]
                 refine ⟨fun r hr => ?_, ?_⟩
                 · rcases List.mem_append.mp hr with hr | hr
                   · exact emitAll_of_arm ii hs15 hs14 hmem hnil hopn
                       (reloadMemrefBase_armOut mbr (.arrIdx b' y' 8) o) r
-                      (by simpa [reloadMemrefBase, hmb, ptrLoad_qsave hfa] using hr)
+                      (by simpa [reloadMemrefBase, hmb] using hr)
                   · exact emitAll_of_arm ii hs15 hs14 hmem hd' hopn
                       (legalizeMemStoreK_armOut _ _ _ _ _ _ (movFor_ok o)) r hr
                 · subst hSo
-                  exact storeIdx_accLocal hs15 hq ii _ _ _ n' y' v' _ rfl rfl
+                  exact storeIdx_accLocal_ptrLoad hs15 hq ii _ _ _ n' y' v' _ rfl rfl
               · exact blockOk_append
                   (blockOk_of_arm ii hs15 hs14 hmem hnil hopn ht h34 h1 hSo
                     (reloadMemrefBase_armOut mbr (rm s0) o))
@@ -399,7 +399,7 @@ theorem physImgB_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (St
       (fun o => remapOperand body1 (physAllocTbl body1 [] [] x86Abi (some cfg)) o) mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
     (hne : ∀ i ∈ body1, ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     physImgB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind [] splitCfg).1.lfd_body = true := by
   have hb : ∃ sh, (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
@@ -416,12 +416,12 @@ theorem physImgB_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (St
     exact ⟨_, rfl⟩
   obtain ⟨sh, hb⟩ := hb
   rw [hb, List.append_assoc]
-  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot (by decide +kernel)
-  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot (by decide +kernel)
+  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
+  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hmem : ∀ c, slotArr ("mem." ++ c) = none := fun c =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_mem c)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_mem c)
   have hP : ∀ p, slotArr (physRegName p x86Abi) = none := fun p =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_physRegName p)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_physRegName p)
   obtain ⟨hFd, hFa⟩ := physBodySplit_splitOk sh body1 cfg mbr hs15 hs14 hmem hP hshape harr hne
   have hre : reloadArrImmBody mbr ((physBodySplit sh body1 cfg mbr x86Abi).filter
       fun r => match r.li_i with | .Lopn _ opn _ => opn != "LIVEPIN" | _ => true) =
@@ -439,17 +439,17 @@ theorem physImgB_lfundefPhysAbiOfVirtCert_split {slotArr : String → Option (St
     intro r hr
     simp only [calleeSaveRestoreEpilogue, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
-  refine physImgB_of_movePrefix hpre (prologue_hsave hslot _ _ abiArgs) ?_
+  refine physImgB_of_movePrefix hpre (prologue_hsave hslot' _ _ abiArgs) ?_
     (fun k i _ hi => ?_)
   · intro j hj ds o ss he x hx
     have hD : DstOk slotArr j.li_i := by
       rcases List.mem_append.mp hj with hj | hj
-      · exact buildArgPtrMaterialize_dstOk hslot _ _ _ _ j hj
+      · exact buildArgPtrMaterialize_dstOk hslot' _ _ _ _ j hj
       · unfold insertEpilogue at hj
         simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hj
         rcases hj with (hj | hj) | rfl
         · exact (hFd j (List.mem_of_mem_filter (List.dropLast_subset _ hj))).1
-        · exact calleeSaveRestoreEpilogue_dstOk hslot j hj
+        · exact calleeSaveRestoreEpilogue_dstOk hslot' j hj
         · exact fun _ _ _ h => by cases h
     exact hD ds o ss he x hx
   · refine accLocal_append (accLocal_of_noAcc (fun r hr => ?_) (fun r hr => ?_))
@@ -508,7 +508,7 @@ theorem baseReloaded_of_pair_tbl {slotArr : String → Option (String × Nat)} {
     | none => intro hf; cases hf
     | some q => intro hf; cases hf; exact ⟨q, rfl, rfl⟩
   obtain ⟨q, hq, hqe⟩ := hq
-  refine ⟨_, _, q, rfl, ?_, hsave p' hp' q hq, abiSlotOfExt_faB hq⟩
+  refine ⟨_, _, q, rfl, ?_, hsave p' hp' q hq⟩
   rw [← hkey]
   simp only [he, Option.map_some, hqe]
 
@@ -613,13 +613,14 @@ theorem physImgB_regionExport_split (fname : String) (σ : AbiLayout)
   have harr' : ∀ i ∈ regionAllocBody (nfAbiNames fname σ) Γ.length ts r, ∀ q n,
       LOperand.arr q n ∈ lopnOperands i.li_i →
         slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)) q = none :=
-    fun i hi q n hx => slotArr_none_of_prefix hslot (harr i hi q n hx)
+    fun i hi q n hx => Option.not_isSome_iff_eq_none.mp fun hs =>
+      absurd (hslot _ hs) (by simp [harr i hi q n hx])
   unfold calleeAllocCert
   exact physImgB_lfundefPhysAbiOfVirtCert_split _ _ _ [] (fun _ => none) _ _ true bodySplitOpt
     _ hb1 _ hcfg _ rfl
     (fun i hi => accForm_of_accArg_tbl _ hcf hsave (argPair_nfAbiNames fname σ) (hacc i hi)
       (hne i hi))
-    harr' hne hslot
+    harr' hne (fun q h => .inl (hslot q h))
 
 /-! ## 6. The scan of a filtered body -/
 
@@ -635,7 +636,8 @@ def reloadStep (slotArr : String → Option (String × Nat)) (j : Linstr)
       else if (slotArr d).isNone then f b else none
   | none =>
       match j.li_i with
-      | .Lopn ds _ _ => if ds.any (dstHitB slotArr b) then none else f b
+      | .Lopn ds _ _ =>
+          if ds.any (dstHitB slotArr b) then faLoadInto? slotArr b j.li_i else f b
       | _ => none
 
 /-- The scan at the end of a body with a last instruction `j` is the step at `j`. -/
@@ -644,7 +646,7 @@ theorem reloadOf_snoc (slotArr : String → Option (String × Nat)) (L : Lcmd) (
     reloadOf slotArr (L ++ [j]) (L.length + 1) b =
       reloadStep slotArr j (fun x => reloadOf slotArr L L.length x) b := by
   have h := fun x => reloadOf_append_left slotArr L [j] L.length x le_rfl
-  simp only [reloadOf, List.getElem?_concat_length, reloadStep, h]
+  simp only [reloadOf, List.getElem?_concat_length, h]
   rfl
 
 /-- **A step is monotone in the scan before it** at a register outside `Bad`, when no
@@ -670,7 +672,8 @@ theorem reloadStep_mono {slotArr : String → Option (String × Nat)} (Bad : Str
     simp only at h ⊢
     split at h
     · split_ifs at h ⊢
-      exact hfg b q hb h hq
+      · exact h
+      · exact hfg b q hb h hq
     · cases h
 
 /-- **A removed step is transparent**: at a move into a name of `Bad`, or out of a name that is
@@ -956,20 +959,23 @@ theorem regionLprogC_lp_funcs_split (a : AbiNames) {Γ : Ctxt jasminDialect}
     {fd0 : Lfundef} (hr : exportR Γ.length a.fname p Γ.length 0 = some r)
     (hfd : exportRLfundef a.fname p = some fd0) (hts : ∀ w, ts ≠ [.reg w])
     {P : Lprog} {cert : List (String × String)}
-    (hP : regionLprogC a p none ex = some (P, cert)) :
+    (hP : regionLprogC a p none ex = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC a p ex) :
     ∃ P0 : Lprog, P = regionPostFuse P0
       ∧ P0.lp_funcs = [(a.fname, regionAllocFnSplit a ts (regionWebsAt ex none r) fd0)] := by
-  unfold regionLprogC regionAllocC at hP
+  rw [regionLprogC, regionAllocC_eq_of_nil a p none ex _ hnil] at hP
+  unfold regionAllocC at hP
   rw [hr, hfd] at hP
-  simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hP
+  simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq,
+    Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil] at hP
   exact ⟨_, hP.1.symm, rfl⟩
 
 /-- **The printed body is in the image class** when the allocated body is, every array slot of
-    `sl` is a `qsave.` slot, `sl` has no slot at `scratchSave` and the side conditions
-    `physImgSideB` hold: the passes of `RegionPhysImgGate.physImgB_printedBody` before the
-    cell body. -/
+    `sl` is a `qsave.` slot or a frame-array slot, `sl` has no slot at `scratchSave` and the
+    side conditions `physImgSideB` hold: the passes of `RegionPhysImgGate.physImgB_printedBody`
+    before the cell body. -/
 theorem physImgB_printedBody_pre {sl : String → Option (String × Nat)}
-    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (sl q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hsave : sl scratchSave = none) {res : List String} {b0 : Lcmd}
     (h : physImgB sl b0 = true) (hside : physImgSideB sl res b0 = true) :
     physImgB sl (printedBody res b0) = true := by
@@ -1013,6 +1019,7 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
       ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
     {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (regionPrinted P) = some b)
     (R : X86Backend.ImageCellFold.Slots) (ps : List (String × String))
     (hside : physImgSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
@@ -1021,11 +1028,13 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
         = true) :
     physImgB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (cellBody (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps))) b) = true := by
-  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs_split (nfAbiNames fname σ) p ex hr0 hfd hts hP
+  obtain ⟨P0, rfl, hP0⟩ := regionLprogC_lp_funcs_split (nfAbiNames fname σ) p ex hr0 hfd hts hP hnil
   rw [firstBody_regionPrinted, firstBody_printedLprog_regionPostFuse hP0, Option.map_some,
     Option.some.injEq] at hb
   subst hb
-  have hq := RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps)
+  have hq : ∀ q, (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)) q).isSome = true →
+      hasPrefix q "qsave." = true ∨ faB q = true :=
+    fun q h => .inl (RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps) q h)
   have hX : RegionExp fname p ex (regionWebsAt ex none r0) := by
     rw [regionWebsAt_none]; exact regionExp_webs ex hr0
   have h0 := physImgB_regionExport_split fname σ p hp hc hX hts fd0 hnd hacc harr hne R ps
@@ -1074,7 +1083,9 @@ theorem regionCoStage_ne_physImgB_split (fname : String) (σ : AbiLayout)
       ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
     {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex = some (P, cert))
-    {b : Lcmd} (hb : firstBody (regionPrinted P) = some b) (fn : String)
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
+    {b : Lcmd} (hb : firstBody (regionPrinted P) = some b)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false) (fn : String)
     (hside : physImgSideB
       (slotArrC (regionCoParts σ exportReg b t (regionWebsAt ex none r0).code
           (regionWebsAt ex none r0).res cert).cells
@@ -1086,7 +1097,8 @@ theorem regionCoStage_ne_physImgB_split (fname : String) (σ : AbiLayout)
         = true) :
     regionCoStage σ exportReg b t (regionWebsAt ex none r0).code (regionWebsAt ex none r0).res
       cert none fn ≠ some "physImgB" :=
-  RegionPhysImgGate.regionCoStage_ne_physImgB_of σ exportReg b t _ _ cert none fn
-    (physImgB_printed_split fname σ p hp hc hσ hr0 hfd hts hnd ex hacc harr hne hP hb _ _ hside)
+  RegionPhysImgGate.regionCoStage_ne_physImgB_of σ exportReg b t _ _ cert none fn hfa
+    (physImgB_printed_split fname σ p hp hc hσ hr0 hfd hts hnd ex hacc harr hne hP hnil hb _ _
+      hside)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSplit

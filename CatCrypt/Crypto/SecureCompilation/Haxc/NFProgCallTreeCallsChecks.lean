@@ -138,7 +138,8 @@ theorem ruttF_of_linkedChecksS {E₁ : EventSig} {R₁ : Type} (h₁ : ∀ e : E
     {Fin : LstateMF → AState → Prop}
     (hfin : ∀ t sa zf sA, ImgRel frame slotArr base body t sa zf →
       X86Backend.LprogBytesLinkReloc.FinLea rsp (Params.ofBody body).frame sa sA → Fin t sA)
-    (hFin : ∀ t t' sA, AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
+    (hFin : ∀ t t' sA, t.prog.base.reg.lpc = body.length - 1 →
+      AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
     (hStep : ∀ p u v, Glue T (singletonProgM fn (callImg slotArr site body)) p u v →
       u.prog.base.reg.lpc = p → ∀ bi ra f l, body[p]? = some bi → bi.li_i = .Lcall ra (f, l) →
       SiteStep frame slotArr base rsp body (X f) (c f) (D.dead p) (D.dead (p + 1)) u v)
@@ -210,7 +211,8 @@ theorem ruttF_of_contracts {E₁ : EventSig} {R₁ : Type} (h₁ : ∀ e : E₁.
     {Fin : LstateMF → AState → Prop}
     (hfin : ∀ t sa zf sA, ImgRel frame slotArr base body t sa zf →
       X86Backend.LprogBytesLinkReloc.FinLea rsp (Params.ofBody body).frame sa sA → Fin t sA)
-    (hFin : ∀ t t' sA, AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
+    (hFin : ∀ t t' sA, t.prog.base.reg.lpc = body.length - 1 →
+      AgreeOffF (D.dead t.prog.base.reg.lpc) t t' → Fin t' sA → Fin t sA)
     {Up : CallTree E₁ R₁ → LstateMF → Prop}
     (hUp : ImgUp h₁ RE RA RR Fail frame slotArr base rsp body D.dead X I T
       (singletonProgM fn (callImg slotArr site body)) (X86Backend.DecodePrintedCFG.posOf ds) K

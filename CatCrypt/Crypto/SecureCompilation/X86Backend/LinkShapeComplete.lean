@@ -1638,7 +1638,8 @@ theorem encodeLopn_cover_w1 {F W Q : Nat} {ds : List LOperand} {o : String}
                           · cover_split
                             · exact TemplateCover.nil
                             · cover_split
-                              · exact (((((cover_encBtImm (gpNumU_lt_16 _) (by decide)).append
+                              · exact (((((TemplateCover.ite (fun _ => TemplateCover.nil)
+                                  (fun _ => cover_encBtImm (gpNumU_lt_16 _) (by decide))).append
                                   (cover_encRspMem (Or.inr (Or.inl rfl)) (gpNumU_lt_16 _)
                                     hR)).append
                                   (cover_accInto (gpNumU_lt_16 _)
@@ -1652,7 +1653,8 @@ theorem encodeLopn_cover_w1 {F W Q : Nat} {ds : List LOperand} {o : String}
                       · cover_split
                         · exact ((cover_accInto (gpNumU_lt_16 _)
                             ‹_› (fun _ he => disp_of_spill hopd he (by simp))).append
-                            (cover_encBtImm (gpNumU_lt_16 _) (by decide))).append
+                            (TemplateCover.ite (fun _ => TemplateCover.nil)
+                              (fun _ => cover_encBtImm (gpNumU_lt_16 _) (by decide)))).append
                             (cover_adxInto hp (gpNumU_lt_16 _)
                               ‹_› (fun _ he => disp_of_spill hopd he (by simp)))
                         · exact TemplateCover.nil

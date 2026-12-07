@@ -94,6 +94,10 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMulCarry (mulhiStruct? adcx
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemShift (sarStruct?)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV
 
+section Gate
+
+attribute [local simp] faNamesB faLoad?
+
 /-! ## 1. Evaluation of the symbolic step on register names -/
 
 /-- An instruction whose mnemonic is no immediate-move mnemonic is no untagged immediate
@@ -349,7 +353,8 @@ theorem gateAtW_reg {frame : String → Option (BitVec 64)}
     (hg : regGateBW frame W (normA x) = true) (hcm : cmovCondOkB W x = true)
     (hnf : ∀ n ∈ VIR.JasminLsemExportRewrites.instrNames x, faB n = false) :
     gateAtW frame slotArr body k W x = true := by
-  simpa [gateAtW, readOkB_of_forall hr, hc, hi, hm, hb, hg, hcm] using hnf
+  simpa [-faLoad?, gateAtW, readOkB_of_forall hr, hc, hi, hm, hb, hg, hcm,
+    faLoad?_of_names hnf] using hnf
 
 /-- The simplification set that evaluates the kind `icase` of an instruction of a concrete
     mnemonic. -/
@@ -384,8 +389,9 @@ theorem gate_cond {frame : String → Option (BitVec 64)}
     {cc : String} {l : LLabel} {p : Nat} (hpol : (condPol cc).isSome = true)
     (hp : labelAt body l = some p) (hW : ∀ r ∈ W, r ∈ oneBitAt frame body (p + 1)) :
     gateAtW frame slotArr body k W (.Lcond (.reg cc) l) = true := by
-  simp only [gateAtW, carryI?, icase, readOkB, readNames, List.all_nil, Bool.true_or,
-    Bool.true_and, hpol, hp, Option.any_some, VIR.JasminLsemExportRewrites.instrNames]
+  simp only [gateAtW, faNamesB, faLoad?, Option.isSome_none, Bool.false_or, carryI?, icase,
+    readOkB, readNames, List.all_nil, Bool.true_or, Bool.true_and, hpol, hp, Option.any_some,
+    VIR.JasminLsemExportRewrites.instrNames]
   simp only [Bool.or_eq_true, List.isEmpty_iff, List.all_eq_true, List.contains_iff_mem]
   exact Or.inr hW
 
@@ -583,7 +589,8 @@ theorem gate_movImmSlot {frame : String → Option (BitVec 64)}
     (W := W) (by img_reads)
   have hs : sImmB frame slotArr (.Lopn [.reg q] "MOV:64" [.imm v]) = true := by
     simp [sImmB, hfq, hsl]
-  simp only [gateAtW, carryI?, hi, hr, movImmStruct?_ne isMovImmMnem_mov64,
+  simp only [gateAtW, faNamesB, faLoad?, Option.isSome_none, Bool.false_or, carryI?, hi, hr,
+    movImmStruct?_ne isMovImmMnem_mov64,
     hs, Bool.true_or]
   split <;> img_names
 
@@ -937,7 +944,7 @@ theorem gate_tagShift {frame : String → Option (BitVec 64)}
     img_sym
     simp only [ite_eq_right e1, stripWidthTag_tagMnem hb, hneM, ite_false, copyQ, beq_iff_eq,
       Bool.or_eq_true, hmi]
-    simp only [hne "LOAD:64" (by decide), hne "STORE:64" (by decide), hne "LEA:64" (by decide),
+    simp only [hne "LOAD:64" (by decide), hne "STORE:64" (by decide),
       hne "MOVQ" (by decide), hne "MOV:64" (by decide), hne "ZEROEXT" (by decide),
       hne "TRUNC" (by decide), hne "CASTW_32_32" (by decide), hne "CASTW_32_64" (by decide),
       hne "CASTW_64_32" (by decide), hne "CASTW_64_64" (by decide),
@@ -947,6 +954,8 @@ theorem gate_tagShift {frame : String → Option (BitVec 64)}
     img_fin
   · simp [cmovCondOkB]
   · img_names
+
+end Gate
 
 /-! ## 3. The accepted sub-family of the legal forms -/
 
@@ -1091,7 +1100,7 @@ theorem gateForm_of_imgForm {frame : String → Option (BitVec 64)}
   | alu m d s hm hd hs => exact .alu m d s hm hd hs
   | aluImm m d v hm hd hv hf => exact .aluImm m d v hm hd hv hf
   | cmpImm d v hd hv => exact .cmpImm d v hd hv
-  | shiftImm m d n hm hd hn h0 => exact .shiftImm m d n hm hd hn h0
+  | shiftImm m d n hm hd hn _ => exact .shiftImm m d n hm hd hn
   | shiftReg m d a b hm hd ha hb => exact .shiftReg m d a b hm hd ha hb
   | loadIdx d b x hd hb hx => exact .loadIdx d b x hd hb hx
   | storeIdx a b x v hb hx hv => exact .storeIdx a b x v hb hx hv

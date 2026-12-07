@@ -158,16 +158,9 @@ theorem r3FA_of_shape_goodBodies {m : HaxModule} {σ : AbiLayout} {fname : Strin
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o → OpOk IntArgFree o)
     (hgb : goodBodiesB m = true) :
     ∃ (pc Q : List RInstr) (sym : Nat → String),
       decodeLprog bytes = some (pc ++ shiftProg pc.length Q) ∧
@@ -179,7 +172,7 @@ theorem r3FA_of_shape_goodBodies {m : HaxModule} {σ : AbiLayout} {fname : Strin
               m.entry.erase env)
             (fun fuelT => targetTree aMachine pc sym (linkRead m) fuelT 0 sa) :=
   have hs := goodBodiesB_sound hgb
-  NFCallTreeR3Linked.r3FA_of_shape_linked hc hnd hk hn hpt hcf tE htE hpar hword hin hspine hfs
-    hint hs.1 hs.2.1 hs.2.2
+  NFCallTreeR3Linked.r3FA_of_shape_linked hc hnd hk hn hpt hcf tE htE hin hspine hfs
+    hs.1 hs.2.1 hs.2.2
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeGoodCheck

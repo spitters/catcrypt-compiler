@@ -910,17 +910,9 @@ theorem haxc_rcHSt {σ : AbiLayout} {fname : String} {P : Lprog}
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
     (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o →
-          NFCallTreeFrontModule.OpOk NFCallTreeGoodCall.IntArgFree o)
     (hfp : ∀ f ∈ m.fns, ∀ p ∈ f.params, p.2 ≠ .int)
     (hbody : ∀ f ∈ m.fns, (crateBody (m.prepared nfBody) (f.prep nfBody) (entryCtx f.params)
       f.res m.linkSig).isSome = true)
@@ -930,8 +922,8 @@ theorem haxc_rcHSt {σ : AbiLayout} {fname : String} {P : Lprog}
       decodeLprog bytes = some (pc ++ shiftProg pc.length Q) ∧
       ∀ O : StOracle m, HandlerRCSt m σ pc sym O := by
   obtain ⟨pc, Q, sym, hd, hrel⟩ :=
-    NFCallTreeR3Linked.r3FA_of_shape_linked hc hnd hk hn hpt hcf tE htE hpar hword hin
-      hspine hfs hint hfp hbody hintB
+    NFCallTreeR3Linked.r3FA_of_shape_linked hc hnd hk hn hpt hcf tE htE hin
+      hspine hfs hfp hbody hintB
   refine ⟨pc, Q, sym, hd, fun O sa hsa env henv fC fuel ε δ hδ => ?_⟩
   refine (robustCompilationH_iff_sdist _ _ _ _).mpr fun h hh => ?_
   rw [sdist_sym]

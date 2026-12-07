@@ -62,6 +62,7 @@ open CatCrypt.Crypto.SecureCompilation.CT (CTLeak DoitRegime)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Jasmin (JInstr)
 open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak (NFCT)
 open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLeakModel)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionCo_bytes_of_frame_virt)
 
 /-! ## 1. The registers a block writes -/
 
@@ -366,19 +367,19 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions (regi
 
 /-- **The back half keeps the read-only regions**: a result of `regionBack` on a program
     that passes `regionROB` satisfies `RegionCorrectRO`. The virtual run behind the final
-    state (`regionCo_bytes_of_regionExp_virt`) writes no read-only array, so the words of those
+    state (`regionCo_bytes_of_frame_virt`) writes no read-only array, so the words of those
     regions are their entry words (`RegionArrKeep.keepRO_of_cells`). -/
 theorem regionBack_correct_ro {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog} {bytes : List (BitVec 8)}
     (h : regionBack σ a p = some (P, bytes)) (hro : RegionArrKeep.regionROB σ a p = true) :
     RegionCorrectRO σ p bytes := by
   intro sa V hV hreg fuel v hv
-  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, -, -, hro'⟩ :=
+  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, -, hok, -, hro'⟩ :=
     RegionArrKeep.regionBack_spec_ro h hro
   rw [← legalizeRegion_denote] at hv
   obtain ⟨prog, sa', hd, hh, hR, hsp, -, hkeep, ⟨k, s, hrun, hcells⟩, -⟩ :=
-    regionCo_bytes_of_regionExp_virt (regionExportableB_sound hB) (regionExp_webs _ hr)
-      hco sa V hV hreg fuel hv
+    regionCo_bytes_of_frame_virt (regionExportableB_sound hB) (regionExp_webs _ hr)
+      hok hco sa V hV hreg fuel hv
   obtain ⟨-, hU⟩ := regionCoB_renImage hco
   have himg := hco
   rw [regionCoB_none] at himg

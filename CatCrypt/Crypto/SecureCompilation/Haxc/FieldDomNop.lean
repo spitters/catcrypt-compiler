@@ -4,6 +4,7 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomResult
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapClose
 
 /-!
@@ -125,8 +126,11 @@ theorem fieldDom_regionNopB (h : fieldDomB e σ = true) (hB : FieldBody e σ fna
   have hX : RegionExp fname (legalizeRegion q') (regionWebsEx σ exportReg) r := by
     rw [hr]
     exact regionExp_webs _ hr0
+  have hL := fieldDom_legalize_loadsChain h hq hq'
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hL hcf hEx
   obtain ⟨r1, r2, hr1, hr2, hcert⟩ :=
-    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP
+    RegionAllocMapAlign.regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
   rw [← hr] at hr2
   subst r2

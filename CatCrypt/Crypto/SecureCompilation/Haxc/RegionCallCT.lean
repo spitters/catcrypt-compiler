@@ -6,7 +6,6 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
-public import CatCrypt.Crypto.SecureCompilation.Haxc.CTRegionsCall
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkRoute
 
 @[expose] public section
@@ -105,7 +104,7 @@ theorem regionBack_spec_callee {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasmin
               (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))
           ∧ decodeLprog bytes = some (pr ++ shiftProg pr.length
               (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) := by
-  obtain ⟨T, r0, hr0, hcT, -, -, r, b, cert, -, hbs, hg, hct, -⟩ := regionBack_spec_tab h hcf
+  obtain ⟨T, r0, hr0, hcT, -, r, b, cert, -, hbs, hg, hct, -⟩ := regionBack_spec_tab h hcf
   have hnd : T.names.Nodup := by
     have hg' := hg
     simp only [regionCoB, Option.all, Bool.and_eq_true] at hg'

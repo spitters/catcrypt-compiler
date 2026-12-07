@@ -10,6 +10,7 @@ import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionStages
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionDiag
 import CatCrypt.Crypto.SecureCompilation.Haxc.DeriveBounds
+import CatCrypt.Crypto.SecureCompilation.Haxc.CrateRewrite
 import HaxLean.TExpr
 import HaxLean.FreeVars
 
@@ -29,7 +30,9 @@ the firings of the optimiser rules along the stages it reaches.
 
 ## Main definitions
 
-* `crateModule`: the module of a crate function, the input of `compileA`.
+* `crateModule`: the module of a crate function.
+* `crateModuleR`: the module of a crate function after the three source rewrites
+  (`CrateRewrite.rewriteModule`), the input of `compileA`; `crateEntryR`: its entry.
 * `deriveAbi`: the System V layout of an extraction.
 * `pipeRun`: the outcome of `compileA` on a module under a layout, with the place of a
   refusal.
@@ -57,9 +60,12 @@ the firings of the optimiser rules along the stages it reaches.
    (`entryParamOk`: the code may write every pointer parameter), and the stages are then run
    under the widened layout that admits these references, signed and narrow scalars,
    Booleans and arrays of narrow words (columns `wideStage`, `wideConstruct`);
-2. the module `crateModule c te` (the entry, the census functions of the crate it reaches by
-   calls, each as `ModFn.ofTExpr` makes it, and the length of the longest chain of calls, at
-   most `inlineRounds`, as depth), then the translation `haxToNF` of the module in its order:
+2. the module `crateModuleR c te σ` (the entry, the census functions of the crate it reaches
+   by calls, each as `ModFn.ofTExpr` makes it, and the length of the longest chain of calls,
+   at most `inlineRounds`, as depth, with words at the Boolean interface of the entry, the
+   closed constants of the crate bound and the records of the structs it uses as tuples;
+   the layout of stage 1 is read off its entry `crateEntryR c te`), then the translation
+   `haxToNF` of the module in its order:
    `crateArrOk` and `haxFrontShapeOk` on each callee (stage `module`), `haxFrontShapeOk` on
    the entry (stage `front`), `nfSrcProgC` at the call typing of the prepared callees (stage
    `impToNF`), and the inlining `HaxModule.inline?` (stage `inline`, with `inlineDiag`);
@@ -588,13 +594,79 @@ def mkEntryResult (wide : Bool) (ps : List (String × ImpType)) (args : List Abi
       | some p => .error s!"{p.1} : {tyStr 8 p.2}: pass it by value or return the &mut"
       | none => .ok (args', rk)
 
+/-- The words of one array allocation site: at an application of `repeat` (`[v; n]`) or of
+    `array_lit` whose type is an array of `n` words (`argKind?`), `n`; `0` at every other
+    node. -/
+def siteWords (wide : Bool) (f : String) (ty : ImpType) : Nat :=
+  if f == "repeat" || f == "array_lit" then
+    match argKind? wide ty with
+    | some (.words n) => n
+    | _ => 0
+  else 0
+
+/-- **The words of the array allocation sites of an extraction**: the sum of `siteWords` over
+    its application nodes. A frame array of the region route is the root of one such site, so
+    the frame arrays of a compiled body take at most `8` bytes per word of this sum. -/
+def allocWords (wide : Bool) : TExpr → Nat
+  | .mk (.lit _) _ => 0
+  | .mk (.var _) _ => 0
+  | .mk (.letBind _ val body) _ => allocWords wide val + allocWords wide body
+  | .mk (.lam _ body) _ => allocWords wide body
+  | .mk (.app f args) ty => siteWords wide f ty + allocWordsList wide args
+  | .mk (.tuple elems) _ => allocWordsList wide elems
+  | .mk (.proj e _) _ => allocWords wide e
+  | .mk (.ifThenElse c t e) _ => allocWords wide c + allocWords wide t + allocWords wide e
+  | .mk (.match_ scrut arms) _ => allocWords wide scrut + allocWordsArms wide arms
+  | .mk .unitVal _ => 0
+  | .mk (.seq e1 e2) _ => allocWords wide e1 + allocWords wide e2
+  | .mk (.borrow e) _ => allocWords wide e
+  | .mk (.deref e) _ => allocWords wide e
+  | .mk (.assign _ rhs) _ => allocWords wide rhs
+  | .mk (.forLoop _ lo hi body) _ => allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.forLoopRev _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.whileLoop c body) _ => allocWords wide c + allocWords wide body
+  | .mk (.break_ (some e)) _ => allocWords wide e
+  | .mk (.break_ none) _ => 0
+  | .mk .continue_ _ => 0
+  | .mk (.earlyReturn e) _ => allocWords wide e
+  | .mk (.questionMark e) _ => allocWords wide e
+  | .mk (.forFold _ lo hi body) _ => allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.forFoldRev _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.whileFold c body) _ => allocWords wide c + allocWords wide body
+  | .mk (.forFoldReturn _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.forFoldRevReturn _ lo hi body) _ =>
+      allocWords wide lo + allocWords wide hi + allocWords wide body
+  | .mk (.whileFoldReturn c body) _ => allocWords wide c + allocWords wide body
+  | .mk (.cfBreak e) _ => allocWords wide e
+  | .mk (.cfContinue e) _ => allocWords wide e
+  | .mk (.cfBreakContinue e) _ => allocWords wide e
+  | .mk (.ann e) _ => allocWords wide e
+  | .mk (.namedProj _ e) _ => allocWords wide e
+where
+  /-- `allocWords` summed over a list of expressions. -/
+  allocWordsList (wide : Bool) : List TExpr → Nat
+    | [] => 0
+    | e :: es => allocWords wide e + allocWordsList wide es
+  /-- `allocWords` summed over the bodies of the arms of a match. -/
+  allocWordsArms (wide : Bool) : List (_root_.Hax.ImpPat × TExpr) → Nat
+    | [] => 0
+    | (_, e) :: rest => allocWords wide e + allocWordsArms wide rest
+
+/-- **The lowest frame offset of a derived layout**: `-256`, extended by `8` bytes for each word
+    of the array allocation sites of the extraction (`allocWords`), a bound computed before
+    compilation on the frame arrays of the compiled body. -/
+def frameLoOf (wide : Bool) (te : TExpr) : Int := -256 - 8 * (allocWords wide te : Int)
+
 /-- The System V layout of an extraction, with the literal constants of `consts` that occur
     free in it. The result type is read off the statement spine (`DeriveBounds.spineTy`), each
     parameter is one the calling convention admits (`mkEntryResult`), each
     parameter of an unsigned type narrower than `64` bits is read at its width
     (`narrowWidths`), and each scalar parameter that bounds a counted loop whose accesses every
     trip reaches, or that indexes an array on the spine, is bounded by its least cap
-    (`DeriveBounds.deriveBounds`). -/
+    (`DeriveBounds.deriveBounds`). The frame range is `[frameLoOf wide te, -8]`. -/
 def deriveAbi (wide : Bool) (consts : List (String × TExpr)) (te : TExpr) :
     Except String AbiLayout := do
   let ps := prelude 64 te
@@ -605,8 +677,25 @@ def deriveAbi (wide : Bool) (consts : List (String × TExpr)) (te : TExpr) :
   let cs := consts.filterMap fun c =>
     if free.contains c.1 && !(ps.any (·.1 == c.1)) then (constVal c.2).map fun v => (c.1, v)
     else none
-  pure (AbiLayout.mk args' cs rk (DeriveBounds.deriveBounds args' te) (-256) (-8) []
-    (narrowWidths ps args'))
+  pure (AbiLayout.mk args' cs rk (DeriveBounds.deriveBounds args' te) (frameLoOf wide te) (-8)
+    [] (narrowWidths ps args'))
+
+/-- **The frame range of a derived layout** is `[frameLoOf wide te, -8]`. -/
+theorem deriveAbi_frame {wide : Bool} {consts : List (String × TExpr)} {te : TExpr}
+    {σ : AbiLayout} (h : deriveAbi wide consts te = .ok σ) :
+    σ.frameLo = frameLoOf wide te ∧ σ.frameHi = -8 := by
+  simp only [deriveAbi, bind, Except.bind, pure, Except.pure] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · cases h
+      exact ⟨rfl, rfl⟩
+
+/-- An extraction without array allocation sites keeps the frame offset `-256`. -/
+theorem frameLoOf_of_allocWords_eq_zero {wide : Bool} {te : TExpr}
+    (h : allocWords wide te = 0) : frameLoOf wide te = -256 := by
+  simp [frameLoOf, h]
 
 /-- **The bounds of a derived layout** are the derived bounds of its parameters: each is on the
     register of a scalar parameter and is at most every cap of that parameter along the spine
@@ -1140,6 +1229,8 @@ structure Crate where
   defs : List String
   fns : List (String × TExpr)
   linked : List CatCrypt.Crypto.Hax.LinkedFn := []
+  /-- The struct layout of the crate: each struct with its fields and their types. -/
+  structs : _root_.Hax.StructFieldTys := []
 
 /-- One line of the census. -/
 structure Row where
@@ -1227,17 +1318,85 @@ theorem crateModule_eq_foldl (c : Crate) (te : TExpr) :
   show (crateModuleBase c te).map _ = ((crateModuleBase c te).map _).map _
   cases crateModuleBase c te <;> rfl
 
-/-- The outcome of `compileA` on the module `crateModule c te` under the layout `σ`: `pipeRun`
-    on the module, or the stage and the rendering of the refusal of `crateModule`. -/
+/-- The structs of the crate `c` whose heads (`Hax.structHead?` at the struct alone) are among
+    the call heads of the entry `te` and of the census functions it reaches. -/
+def crateStructs (c : Crate) (te : TExpr) : _root_.Hax.StructFieldTys :=
+  let levels := callLevels c (inlineRounds + 1) (calleesOf c te)
+  let heads := callHeads 100000 te ++ (levels.flatMap fun l => l).eraseDups.flatMap fun g =>
+    ((c.fns.lookup g).map (callHeads 100000)).getD []
+  c.structs.filter fun s => heads.any fun h => (_root_.Hax.structHead? [s] h).isSome
+
+/-- **The module with records of a census function** at the struct layout `sf`: the module
+    `crateModule` of the crate and the entry with records as tuples, with the bodies of the
+    original crate (`CrateStructs.recordSource`). -/
+def crateRecordModule (c : Crate) (te : TExpr) (sf : _root_.Hax.StructFieldTys) :
+    Except CatCrypt.Crypto.Hax.FrontDomain.ModuleRefusal CatCrypt.Crypto.Hax.HaxModule :=
+  (crateModule { c with fns := CrateStructs.structFns sf c.fns }
+      (CrateStructs.structTExpr sf te)).map
+    (CrateStructs.recordSource sf (constVals c.consts) c.fns te)
+
+/-- At the empty struct layout the module with records is a map of `crateModule`. -/
+theorem crateRecordModule_nil (c : Crate) (te : TExpr) :
+    crateRecordModule c te [] =
+      (crateModule c te).map (CrateStructs.recordSource [] (constVals c.consts) c.fns te) := by
+  simp only [crateRecordModule, CrateStructs.structFns_nil, CrateStructs.structTExpr_nil]
+
+/-- The module of a census function at the empty struct layout under the layout `σ`: the
+    three rewrites (`CrateRewrite.rewriteModule`) where `CrateRewrite.rewriteOk` holds, and
+    otherwise the module with the closed constants bound (`ClosedConsts.bindModule`). -/
+def crateModuleNil (c : Crate) (te : TExpr) (σ : AbiLayout) :
+    Except CatCrypt.Crypto.Hax.FrontDomain.ModuleRefusal CatCrypt.Crypto.Hax.HaxModule :=
+  (crateRecordModule c te []).map fun m =>
+    if CrateRewrite.rewriteOk [] c.consts σ m then CrateRewrite.rewriteModule [] c.consts σ m
+    else ClosedConsts.bindModule c.consts σ m
+
+/-- **The rewritten module of a census function** under the layout `σ`: the three rewrites
+    (`CrateRewrite.rewriteModule`) of the module with records at the structs the function
+    uses (`crateStructs`), where it is made and `CrateRewrite.rewriteOk` holds, and otherwise
+    `crateModuleNil`. Its correctness is `CrateRewrite.haxc_correct_rewrite`, or
+    `ClosedConsts.haxc_correct_closed` on the module with bound constants. -/
+def crateModuleR (c : Crate) (te : TExpr) (σ : AbiLayout) :
+    Except CatCrypt.Crypto.Hax.FrontDomain.ModuleRefusal CatCrypt.Crypto.Hax.HaxModule :=
+  let sf := crateStructs c te
+  match crateRecordModule c te sf with
+  | .ok m =>
+      if CrateRewrite.rewriteOk sf c.consts σ m then
+        .ok (CrateRewrite.rewriteModule sf c.consts σ m)
+      else crateModuleNil c te σ
+  | .error _ => crateModuleNil c te σ
+
+/-- **The rewritten module refuses no function that `crateModule` accepts.** -/
+theorem crateModuleR_of_ok {c : Crate} {te : TExpr} {m : CatCrypt.Crypto.Hax.HaxModule}
+    (h : crateModule c te = .ok m) (σ : AbiLayout) : ∃ m', crateModuleR c te σ = .ok m' := by
+  have hn : ∃ m', crateModuleNil c te σ = .ok m' := by
+    simp only [crateModuleNil, crateRecordModule_nil, h]
+    exact ⟨_, rfl⟩
+  simp only [crateModuleR]
+  split <;> (try split) <;> first | exact ⟨_, rfl⟩ | exact hn
+
+/-- The entry from which the layout of a census function is derived: the entry of the
+    module that `crateModuleR` rewrites, with words at its Boolean interface and the records of
+    the structs it uses as tuples; the extraction itself where no module is made. -/
+def crateEntryR (c : Crate) (te : TExpr) : TExpr :=
+  let sf := crateStructs c te
+  match crateRecordModule c te sf with
+  | .ok m => CrateStructs.structTExpr sf (BoolEntry.boolModule m).entry
+  | .error _ =>
+      match crateRecordModule c te [] with
+      | .ok m => (BoolEntry.boolModule m).entry
+      | .error _ => te
+
+/-- The outcome of `compileA` on the module `crateModuleR c te σ` under the layout `σ`:
+    `pipeRun` on the module, or the stage and the rendering of the refusal of the module. -/
 def crateRun (c : Crate) (te : TExpr) (fname : String) (σ : AbiLayout) : Run :=
-  match crateModule c te with
+  match crateModuleR c te σ with
   | .ok m => pipeRun m fname σ
   | .error r => { stage := r.stage, construct := toString r }
 
 /-- The census line of a function of a crate. The column `stage` is the outcome of
-    `compileA` on the module `crateModule c te` (`crateRun`). The stages run under the
+    `compileA` on the module `crateModuleR c te σ` (`crateRun`). The stages run under the
     layout `given` when it is supplied (column `layout` is then `given`), and otherwise under
-    the layout `deriveAbi` reads off the extraction. -/
+    the layout `deriveAbi` reads off the rewritten entry `crateEntryR c te`. -/
 def censusRow (c : Crate) (fname : String) (te : TExpr) («given» : Option AbiLayout := none) :
     Row :=
   let f := feats c.defs te
@@ -1246,12 +1405,13 @@ def censusRow (c : Crate) (fname : String) (te : TExpr) («given» : Option AbiL
       let r := crateRun c te fname σg
       Row.mk c.name fname f (role f) r.stage r.construct "-" "-" "given" (some r)
   | none =>
-  match deriveAbi false c.consts te with
+  let teR := crateEntryR c te
+  match deriveAbi false c.consts teR with
   | .ok σ =>
       let r := crateRun c te fname σ
       Row.mk c.name fname f (role f) r.stage r.construct "-" "-" "narrow" (some r)
   | .error abi =>
-      match deriveAbi true c.consts te with
+      match deriveAbi true c.consts teR with
       | .ok σw =>
           let r := crateRun c te fname σw
           Row.mk c.name fname f (role f) "ABI" abi r.stage r.construct "wide" (some r)

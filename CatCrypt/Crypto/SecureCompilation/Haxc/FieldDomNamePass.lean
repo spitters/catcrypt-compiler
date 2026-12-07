@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomFold
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate
+import CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaCore
 
 /-!
 # The names of the printed body through the passes
@@ -134,18 +135,6 @@ def FoldOK (j : Linstr) : Prop :=
     (∀ d B off, j.li_i = .Lopn [.reg d] "LOAD" [.arr B off] → B = "R14") ∧
     (∀ d B off vn, j.li_i = .Lopn [.reg d] "STORE" [.arr B off, .reg vn] → B = "R14")
 
-/-- The names of an operation. -/
-theorem mem_instrNames_lopn {ds ss : List LOperand} {o n : String} :
-    n ∈ instrNames (.Lopn ds o ss) ↔ (∃ a ∈ ds, n ∈ JasminLsemExportRewrites.opNames a) ∨ ∃ a ∈ ss, n ∈ JasminLsemExportRewrites.opNames a := by
-  simp only [instrNames, List.mem_flatMap, List.mem_append]
-  constructor
-  · rintro ⟨a, ha | ha, hn⟩
-    · exact Or.inl ⟨a, ha, hn⟩
-    · exact Or.inr ⟨a, ha, hn⟩
-  · rintro (⟨a, ha, hn⟩ | ⟨a, ha, hn⟩)
-    · exact ⟨a, Or.inl ha, hn⟩
-    · exact ⟨a, Or.inr ha, hn⟩
-
 /-- An operation whose names are names of a good instruction or good names is good. -/
 theorem namesOK_of_sub {j i : Linstr} (hi : NamesOK i)
     (h : ∀ n ∈ instrNames j.li_i, n ∈ instrNames i.li_i ∨ GoodName n) : NamesOK j := by
@@ -190,11 +179,6 @@ theorem stackReadFreeB_of_namesOK {b : Lcmd} (h : ∀ j ∈ b, NamesOK j) :
       · cases hs
     simp [(h j hj s hn).2]
   · rfl
-
-/-- Sublists keep a predicate of every instruction. -/
-theorem forall_sublist {P : Linstr → Prop} {b b' : Lcmd} (hs : b'.Sublist b)
-    (h : ∀ j ∈ b, P j) : ∀ j ∈ b', P j :=
-  fun j hj => h j (hs.subset hj)
 
 /-! ## 3. The load CSE and the optimiser -/
 
@@ -789,13 +773,6 @@ theorem goodName_scratchResolve {env : ScratchEnv} (h : EnvGood env) {r : String
     exact h _ (List.mem_of_find?_eq_some hf)
   · exact hr
 
-/-- A predicate kept by every step of a fold over a list holds at its end. -/
-theorem foldl_inv {α β : Type} (f : β → α → β) (P : β → Prop) :
-    ∀ (l : List α) (x : β), P x → (∀ y a, a ∈ l → P y → P (f y a)) → P (l.foldl f x)
-  | [], _, hx, _ => hx
-  | a :: l, x, hx, h => foldl_inv f P l (f x a) (h x a List.mem_cons_self hx)
-      (fun y a' ha hy => h y a' (List.mem_cons_of_mem _ ha) hy)
-
 /-- **The scratch step at a good instruction keeps a good environment.** -/
 theorem envGood_scratchStep {env : ScratchEnv} (h : EnvGood env) {i : Linstr} (hi : NamesOK i) :
     EnvGood (scratchStep env i) := by
@@ -858,18 +835,6 @@ theorem goodName_R14 : GoodName "R14" := goodName_of_head (by decide) (by decide
 theorem goodName_R15 : GoodName "R15" := goodName_of_head (by decide) (by decide)
 theorem goodName_reloadScratch : GoodName reloadScratch := goodName_R15
 theorem goodName_reloadScratch2 : GoodName reloadScratch2 := goodName_R14
-
-/-- The entries of a split of the pending list are entries of the list. -/
-theorem mem_of_span {pend before after : List (String × String)} {f : String × String → Bool}
-    {q : String × String} (hs : pend.span f = (before, q :: after)) :
-    q ∈ pend ∧ ∀ p ∈ before ++ after, p ∈ pend := by
-  rw [List.span_eq_takeWhile_dropWhile, Prod.mk.injEq] at hs
-  have he := List.takeWhile_append_dropWhile (p := f) (l := pend)
-  rw [hs.1, hs.2] at he
-  refine ⟨by rw [← he]; simp, fun p hp => ?_⟩
-  rw [← he]
-  simp only [List.mem_append, List.mem_cons] at hp ⊢
-  tauto
 
 /-- Closes a goal `GoodName n` for a name built by conditionals from good names. -/
 local macro "good_name" : tactic =>
@@ -991,17 +956,6 @@ section Chain
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate (postBody printedBody)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.TwoAddrLegalize (x86Data)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.FuseMulHi (fuseMulHiBody)
-
-/-- The dead-write elimination keeps a sublist of the body. -/
-theorem deadWriteRet_sublist (b : Lcmd) : (deadWriteRet b).Sublist b := by
-  unfold deadWriteRet
-  split
-  · next r hr =>
-    split
-    · conv_rhs => rw [← List.dropLast_append_getLast? r hr]
-      exact (X86Backend.OwnedLprogTV.dropDeadWriteBody_sublist _).append (List.Sublist.refl _)
-    · exact List.Sublist.refl _
-  · exact List.Sublist.refl _
 
 /-- **The fusion post-pass keeps `FoldOK`.** -/
 theorem foldOK_postBody {b0 : Lcmd} (h : ∀ j ∈ b0, FoldOK j) : ∀ j ∈ postBody b0, FoldOK j :=

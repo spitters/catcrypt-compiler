@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CoalesceComplete
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ExportChainOps
+import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
 
@@ -1816,6 +1817,13 @@ theorem aliasStepO_movI (outs : List (String × Nat)) (M : Std.HashMap String St
   rw [shadowCall?_movI]
   simp [LprogCallCut.movI, withWidthTag]
 
+/-- A copy of `movesOf` leaves the alias map unchanged. -/
+theorem aliasStepO_movesOf (outs : List (String × Nat)) (M : Std.HashMap String String)
+    (ps : List (String × String)) : ∀ j ∈ movesOf ps, aliasStepO outs M j = M := by
+  intro j hj
+  obtain ⟨q, -, rfl⟩ := List.mem_map.mp hj
+  exact aliasStepO_movI outs M q.2 q.1
+
 theorem getD_foldl_aliasStepO_of {outs : List (String × Nat)} {r : String} :
     ∀ (L : List LinstrRM) (M : Std.HashMap String String),
       (∀ j ∈ L, ∀ M : Std.HashMap String String, (aliasStepO outs M j).getD r r = M.getD r r) →
@@ -1869,7 +1877,7 @@ theorem regionCo_classOK {σ : AbiLayout} {nm : String → String} {t : JasminTy
     (htag : ∀ i ∈ code, TagOK i) (hsh : callee = none → ∀ i ∈ code, NoShadow i)
     (hcc : callee.all (fun T => decide T.names.Nodup
       && (commonCallsT? T.common code).isSome
-      && LprogCallCut.commonFreshT T.common T.names (regionCoCode σ nm t code res)) = true)
+      && regionFreshB σ nm t T code res) = true)
     (hcls : ∀ i ∈ regionCoCode σ nm t (calleeCodeT callee code) res
       (regionCopy σ nm t callee (calleeCodeT callee code) res), clsB i = true) :
     ClassOK (canonMemrefName (regionAliasTab σ nm t callee res (regionCoCode σ nm t
@@ -1888,9 +1896,12 @@ theorem regionCo_classOK {σ : AbiLayout} {nm : String → String} {t : JasminTy
     simp only [Option.all_some, Bool.and_eq_true, Option.isSome_iff_exists,
       decide_eq_true_eq] at hcc
     obtain ⟨⟨hnd, B', hB⟩, hfr⟩ := hcc
+    have hfr1 : LprogCallCut.commonFreshT T.common T.names code = true := by
+      simp only [regionFreshB, Bool.and_eq_true] at hfr
+      exact hfr.1
     have hcode : calleeCodeT (some T) code = B' := by simp [calleeCodeT, hB]
     rw [hcode, regionCopy_some_callee]
-    have hfresh : ∀ j ∈ regionCoCode σ nm t code res, ∀ g c, T.lookup g = some c →
+    have hfresh : ∀ j ∈ code, ∀ g c, T.lookup g = some c →
         ∀ r ∈ c.resReg :: c.args, r ∉ LprogCallCut.instrNames j.1 := by
       intro j hj g c hc r hr hn
       have hg : g ∈ T.names := by
@@ -1898,7 +1909,7 @@ theorem regionCo_classOK {σ : AbiLayout} {nm : String → String} {t : JasminTy
         exact List.mem_map.mpr ⟨c, hm, hname⟩
       have hent : T.common g = some (c.shape, c.args, c.resReg) := by
         simp [CalleeTab.common, hc]
-      have hfb := LprogCallCut.commonFreshT_entry hfr hg hent
+      have hfb := LprogCallCut.commonFreshT_entry hfr1 hg hent
       simp only [commonFreshB, Bool.and_eq_true, List.all_eq_true] at hfb
       have := hfb.1.2 j hj r hn
       simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not, bne_iff_ne,
@@ -1917,7 +1928,7 @@ theorem regionCo_classOK {σ : AbiLayout} {nm : String → String} {t : JasminTy
       rcases List.mem_append.mp hj with hj | hj
       · rcases mem_commonCallsT? hB j hj with ⟨h1, -⟩ | ⟨x, y, rfl⟩ |
           ⟨d, g, sh, args, r', xs, htab, rfl, hout, -⟩
-        · exact getD_aliasStepO_fresh _ _ (hfresh j (List.mem_append_left _ h1) g0 c0 hc0 r hr)
+        · exact getD_aliasStepO_fresh _ _ (hfresh j h1 g0 c0 hc0 r hr)
         · rw [aliasStepO_movI]
         · obtain ⟨c, hc, rfl, rfl, rfl⟩ := calleeTab_common_some htab
           cases ho : c.shape.out
@@ -1925,10 +1936,10 @@ theorem regionCo_classOK {σ : AbiLayout} {nm : String → String} {t : JasminTy
               (calleeTab_outs_lookup hnd hc ho)]
           · obtain ⟨j0, hj0, srcs, hs0⟩ := hout ho
             refine getD_aliasStepO_of_call _ _ (shadowCall?_callShadow _ _ _) fun hd =>
-              hfresh j0 (List.mem_append_left _ hj0) g0 c0 hc0 r hr ?_
+              hfresh j0 hj0 g0 c0 hc0 r hr ?_
             rw [eq_callShadow_of_shadowCall? hs0, hd]
             simp [callShadow, LprogCallCut.instrNames, LprogCallCut.opNames]
-      · exact getD_aliasStepO_fresh _ _ (hfresh j (List.mem_append_right _ hj) g0 c0 hc0 r hr)
+      · rw [aliasStepO_movesOf _ _ _ j hj]
     intro i hi dst f srcs hs
     unfold regionCoCode at hi
     rcases List.mem_append.mp hi with hi | hi
@@ -1972,7 +1983,7 @@ theorem regionCoStage_coalesce_of (σ : AbiLayout) (nm : String → String) (bod
       regionCoStage σ nm body t code res cert callee fn ≠ some "coEntryFix" := by
   by_cases hcc : callee.all (fun T => decide T.names.Nodup
       && (commonCallsT? T.common code).isSome
-      && LprogCallCut.commonFreshT T.common T.names (regionCoCode σ nm t code res)) = false
+      && regionFreshB σ nm t T code res) = false
   · unfold regionCoStage
     simp only [hcc, ↓reduceIte]
     simp

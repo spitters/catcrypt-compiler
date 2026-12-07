@@ -504,7 +504,8 @@ theorem fieldDom_noMName (h : fieldDomB e σ = true) (hB : FieldBody e σ fname 
   rw [hτ]
   change (renOf (certArgs σ (allocCertOf B tbl)) y2).toList.head? ≠ some 'm'
   unfold certArgs
-  rw [RegionAllocMapComplete.renOf_filter_allocCertOf]
+  rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
+    (fun s => isArgNameB σ s || faB s) y2]
   split_ifs
   · exact allocName_head hc _
   · exact hy2c.head_ne_m

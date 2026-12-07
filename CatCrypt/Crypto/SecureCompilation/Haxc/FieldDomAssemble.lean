@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomFoldPos
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomHiFree
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNop
 import CatCrypt.Crypto.SecureCompilation.X86Backend.PrintedAddrWEncodable
 
@@ -273,9 +274,9 @@ structure FieldDomOpen : Prop where
     X86Backend.OwnedTVLeak.ownedCheckML (regionCoParts σ exportReg b t r.code r.res cert).outs
       (regionCoParts σ exportReg b t r.code r.res cert).ref
       (JasminLsemAddrImage.virtImg
-        (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert))
+        (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert))
         (X86Backend.ImageAddrCells.cellBody
-          (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert)) b)) = true
+          (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert)) b)) = true
 
 /-! ## 3. The gates on the bounded field domain -/
 
@@ -322,7 +323,7 @@ theorem fieldDom_frameOkB (h : fieldDomB'' e σ = true) (hB : FieldBody e σ fna
 theorem regionImgB_of_regionCoStage_eq_none {nm : String → String} {code : List LinstrRM}
     {res : List LOperand} {fn : String}
     (h : regionCoStage σ nm b t code res cert none fn = none) :
-    regionImgB (regionSl σ nm (regionCoParts σ nm b t code res cert))
+    regionImgB (regionSl σ nm b (regionCoParts σ nm b t code res cert))
       (regionCoParts σ nm b t code res cert).cells
       ((regionCoParts σ nm b t code res cert).outs
         ++ (regionCoParts σ nm b t code res cert).cellOuts) b = true := by
@@ -385,9 +386,9 @@ theorem fieldDom_imgGateCW_open (O : FieldDomOpen) (h : fieldDomB'' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     imgGateCW (X86Backend.ImageStraightCells.frameMarkC
         (regionCoParts σ exportReg b t r.code r.res cert).cells b)
-      (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert))
+      (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert))
       (X86Backend.ImageAddrCells.cellBody
-        (regionSl σ exportReg (regionCoParts σ exportReg b t r.code r.res cert)) b)
+        (regionSl σ exportReg b (regionCoParts σ exportReg b t r.code r.res cert)) b)
       = true := by
   have hI := regionImgCoreB_of_regionImgB
     (regionImgB_of_regionCoStage_eq_none (fieldDom_regionCoStage_open O h hB))
@@ -435,9 +436,12 @@ theorem compileA_isSome_of_fieldDom_open (O : FieldDomOpen) {e : _root_.Hax.TExp
   have hB : FieldBody e σ fname b (NarrowWords.wideTy t0)
       (regionWebsAt (regionWebsEx σ exportReg) none r0) cert :=
     ⟨t0, q, q', r0, P, hq, hq', hr0, rfl, hP, hb, rfl⟩
+  have hfr := fieldDom_frameRoots h0 hB
+  have hco := fieldDom_regionCoStage_open O h hB
+  have hct := fieldDom_regionCtB_open O h hB
+  rw [← RegionFrameCode.regionGateExp_of_roots_nil hfr] at hco hct
   exact compileRegion_isSome_of_stages hE (fieldDom_callFree h0 hq) hq' hL hr0 hP hb
-    (fieldDom_encode_open O h hB) (fieldDom_regionCoStage_open O h hB)
-    (fieldDom_regionCtB_open O h hB)
+    (fieldDom_encode_open O h hB) (RegionFrameCode.regionFrameOkB_of_roots_nil σ hfr) hco hct
 
 /-! ## 5. The field rows of `LeanFrontFields` -/
 

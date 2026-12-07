@@ -4,17 +4,20 @@
  * The objects follow the System V AMD64 calling convention: each kernel saves
  * every callee-saved register its body writes (%rbx, %rbp, %r12-%r15) in its
  * own frame and restores it before the return (the contracts of
- * Sha2Linked.sha512KernelAbi, Blake2Linked.blake2bKernelAbi and
- * KeccakLinked.keccakFKernelAbi state clobber sets without them).  A C caller
+ * Sha2Linked.sha512KernelAbi, Sha256Linked.sha256KernelAbi,
+ * Blake2Linked.blake2bKernelAbi, KeccakLinked.keccakFKernelAbi and
+ * ChaChaLinked.chachaKernelAbi state clobber sets without them).  A C caller
  * therefore calls the symbols catcrypt_* directly, and the cost of those saves
  * is part of the kernel's figure.
  *
- * The block wrappers below give our SHA-512 and BLAKE2b arms the interface of the
- * peers: they take the 128-byte block and load its 16 message words into the
- * kernel's input array on every call (big-endian for SHA-512, little-endian for
- * BLAKE2b), inside the timed loop, and then call the kernel.  The peers do the
- * same loads inside their compression functions.  This file is compiled with the
- * peers' flags.
+ * The block wrappers below give our SHA-512, SHA-256 and BLAKE2b arms the
+ * interface of the peers: they take the message block and load its 16 message
+ * words into the kernel's input array on every call (big-endian for SHA-512 and
+ * SHA-256, little-endian for BLAKE2b), inside the timed loop, and then call the
+ * kernel.  The peers do the same loads inside their compression functions.  The
+ * SHA-256 and ChaCha20 wrappers also take and return 32-bit words as their peers
+ * do: they widen the state into 64-bit slots and read the low halves of the
+ * result, inside the timed loop.  This file is compiled with the peers' flags.
  *
  * abi_check_call (conformance only, never timed) calls a kernel with known
  * values in the six callee-saved registers and returns the number of them that
@@ -34,6 +37,29 @@ void ours_sha512_block(uint64_t *dst, uint64_t src[24], const uint8_t blk[128]) 
     src[8 + j] = __builtin_bswap64(w);
   }
   catcrypt_sha512_compress(dst, src);
+}
+
+/* The narrow-width kernels take 32-bit words in 64-bit slots, the entry values of
+ * the output slots included.  The slot arrays persist across calls: they start at
+ * zero and the output slots afterwards hold the previous result, whose high halves
+ * are zero. */
+void ours_sha256_block(uint32_t h[8], const uint8_t blk[64]) {
+  static uint64_t src[24], dst[8];
+  for (int i = 0; i < 8; i++) src[i] = h[i];
+  for (int j = 0; j < 16; j++) {
+    uint32_t w;
+    memcpy(&w, blk + 4 * j, 4);
+    src[8 + j] = __builtin_bswap32(w);
+  }
+  catcrypt_sha256_compress(dst, src);
+  for (int i = 0; i < 8; i++) h[i] = (uint32_t)dst[i];
+}
+
+void ours_chacha20_block(uint32_t out[16], const uint32_t st[16]) {
+  static uint64_t s[16], o[16];
+  for (int i = 0; i < 16; i++) s[i] = st[i];
+  catcrypt_chacha20_block(s, o);
+  for (int i = 0; i < 16; i++) out[i] = (uint32_t)o[i];
 }
 
 void ours_blake2b_block(uint64_t *dst, uint64_t src[24], const uint8_t blk[128],

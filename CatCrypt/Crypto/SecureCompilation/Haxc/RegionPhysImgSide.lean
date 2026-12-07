@@ -10,6 +10,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideCmp
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideOpt
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaCore
 
 /-!
 # The side conditions of the region gate on the allocated function
@@ -67,7 +68,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCoalesceCfg (renArr)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit (isAccB sibNameSpill_reloadScratch2)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc (noIdxB idxFreeB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideOpt (GoodOp physExpand_forall)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass (CellOk cellBaseFreeB_iff)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass (CellOk cellBaseFreeB_iff reloadDstNoFaB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgFold (cellBaseFreeB)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysAbiShape
@@ -320,30 +321,28 @@ theorem physExpand_baseR14 {slotArr : String → Option (String × Nat)}
       have ho : o = "LOADIDX" ∨ o = "STOREIDX" := by
         rw [← hU (by tauto)]; exact hu
       rcases ho with rfl | rfl
-      · obtain ⟨dn, b, y, rfl, rfl, b', y', q, hrmA, hmb, -, hfa⟩ := hL (by simp)
+      · obtain ⟨dn, b, y, rfl, rfl, b', y', q, hrmA, hmb, -⟩ := hL (by simp)
         obtain ⟨n', hn'⟩ := hreg dn
         simp only [physExpand_eq, isNativeShiftRotate_loadIdx, isMemLoad_loadIdx,
-          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', reloadMemrefBase, hmb,
-          ptrLoad_qsave hfa]
+          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', reloadMemrefBase, hmb]
         intro r hr
         simp only [List.mem_append, List.mem_map] at hr
         rcases hr with ⟨r', hr', rfl⟩ | ⟨r', hr', rfl⟩
         · simp only [List.mem_singleton] at hr'
           subst hr'
-          exact baseR14_of_idxFree rfl
+          exact baseR14_of_idxFree (by rcases ptrLoad_cases q with hp | hp <;> rw [hp] <;> rfl)
         · exact baseR14_legalizeMemLoad _ _ _ _ r' hr'
-      · obtain ⟨dn, b, y, v, rfl, rfl, b', y', q, hrmA, hmb, -, hfa⟩ := hS (by simp)
+      · obtain ⟨dn, b, y, v, rfl, rfl, b', y', q, hrmA, hmb, -⟩ := hS (by simp)
         obtain ⟨n', hn'⟩ := hreg dn
         obtain ⟨v', hv'⟩ := hreg v
         simp only [physExpand_eq, isTwoAddrBinop_storeIdx, isMemStore_storeIdx,
-          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', hv', reloadMemrefBase, hmb,
-          ptrLoad_qsave hfa]
+          Bool.false_eq_true, ite_false, ite_true, hrmA, hn', hv', reloadMemrefBase, hmb]
         intro r hr
         simp only [List.mem_append, List.mem_map] at hr
         rcases hr with ⟨r', hr', rfl⟩ | ⟨r', hr', rfl⟩
         · simp only [List.mem_singleton] at hr'
           subst hr'
-          exact baseR14_of_idxFree rfl
+          exact baseR14_of_idxFree (by rcases ptrLoad_cases q with hp | hp <;> rw [hp] <;> rfl)
         · exact baseR14_legalizeMemStoreK _ _ _ _ _ _ r' hr'
     | _ => simp [isAccB] at hA
 
@@ -409,10 +408,11 @@ theorem cellBaseFreeB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Str
       rcases hj' with rfl | rfl | rfl
       all_goals try rcases hj' with rfl | rfl
       all_goals
-        refine cellOk_of_baseR14 (fun _ _ _ _ _ _ he' => by cases he') ?_
-        first
-          | (apply immBaseR14_of_ne; simp [isArrImmB]; done)
-          | (intro _ _ _ _ he' _; cases he'; rfl)
+        rcases ptrLoad_cases q with hp | hp <;> (try simp only [hp]) <;>
+          refine cellOk_of_baseR14 (fun _ _ _ _ _ _ he' => by cases he') ?_ <;>
+          first
+            | (apply immBaseR14_of_ne; simp [isArrImmB]; done)
+            | (intro _ _ _ _ he' _; cases he'; rfl)
     · have hne : ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM" :=
         fun ds o ss hx => not_or.mp fun hz' => hz ⟨ds, o, ss, hx, hz'⟩
       rw [X86Backend.PhysImgSideAlloc.reloadArrImmBody_physExpand_of_ne _ _ _ _ _ _ hne] at hj'
@@ -551,7 +551,7 @@ theorem mulHiNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Stri
       (fun o => remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o)
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     mulHiNoSlotB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
       abiArgs abiTyin x86Abi posBind).1.lfd_body = true := by
   rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
@@ -566,12 +566,12 @@ theorem mulHiNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Stri
     have := List.any_eq_false.mp hcf i hi
     rw [he] at this
     exact this rfl
-  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot (by decide +kernel)
-  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot (by decide +kernel)
+  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
+  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hmem : ∀ c, slotArr ("mem." ++ c) = none := fun c =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_mem c)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_mem c)
   have hP : ∀ p, slotArr (physRegName p x86Abi) = none := fun p =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_physRegName p)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_physRegName p)
   have hok : ∀ i ∈ body1, ∀ x ∈ lopnOperands i.li_i, OperandOk slotArr (rm x) := by
     intro i hi x hx
     cases x with
@@ -681,7 +681,7 @@ theorem copyNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
         | some saveName => some (physNameForBody body1 (physTableOut body1 []) p.1, saveName)
         | none => none)).find? (fun p => p.1 == base)).map Prod.snd)
     (hcf : bodyHasCall body1 = false)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot' : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     copyNoSlotB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm
       abiArgs abiTyin x86Abi posBind).1.lfd_body = true := by
   rw [lfundefPhysAbiOfVirtCert_body virt0 outArg' inArgs' accRegs shiftImm abiArgs abiTyin
@@ -690,10 +690,10 @@ theorem copyNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
       fun o =>
         remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o := by
     simp only [physRmap, hcf, Bool.false_eq_true, ite_false]
-  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot (by decide +kernel)
-  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot (by decide +kernel)
+  have hs15 : slotArr reloadScratch = none := slotArr_none_of_prefix hslot' (by decide +kernel)
+  have hs14 : slotArr reloadScratch2 = none := slotArr_none_of_prefix hslot' (by decide +kernel)
   have hP : ∀ p, slotArr (physRegName p x86Abi) = none := fun p =>
-    slotArr_none_of_prefix hslot (hasPrefix_qsave_physRegName p)
+    slotArr_none_of_prefix hslot' (hasPrefix_qsave_physRegName p)
   have hg : ∀ x, GoodOp slotArr
       (remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) x) := by
     intro x
@@ -733,13 +733,20 @@ theorem copyNoSlotB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (Strin
         · intro d' x he
           simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq, and_true] at he
           obtain ⟨-, -, rfl⟩ := he
-          refine slotArr_none_of_prefix hslot ?_
+          refine Option.not_isSome_iff_eq_none.mp fun hsl => ?_
           rw [X86Backend.PhysAbiShape.isSpill_eq] at hs
-          unfold hasPrefix at hs ⊢
-          rcases hl : v.toList with _ | ⟨c, t⟩ <;> simp_all [List.isPrefixOf]
-          obtain ⟨rfl, -⟩ := hs
-          intro h
-          exact absurd h (by decide)
+          have hfa : faB v = false := by
+            cases hf : faB v with
+            | false => rfl
+            | true =>
+              have hp := hasPrefix_fa_of_faB hf
+              unfold hasPrefix at hs hp
+              cases hl : v.toList <;> grind [List.isPrefixOf]
+          rcases hslot' _ hsl with h | h
+          · unfold hasPrefix at hs h
+            cases hl : v.toList <;> grind [List.isPrefixOf]
+          · rw [hfa] at h
+            cases h
         · intro d' x he
           simp at he
       · rw [hx]
@@ -864,7 +871,8 @@ theorem regionAllocFn_exportHyps (fname : String) (σ : AbiLayout) {ts : List Ja
   have harr' : ∀ i ∈ regionAllocBody (nfAbiNames fname σ) (nfCtx σ).length ts r, ∀ q n,
       LOperand.arr q n ∈ lopnOperands i.li_i →
         slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)) q = none :=
-    fun i hi q n hx => slotArr_none_of_prefix hslot (harr i hi q n hx)
+    fun i hi q n hx => Option.not_isSome_iff_eq_none.mp fun hs =>
+      absurd (hslot _ hs) (by simp [harr i hi q n hx])
   exact ⟨{ fd0 with lfd_body :=
       (arrBasePins (nfAbiNames fname σ)
           (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
@@ -903,15 +911,15 @@ theorem sideAlloc_regionAllocFn (fname : String) (σ : AbiLayout) {ts : List Jas
   have hslot := RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps)
   rw [hbody]
   exact ⟨fuseSiteOkB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-      hshape harr hidx hslot,
+      hshape harr hidx (fun q h => .inl (hslot q h)),
     homeOkB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-      hshape harr hidx hslot,
+      hshape harr hidx (fun q h => .inl (hslot q h)),
     cellBaseFreeB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
       hshape hidx,
     mulHiNoSlotB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-      hshape harr hslot,
+      hshape harr (fun q h => .inl (hslot q h)),
     copyNoSlotB_lfundefPhysAbiOfVirtCert _ _ _ [] (fun _ => none) _ _ true _ hb1 _ rfl hcf
-      hslot⟩
+      (fun q h => .inl (hslot q h))⟩
 
 /-- The result names of the allocated function of the region route are empty. -/
 theorem regionAllocFn_lfd_res (a : AbiNames) (ts : List JasminTy) (r : Exported)
@@ -927,7 +935,8 @@ theorem regionAllocFn_lfd_res (a : AbiNames) (ts : List JasminTy) (r : Exported)
     names (`hhold`), the re-allocated and legalised body satisfies `noScratchBaseB` (`hcmp`),
     and every flag-only compare of `b0` with a register first source is tied (`hflag`). The
     site, home, cell-base, high-product and copy conditions on `b0` follow from the export
-    (`sideAlloc_regionAllocFn`), the result names are empty, and the conditions on the later
+    (`sideAlloc_regionAllocFn`), the frame-array-free reloads from
+    `FrameNoFaAlloc.reloadDstNoFaB_postBody`, the result names are empty, and the conditions on the later
     bodies follow from those on `b0` through the passes (`PhysImgSidePass`) and the sublist
     `deadWriteRet_sublist`. -/
 theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List JasminTy}
@@ -953,12 +962,13 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
       (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body = true := by
   obtain ⟨h1, h2, hcell, hmul, hcopy⟩ :=
     sideAlloc_regionAllocFn fname σ p hp hc hw hσ hr hzr hts fd0 hnd R ps
+  have hf := FrameNoFaAlloc.reloadDstNoFaB_postBody fname σ p hp hc hr hts fd0
   have hq := RegionPhysImg.regionSl_qsave R σ exportReg (renOf ps)
   have hs := deadWriteRet_sublist
     (fuseMulHiBody (regionAllocFn (nfAbiNames fname σ) ts r fd0).lfd_body true)
   simp only [physImgSideB, Bool.and_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, hopt⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-  · exact copyNoSlotB_postOpt hq hcopy hmul hs hhold
+  · exact copyNoSlotB_postOpt (fun q h => .inl (hq q h)) hcopy hmul hs hhold hf
   · exact cellBaseFreeB_postOpt hcell hs
   · rw [regionAllocFn_lfd_res]; rfl
   · exact flagTiedB_reallocStage _ hflag hs
@@ -967,7 +977,8 @@ theorem physImgSideB_of_export (fname : String) (σ : AbiLayout) {ts : List Jasm
 
 /-- **The region gate never refuses at its image conjunct under the open side conditions**:
     `RegionPhysImgGate.regionCoStage_ne_physImgB` with `hside` replaced by the hypotheses of
-    `physImgSideB_of_export` at the slot map of the gate. -/
+    `physImgSideB_of_export` at the slot map of the gate, for an allocation without frame
+    roots (`hnil`) and a printed body without frame-array names (`hfa`). -/
 theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t : JasminTy}
     (p : NFProg jasminDialect (nfCtx σ) [t]) (hp : regionExportableB p = true)
     (hc : p.callFree = true) (hw : RegionPhysImgArg.arrW64B p = true)
@@ -978,7 +989,9 @@ theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t :
     (hts : ∀ w, [t] ≠ [.reg w]) (hnd : (σ.args.map fun a => exportReg a.reg).Nodup)
     (ex : List String) (hwe : regionWebs ex r = r) {P : Lprog} {cert : List (String × String)}
     (hP : regionLprogC (nfAbiNames fname σ) p none ex noSplit = some (P, cert))
+    (hnil : RegionAllocMapAlign.NoFrameRootsC (nfAbiNames fname σ) p ex)
     {b : Lcmd} (hb : firstBody (printedLprog P) = some b) (fn : String)
+    (hfa : ∀ q ∈ X86Backend.ImageAddrFrame.bodyNamesI b, faB q = false)
     (hopt : (splitStraightRuns
       (postBody (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)).all
       (optSideB (slotArrC (regionCoParts σ exportReg b t r.code r.res cert).cells
@@ -993,7 +1006,8 @@ theorem regionCoStage_ne_physImgB_of_open (fname : String) (σ : AbiLayout) {t :
         (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body)) = true)
     (hflag : flagTiedB (regionAllocFn (nfAbiNames fname σ) [t] r fd0).lfd_body = true) :
     regionCoStage σ exportReg b t r.code r.res cert none fn ≠ some "physImgB" :=
-  regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hb fn
-    (physImgSideB_of_export fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hcmp hflag)
+  regionCoStage_ne_physImgB fname σ p hp hc hw hσ hr hzr hfd hts hnd ex hwe hP hnil hb fn hfa
+    (physImgSideB_of_export fname σ p hp hc hw hσ hr hzr hts fd0 hnd _ _ hopt hhold hcmp
+      hflag)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSide

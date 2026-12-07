@@ -177,26 +177,9 @@ theorem haxc_rcH_of_runs (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLay
     (tE : TreeCallEnv leafSig nfDialect)
     (htE : ∀ (f : String) (as rs : List NfTy) (x : Ctxt.Valuation (d := nfDialect) as),
       tE.call f as rs x = .ret none)
-    (hpar : ∀ l ∈ m.linked, (∀ p ∈ l.params, p.2 = .word 64 ∨ p.2 = .int) ∧ l.res = .word 64)
-    (hword : ∀ c ∈ m.linked.filterMap LinkedFn.calleeData, (∃ r, c.res = .reg r)
-      ∧ c.arrArgs = (fun _ => none) ∧ ∀ a ∈ c.args, X86Backend.DecodePrinted.gpOk a = true)
-    (hin : ∀ l ∈ m.linked, innerHead l.name = false) (d : CalleeKind) (tr₀ : List CTLeak)
-    (hev : ∀ (T : CalleeTab), T.fns.Sublist (m.linked.filterMap LinkedFn.calleeData) →
-      ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-        (p : NFProg jasminDialect (nfCtx σ) [mapTy (catTy q.1)])
-        (q' : NFProg jasminDialect ((nfCtx σ).map NarrowWords.wideTy)
-          ([mapTy (catTy q.1)].map NarrowWords.wideTy)), haxToNF σ m = some q →
-      (extChain (linkedDecls m hax64WExit) _ q.1).run q.2 = some p →
-      NarrowWords.narrowPrep p = some q' →
-      ∀ (tf : Nat) (V : Ctxt.Valuation (entryCtx (abiEntry σ))),
-        AllEv (GoodEv m d T (NFCallTreeR3Handlers.linkedHandlerJ m))
-          (mfTree tf q' (NarrowWords.mapVal (ctMapValD (mapVal V)))))
+    (hin : ∀ l ∈ m.linked, innerHead l.name = false)
     (hspine : NFCallTreeInlineSpine.spineArgsOk m.entry.erase = true)
     (hfs : ∀ f ∈ m.fns, NFCallTreeInlineSpine.spineArgsOk f.texpr.erase = true)
-    (hint : ∀ (q : Σ t : NfTy, NFProg nfDialect (entryCtx (abiEntry σ)) [t])
-      (p : NFProg nfDialect (entryCtx (abiEntry σ)) [q.1]), haxToNF σ m = some q →
-      nfSrcProgC (m.prepared nfBody ++ m.linkedFns) σ (bindConsts σ.consts m.entry)
-        = some ⟨q.1, p⟩ → ∀ o, p.HasOp o → NFCallTreeFrontModule.OpOk IntArgFree o)
     (hfp : ∀ f ∈ m.fns, ∀ p ∈ f.params, p.2 ≠ .int)
     (hbody : ∀ f ∈ m.fns, (crateBody (m.prepared nfBody) (f.prep nfBody) (entryCtx f.params)
       f.res m.linkSig).isSome = true)
@@ -222,8 +205,8 @@ theorem haxc_rcH_of_runs (s : _root_.Hax.FnSecrecy) {m : HaxModule} {σ : AbiLay
             (haxcTgtRes σ (pc ++ shiftProg pc.length Q)))
           (idealObs (pubOf σ))) ∧
       HandlerRCRuns m σ pc sym := by
-  obtain ⟨pc, Q, sym, hd, hg, hH⟩ := haxc_rcH s hc hnd hk hn hpt hcf tE htE hpar hword hin d
-    tr₀ hev hspine hfs hint hfp hbody hintB hck F fuelC hterm hL hnds
+  obtain ⟨pc, Q, sym, hd, hg, hH⟩ := haxc_rcH s hc hnd hk hn hpt hcf tE htE hin
+    hspine hfs hfp hbody hintB hck F fuelC hterm hL hnds
   exact ⟨pc, Q, sym, hd, hg, HandlerRC.runs hH⟩
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerSourceRun

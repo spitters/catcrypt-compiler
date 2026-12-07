@@ -92,9 +92,18 @@ theorem certArgs_not_cell {B : Lcmd} {tbl : Array Nat} (hc : bodyHasCall B = fal
   unfold certArgs at hp
   obtain ⟨hp, ha⟩ := List.mem_filter.mp hp
   obtain ⟨-, h2⟩ := mem_allocCertOf.mp hp
-  simp only [isArgNameB, List.any_eq_true, beq_iff_eq] at ha
-  obtain ⟨j, -, hj⟩ := ha
-  have h1 : isCellB R p.1 = false := isCellB_of_head (by rw [← hj]; exact argName_head j) R
+  have h1 : isCellB R p.1 = false := by
+    rcases Bool.or_eq_true_iff.mp ha with ha | ha
+    · simp only [isArgNameB, List.any_eq_true, beq_iff_eq] at ha
+      obtain ⟨j, -, hj⟩ := ha
+      exact isCellB_of_head (by rw [← hj]; exact argName_head j) R
+    · cases hc : isCellB R p.1
+      · rfl
+      · simp only [isCellB, List.any_eq_true, List.mem_range, beq_iff_eq] at hc
+        obtain ⟨p', -, j, -, he⟩ := hc
+        rw [he, X86Backend.PhysImgFold.faB_of_hasPrefix_mem
+          (X86Backend.PhysImgFold.memName_prefix p'.1 (8 * j)).1] at ha
+        cases ha
   have h2' : isCellB R p.2 = false := isCellB_of_head (by rw [← h2]; exact allocName_head hc _) R
   rw [h1, h2']
   rfl

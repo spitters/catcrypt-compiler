@@ -7,6 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeMont
+import Mathlib.Tactic.Linter.Style
 
 /-!
 # The calling body against the target trees, from its call tree
@@ -125,6 +126,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody (imgOf refCarried_regionRef)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsLinked (ruttF_calleeBody_ref)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCalls (RuttF)
@@ -138,17 +140,17 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCalls (RuttF)
     target trees of `pc` from `sa`, under the two conditions at the calls of
     `NFProgCallTreeRefBody.refCarried_regionRef`. -/
 theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {w m : Nat} {r : Exported} {cert : List (String × String)}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b (.stackArr w m) r.code r.res cert (some T) a.fname = true)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
-    (hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res cert
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
     (kind : String → CalleeKind) (X : String → CalleeRun)
     (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (X c.name))
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
-    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [.stackArr w m]}
+    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
@@ -178,8 +180,8 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
           ∀ u' q v', sim.Q (some p) u u' → sim.site (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -192,8 +194,8 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
                 ∧ ∀ v, Glue PT (singletonProgM a.fname d.ref) p u v →
                   CallRet (singletonProgM a.fname d.ref) ev u a₁ v) →
         RuttF h₁ RE RA (NFProgCallTreeExt.OutRel fun v sA =>
-            σ.ResultOf sa sA (denVal (.stackArr w m)
-              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [.stackArr w m]) (t := .stackArr w m)
+            σ.ResultOf sa sA (denVal t
+              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
@@ -204,7 +206,7 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     obtain ⟨har, -⟩ := (hK c hcm).1.facts
     exact ⟨_, hTc c hcm, har⟩
-  obtain ⟨hC, hU⟩ := refCarried_regionRef hp hr ⟨w, m, rfl⟩ hw hg hd hGT sa V hV hreg fuel hG hT'
+  obtain ⟨hC, hU⟩ := refCarried_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG hT'
     h₁ RE RA _ X _ _ sym rd sim hglue hsite
   exact hR h₁ RE RA _ _ sym rd sim _ hC _ hU
 
@@ -213,17 +215,17 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
     which is an inner head: its tree `mfTree` is its call tree with call events
     (`mfTree_eq_treeAt`). -/
 theorem ruttF_regionRef_mfTree {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {w m : Nat} {r : Exported} {cert : List (String × String)}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b (.stackArr w m) r.code r.res cert (some T) a.fname = true)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
-    (hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res cert
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
     (kind : String → CalleeKind) (X : String → CalleeRun)
     (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (X c.name))
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
-    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [.stackArr w m]}
+    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
@@ -254,8 +256,8 @@ theorem ruttF_regionRef_mfTree {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
           ∀ u' q v', sim.Q (some p) u u' → sim.site (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -268,8 +270,8 @@ theorem ruttF_regionRef_mfTree {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
                 ∧ ∀ v, Glue PT (singletonProgM a.fname d.ref) p u v →
                   CallRet (singletonProgM a.fname d.ref) ev u a₁ v) →
         RuttF h₁ RE RA (NFProgCallTreeExt.OutRel fun v sA =>
-            σ.ResultOf sa sA (denVal (.stackArr w m)
-              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [.stackArr w m]) (t := .stackArr w m)
+            σ.ResultOf sa sA (denVal t
+              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
                 .here v)))
           (fun o => o = none) (mfTree fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
@@ -306,6 +308,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeExport (CallRet)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeEvents (AllEv)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain (EvOK)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefBody (imgOf)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets (CalleeKind)
@@ -317,17 +320,17 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCalls (RuttF)
     corresponding site agrees with the call state on the registers of the operands and the
     names live into the site, the arrays and the memory. -/
 theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcmd}
-    {bytes : List (BitVec 8)} {w m : Nat} {r : Exported} {cert : List (String × String)}
+    {bytes : List (BitVec 8)} {t : JasminTy} {r : Exported} {cert : List (String × String)}
     (hbs : calleeBytes (some T) b = some bytes)
-    (hg : regionCoB σ exportReg b (.stackArr w m) r.code r.res cert (some T) a.fname = true)
+    (hg : regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true)
     {d : CoParts}
-    (hd : regionCoParts σ exportReg b (.stackArr w m) (calleeCodeT (some T) r.code) r.res cert
+    (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
       (some T) = d)
     (kind : String → CalleeKind) (X : String → CalleeRun)
     (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (X c.name))
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
-    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [.stackArr w m]}
+    {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
     (hp : RegionExportable p) {r0 : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
@@ -353,8 +356,8 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
-          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrOf σ exportReg) (renOf d.ps))
-              (X86Backend.ImageAddrRouteW.baseR σ sa d.ps) b
+          ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
+              (baseRF σ sa d.ps b) b
               ((deadTab (imgOf σ T b d.ps) d.outs).dead q) (goto u' q) sa₁ →
             ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa) sA sa₁ → sa₁.reg.lpc = q →
             RE ev (callEvent aMachine sym rd (X86Backend.DecodePrintedCFG.posOf ds q)
@@ -367,8 +370,8 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
                 ∧ ∀ v, Glue PT (singletonProgM a.fname d.ref) p u v →
                   CallRet (singletonProgM a.fname d.ref) ev u a₁ v) →
         RuttF h₁ RE RA (NFProgCallTreeExt.OutRel fun v sA =>
-            σ.ResultOf sa sA (denVal (.stackArr w m)
-              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [.stackArr w m]) (t := .stackArr w m)
+            σ.ResultOf sa sA (denVal t
+              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t)
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
@@ -383,8 +386,8 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
   have hok := calleeBodyBT_spec.mp hcb
   have hT : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length
       ∧ (pr.RetWord ∨ ∀ q, callSymAt b q = some f →
-        (calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q).1
-          ∈ (calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q).2) := by
+        (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).1
+          ∈ (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2) := by
     intro f c hc
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     obtain ⟨har, -, -, -, -, -, -, hres⟩ := (hK c hcm).1.facts
@@ -393,7 +396,7 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
       = true := by
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
     rwa [CalleeTab.lookup_isSome] at h1
-  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b)
+  have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
     hok.callSites hsymB
   have hT' : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length :=
     fun f c hc => let ⟨pr, hpr, ha, _⟩ := hT f c hc; ⟨pr, hpr, ha⟩
@@ -428,12 +431,12 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
       simp only [hr, Option.bind_some] at hq
       obtain ⟨⟨bi, ra, l, hb, hbi⟩, hx⟩ := shadowCall?_callImg _ hok.callSites hr hq
       have hcs : callSymAt b q = some f := callSymAt_eq_some.mpr ⟨bi, ra, l, hb, hbi⟩
-      have hsite : siteFn T.lookup (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q
-          = calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q := by
+      have hsite : siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q
+          = calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q := by
         simp [siteFn, hcs, hc]
       simp only [Prod.mk.injEq, hsite] at hx
       obtain ⟨hd', -, hxs⟩ := hx
-      have hxs' : xs = (calleeSiteAt c (slotRen (slotArrOf σ exportReg) (renOf d.ps)) b q).2 :=
+      have hxs' : xs = (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2 :=
         List.map_injective_iff.mpr (fun _ _ h => LOperand.reg.inj h) hxs
       rw [hxs', hd']
       exact hall q hcs

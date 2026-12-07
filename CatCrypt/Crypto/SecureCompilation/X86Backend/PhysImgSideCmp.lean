@@ -1109,11 +1109,10 @@ theorem physExpand_acc_baseR14 (shiftImm : ShiftImmOracle) (u64 : Bool)
       exact hu
     obtain ⟨hL, hS, -⟩ := hacc ds o ss rfl
     rcases ho with rfl | rfl
-    · obtain ⟨dn, b, y, rfl, rfl, b', y', q, hrmA, hmb, hq, hfa⟩ := hL rfl
+    · obtain ⟨dn, b, y, rfl, rfl, b', y', q, hrmA, hmb, hq⟩ := hL rfl
       obtain ⟨n', hn'⟩ := hreg dn
       simp only [physExpand_eq, isNativeShiftRotate_loadIdx, isMemLoad_loadIdx,
-        Bool.false_eq_true, ite_false, ite_true, hrmA, hn', reloadMemrefBase, hmb,
-        ptrLoad_qsave hfa]
+        Bool.false_eq_true, ite_false, ite_true, hrmA, hn', reloadMemrefBase, hmb]
       have h := legalizeMemLoad_baseR14 n' y' (if hasSuffix "LOADIDX" ":64" then "MOV:64"
         else "MOV")
       intro r hr
@@ -1121,20 +1120,19 @@ theorem physExpand_acc_baseR14 (shiftImm : ShiftImmOracle) (u64 : Bool)
       rcases hr with ⟨r', hr', rfl⟩ | ⟨r', hr', rfl⟩
       · simp only [List.mem_singleton] at hr'
         subst hr'
-        rfl
+        rcases ptrLoad_cases q with hp | hp <;> rw [hp] <;> rfl
       · exact List.all_eq_true.mp h r' hr'
-    · obtain ⟨dn, b, y, v, rfl, rfl, b', y', q, hrmA, hmb, hq, hfa⟩ := hS rfl
+    · obtain ⟨dn, b, y, v, rfl, rfl, b', y', q, hrmA, hmb, hq⟩ := hS rfl
       obtain ⟨n', hn'⟩ := hreg dn
       obtain ⟨v', hv'⟩ := hreg v
       simp only [physExpand_eq, isTwoAddrBinop_storeIdx, isMemStore_storeIdx,
-        Bool.false_eq_true, ite_false, ite_true, hrmA, hn', hv', reloadMemrefBase, hmb,
-        ptrLoad_qsave hfa]
+        Bool.false_eq_true, ite_false, ite_true, hrmA, hn', hv', reloadMemrefBase, hmb]
       intro r hr
       simp only [List.mem_append, List.mem_map] at hr
       rcases hr with ⟨r', hr', rfl⟩ | ⟨r', hr', rfl⟩
       · simp only [List.mem_singleton] at hr'
         subst hr'
-        rfl
+        rcases ptrLoad_cases q with hp | hp <;> rw [hp] <;> rfl
       · exact List.all_eq_true.mp (legalizeMemStoreK_baseR14 _ _ _ _ _) r' hr'
   | _ => simp [isAccB] at hA
 
@@ -1277,14 +1275,16 @@ theorem noScratchBaseB_lfundefPhysAbiOfVirtCert
           or_false] at hr
       rotate_left 2
       · rcases hr with rfl | rfl | rfl
-        · exact scratchMovFreeB_of_src (by simpa [isScratchOp] using hmq _ _ hb)
+        · rcases ptrLoad_cases q with hp | hp <;> rw [hp] <;>
+            exact scratchMovFreeB_of_src (by simpa [isScratchOp] using hmq _ _ hb)
         · exact scratchMovFreeB_of_src (by simpa [isScratchOp, hv'] using hrmS (.reg v))
         · exact scratchMovFreeB_of_opn (by decide)
       all_goals
         rcases hr with rfl | rfl
       all_goals first
         | exact scratchMovFreeB_of_opn (by decide)
-        | exact scratchMovFreeB_of_src (by simpa [isScratchOp] using hmq _ _ hb)
+        | (rcases ptrLoad_cases q with hp | hp <;> rw [hp] <;>
+            exact scratchMovFreeB_of_src (by simpa [isScratchOp] using hmq _ _ hb))
     · rw [PhysImgSideAlloc.reloadArrImmBody_physExpand_of_ne _ _ _ _ _ _ fun ds o ss hx =>
         not_or.mp fun hz' => hz ⟨ds, o, ss, hx, hz'⟩]
       exact physExpand_scratchPrev _ _ rm mbr i hrmS hmq
@@ -1308,9 +1308,9 @@ theorem noScratchBaseB_lfundefPhysAbiOfVirtCert
           hz (fun _ => rfl) (fun n => ⟨_, rfl⟩) <;>
         rw [he] at hj <;>
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
-      · rcases hj with rfl | rfl <;> simp [baseR14B, isArrImmB]
-      · rcases hj with rfl | rfl <;> simp [baseR14B, isArrImmB]
-      · rcases hj with rfl | rfl | rfl <;> simp [baseR14B, isArrImmB]
+      all_goals
+        rcases ptrLoad_cases q with hp | hp <;>
+          rcases hj with rfl | rfl | rfl <;> simp [hp, baseR14B, isArrImmB]
     · have hne : ∀ ds o ss, i.li_i = .Lopn ds o ss → o ≠ "ZEROARR" ∧ o ≠ "STOREIMM" :=
         fun ds o ss hx => not_or.mp fun hz' => hz ⟨ds, o, ss, hx, hz'⟩
       rw [PhysImgSideAlloc.reloadArrImmBody_physExpand_of_ne _ _ _ _ _ _ hne] at hj

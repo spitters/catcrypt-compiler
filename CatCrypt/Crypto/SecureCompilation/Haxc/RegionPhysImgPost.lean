@@ -208,6 +208,22 @@ theorem killedByMulx_of_mem_symReads {L : Lcmd} {m : Nat} {i : Linstr}
     subst hh
     simp [killedByMulx, hx]
 
+/-- The dead-write elimination deletes no pointer load of a frame array. -/
+theorem faLoad?_of_deadWrite : ∀ {L : Lcmd} {j : Linstr}, (j, true) ∈ deadWriteMarks L →
+    faLoad? slotArr j.li_i = none
+  | [], _, h => by simp [deadWriteMarks] at h
+  | i :: is, j, h => by
+    simp only [deadWriteMarks, List.mem_cons, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, hm⟩ | h
+    · cases hl : faLoad? slotArr j.li_i with
+      | none => rfl
+      | some p =>
+        obtain ⟨d, q⟩ := p
+        rw [(faLoad?_eq_some.1 hl).1] at hm
+        have hs : stripWidthTag "LEA:64" = "LEA" := by decide +kernel
+        simp [pureWrDst?, hs] at hm
+    · exact faLoad?_of_deadWrite h
+
 /-- **The dead-write elimination keeps the image class.** A body in the class `physImgB
     slotArr` keeps the class under `deadWriteRet`. -/
 theorem physImgB_deadWriteRet {b : Lcmd} (h : physImgB slotArr b = true) :
@@ -225,7 +241,12 @@ theorem physImgB_deadWriteRet {b : Lcmd} (h : physImgB slotArr b = true) :
         simp [M, dropDeadWriteBody, keptL]
       rw [← hK]
       refine physImgB_kept_of_passed (M := M) (by rw [hM]; exact h) ?_
-      intro m i hm x hform _ p j hpm hp y hy d s hmv
+      intro m i hm x hform _ p j hpm hp y hy
+      refine ⟨fun d s hmv => ?_, faLoadInto?_of_none ?_⟩
+      swap
+      · rcases List.mem_append.mp (List.mem_of_getElem? hp) with hjm | hjm
+        · exact faLoad?_of_deadWrite hjm
+        · simp at hjm
       have hxr : x ∈ symReads i.li_i ∧ ∃ ds o ss, i.li_i = .Lopn ds o ss := by
         rcases hform with ⟨ds, o, y', ss, hx⟩ | ⟨ds, o, ss, hx, -⟩
         · exact ⟨by simp [hx, symReads, idxBases], _, _, _, hx⟩
@@ -288,7 +309,8 @@ theorem physImgB_deadWriteRet {b : Lcmd} (h : physImgB slotArr b = true) :
     home conditions of the fusion. Then the first body of `regionPostFuse P` is
     `deadWriteRet (fuseMulHiBody b true)`, and it is in the class. -/
 theorem physImgB_regionPostFuse (P : Lprog)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (hb : P.lp_funcs.head?.map (·.2.lfd_body) = some b) (h : physImgB slotArr b = true)
     (hsite : fuseSiteOkB slotArr b = true) (hhome : homeOkB slotArr [] b = true) :
     (regionPostFuse P).lp_funcs.head?.map (·.2.lfd_body) =

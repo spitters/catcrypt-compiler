@@ -588,12 +588,13 @@ def homeOkB (slotArr : String → Option (String × Nat)) : ScratchEnv → Lcmd 
 
 /-! ## 4. The image class of the fused body -/
 
-theorem slotArr_scratch (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+/-- Under the slot hypothesis, a reload scratch register and `RDX` are no array slots. -/
+theorem slotArr_scratch
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {n : String} (hn : n ∈ fuseReloadScratches ∨ n = "RDX") : slotArr n = none := by
-  refine slotArr_none_of_prefix hq ?_
   simp only [fuseReloadScratches, reloadScratch, reloadScratch2, List.mem_cons,
     List.not_mem_nil, or_false] at hn
-  rcases hn with (rfl | rfl) | rfl <;> decide +kernel
+  rcases hn with (rfl | rfl) | rfl <;> exact slotArr_none_of_prefix hq (by decide +kernel)
 
 theorem fuseMulHiAux_nil (s : Bool) (env : ScratchEnv) (pend : List (String × String)) :
     fuseMulHiAux s env pend [] = [] := by
@@ -604,7 +605,7 @@ theorem fuseMulHiAux_nil (s : Bool) (env : ScratchEnv) (pend : List (String × S
     environment `ef` of the fusion agrees, and let every pending home be no array slot. Then
     `A` followed by the fusion of `rest` is in the class. -/
 theorem physImgB_fuseMulHiAux (s : Bool)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ (rest A : Lcmd) (ef ep : ScratchEnv) (pend : List (String × String)),
       physImgB slotArr (A ++ rest) = true → fuseSiteOkB slotArr rest = true →
       homeOkB slotArr ep rest = true → EnvAgree ef ep → EnvScratch ef →
@@ -669,7 +670,8 @@ theorem physImgB_fuseMulHiAux (s : Bool)
     mode when it satisfies the site condition `fuseSiteOkB` and the home condition `homeOkB`
     from the empty environment. -/
 theorem physImgB_fuseMulHiBody (s : Bool)
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : physImgB slotArr b = true) (hsite : fuseSiteOkB slotArr b = true)
     (hhome : homeOkB slotArr [] b = true) :
     physImgB slotArr (fuseMulHiBody b s) = true := by

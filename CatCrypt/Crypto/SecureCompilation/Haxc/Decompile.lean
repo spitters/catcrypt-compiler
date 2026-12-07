@@ -16,8 +16,10 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.ExportContract
 Given bytes, an untrusted proposer supplies a candidate: a region program `p` over the
 Jasmin dialect, a printed body `body` and an allocation certificate `cert`. The check
 `decompileB` accepts the candidate when `p` is region-exportable and has no `call`, the
-webs `regionWebsAt` of the export `exportR` of `p` pass the gate `regionCoB` and the
-constant-time check `regionCtB` against `body` at `cert`, and `body` encodes to the given bytes.
+export the gate checks (`regionGateExp`, the webs `regionWebsAt` of the export `exportR` of `p`
+at the frame renaming) passes the gate `regionCoB` and the constant-time check `regionCtB`
+against `body` at `cert`, the webs pass the side conditions `regionFrameOkB`, and `body`
+encodes to the given bytes.
 These are the checks
 `regionBack` applies to the body its allocator prints; here the body is read off the
 bytes, not produced by the compiler.
@@ -80,6 +82,8 @@ open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (wordsLocs frameWords region
 open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak
 open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak
 open CatCrypt.Crypto.SecureCompilation.VIR.ComLevelCheck
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionFrameOkB
+  regionCo_bytes_of_frame regionWide_bytes_ct_of_frame)
 
 /-- A candidate for the ascent of given bytes: a region program with one result, a printed
     body and an allocation certificate. -/
@@ -91,39 +95,44 @@ structure DecompCand (Γ : Ctxt jasminDialect) (t : JasminTy) where
   /-- The allocation certificate of the gate. -/
   cert : List (String × String)
 
-/-- **The check of a candidate against bytes** at the layout `σ` and the function name
-    `fn`: `p` is region-exportable and has no `call`, the webs of its export at the result
-    buffer `regionWebsEx σ exportReg` pass `regionCoB` and `regionCtB` against `body` at
-    `cert`, and `body` encodes to `bytes`. -/
-def decompileB (σ : AbiLayout) (fn : String) {Γ : Ctxt jasminDialect} {t : JasminTy}
+/-- **The check of a candidate against bytes** at the layout `σ` and the function names `a`:
+    `p` is region-exportable and has no `call`, the export the gate checks
+    (`regionGateExp`, the webs of its export at the result buffer `regionWebsEx σ exportReg`
+    at the frame renaming) passes `regionCoB` and `regionCtB` against `body` at `cert`, the
+    webs pass the side conditions `regionFrameOkB` of the frame renaming, and `body` encodes
+    to `bytes`. -/
+def decompileB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (c : DecompCand Γ t) (bytes : List (BitVec 8)) : Bool :=
   regionExportableB c.p && c.p.callFree
-    && (match exportR Γ.length fn c.p Γ.length 0 with
+    && (match exportR Γ.length a.fname c.p Γ.length 0 with
       | some r0 =>
           let r := regionWebsAt (regionWebsEx σ exportReg) none r0
-          regionCoB σ exportReg c.body t r.code r.res c.cert
-            && regionCtB σ exportReg c.body t r.code r.res c.cert
+          let g := regionGateExp a none t r
+          regionCoB σ exportReg c.body t g.code g.res c.cert
+            && regionCtB σ exportReg c.body t g.code g.res c.cert
+            && regionFrameOkB σ a none t r
       | none => false)
     && decide (encodeLfundefBytesChecked c.body = some bytes)
 
-variable {σ : AbiLayout} {fn : String} {Γ : Ctxt jasminDialect} {t : JasminTy}
+variable {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect} {t : JasminTy}
 
 /-- The conjuncts of an accepted candidate. -/
 theorem decompileB_spec {c : DecompCand Γ t} {bytes : List (BitVec 8)}
-    (h : decompileB σ fn c bytes = true) :
+    (h : decompileB σ a c bytes = true) :
     regionExportableB c.p = true ∧ c.p.callFree = true
-      ∧ ∃ r0 r, exportR Γ.length fn c.p Γ.length 0 = some r0
-        ∧ r = regionWebsAt (regionWebsEx σ exportReg) none r0
+      ∧ ∃ r0 r, exportR Γ.length a.fname c.p Γ.length 0 = some r0
+        ∧ r = regionGateExp a none t (regionWebsAt (regionWebsEx σ exportReg) none r0)
         ∧ regionCoB σ exportReg c.body t r.code r.res c.cert = true
         ∧ regionCtB σ exportReg c.body t r.code r.res c.cert = true
+        ∧ regionFrameOkB σ a none t (regionWebsAt (regionWebsEx σ exportReg) none r0) = true
         ∧ encodeLfundefBytesChecked c.body = some bytes := by
   unfold decompileB at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hB, hcf⟩, hm⟩, hbs⟩ := h
   split at hm
   · rename_i r0 hr
-    rw [Bool.and_eq_true] at hm
-    exact ⟨hB, hcf, r0, _, hr, rfl, hm.1, hm.2, hbs⟩
+    simp only [Bool.and_eq_true] at hm
+    exact ⟨hB, hcf, r0, _, hr, rfl, hm.1.1, hm.1.2, hm.2, hbs⟩
   · cases hm
 
 /-- **Correctness of the bytes of an accepted candidate.** From every entry state `sa`
@@ -135,7 +144,7 @@ theorem decompileB_spec {c : DecompCand Γ t} {bytes : List (BitVec 8)}
     `σ`. The last conjunct, a run of the address machine on `c.body` at some frame and fuel,
     does not relate that frame to the bytes and states nothing of their accesses. -/
 theorem decompile_correct {c : DecompCand Γ t} {bytes : List (BitVec 8)}
-    (h : decompileB σ fn c bytes = true)
+    (h : decompileB σ a c bytes = true)
     (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
     (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
     (hv : c.p.denote fuel V = some v) :
@@ -150,10 +159,10 @@ theorem decompile_correct {c : DecompCand Γ t} {bytes : List (BitVec 8)}
       ∧ ∃ frame fuel s zf, runA frame c.body fuel (entryA σ sa) false = some (s, zf)
         ∧ RunSafe frame c.body (AccessIn (layoutMem σ sa) frame c.body) fuel (entryA σ sa)
           false := by
-  obtain ⟨hB, -, r0, r, hr, rfl, hco, -, hbs⟩ := decompileB_spec h
+  obtain ⟨hB, -, r0, r, hr, rfl, hco, -, hok, hbs⟩ := decompileB_spec h
   rw [encodeLfundefBytesChecked_eq hbs]
-  obtain ⟨prog, sa', hd, hh, hR, hsp, -, hkeep, hA⟩ := regionCo_bytes_of_regionExp
-    (regionExportableB_sound hB) (regionExp_webs _ hr) hco sa V hV hreg fuel hv
+  obtain ⟨prog, sa', hd, hh, hR, hsp, -, hkeep, hA⟩ := regionCo_bytes_of_frame
+    (regionExportableB_sound hB) (regionExp_webs _ hr) hok hco sa V hV hreg fuel hv
   exact ⟨prog, sa', hd, hh, hR, hsp, hkeep, hA⟩
 
 /-- **Constant time of the bytes of an accepted candidate.** If `c.p` is constant time at
@@ -161,7 +170,7 @@ theorem decompile_correct {c : DecompCand Γ t} {bytes : List (BitVec 8)}
     reads off machine states that satisfy `σ.Regions` and `Pre`, then every decoding of the
     bytes is constant time under DOITM between entry states related by `RegionBytePub`. -/
 theorem decompile_ct (Pj : JLeakParams) {c : DecompCand Γ t} {bytes : List (BitVec 8)}
-    (h : decompileB σ fn c bytes = true) (fuel : Nat) {L : Labels Γ} {Pre : AState → Prop}
+    (h : decompileB σ a c bytes = true) (fuel : Nat) {L : Labels Γ} {Pre : AState → Prop}
     (hct : ∀ V₁ V₂ : Ctxt.Valuation Γ,
       (∃ sa, σ.Regions sa ∧ Pre sa ∧ AbiValOf σ sa V₁) →
       (∃ sa, σ.Regions sa ∧ Pre sa ∧ AbiValOf σ sa V₂) → PubEqV L V₁ V₂ →
@@ -171,12 +180,12 @@ theorem decompile_ct (Pj : JLeakParams) {c : DecompCand Γ t} {bytes : List (Bit
     (hdec : decodeLprog bytes = some prog) :
     ConstantTimeRel (RegionBytePub σ fuel c.p L Pre)
       (fun sa u => ∃ sa', RunL .doitm ok prog 0 sa u sa') := by
-  obtain ⟨hB, hcf, r0, r, hr, rfl, hco, hck, hbs⟩ := decompileB_spec h
+  obtain ⟨hB, hcf, r0, r, hr, rfl, hco, hck, hok, hbs⟩ := decompileB_spec h
   obtain ⟨hlk, hprW, hgW⟩ := regionCtB_spec hck
   rw [encodeLfundefBytesChecked_eq hbs] at hdec
-  exact regionWide_bytes_ct_of_regionExp Pj fn fuel (regionExportableB_sound hB) hcf hct
-    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hco hlk hprW
-    hgW ok hdec
+  exact regionWide_bytes_ct_of_frame Pj a.fname fuel (regionExportableB_sound hB) hcf hct
+    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hok hco hlk
+    hprW hgW ok hdec
 
 /-- **The compiler's output is accepted.** For a result `(P, bytes)` of `regionBack σ a p`
     on a program without `call`, the candidate of `p` with the printed body and certificate
@@ -184,10 +193,10 @@ theorem decompile_ct (Pj : JLeakParams) {c : DecompCand Γ t} {bytes : List (Bit
 theorem decompileB_of_regionBack {a : AbiNames} {p : NFProg jasminDialect Γ [t]}
     (hcf : p.callFree = true) {P : Lprog} {bytes : List (BitVec 8)}
     (h : regionBack σ a p = some (P, bytes)) :
-    ∃ body cert, decompileB σ a.fname ⟨legalizeRegion p, body, cert⟩ bytes = true := by
-  obtain ⟨hB, r0, r, b, cert, hr, rfl, hbs, hco, hck, -⟩ := regionBack_spec h
+    ∃ body cert, decompileB σ a ⟨legalizeRegion p, body, cert⟩ bytes = true := by
+  obtain ⟨hB, r0, r, b, cert, hr, rfl, hbs, hco, hck, hok, -⟩ := regionBack_spec h
   refine ⟨b, cert, ?_⟩
-  simp only [decompileB, hB, legalizeRegion_callFree hcf, hr, hco, hck, hbs, Bool.and_self,
+  simp only [decompileB, hB, legalizeRegion_callFree hcf, hr, hco, hck, hok, hbs, Bool.and_self,
     decide_true]
 
 /-! ## The bytes of an accepted candidate as a linked callee -/
@@ -235,20 +244,20 @@ theorem inWin_wordsLocs {b x : BitVec 64} {lo hi : Int} {n : Nat} (h0 : 0 ≤ lo
     `σ`, at every fuel. Then the leaky runs of `q` under `ctRegime` from entry states that
     agree on the public data of `σ` and satisfy `regionPre σ c.p` have equal traces. -/
 theorem regionPre_bytes_ct_of_decompileB {c : DecompCand Γ t} {bytes : List (BitVec 8)}
-    (h : decompileB σ fn c bytes = true) (L : Labels Γ)
+    (h : decompileB σ a c bytes = true) (L : Labels Γ)
     (hsrc : ∀ fuel, NFCT (jLeakModel JLeakParams.owned) L fuel c.p) (hL : PubLabelsOK σ L)
     {q : List RInstr} (hq : decodeLprog bytes = some q) :
     ConstantTimeRel
       (fun s₁ s₂ => σ.PubAgree s₁ s₂ ∧ regionPre σ c.p s₁ ∧ regionPre σ c.p s₂)
       (fun s tr => ∃ s', RunL ctRegime (fun _ _ => True) q 0 s tr s') := by
-  obtain ⟨hB, hcf, r0, r, hr, rfl, hco, hck, hb⟩ := decompileB_spec h
+  obtain ⟨hB, hcf, r0, r, hr, rfl, hco, hck, hok, hb⟩ := decompileB_spec h
   obtain ⟨hlk, hprW, hgW⟩ := regionCtB_spec hck
   rw [encodeLfundefBytesChecked_eq hb] at hq
   rintro sa₁ sa₂ u₁ u₂ ⟨hag, ⟨h₁, V₁, fuel, v₁, hV₁, hv₁⟩, ⟨h₂, V₂, -, -, hV₂, -⟩⟩ hb₁ hb₂
-  exact regionWide_bytes_ct_of_regionExp JLeakParams.owned fn fuel (regionExportableB_sound hB)
-    hcf (nfCT_restrict _ σ (fun _ => True) (hsrc fuel)) (regionExp_webs _ hr)
-    (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hco hlk hprW hgW (fun _ _ => True) hq
-    sa₁ sa₂ u₁ u₂
+  exact regionWide_bytes_ct_of_frame JLeakParams.owned a.fname fuel
+    (regionExportableB_sound hB) hcf (nfCT_restrict _ σ (fun _ => True) (hsrc fuel))
+    (regionExp_webs _ hr) (regionWebsLeak_of_regionExp (regionExp_webs _ hr)) hok hco hlk
+    hprW hgW (fun _ _ => True) hq sa₁ sa₂ u₁ u₂
     ⟨V₁, V₂, pubEqV_of_pubAgree hL hag hV₁ hV₂, hV₁, hV₂, h₁, h₂, trivial, trivial, hag.1,
       fun x hx n hn => hag.2 x hx (by simp [AbiLayout.argPub, hn]),
       show (c.p.denote fuel V₁).isSome = true by rw [hv₁]; rfl⟩
@@ -260,7 +269,7 @@ theorem regionPre_bytes_ct_of_decompileB {c : DecompCand Γ t} {bytes : List (Bi
     the source events for labels `L` that agree with the public data of `σ`, at every fuel.
     Then the leaky run of `q` under `ctRegime` meets `regionSig σ c.p args res clob F K`. -/
 theorem calleeSpec_of_decompileB {c : DecompCand Γ t} {bytes : List (BitVec 8)}
-    (h : decompileB σ fn c bytes = true) {q : List RInstr}
+    (h : decompileB σ a c bytes = true) {q : List RInstr}
     (hq : decodeLprog bytes = some q) {args : List String} {res : Option String}
     {clob : String → Bool} {F : Nat} {K : StorePol} (hk : keepCheckWB q clob F K = true)
     (L : Labels Γ)
@@ -388,7 +397,7 @@ theorem linkedFn_meets_of_decompile {name : String}
     {c : DecompCand Γ t} {clob : List String} {F : Nat} {bytes : List (BitVec 8)}
     {hsem : ∀ sa sa' v, regionPre σ c.p sa → regionPost σ c.p sa sa' →
       sem (σ.args.map (·.read sa)) = some v → σ.ResultOf sa sa' v} {h0 : σ.pubWords = []}
-    {K : StorePol} (h : decompileB σ fn c bytes = true) {q : List RInstr}
+    {K : StorePol} (h : decompileB σ a c bytes = true) {q : List RInstr}
     (hq : decodeLprog bytes = some q)
     (hk : keepCheckWB q (fun x => clob.contains x) F K = true) (L : Labels Γ)
     (hsrc : ∀ fuel, NFCT (jLeakModel JLeakParams.owned) L fuel c.p) (hL : PubLabelsOK σ L)
@@ -456,7 +465,7 @@ theorem meets_of_decompile_equiv {name : String}
     {bytes : List (BitVec 8)}
     {hsem : ∀ sa sa' v, regionPre σ p' sa → regionPost σ p' sa sa' →
       sem (σ.args.map (·.read sa)) = some v → σ.ResultOf sa sa' v} {h0 : σ.pubWords = []}
-    (h : decompileB σ fn c bytes = true)
+    (h : decompileB σ a c bytes = true)
     (hd : ∀ (V : Ctxt.Valuation Γ) (v : Ctxt.Valuation (d := jasminDialect) [t]),
       (∃ fuel, c.p.denote fuel V = some v) ↔ (∃ fuel, p'.denote fuel V = some v))
     {K : StorePol} {q : List RInstr} (hq : decodeLprog bytes = some q)

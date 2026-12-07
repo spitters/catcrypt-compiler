@@ -300,7 +300,7 @@ theorem img_step_cond {frame : String → Option (BitVec 64)}
         simp [stepA, LstateA.setLpc, hb']
       · rw [ite_eq_right hzp] at hstep hstepA
         cases hstep
-        exact ⟨_, hstepA, Or.inl (rel_label hphys hrel hb hnm)⟩
+        exact ⟨_, hstepA, Or.inl (rel_label hphys hrel hb hnm (by rw [hx]; rfl))⟩
   | _ => simp [icase] at hg
 
 /-- **A conditional branch of the cell body on the body.** The step `CondStep` of the image

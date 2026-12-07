@@ -466,7 +466,8 @@ theorem img_keep (slotArr : String → Option (String × Nat)) (body : Lcmd) (k 
         · split at hs'
           · rename_i b q hbr
             obtain ⟨he, -⟩ := baseReload?_spec hbr
-            exact gen _ ⟨_, _, _, rfl⟩ (by rcases he with he | he <;> rw [he] <;> rfl) hs'
+            exact gen _ ⟨_, _, _, rfl⟩
+              (by rcases he with he | he | ⟨he, -⟩ <;> rw [he] <;> rfl) hs'
           · exact gen _ (hL _ hk _) (by simp only [dstNames_normA]) hs'
 
 /-! ## 4. The program counter and the invariant across a step -/
@@ -537,7 +538,7 @@ theorem frame_base_of_lea {frame : String → Option (BitVec 64)}
     (hg : instrGateBW frame slotArr c k (.Lopn [.reg D] "LEA:64" [.arrIdx B X 8]) = true) :
     frame B = none := by
   simp (config := { decide := true }) [instrGateBW, gateAtW, carryI?, icase, width_tag,
-    movImmStruct?, bitStore?, sImmB, sCmovB, regGateBW, regOkB, normA, symStep,
+    faLoad?, movImmStruct?, bitStore?, sImmB, sCmovB, regGateBW, regOkB, normA, symStep,
     cmpArgs?, movRegArgs?, flagCondCC?, carryArgs?, wideArgs?, symMem, symCast, castStruct?, symMC,
     symSh, symN, liftR, aluFl, aluFlT, aluFlagOp?, JasminLsemMulCarry.mulhiStruct?,
     JasminLsemMulCarry.adcxStruct?, JasminLsemMulCarry.adcxhiStruct?,

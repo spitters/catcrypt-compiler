@@ -4,7 +4,10 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomChainField
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomNoFrameRoots
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapFinal
+import CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil
+import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocNoFa
 import CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCertInj
 
 /-!
@@ -971,7 +974,9 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
   have hX : RegionExp fname (legalizeRegion q') (regionWebsEx σ exportReg) r := by
     rw [hr]
     exact regionExp_webs _ hr0
-  obtain ⟨r1, r2, hr1, hr2, hcert⟩ := regionLprogC_cert (nfAbiNames fname σ) _ _ hP
+  have hnil := noFrameRootsC_field (nfAbiNames fname σ) (legalizeRegion q')
+    (regionWebsEx σ exportReg) hL hcf hEx
+  obtain ⟨r1, r2, hr1, hr2, hcert⟩ := regionLprogC_cert (nfAbiNames fname σ) _ _ hP hnil
   obtain rfl : r1 = r0 := Option.some.inj (hr1.symm.trans hr0)
   rw [← hr] at hr2
   subst r2
@@ -1031,6 +1036,10 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
       le_rfl le_rfl
     exact allocName_ne_of_liveAt_noVec hc hv (List.mem_filter.mp h₁).1
       (List.mem_filter.mp h₂).1 hne hl₁ hl₂ he
+  have hfaN : ∀ n ∈ allocCertNames (regionAllocBody (nfAbiNames fname σ)
+      ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r), faB n = false :=
+    RegionAllocNoFa.faB_allocCertNames_of_regionExp (nfAbiNames fname σ) hX hEx hcf
+      (RegionAllocNoFa.hf_outArg_nfAbiNames fname σ)
   have hpairs : ∀ p ∈ certArgs σ (allocCertOf (regionAllocBody (nfAbiNames fname σ)
         ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r)
         (regionAllocTbl [NarrowWords.wideTy t0] (regionAllocBody (nfAbiNames fname σ)
@@ -1046,7 +1055,7 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
     obtain ⟨hp1, hp2⟩ := List.mem_filter.mp hp
     obtain ⟨n, m⟩ := p
     obtain ⟨hn, rfl⟩ := mem_allocCertOf.mp hp1
-    exact ⟨hn, hp2, rfl⟩
+    exact ⟨hn, by simpa [hfaN n hn] using hp2, rfl⟩
   have hphys : ∀ p ∈ certArgs σ (allocCertOf (regionAllocBody (nfAbiNames fname σ)
         ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r)
         (regionAllocTbl [NarrowWords.wideTy t0] (regionAllocBody (nfAbiNames fname σ)
@@ -1132,7 +1141,9 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
                 ((nfCtx σ).map NarrowWords.wideTy).length [NarrowWords.wideTy t0] r)) n) := by
       unfold certArgs allocCertOf
       rw [List.filter_map]
-      rfl
+      congr 1
+      refine List.filter_congr fun n hn => ?_
+      simp [hfaN n hn]
     show (List.map Prod.snd (certArgs σ _)).Nodup
     rw [hl, List.map_map]
     refine List.Nodup.map_on (fun x hx y hy he => hinj x (List.mem_filter.mp hx).1 y
@@ -1145,7 +1156,8 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
   · obtain ⟨h1, h2, h3⟩ := hpairs p hp
     show renOf (certArgs σ _) p.1 = p.2
     unfold certArgs
-    rw [renOf_filter_allocCertOf, ite_eq_left ⟨h1, h2⟩, h3]
+    rw [renOf_filter_allocCertOf (P := fun s => isArgNameB σ s || faB s),
+      ite_eq_left ⟨h1, by rw [h2, Bool.true_or]⟩, h3]
   · obtain ⟨hp2, -⟩ := hphys p hp
     rcases hnames _ hm with h0 | h0
     · exact hp2.ne_empty h0

@@ -31,18 +31,20 @@ so only the reload scans need a condition on the deleted instructions.
 ## Main results
 
 * `scanExit`, `reloadOf_append_scanExit`: the reload scan of a concatenation.
-* `reloadOf_drop`, `reloadOf_drop_of_not_movInto`: deleting an instruction that is not a move
-  into the name the scan carries across it keeps the result of the scan.
+* `reloadOf_drop`, `reloadOf_drop_of_not_movInto`: deleting an instruction that is neither a
+  move nor the pointer load of a frame array (`faLoad?`) into the name the scan carries across
+  it keeps the result of the scan.
 * `physImgB_of_embed`: the class of a body each of whose positions either is no access and
   no unchecked slot write, or corresponds to a position of a body in the class at which the
   scans resolve at least as often.
 * `physImgB_kept_of_transparent`: deleting instructions after each of which every reload scan
   gives a result already found in front of it (a redundant reload, an instruction that writes
   no name a scan resolves) keeps the class.
-* `physImgB_kept_of_passed`: deleting instructions that are no moves into a name the reload
-  scan of a kept access carries across them keeps the class.
-* `physImgB_sublist_of`: a sublist of a body in the class that keeps every move is in the
+* `physImgB_kept_of_passed`: deleting instructions that are neither moves nor pointer loads
+  of frame arrays into a name the reload scan of a kept access carries across them keeps the
   class.
+* `physImgB_sublist_of`: a sublist of a body in the class that keeps every move and every
+  pointer load of a frame array is in the class.
 * `physImgB_flatMap`, `physImgB_movePrefix_flatMap`: a body expanded block by block, each
   block resolving its accesses inside itself and writing no array slot, after a prefix of
   saves.
@@ -51,7 +53,8 @@ so only the reload scans need a condition on the deleted instructions.
   rest resolves after the new segment whenever it resolves after the old one.
 * `physImgB_rewrite`, `physImgB_insert`: an instruction rewritten into, or inserted as, a
   non-move operation with no access and no array-slot destination that writes no name a later
-  scan carries across it, ahead of a rest that writes no array slot.
+  scan carries across it, ahead of a rest that writes no array slot; the rewritten instruction
+  loads no frame array into such a name.
 -/
 
 @[expose] public section
@@ -136,10 +139,15 @@ theorem reloadOf_snoc (slotArr : String → Option (String × Nat)) (a : Lcmd) (
       | none => reloadOf slotArr [j] 1 x :=
   reloadOf_append_scanExit slotArr a [j] 1 x
 
-/-- One step of the scan at an instruction that is no move into the carried name `y`: the scan
-    passes it carrying `y`, or ends without a result. -/
+/-- One step of the scan at an instruction that is no move into the carried name `y` and
+    loads no frame array into it: the scan passes it carrying `y`, or ends without a result. -/
 theorem scanStep_of_not_movInto {j : Linstr} {y : String}
-    (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) :
+    (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y)
+    (hl : faLoadInto? slotArr y j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     (scanExit slotArr [j] 1 y = some y ∨ scanExit slotArr [j] 1 y = none) ∧
       reloadOf slotArr [j] 1 y = none := by
   cases hm : slotMov? j.li_i with
@@ -149,15 +157,21 @@ theorem scanStep_of_not_movInto {j : Linstr} {y : String}
     simp only [scanExit, reloadOf, List.getElem?_cons_zero, hm, ite_eq_right hd]
     split_ifs <;> simp
   | none =>
-    simp only [scanExit, reloadOf, List.getElem?_cons_zero, hm]
+    simp only [scanExit, reloadOf, List.getElem?_cons_zero, hm, hl]
     cases j.li_i with
     | Lopn ds o ss => simp only; split_ifs <;> simp
     | _ => simp
 
-/-- A final instruction that is no move into `y` adds no result to the scan for `y`. -/
+/-- A final instruction that is no move into `y` and loads no frame array into it adds no
+    result to the scan for `y`. -/
 theorem reloadOf_snoc_of_not_movInto {a : Lcmd} {j : Linstr} {y q : String}
     (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y)
-    (h : reloadOf slotArr (a ++ [j]) (a.length + 1) y = some q) :
+    (h : reloadOf slotArr (a ++ [j]) (a.length + 1) y = some q)
+    (hl : faLoadInto? slotArr y j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     reloadOf slotArr a a.length y = some q := by
   rw [reloadOf_snoc] at h
   obtain ⟨hs | hs, hr⟩ := scanStep_of_not_movInto (slotArr := slotArr) hj
@@ -184,14 +198,19 @@ theorem reloadOf_drop {a c : Lcmd} {j : Linstr} {k : Nat} {x q : String}
     rw [List.length_append, List.length_singleton] at h
     exact hj y hs q h
 
-/-- Deleting an instruction that is no move into any name the scan carries across it keeps
-    the result of the scan. -/
+/-- Deleting an instruction that is no move into any name the scan carries across it and loads
+    no frame array into such a name keeps the result of the scan. -/
 theorem reloadOf_drop_of_not_movInto {a c : Lcmd} {j : Linstr} {k : Nat} {x q : String}
     (hj : ∀ y, scanExit slotArr c k x = some y →
       ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y)
-    (h : reloadOf slotArr (a ++ j :: c) (a.length + 1 + k) x = some q) :
+    (h : reloadOf slotArr (a ++ j :: c) (a.length + 1 + k) x = some q)
+    (hl : ∀ y, scanExit slotArr c k x = some y → faLoadInto? slotArr y j.li_i = none := by
+      first
+        | assumption
+        | exact fun _ _ => faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     reloadOf slotArr (a ++ c) (a.length + k) x = some q :=
-  reloadOf_drop (fun y hy _ h' => reloadOf_snoc_of_not_movInto (hj y hy) h') h
+  reloadOf_drop (fun y hy _ h' => reloadOf_snoc_of_not_movInto (hj y hy) h' (hl y hy)) h
 
 /-- The carried name of a scan up to position `k` reads only the first `k` instructions. -/
 theorem scanExit_append_left (slotArr : String → Option (String × Nat)) (a c : Lcmd) :
@@ -457,10 +476,16 @@ theorem physImgB_kept_of_transparent {M : List (Linstr × Bool)}
   have hlt : p < M₁.length := (List.getElem?_eq_some_iff.mp hp).1
   exact htr p j (by rw [List.getElem?_append_left hlt]; exact hp) y hy
 
-/-- An instruction that is no move into `y` adds no resolving scan for `y`. -/
+/-- An instruction that is no move into `y` and loads no frame array into it adds no resolving
+    scan for `y`. -/
 theorem accArr_succ_of_not_movInto {b : Lcmd} {p : Nat} {j : Linstr} {y : String}
     (hb : b[p]? = some j) (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y)
-    (h : (accArr slotArr b (p + 1) y).isSome = true) :
+    (h : (accArr slotArr b (p + 1) y).isSome = true)
+    (hl : faLoadInto? slotArr y j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     (accArr slotArr b p y).isSome = true := by
   unfold accArr at h ⊢
   cases hm : slotMov? j.li_i with
@@ -473,7 +498,7 @@ theorem accArr_succ_of_not_movInto {b : Lcmd} {p : Nat} {j : Linstr} {y : String
   | none =>
     cases hx : j.li_i with
     | Lopn ds o ss =>
-      rw [reloadOf_succ_lopn hb hm hx] at h
+      rw [reloadOf_succ_lopn hb hm hx, hl] at h
       split_ifs at h
       · simp at h
       · exact h
@@ -482,11 +507,13 @@ theorem accArr_succ_of_not_movInto {b : Lcmd} {p : Nat} {j : Linstr} {y : String
       simp at h
 
 /-- The array scans of the kept instructions of a marked body, when no deleted instruction is a
-    move into the name the scan of the input carries across it. -/
+    move or the pointer load of a frame array into the name the scan of the input carries
+    across it. -/
 theorem accArr_kept_of_passed : ∀ (M : List (Linstr × Bool)) (x : String),
     (∀ p j, M[p]? = some (j, true) → ∀ y,
       scanExit slotArr ((M.map Prod.fst).drop (p + 1)) (M.length - (p + 1)) x = some y →
-      ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) →
+      (∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) ∧
+        faLoadInto? slotArr y j.li_i = none) →
     (accArr slotArr (M.map Prod.fst) M.length x).isSome = true →
     (accArr slotArr ((M.filter (fun p => !p.2)).map Prod.fst)
       ((M.filter (fun p => !p.2)).map Prod.fst).length x).isSome = true := by
@@ -500,7 +527,8 @@ theorem accArr_kept_of_passed : ∀ (M : List (Linstr × Bool)) (x : String),
     have hsrc : (M ++ [(j, b)]).map Prod.fst = M.map Prod.fst ++ [j] := by simp
     have tr : ∀ y', scanExit slotArr [j] 1 x = some y' → ∀ p j', M[p]? = some (j', true) →
         ∀ y, scanExit slotArr ((M.map Prod.fst).drop (p + 1)) (M.length - (p + 1)) y' = some y →
-        ∀ d s, slotMov? j'.li_i = some (d, s) → d ≠ y := by
+        (∀ d s, slotMov? j'.li_i = some (d, s) → d ≠ y) ∧
+          faLoadInto? slotArr y j'.li_i = none := by
       intro y' hy' p j' hp y hy
       have hlt : p < M.length := (List.getElem?_eq_some_iff.mp hp).1
       refine hps p j' (by rw [List.getElem?_append_left hlt]; exact hp) y ?_
@@ -519,8 +547,8 @@ theorem accArr_kept_of_passed : ∀ (M : List (Linstr × Bool)) (x : String),
       have hkept : ((M ++ [(j, true)]).filter (fun p => !p.2)).map Prod.fst =
           (M.filter (fun p => !p.2)).map Prod.fst := by simp [List.filter_append]
       rw [hkept]
-      have hj := hps M.length j (by simp) x (by simp [scanExit])
-      obtain ⟨hs | hs, hr⟩ := scanStep_of_not_movInto (slotArr := slotArr) hj
+      obtain ⟨hj, hl⟩ := hps M.length j (by simp) x (by simp [scanExit])
+      obtain ⟨hs | hs, hr⟩ := scanStep_of_not_movInto (slotArr := slotArr) hj hl
       · simp only [hs] at h
         exact ih x (tr x hs) (by unfold accArr; rwa [hl1] at h)
       · simp only [hs, hr] at h; simp at h
@@ -538,15 +566,17 @@ theorem accArr_kept_of_passed : ∀ (M : List (Linstr × Bool)) (x : String),
       | none => simp only [hs] at h ⊢; exact h
 
 /-- **Deleting instructions the scans pass.** Let `M` mark a body in the class such that no
-    deleted instruction is a move into a name that the reload scan of a base of a later kept
-    instruction carries across it. Then the kept instructions form a body in the class. -/
+    deleted instruction is a move or the pointer load of a frame array into a name that the
+    reload scan of a base of a later kept instruction carries across it. Then the kept
+    instructions form a body in the class. -/
 theorem physImgB_kept_of_passed {M : List (Linstr × Bool)}
     (h : physImgB slotArr (M.map Prod.fst) = true)
     (hps : ∀ m i, M[m]? = some (i, false) → ∀ x, AccBase x i.li_i →
       (accArr slotArr (M.map Prod.fst) m x).isSome = true →
       ∀ p j, p < m → M[p]? = some (j, true) → ∀ y,
         scanExit slotArr (((M.map Prod.fst).take m).drop (p + 1)) (m - (p + 1)) x = some y →
-        ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) :
+        (∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) ∧
+          faLoadInto? slotArr y j.li_i = none) :
     physImgB slotArr ((M.filter (fun p => !p.2)).map Prod.fst) = true := by
   refine physImgB_kept_of_prefix h fun M₁ M₂ i hM x hx ha => ?_
   subst hM
@@ -584,11 +614,14 @@ theorem marks_filter_length (P : Linstr → Bool) : ∀ M : List (Linstr × Bool
     have ih := marks_filter_length P M
     cases b <;> cases hP : P j <;> simp [hP, ih] <;> omega
 
-/-- **A sublist that keeps every move.** A sublist `b'` of a body in the class with the moves
-    (`slotMov?`) of `b` is in the class. -/
+/-- **A sublist that keeps every move and every pointer load.** A sublist `b'` of a body in
+    the class with the moves (`slotMov?`) and the pointer loads of frame arrays (`faLoad?`) of
+    `b` is in the class. -/
 theorem physImgB_sublist_of {b' b : Lcmd} (hsub : b'.Sublist b)
     (hmov : b'.filter (fun j => (slotMov? j.li_i).isSome) =
       b.filter (fun j => (slotMov? j.li_i).isSome))
+    (hlea : b'.filter (fun j => (faLoad? slotArr j.li_i).isSome) =
+      b.filter (fun j => (faLoad? slotArr j.li_i).isSome))
     (h : physImgB slotArr b = true) : physImgB slotArr b' = true := by
   obtain ⟨M, rfl, rfl⟩ := marks_of_sublist hsub
   refine physImgB_kept_of_transparent h fun p j hp y hy => ?_
@@ -601,6 +634,14 @@ theorem physImgB_sublist_of {b' b : Lcmd} (hsub : b'.Sublist b)
   have hnm : (slotMov? j.li_i).isSome = false := by
     rw [List.filter_eq_nil_iff] at h0
     simpa using h0 j hmem
+  have hnl : faLoad? slotArr j.li_i = none := by
+    have hcl := marks_filter_length (fun j => (faLoad? slotArr j.li_i).isSome) M
+    rw [← hlea] at hcl
+    have hl0 : (((M.filter (fun p => p.2)).map Prod.fst).filter
+        (fun j => (faLoad? slotArr j.li_i).isSome)) = [] :=
+      List.eq_nil_of_length_eq_zero (by omega)
+    rw [List.filter_eq_nil_iff] at hl0
+    simpa using hl0 j hmem
   refine accArr_succ_of_not_movInto (j := j) (by simp [hp]) (fun d s hs => ?_) hy
   simp [hs] at hnm
 
@@ -717,8 +758,8 @@ theorem accArr_snoc_of_pass {a : Lcmd} {j : Linstr} {ds : List LOperand} {o : St
     that is no move, no access (`isAccB`, `isArrImmB`) and writes no array slot, and let `C`
     write no array slot. If at
     every name `y` that the scan of a base of an instruction of `C` carries out of `C`, the
-    instruction `i` is no move into `y` and `i'` writes no `y`, then `A ++ i' :: C` is in the
-    class. -/
+    instruction `i` is no move into `y` and loads no frame array into `y`, and `i'` writes no
+    `y`, then `A ++ i' :: C` is in the class. -/
 theorem physImgB_rewrite {A C : Lcmd} {i i' : Linstr} {ds : List LOperand} {o : String}
     {ss : List LOperand} (h : physImgB slotArr (A ++ i :: C) = true)
     (hm : slotMov? i'.li_i = none) (hx : i'.li_i = .Lopn ds o ss) (hacc : isAccB i'.li_i = false)
@@ -727,12 +768,13 @@ theorem physImgB_rewrite {A C : Lcmd} {i i' : Linstr} {ds : List LOperand} {o : 
     (hscan : ∀ k i₀ x, C[k]? = some i₀ → AccBase x i₀.li_i →
       ∀ y, scanExit slotArr C k x = some y →
         (∀ d s, slotMov? i.li_i = some (d, s) → d ≠ y) ∧
+          faLoadInto? slotArr y i.li_i = none ∧
           ds.any (dstHitB slotArr y) = false) :
     physImgB slotArr (A ++ i' :: C) = true := by
   have h' : physImgB slotArr (A ++ [i] ++ C) = true := by simpa using h
   have := physImgB_replace (L' := [i']) h' (by simp [hacc, hai, hdst]) hC
     (fun k i₀ x hk hb y hs ha => by
-      obtain ⟨hmv, hd⟩ := hscan k i₀ x hk hb y hs
+      obtain ⟨hmv, hl, hd⟩ := hscan k i₀ x hk hb y hs
       simp only [List.length_append, List.length_singleton] at ha ⊢
       rw [accArr_snoc_of_pass hm hx hd]
       have := accArr_succ_of_not_movInto (b := A ++ [i]) (p := A.length) (j := i) (by simp) hmv ha

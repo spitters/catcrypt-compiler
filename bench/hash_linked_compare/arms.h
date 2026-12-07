@@ -1,8 +1,9 @@
 /* arms.h -- the arms of hash_linked_compare.
  *
  * ours: the compiler's objects in gen/ (symbols catcrypt_*), called directly under the
- *       System V convention, and for SHA-512 and BLAKE2b through the block wrappers of
- *       tramp.c, which take the 128-byte block.
+ *       System V convention, and for SHA-512, SHA-256 and BLAKE2b through the block
+ *       wrappers of tramp.c, which take the message block; the ChaCha20 arm goes
+ *       through a wrapper of tramp.c on 32-bit words.
  * peers: OpenSSL (system libcrypto), HACL* (libcrux vendored C, portable and 256-bit
  *        vector), XKCP (opt64, AVX2, AVX-512).
  */
@@ -26,6 +27,15 @@ void catcrypt_blake2b_compress(uint64_t h[8], uint64_t f0, uint64_t t1, uint64_t
 /* Keccak-f[1600]: dst := keccak_f(src), lane (x, y) at index 5y + x. */
 void catcrypt_keccak_f1600(uint64_t dst[25], const uint64_t src[25]);
 
+/* SHA-256 compression at the u64-slot layout: as SHA-512 on 32-bit words, each held
+ * in a 64-bit slot with zero high bits.  h and hm are disjoint. */
+void catcrypt_sha256_compress(uint64_t h[8], const uint64_t hm[24]);
+
+/* ChaCha20 block (RFC 8439 2.3): o := block(s), 16 state words in and out, in u64
+ * slots with zero high bits (also the entry values of o).  The state comes first
+ * (%rdi), the output second (%rsi).  s and o are disjoint. */
+void catcrypt_chacha20_block(const uint64_t s[16], uint64_t o[16]);
+
 /* Conformance only (tramp.c): call fn(a0, a1, a2, a3, a4) with sentinels in the six
  * callee-saved registers; the number of them that differ after the return. */
 long abi_check_call(void *fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
@@ -37,6 +47,31 @@ long abi_check_call(void *fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3
 void ours_sha512_block(uint64_t *dst, uint64_t src[24], const uint8_t blk[128]);
 void ours_blake2b_block(uint64_t *dst, uint64_t src[24], const uint8_t blk[128],
                         uint64_t t0, uint64_t t1, uint64_t f0);
+
+/* Wrappers of the narrow-width kernels (tramp.c) on 32-bit words, as the peers: the
+ * state and message words are widened into 64-bit slots and the low halves of the
+ * result slots are returned, in place in h for SHA-256 (big-endian message loads
+ * of the 64-byte block). */
+void ours_sha256_block(uint32_t h[8], const uint8_t blk[64]);
+void ours_chacha20_block(uint32_t out[16], const uint32_t st[16]);
+
+/* SHA-256 peers (refs.c). */
+void peer_openssl_sha256(uint32_t h[8], const uint8_t blk[64]);
+void peer_hacl_sha256(uint32_t h[8], const uint8_t blk[64]);
+void *peer_openssl_sha256_ctx(void);
+void peer_openssl_sha256_ctx_step(void *ctx, const uint8_t blk[64]);
+
+/* ChaCha20: HACL*'s block core (refs_hacl_chacha20.c) on the 16 state words. */
+void peer_hacl_chacha20_block(uint32_t out[16], const uint32_t st[16]);
+
+/* OpenSSL EVP_chacha20 (refs.c), a stream cipher.  peer_openssl_chacha20_block gives
+ * the block of a state whose words 0..3 are the standard constants, by a new key and
+ * IV setup and 64 zero bytes (conformance); it returns 0 on an OpenSSL error.
+ * peer_openssl_chacha20_ctx_step encrypts 64 bytes on one running context (timing:
+ * not the same work as one block call). */
+int peer_openssl_chacha20_block(uint32_t out[16], const uint32_t st[16]);
+void *peer_openssl_chacha20_ctx(void);
+void peer_openssl_chacha20_ctx_step(void *ctx, uint8_t out[64], const uint8_t in[64]);
 
 /* Peers (refs.c). */
 void peer_openssl_sha512(uint64_t h[8], const uint8_t blk[128]);

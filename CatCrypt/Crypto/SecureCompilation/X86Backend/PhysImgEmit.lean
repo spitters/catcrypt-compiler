@@ -110,15 +110,17 @@ theorem reloadOf_append_right (slotArr : String → Option (String × Nat)) (a b
       | none =>
         rw [hs] at h
         simp only at h ⊢
-        split at h <;> (try split_ifs at h ⊢) <;> first | exact ih _ _ h | cases h
+        split at h <;> (try split_ifs at h ⊢) <;> first | exact ih _ _ h | exact h | cases h
 
 /-- **The array of a reloaded base register.** Let instruction `j` of `body` be a move
-    (`slotMov?`) of the slot `q` of an array into `b`, and let every instruction strictly
-    between `j` and `k` be an `Lopn` none of whose destinations names `b` or an array slot
-    (`dstHitB`). Then `b` holds the pointer of the array of `q` at `k`. -/
+    (`slotMov?`) of the slot `q` of an array into `b`, or the pointer load of the frame array
+    `q` into `b` (`faLoad?`), and let every instruction strictly between `j` and `k` be an
+    `Lopn` none of whose destinations names `b` or an array slot (`dstHitB`). Then `b` holds
+    the pointer of the array of `q` at `k`. -/
 theorem accArr_of_reload {slotArr : String → Option (String × Nat)} {body : Lcmd}
     {j k : Nat} {rl : Linstr} {b q : String} (hj : body[j]? = some rl)
-    (hm : slotMov? rl.li_i = some (b, q)) (hq : (slotArr q).isSome = true) (hjk : j < k)
+    (hm : slotMov? rl.li_i = some (b, q) ∨ faLoad? slotArr rl.li_i = some (b, q))
+    (hq : (slotArr q).isSome = true) (hjk : j < k)
     (hbet : ∀ m, j < m → m < k → ∃ r, body[m]? = some r ∧
       ∃ ds o ss, r.li_i = .Lopn ds o ss ∧ ds.any (dstHitB slotArr b) = false) :
     accArr slotArr body k b = slotArr q := by
@@ -128,8 +130,10 @@ theorem accArr_of_reload {slotArr : String → Option (String × Nat)} {body : L
   | succ k ih =>
     by_cases hk : k = j
     · subst hk
-      rw [reloadOf_succ_some hj hm]
-      simp [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none.mp hq]
+      rcases hm with hm | hm
+      · rw [reloadOf_succ_some hj hm]
+        simp [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none.mp hq]
+      · exact reloadOf_succ_faLoad hj hm
     · obtain ⟨r, hr, ds, o, ss, hx, hd⟩ := hbet k (by omega) (by omega)
       have ih' := ih (by omega) (fun m h1 h2 => hbet m h1 (by omega))
       cases hs : slotMov? r.li_i with
@@ -267,21 +271,48 @@ theorem isArrImmB_of_slotMov {x : LinstrR} {p : String × String} (h : slotMov? 
     rcases h1 with rfl | rfl <;> rfl
   · cases h
 
+/-- The pointer load of a frame array is no indexed access. -/
+theorem isAccB_of_faLoad {slotArr : String → Option (String × Nat)} {x : LinstrR}
+    {p : String × String} (h : faLoad? slotArr x = some p) : isAccB x = false := by
+  obtain ⟨d, q⟩ := p
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  rfl
+
+/-- The pointer load of a frame array is no constant-index array write. -/
+theorem isArrImmB_of_faLoad {slotArr : String → Option (String × Nat)} {x : LinstrR}
+    {p : String × String} (h : faLoad? slotArr x = some p) : isArrImmB x = false := by
+  obtain ⟨d, q⟩ := p
+  obtain ⟨rfl, -⟩ := faLoad?_eq_some.1 h
+  rfl
+
+/-- The pointer load `ptrLoad q` of the slot `q` of an array into `R14` is a move of `q` into
+    `R14` (`slotMov?`) or the pointer load of the frame array `q` into `R14` (`faLoad?`). -/
+theorem ptrLoad_reload {slotArr : String → Option (String × Nat)} {q : String}
+    (hq : (slotArr q).isSome = true) :
+    slotMov? (ptrLoad q) = some (reloadScratch2, q) ∨
+      faLoad? slotArr (ptrLoad q) = some (reloadScratch2, q) := by
+  cases h : faB q
+  · exact .inl (by simp [ptrLoad_qsave h, slotMov?])
+  · exact .inr (faLoad?_eq_some.2 ⟨ptrLoad_fa h, h, hq⟩)
+
 /-- The access is neither an indexed access nor a constant-index array write, or an indexed
     access at stride `8` through `R14`, or a zeroing or a constant-index store through `R14`,
     each of the form `accOkB` reads. -/
 def AccR14 (x : LinstrR) : Prop :=
-  (isAccB x = false ∧ isArrImmB x = false) ∨ (∃ d y, x = .Lopn [.reg d] "LOADIDX" [.arrIdx reloadScratch2 y 8]) ∨
+  (isAccB x = false ∧ isArrImmB x = false) ∨
+    (∃ d y, x = .Lopn [.reg d] "LOADIDX" [.arrIdx reloadScratch2 y 8]) ∨
     (∃ d y v, x = .Lopn [.reg d] "STOREIDX" [.arrIdx reloadScratch2 y 8, .reg v]) ∨
     (∃ n w, x = .Lopn [] "ZEROARR" [.reg reloadScratch2, .imm n, .imm w]) ∨
     ∃ v k, x = .Lopn [.reg reloadScratch2] "STOREIMM" [.reg reloadScratch2, .reg v, .imm k]
 
 /-- **A reload window.** A block that starts with a move of the slot `q` of an array into
-    `R14`, continues with operations that write neither `R14` nor an array slot and are no
-    accesses, then has one access through `R14` and then no further access, resolves its
-    accesses locally. -/
+    `R14` or with the pointer load of the frame array `q` into `R14` (`faLoad?`), continues
+    with operations that write neither `R14` nor an array slot and are no accesses, then has
+    one access through `R14` and then no further access, resolves its accesses locally. -/
 theorem accLocal_window {slotArr : String → Option (String × Nat)} {rl acc : Linstr}
-    {mid post : Lcmd} {q : String} (hrl : slotMov? rl.li_i = some (reloadScratch2, q))
+    {mid post : Lcmd} {q : String}
+    (hrl : slotMov? rl.li_i = some (reloadScratch2, q) ∨
+      faLoad? slotArr rl.li_i = some (reloadScratch2, q))
     (hq : (slotArr q).isSome = true)
     (hmid : ∀ r ∈ mid, (∃ ds o ss, r.li_i = .Lopn ds o ss ∧
       ds.any (dstHitB slotArr reloadScratch2) = false) ∧ isAccB r.li_i = false ∧
@@ -294,7 +325,9 @@ theorem accLocal_window {slotArr : String → Option (String × Nat)} {rl acc : 
   | zero =>
     simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
     subst hk
-    exact accOkB_of_not_acc _ _ _ (isAccB_of_slotMov hrl) (isArrImmB_of_slotMov hrl)
+    rcases hrl with hrl | hrl
+    · exact accOkB_of_not_acc _ _ _ (isAccB_of_slotMov hrl) (isArrImmB_of_slotMov hrl)
+    · exact accOkB_of_not_acc _ _ _ (isAccB_of_faLoad hrl) (isArrImmB_of_faLoad hrl)
   | succ k =>
     simp only [List.getElem?_cons_succ] at hk
     rcases Nat.lt_trichotomy k mid.length with hlt | heq | hgt
@@ -653,19 +686,18 @@ theorem constIdxStore?_noArrImm (k : Option Nat) (addr val : LOperand) (l : List
       · cases h
   · cases h
 
-/-- **The load arm after the base reload.** The reload `MOVQ R14, q` of the slot of an array
-    followed by `legalizeMemLoad` of an `LOADIDX` from `R14` at stride `8` resolves its access
-    locally. -/
-theorem loadIdx_accLocal {slotArr : String → Option (String × Nat)}
+/-- **The load arm after a base reload.** A reload `rl` of the slot `q` of an array into `R14`
+    (a move, or the pointer load of a frame array) followed by `legalizeMemLoad` of an
+    `LOADIDX` from `R14` at stride `8` resolves its access locally. -/
+theorem loadIdx_accLocal_of {slotArr : String → Option (String × Nat)}
     (hs15 : slotArr reloadScratch = none) {q : String} (hq : (slotArr q).isSome = true)
+    {rl : LinstrR} (hrl : slotMov? rl = some (reloadScratch2, q) ∨
+      faLoad? slotArr rl = some (reloadScratch2, q))
     (ii : Nat) (d : LOperand) (n y mov : String) (hd : d = .reg n) :
-    AccLocal slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
-        (fun r => (⟨ii, r⟩ : Linstr))) ++
+    AccLocal slotArr (([rl].map (fun r => (⟨ii, r⟩ : Linstr))) ++
       (legalizeMemLoad d (.arrIdx reloadScratch2 y 8) "LOADIDX" mov).map
         (fun r => (⟨ii, r⟩ : Linstr))) := by
   subst hd
-  have hrl : slotMov? (LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q])
-      = some (reloadScratch2, q) := by simp [slotMov?]
   have hm15 := dstHitB_r15_r14 hs15
   simp only [legalizeMemLoad, legalizeSibElem, sibNameSpill_reloadScratch2]
   cases hy : sibNameSpill y <;> cases hn : (LOperand.reg n).isSpill <;>
@@ -678,7 +710,80 @@ theorem loadIdx_accLocal {slotArr : String → Option (String × Nat)}
   · exact accLocal_window (mid := [_]) (post := []) hrl hq
       (by simp [isAccB, isArrImmB, hm15, width_tag]) (Or.inr (Or.inl ⟨_, _, rfl⟩)) (by simp)
   · exact accLocal_window (mid := [_]) hrl hq
-      (by simp [isAccB, isArrImmB, hm15, width_tag]) (Or.inr (Or.inl ⟨_, _, rfl⟩)) (by simp [isAccB, isArrImmB, width_tag])
+      (by simp [isAccB, isArrImmB, hm15, width_tag]) (Or.inr (Or.inl ⟨_, _, rfl⟩))
+      (by simp [isAccB, isArrImmB, width_tag])
+
+/-- **The load arm after the base reload.** The reload `MOVQ R14, q` of the slot of an array
+    followed by `legalizeMemLoad` of an `LOADIDX` from `R14` at stride `8` resolves its access
+    locally. -/
+theorem loadIdx_accLocal {slotArr : String → Option (String × Nat)}
+    (hs15 : slotArr reloadScratch = none) {q : String} (hq : (slotArr q).isSome = true)
+    (ii : Nat) (d : LOperand) (n y mov : String) (hd : d = .reg n) :
+    AccLocal slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
+        (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemLoad d (.arrIdx reloadScratch2 y 8) "LOADIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  loadIdx_accLocal_of hs15 hq (.inl (by simp [slotMov?])) ii d n y mov hd
+
+/-- **The load arm after the pointer load.** The pointer load `ptrLoad q` of the slot `q` of an
+    array followed by `legalizeMemLoad` of an `LOADIDX` from `R14` at stride `8` resolves its
+    access locally. -/
+theorem loadIdx_accLocal_ptrLoad {slotArr : String → Option (String × Nat)}
+    (hs15 : slotArr reloadScratch = none) {q : String} (hq : (slotArr q).isSome = true)
+    (ii : Nat) (d : LOperand) (n y mov : String) (hd : d = .reg n) :
+    AccLocal slotArr (([ptrLoad q].map (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemLoad d (.arrIdx reloadScratch2 y 8) "LOADIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  loadIdx_accLocal_of hs15 hq (ptrLoad_reload hq) ii d n y mov hd
+
+/-- **The store arm after a base reload.** A reload `rl` of the slot `q` of an array into
+    `R14` (a move, or the pointer load of a frame array) followed by `legalizeMemStoreK` of an
+    `STOREIDX` of a register to `R14` at stride `8` resolves its access locally. -/
+theorem storeIdx_accLocal_of {slotArr : String → Option (String × Nat)}
+    (hs15 : slotArr reloadScratch = none) {q : String} (hq : (slotArr q).isSome = true)
+    {rl : LinstrR} (hrl : slotMov? rl = some (reloadScratch2, q) ∨
+      faLoad? slotArr rl = some (reloadScratch2, q))
+    (ii : Nat) (kc : Option Nat) (dA val : LOperand) (na y v mov : String)
+    (hda : dA = .reg na) (hv : val = .reg v) :
+    AccLocal slotArr (([rl].map (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemStoreK kc dA (.arrIdx reloadScratch2 y 8) val "STOREIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) := by
+  subst hda hv
+  have hm15 := dstHitB_r15_r14 hs15
+  have hA : isAccB rl = false := hrl.elim isAccB_of_slotMov isAccB_of_faLoad
+  have hI : isArrImmB rl = false := hrl.elim isArrImmB_of_slotMov isArrImmB_of_faLoad
+  cases hc : constIdxStore? kc (.arrIdx reloadScratch2 y 8) (.reg v) with
+  | some l =>
+    simp only [legalizeMemStoreK, hc]
+    refine accLocal_of_noAcc ?_ ?_ <;> intro r hr <;>
+      simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append,
+        List.mem_cons, List.mem_map] at hr <;>
+      rcases hr with rfl | ⟨r', hr', rfl⟩
+    · exact hA
+    · exact constIdxStore?_noAcc _ _ _ l hc r' hr'
+    · exact hI
+    · exact constIdxStore?_noArrImm _ _ _ l hc r' hr'
+  | none =>
+    rw [legalizeMemStoreK_of_none _ _ _ hc]
+    simp only [legalizeMemStore, legalizeSibElem, sibNameSpill_reloadScratch2]
+    cases hy : sibNameSpill y <;> cases hn : (LOperand.reg v).isSpill <;>
+      simp only [Bool.false_eq_true, ite_false, ite_true, List.nil_append, List.cons_append,
+        List.map_cons, List.map_nil, ge_iff_le, Nat.le_refl, beq_self_eq_true]
+    · exact accLocal_window (mid := []) (post := []) hrl hq (by simp)
+        (Or.inr (Or.inr (Or.inl ⟨_, _, _, rfl⟩))) (by simp)
+    · split
+      · unfold isAccB at hA; unfold isArrImmB at hI
+        exact accLocal_of_noAcc (by simp [isAccB, width_tag, hA])
+          (by simp [isArrImmB, width_tag, hI])
+      · exact accLocal_window (mid := [_]) (post := []) hrl hq
+          (by simp [isAccB, isArrImmB, hm15, width_tag])
+          (Or.inr (Or.inr (Or.inl ⟨_, _, _, rfl⟩))) (by simp)
+    · exact accLocal_window (mid := [_]) (post := []) hrl hq
+        (by simp [isAccB, isArrImmB, hm15, width_tag])
+        (Or.inr (Or.inr (Or.inl ⟨_, _, _, rfl⟩))) (by simp)
+    · unfold isAccB at hA; unfold isArrImmB at hI
+      exact accLocal_of_noAcc (by simp [isAccB, width_tag, hA])
+        (by simp [isArrImmB, width_tag, hI])
 
 /-- **The store arm after the base reload.** The reload `MOVQ R14, q` of the slot of an array
     followed by `legalizeMemStoreK` of an `STOREIDX` of a register to `R14` at stride `8`
@@ -690,37 +795,20 @@ theorem storeIdx_accLocal {slotArr : String → Option (String × Nat)}
     AccLocal slotArr (([LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q]].map
         (fun r => (⟨ii, r⟩ : Linstr))) ++
       (legalizeMemStoreK kc dA (.arrIdx reloadScratch2 y 8) val "STOREIDX" mov).map
-        (fun r => (⟨ii, r⟩ : Linstr))) := by
-  subst hda hv
-  have hrl : slotMov? (LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q])
-      = some (reloadScratch2, q) := by simp [slotMov?]
-  have hm15 := dstHitB_r15_r14 hs15
-  cases hc : constIdxStore? kc (.arrIdx reloadScratch2 y 8) (.reg v) with
-  | some l =>
-    simp only [legalizeMemStoreK, hc]
-    refine accLocal_of_noAcc ?_ ?_ <;> intro r hr <;>
-      simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append,
-        List.mem_cons, List.mem_map] at hr <;>
-      rcases hr with rfl | ⟨r', hr', rfl⟩
-    · rfl
-    · exact constIdxStore?_noAcc _ _ _ l hc r' hr'
-    · rfl
-    · exact constIdxStore?_noArrImm _ _ _ l hc r' hr'
-  | none =>
-    rw [legalizeMemStoreK_of_none _ _ _ hc]
-    simp only [legalizeMemStore, legalizeSibElem, sibNameSpill_reloadScratch2]
-    cases hy : sibNameSpill y <;> cases hn : (LOperand.reg v).isSpill <;>
-      simp only [Bool.false_eq_true, ite_false, ite_true, List.nil_append, List.cons_append,
-        List.map_cons, List.map_nil, ge_iff_le, Nat.le_refl, beq_self_eq_true]
-    · exact accLocal_window (mid := []) (post := []) hrl hq (by simp)
-        (Or.inr (Or.inr (Or.inl ⟨_, _, _, rfl⟩))) (by simp)
-    · split
-      · exact accLocal_of_noAcc (by simp [isAccB, width_tag]) (by simp [isArrImmB, width_tag])
-      · exact accLocal_window (mid := [_]) (post := []) hrl hq
-          (by simp [isAccB, isArrImmB, hm15, width_tag]) (Or.inr (Or.inr (Or.inl ⟨_, _, _, rfl⟩))) (by simp)
-    · exact accLocal_window (mid := [_]) (post := []) hrl hq
-        (by simp [isAccB, isArrImmB, hm15, width_tag]) (Or.inr (Or.inr (Or.inl ⟨_, _, _, rfl⟩))) (by simp)
-    · exact accLocal_of_noAcc (by simp [isAccB, width_tag]) (by simp [isArrImmB, width_tag])
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  storeIdx_accLocal_of hs15 hq (.inl (by simp [slotMov?])) ii kc dA val na y v mov hda hv
+
+/-- **The store arm after the pointer load.** The pointer load `ptrLoad q` of the slot `q` of
+    an array followed by `legalizeMemStoreK` of an `STOREIDX` of a register to `R14` at stride
+    `8` resolves its access locally. -/
+theorem storeIdx_accLocal_ptrLoad {slotArr : String → Option (String × Nat)}
+    (hs15 : slotArr reloadScratch = none) {q : String} (hq : (slotArr q).isSome = true)
+    (ii : Nat) (kc : Option Nat) (dA val : LOperand) (na y v mov : String)
+    (hda : dA = .reg na) (hv : val = .reg v) :
+    AccLocal slotArr (([ptrLoad q].map (fun r => (⟨ii, r⟩ : Linstr))) ++
+      (legalizeMemStoreK kc dA (.arrIdx reloadScratch2 y 8) val "STOREIDX" mov).map
+        (fun r => (⟨ii, r⟩ : Linstr))) :=
+  storeIdx_accLocal_of hs15 hq (ptrLoad_reload hq) ii kc dA val na y v mov hda hv
 
 /-! ## 6. One position of `physPositionEmit` -/
 
@@ -852,19 +940,18 @@ theorem blockOk_append {slotArr : String → Option (String × Nat)} {i : Linstr
 
 /-- The base of a register-indexed access is reloaded from the slot of an array: the operand
     map sends `.arrIdx b y 8` to an address at stride `8` whose base the memref reload map
-    sends to an array slot that is no frame-array name. -/
+    sends to an array slot, a save slot or a frame-array name. -/
 def BaseReloaded (slotArr : String → Option (String × Nat)) (rm : LOperand → LOperand)
     (mbr : String → Option String) (b y : String) : Prop :=
   ∃ b' y' q, rm (.arrIdx b y 8) = .arrIdx b' y' 8 ∧ mbr b' = some q ∧
-    (slotArr q).isSome = true ∧ faB q = false
+    (slotArr q).isSome = true
 
 /-- The register base `b` of a constant-index array write is reloaded from the slot of an
     array: the operand map sends `.reg b` to a register that the memref reload map sends to an
-    array slot that is no frame-array name. -/
+    array slot, a save slot or a frame-array name. -/
 def RegBaseReloaded (slotArr : String → Option (String × Nat)) (rm : LOperand → LOperand)
     (mbr : String → Option String) (b : String) : Prop :=
-  ∃ b' q, rm (.reg b) = .reg b' ∧ mbr b' = some q ∧ (slotArr q).isSome = true ∧
-    faB q = false
+  ∃ b' q, rm (.reg b) = .reg b' ∧ mbr b' = some q ∧ (slotArr q).isSome = true
 
 /-- The indexed accesses and the constant-index array writes of a virtual instruction have the
     forms the image reads, with a reloaded base: an `LOADIDX` is `[.reg d] [.arrIdx b y 8]`, an
@@ -882,6 +969,14 @@ def AccForm (slotArr : String → Option (String × Nat)) (rm : LOperand → LOp
     (o = "STOREIMM" → ∃ d b v k, ds = [.reg d] ∧ ss = [.reg b, .reg v, .imm k] ∧
       RegBaseReloaded slotArr rm mbr b) ∧
     AccUntagged o
+
+/-- The pointer load `ptrLoad q` into `R14` is an emitted instruction of every virtual
+    instruction. -/
+theorem emitOk_ptrLoad {slotArr : String → Option (String × Nat)} {i : LinstrR}
+    (hs14 : slotArr reloadScratch2 = none) (q : String) : EmitOk slotArr i (ptrLoad q) := by
+  intro ds o ss he
+  rcases ptrLoad_cases q with h | h <;> rw [h] at he <;> cases he <;>
+    simp [OperandOk, hs14, movMnems]
 
 /-- A block of an instruction other than a constant-index array write is its own
     constant-shape base reload. -/
@@ -973,23 +1068,23 @@ theorem physPositionEmit_blockOk {slotArr : String → Option (String × Nat)}
           by_cases hld : isMemLoad o = true
           · rw [ite_eq_left hld]
             by_cases hLo : o = "LOADIDX"
-            · obtain ⟨dn, b, y, hds, hss, b', y', q, hrmA, hmb, hq, hfa⟩ := hL hLo
+            · obtain ⟨dn, b, y, hds, hss, b', y', q, hrmA, hmb, hq⟩ := hL hLo
               simp only [List.cons.injEq, and_true] at hds hss
               subst hds hss
               obtain ⟨n', hn'⟩ := hreg dn
               have hd' : ∀ x ∈ [LOperand.reg n'], OperandOk slotArr x := by
                 rw [← hn']; exact hd
               rw [hrmA, hn']
-              simp only [reloadMemrefBase, hmb, ptrLoad_qsave hfa]
+              simp only [reloadMemrefBase, hmb]
               refine ⟨fun r hr => ?_, ?_⟩
               · rcases List.mem_append.mp hr with hr | hr
                 · exact emitAll_of_arm ii hs15 hs14 hmem hnil hopn
                     (reloadMemrefBase_armOut mbr (.arrIdx b' y' 8) o) r
-                    (by simpa [reloadMemrefBase, hmb, ptrLoad_qsave hfa] using hr)
+                    (by simpa [reloadMemrefBase, hmb] using hr)
                 · exact emitAll_of_arm ii hs15 hs14 hmem hd' hopn
                     (legalizeMemLoad_armOut _ _ _ _ (movFor_ok o)) r hr
               · subst hLo
-                exact loadIdx_accLocal hs15 hq ii _ n' y' _ rfl
+                exact loadIdx_accLocal_ptrLoad hs15 hq ii _ n' y' _ rfl
             · exact blockOk_append
                 (blockOk_of_arm ii hs15 hs14 hmem hnil hopn ht h34 hLo h2
                   (reloadMemrefBase_armOut mbr (rm s0) o))
@@ -1037,7 +1132,7 @@ theorem physPositionEmit_blockOk {slotArr : String → Option (String × Nat)}
             by_cases hms : isMemStore o = true
             · rw [ite_eq_left hms]
               by_cases hSo : o = "STOREIDX"
-              · obtain ⟨dn, b, y, v, hds, hss, b', y', q, hrmA, hmb, hq, hfa⟩ := hS hSo
+              · obtain ⟨dn, b, y, v, hds, hss, b', y', q, hrmA, hmb, hq⟩ := hS hSo
                 simp only [List.cons.injEq, and_true] at hds hss
                 obtain ⟨rfl, rfl⟩ := hss
                 subst hds
@@ -1045,16 +1140,16 @@ theorem physPositionEmit_blockOk {slotArr : String → Option (String × Nat)}
                 obtain ⟨v', hv'⟩ := hreg v
                 have hd' : ∀ x ∈ [LOperand.reg n'], OperandOk slotArr x := by
                   rw [← hn']; exact hd
-                simp only [hrmA, hn', hv', reloadMemrefBase, hmb, ptrLoad_qsave hfa]
+                simp only [hrmA, hn', hv', reloadMemrefBase, hmb]
                 refine ⟨fun r hr => ?_, ?_⟩
                 · rcases List.mem_append.mp hr with hr | hr
                   · exact emitAll_of_arm ii hs15 hs14 hmem hnil hopn
                       (reloadMemrefBase_armOut mbr (.arrIdx b' y' 8) o) r
-                      (by simpa [reloadMemrefBase, hmb, ptrLoad_qsave hfa] using hr)
+                      (by simpa [reloadMemrefBase, hmb] using hr)
                   · exact emitAll_of_arm ii hs15 hs14 hmem hd' hopn
                       (legalizeMemStoreK_armOut _ _ _ _ _ _ (movFor_ok o)) r hr
                 · subst hSo
-                  exact storeIdx_accLocal hs15 hq ii _ _ _ n' y' v' _ rfl rfl
+                  exact storeIdx_accLocal_ptrLoad hs15 hq ii _ _ _ n' y' v' _ rfl rfl
               · exact blockOk_append
                   (blockOk_of_arm ii hs15 hs14 hmem hnil hopn ht h34 h1 hSo
                     (reloadMemrefBase_armOut mbr (rm s0) o))
@@ -1132,22 +1227,22 @@ theorem physPositionEmit_physImg {slotArr : String → Option (String × Nat)}
         simp only [hms, Bool.false_eq_true, ite_false, cmovSpillDst?_of_ne _ _ hcm,
           setccSpill?_of_ne _ _ hset, andnSpill?_of_ne _ _ han, List.map_cons, List.map_nil,
           List.append_nil]
-    have hrl : ∀ q, slotMov? (LinstrR.Lopn [.reg reloadScratch2] "MOVQ" [.reg q])
-        = some (reloadScratch2, q) := fun q => by simp [slotMov?]
     rcases hz with rfl | rfl
-    · obtain ⟨b, n, w, rfl, rfl, b', q, hb', hq, hqs, hfa⟩ := hZ rfl
+    · obtain ⟨b, n, w, rfl, rfl, b', q, hb', hq, hqs⟩ := hZ rfl
       rw [hemit (by simp) rfl]
       simp only [List.map_cons, List.map_nil, hb', himm]
       rw [show reloadArrImmBody mbr [⟨ii, .Lopn [.reg b'] "ZEROARR" [.imm n, .imm w]⟩] =
-          [⟨ii, .Lopn [.reg reloadScratch2] "MOVQ" [.reg q]⟩,
+          [⟨ii, ptrLoad q⟩,
             ⟨ii, .Lopn [] "ZEROARR" [.reg reloadScratch2, .imm n, .imm w]⟩] by
-        simp [reloadArrImmBody, reloadArrImm_zeroArr n w hq hfa]]
-      refine ⟨?_, accLocal_window (mid := []) (post := []) (hrl q) hqs (by simp)
+        simp [reloadArrImmBody, reloadArrImm_zeroArr_ptrLoad n w hq]]
+      refine ⟨?_, accLocal_window (mid := []) (post := []) (ptrLoad_reload hqs) hqs (by simp)
         (Or.inr (Or.inr (Or.inr (Or.inl ⟨n, w, rfl⟩)))) (by simp)⟩
-      intro r hr ds o ss he
+      intro r hr
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl <;> cases he <;> simp [OperandOk, hs14, movMnems, opnOf]
-    · obtain ⟨d, b, v, k, rfl, rfl, b', q, hb', hq, hqs, hfa⟩ := hS rfl
+      rcases hr with rfl | rfl
+      · exact emitOk_ptrLoad hs14 q
+      · intro ds o ss he; cases he; simp [OperandOk, movMnems, opnOf]
+    · obtain ⟨d, b, v, k, rfl, rfl, b', q, hb', hq, hqs⟩ := hS rfl
       obtain ⟨d', hd'⟩ := hreg d
       obtain ⟨v', hv'⟩ := hreg v
       rw [hemit (by simp) rfl]
@@ -1155,29 +1250,32 @@ theorem physPositionEmit_physImg {slotArr : String → Option (String × Nat)}
       cases hsp : (LOperand.reg v').isSpill
       · rw [show reloadArrImmBody mbr
             [⟨ii, .Lopn [.reg d'] "STOREIMM" [.reg b', .reg v', .imm k]⟩] =
-            [⟨ii, .Lopn [.reg reloadScratch2] "MOVQ" [.reg q]⟩,
+            [⟨ii, ptrLoad q⟩,
               ⟨ii, .Lopn [.reg reloadScratch2] "STOREIMM"
                 [.reg reloadScratch2, .reg v', .imm k]⟩] by
-          simp [reloadArrImmBody, reloadArrImm_storeImm d' v' k hq hfa hsp]]
-        refine ⟨?_, accLocal_window (mid := []) (post := []) (hrl q) hqs (by simp)
+          simp [reloadArrImmBody, reloadArrImm_storeImm_ptrLoad d' v' k hq hsp]]
+        refine ⟨?_, accLocal_window (mid := []) (post := []) (ptrLoad_reload hqs) hqs (by simp)
           (Or.inr (Or.inr (Or.inr (Or.inr ⟨v', k, rfl⟩)))) (by simp)⟩
-        intro r hr ds o ss he
+        intro r hr
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr with rfl | rfl <;> cases he <;> simp [OperandOk, hs14, movMnems, opnOf]
+        rcases hr with rfl | rfl
+        · exact emitOk_ptrLoad hs14 q
+        · intro ds o ss he; cases he; simp [OperandOk, hs14, movMnems, opnOf]
       · rw [show reloadArrImmBody mbr
             [⟨ii, .Lopn [.reg d'] "STOREIMM" [.reg b', .reg v', .imm k]⟩] =
-            [⟨ii, .Lopn [.reg reloadScratch2] "MOVQ" [.reg q]⟩,
+            [⟨ii, ptrLoad q⟩,
               ⟨ii, .Lopn [.reg reloadScratch] "MOV:64" [.reg v']⟩,
               ⟨ii, .Lopn [.reg reloadScratch2] "STOREIMM"
                 [.reg reloadScratch2, .reg reloadScratch, .imm k]⟩] by
-          simp [reloadArrImmBody, reloadArrImm_storeImm_spill d' v' k hq hfa hsp]]
-        refine ⟨?_, accLocal_window (mid := [_]) (post := []) (hrl q) hqs
+          simp [reloadArrImmBody, reloadArrImm_storeImm_ptrLoad_spill d' v' k hq hsp]]
+        refine ⟨?_, accLocal_window (mid := [_]) (post := []) (ptrLoad_reload hqs) hqs
           (by simp [dstHitB_r15_r14 hs15, isAccB, isArrImmB])
           (Or.inr (Or.inr (Or.inr (Or.inr ⟨reloadScratch, k, rfl⟩)))) (by simp)⟩
-        intro r hr ds o ss he
+        intro r hr
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr with rfl | rfl | rfl <;> cases he <;>
-          simp [OperandOk, hs14, hs15, movMnems, opnOf]
+        rcases hr with rfl | rfl | rfl
+        · exact emitOk_ptrLoad hs14 q
+        all_goals intro ds o ss he; cases he; simp [OperandOk, hs14, hs15, movMnems, opnOf]
   · refine blockOk_reload_of_ne mbr (physPositionEmit_blockOk shiftImm body loadBase storeBase
       abiW mbr callArgBaseReload reservedVec i virtIdx rm hrm hcall hs15 hs14 hmem hok hreg hacc
       fun ds o ss hx => ?_) fun o ho => ?_
@@ -1334,13 +1432,92 @@ theorem hasPrefix_qsave_physNameForBody (body : Lcmd) (tbl : Array Nat) (j : Nat
 theorem hasPrefix_slotOfReg (R : String) : hasPrefix (slotOfReg R) "qsave." = true := by
   simp [hasPrefix, slotOfReg, String.toList_append]
 
-/-- An array slot has the prefix `qsave.`, so a name without it is no array slot. -/
+/-- A frame-array name has the prefix `fa.`. -/
+theorem hasPrefix_fa_of_faB {q : String} (h : faB q = true) : hasPrefix q "fa." = true := by
+  grind [faB, faParts?]
+
+/-- A name whose first character is not `f` is no frame-array name. -/
+theorem faB_of_head {a : String} {c : Char} (h : a.toList.head? = some c) (hc : c ≠ 'f')
+    (s : String) : faB (a ++ s) = false := by
+  cases hf : faB (a ++ s) with
+  | false => rfl
+  | true =>
+    have hp := hasPrefix_fa_of_faB hf
+    have e : ("fa." : String).toList = ['f', 'a', '.'] := by decide +kernel
+    obtain ⟨t, ht⟩ : ∃ t, a.toList = c :: t := by
+      cases hl : a.toList with
+      | nil => rw [hl] at h; cases h
+      | cons c' t => rw [hl] at h; cases h; exact ⟨t, rfl⟩
+    simp [hasPrefix, String.toList_append, e, ht, List.isPrefixOf, Ne.symm hc] at hp
+
+theorem faB_k (s : String) : faB ("k." ++ s) = false :=
+  faB_of_head (c := 'k') (by decide +kernel) (by decide) s
+
+theorem faB_kv (s : String) : faB ("kv." ++ s) = false :=
+  faB_of_head (c := 'k') (by decide +kernel) (by decide) s
+
+theorem faB_mem (s : String) : faB ("mem." ++ s) = false :=
+  faB_of_head (c := 'm') (by decide +kernel) (by decide) s
+
+theorem faB_argName (j : Nat) : faB (argName j) = false :=
+  faB_of_head (c := 'a') (by decide +kernel) (by decide) _
+
+/-- A name of the x86 allocation is no frame-array name. -/
+theorem faB_physRegName (p : Nat) : faB (physRegName p x86Abi) = false := by
+  unfold physRegName
+  split
+  · dsimp only
+    split
+    · next r hr =>
+      have hall : ∀ r ∈ vectorRegNames, faB r = false := by decide +kernel
+      exact hall r (List.mem_of_getElem? hr)
+    · exact faB_kv _
+  · split
+    · next r hr =>
+      have hall : ∀ r ∈ x86Abi.allocPool, faB r = false := by decide +kernel
+      exact hall r (List.mem_of_getElem? hr)
+    · exact faB_k _
+
+/-- The register name `physNameForBody` gives an argument name is no frame-array name. -/
+theorem faB_physNameForBody (body : Lcmd) (tbl : Array Nat) (j : Nat) :
+    faB (physNameForBody body tbl (argName j)) = false := by
+  unfold physNameForBody
+  split_ifs <;> first | exact faB_argName j | exact faB_physRegName _
+
+/-- An array slot is a save slot `qsave.…` or a frame-array name, so a name that is neither is
+    no array slot. -/
 theorem slotArr_none_of_prefix {slotArr : String → Option (String × Nat)}
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {q : String}
-    (h : hasPrefix q "qsave." = false) : slotArr q = none := by
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {q : String} (h : hasPrefix q "qsave." = false)
+    (hfa : faB q = false := by
+      first
+        | decide +kernel
+        | simp only [CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit.faB_k,
+            CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit.faB_kv,
+            CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit.faB_mem,
+            CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit.faB_argName,
+            CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit.faB_physRegName,
+            CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit.faB_physNameForBody]) :
+    slotArr q = none := by
   cases hq : slotArr q with
   | none => rfl
-  | some _ => have := hslot q (by simp [hq]); rw [h] at this; cases this
+  | some _ => rcases hslot q (by simp [hq]) with h' | h' <;> simp_all
+
+/-- A frame-array name has no prefix `qsave.`. -/
+theorem hasPrefix_qsave_of_faB {q : String} (h : faB q = true) :
+    hasPrefix q "qsave." = false := by
+  have hp : hasPrefix q "fa." = true := by
+    grind [faB, faParts?]
+  unfold hasPrefix at hp ⊢
+  cases hq : q.toList <;> simp_all [List.isPrefixOf]
+  grind
+
+/-- At a slot map whose array slots have the prefix `qsave.` no instruction is a pointer load
+    of a frame array. -/
+theorem faLoad?_of_qsave {slotArr : String → Option (String × Nat)}
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) (i : LinstrR) :
+    faLoad? slotArr i = none :=
+  faLoad?_of_slots_not_fa (fun q A n h => by grind [hasPrefix_qsave_of_faB]) i
 
 /-! ## 9. The prologue -/
 
@@ -1497,7 +1674,7 @@ theorem prologue_moves (virt : Lfundef) (tbl : Array Nat) (abiArgs : List String
 /-- The save condition of `physImgB_of_movePrefix` on the prologue: a move into an array
     slot is the save of a register that no earlier move of the prologue writes. -/
 theorem prologue_hsave {slotArr : String → Option (String × Nat)}
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (virt : Lfundef) (tbl : Array Nat) (abiArgs : List String) :
     let pre := buildPrologue virt tbl (fun _ => none) ++ extraSaves abiArgs
     ∀ (k : Nat) (j : Linstr) (d R : String), pre[k]? = some j →
@@ -1506,9 +1683,10 @@ theorem prologue_hsave {slotArr : String → Option (String × Nat)}
           slotMov? j'.li_i = some (d', s') → d' ≠ R := by
   intro pre k j d R hk hs hd
   obtain ⟨-, hdst, hsv⟩ := prologue_moves virt tbl abiArgs
-  have h14 : hasPrefix reloadScratch2 "qsave." = false := by decide +kernel
   have hd14 : d ≠ reloadScratch2 := by
-    rintro rfl; rw [hslot _ hd] at h14; cases h14
+    rintro rfl
+    rw [slotArr_none_of_prefix hslot (by decide +kernel)] at hd
+    cases hd
   obtain ⟨hdR, hR, hR14⟩ := hsv k j d R hk hs hd14
   refine ⟨hdR, fun m j' d' s' hmk hm hs' => ?_⟩
   rintro rfl
@@ -1519,7 +1697,7 @@ theorem prologue_hsave {slotArr : String → Option (String × Nat)}
 /-- The destinations of the argument materialisation are argument registers of
     `physNameForBody` and `R15`. -/
 theorem buildArgPtrMaterialize_dstOk {slotArr : String → Option (String × Nat)}
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (virt : Lfundef) (tbl : Array Nat) (abiArgs : List String) (inLoadMap : InLoadMap) :
     ∀ r ∈ buildArgPtrMaterialize virt tbl abiArgs inLoadMap, DstOk slotArr r.li_i := by
   intro r hr
@@ -1544,15 +1722,16 @@ theorem buildArgPtrMaterialize_dstOk {slotArr : String → Option (String × Nat
       first | exact hok _ hP | exact hok _ h15
 
 theorem calleeSaveRestoreEpilogue_dstOk {slotArr : String → Option (String × Nat)}
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     ∀ r ∈ calleeSaveRestoreEpilogue, DstOk slotArr r.li_i := by
-  have hok : ∀ n, hasPrefix n "qsave." = false → OperandOk slotArr (.reg n) := fun n hn =>
-    ⟨fun q hq => by cases hq; exact slotArr_none_of_prefix hslot hn, nofun, nofun⟩
+  have hok : ∀ n, hasPrefix n "qsave." = false → faB n = false → OperandOk slotArr (.reg n) :=
+    fun n hn hf => ⟨fun q hq => by cases hq; exact slotArr_none_of_prefix hslot hn hf, nofun,
+      nofun⟩
   intro r hr
   simp only [calleeSaveRestoreEpilogue, List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;>
     intro ds o ss he x hx <;> cases he <;> simp only [List.mem_singleton] at hx <;> subst hx <;>
-    exact hok _ (by decide +kernel)
+    exact hok _ (by decide +kernel) (by decide +kernel)
 
 theorem buildArgPtrMaterialize_noAcc (virt : Lfundef) (tbl : Array Nat)
     (abiArgs : List String) (inLoadMap : InLoadMap) :
@@ -1761,8 +1940,8 @@ theorem physBodyWithStores_noQsaveWrite (shiftImm : ShiftImmOracle) (body : Lcmd
     reload map. Suppose `body1` has no call (`hcf`), each of its indexed accesses and
     constant-index array writes has one of the forms of `AccForm` and its base is reloaded
     from an array slot (`hshape`), no array operand of `body1`
-    names an array slot (`harr`), and every array slot has the prefix `qsave.` (`hslot`).
-    Then the export at x86 is in the class `physImgB slotArr`. -/
+    names an array slot (`harr`), and every array slot is a save slot `qsave.…` or a
+    frame-array name (`hslot`). Then the export at x86 is in the class `physImgB slotArr`. -/
 theorem physImgB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String × Nat)}
     (virt0 : Lfundef) (outArg' : String) (inArgs' accRegs : List String)
     (shiftImm : ShiftImmOracle) (abiArgs : List String) (abiTyin : List Nat)
@@ -1783,7 +1962,7 @@ theorem physImgB_lfundefPhysAbiOfVirtCert {slotArr : String → Option (String �
       (fun o => remapOperand body1 (straightCallComposeTable body1 (physTableOut body1 [] [])) o)
       mbr i.li_i)
     (harr : ∀ i ∈ body1, ∀ q n, LOperand.arr q n ∈ lopnOperands i.li_i → slotArr q = none)
-    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) :
+    (hslot : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true) :
     physImgB slotArr (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs
       abiTyin x86Abi posBind).1.lfd_body = true := by
   have hb : ∃ sh cab, (lfundefPhysAbiOfVirtCert virt0 outArg' inArgs' accRegs shiftImm abiArgs

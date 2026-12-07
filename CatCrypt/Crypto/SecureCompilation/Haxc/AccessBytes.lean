@@ -85,7 +85,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (bodyNamesI)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightCells (cellIdx frameC slotArrC)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCellFold (Slots)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteW (baseR)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR baseRF)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim (cellAt)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (AbiValOf)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem
@@ -95,6 +95,7 @@ open CatCrypt.Crypto.SecureCompilation.SepLogic.Addr (AccessIn loadsA storeR? st
   cellLdAddr? stepReads stepWrites readsA writesA)
 open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (wordsLocs frameWords)
 open CatCrypt.Crypto.SecureCompilation.CT (CTLeak DoitRegime)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionCo_bytes_of_frame_virt)
 
 /-! ## 1. The predicate on decoded programs -/
 
@@ -461,21 +462,22 @@ theorem renImage_haltsIn {σ : AbiLayout} {nm : String → String} {ps : List (S
     beq_iff_eq] at hg
   obtain ⟨⟨⟨⟨⟨⟨⟨hck, hidx⟩, hphys⟩, hgate⟩, hfr⟩, hent⟩, hN⟩, hlen⟩ := hg
   have E := entryB_spec hent sa
-  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec hN
+  have N := X86Backend.ImageAddrRouteW.cellNamesRB_spec (cellsFrameB_spec hN).1
+  have hUfa := (cellsFrameB_spec hN).2.2.1
   have hgpN : ∀ r, gpOk r = true → cellIdx R r = none := by
     intro r hr
     cases hc : cellIdx R r with
     | none => rfl
     | some _ => grind [N.gp r]
   have hred : ∀ A j, cellIdx R (memName A (8 * j)) = some (A, j) →
-      Disjoint8 (redW (frameRsp body sa)) (cellAt (baseR σ sa ps A) j) := by
+      Disjoint8 (redW (frameRsp body sa)) (cellAt (baseRF σ sa ps body A) j) := by
     intro A j hc
     obtain ⟨n, hn, hj, -⟩ := X86Backend.ImageStraightCells.cellIdx_spec hc
     have hk : X86Backend.DecodeGenMem.regK (rsOf σ) (unren ps A) j := by
       unfold X86Backend.DecodeGenMem.regK
       rw [(hlen _ hn).1]
       exact hj
-    rw [redW_frameRsp]
+    rw [redW_frameRsp, baseRF_of_regLen (hlen _ hn).1 (by omega)]
     have h2 := X86Backend.ImageAddrFrame.frameOkB_red hfr
     exact X86Backend.DecodeGenNode.frameSep_of_regions E.rs hreg (unren ps A) j hk _ h2.1 h2.2
   -- the checked run of the image
@@ -490,7 +492,7 @@ theorem renImage_haltsIn {σ : AbiLayout} {nm : String → String} {ps : List (S
   unfold regionImgCoreB at hcore
   simp only [Bool.and_eq_true] at hcore
   obtain ⟨⟨⟨⟨hprW, hca⟩, hns⟩, hg0⟩, -⟩ := hcore
-  set frame := frameC (baseR σ sa ps) R (frameE body sa) with hframe
+  set frame := frameC (baseRF σ sa ps body) R (frameE body sa) with hframe
   have hfrP : ∀ q ∈ bodyNamesI body,
       frame q = frameP (Params.ofBody body) (frameRsp body sa) q := by
     intro q hq
@@ -499,18 +501,18 @@ theorem renImage_haltsIn {σ : AbiLayout} {nm : String → String} {ps : List (S
     unfold X86Backend.ImageAddrFrame.frameIn
     rw [ite_eq_left hq]
   have hN' := X86Backend.ImageStraightCells.cellNoSlotB_spec hns
-  have hF := X86Backend.ImageStraightCells.cellFrames_of (base := baseR σ sa ps)
+  have hF := X86Backend.ImageStraightCells.cellFrames_of (base := baseRF σ sa ps body)
     (rsp := frameRsp body sa) (fr := frameE body sa) hca N.gp
     (fun r hr => by
       have := hsep.gp r hr
       simp only [hframe, frameC, hgpN r hr] at this
       exact this) hred
   have hgC : X86Backend.ImageAddrCidx.imgGateCW frame
-      (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)))
-      (X86Backend.ImageAddrCells.cellBody (slotArrC R (slotRen (slotArrOf σ nm) (renOf ps)))
-        body) = true := by
+      (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps)))
+      (X86Backend.ImageAddrCells.cellBody
+        (slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))) body) = true := by
     rw [X86Backend.ImageAddrCidx.imgGateCW_congr
-      (X86Backend.ImageStraightCells.frameC_isSome (baseR σ sa ps) R body sa)]
+      (X86Backend.ImageStraightCells.frameC_isSome (baseRF σ sa ps body) R body sa)]
     exact hg0
   obtain ⟨n, sA, zA, hrA, -, -, hsafe, hacc⟩ :=
     X86Backend.ImageAddrStore.image_addr_simCW'_access (body := body) hsep hphys hgC hN' hF fn
@@ -533,7 +535,7 @@ theorem renImage_haltsIn {σ : AbiLayout} {nm : String → String} {ps : List (S
       sa _ _ hentry n _ ℓ hℓ hsafe
   refine ⟨prog, sa', hd, ℓ, runL_of_events hL
     (runALeakG_eventIn (fun s zf p hQ hst => ?_) n _ _ _ ℓ hℓ hacc)⟩
-  have hsub := imgStores_export (nm := nm) hfr E hlen hU
+  have hsub := imgStores_export (nm := nm) hfr E hlen hU hUfa
   rw [← X86Backend.ImageAddrFrame.stepA_congr hfrP] at hst
   rw [← X86Backend.DecodePrintedAddrLeak.stepLeakA_congr hfrP]
   exact stepGW_eventIn hprW hfrP (fun q a ha y hy => hsub ⟨a, Or.inl ⟨q, ha⟩, hy⟩)
@@ -551,11 +553,11 @@ theorem regionBack_haltsIn {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDial
     (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
     (hv : p.denote fuel V = some v) :
     ∃ prog sa', decodeLprog bytes = some prog ∧ HaltsIn (layoutMem σ sa) prog 0 sa sa' := by
-  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, -⟩ := regionBack_spec h
+  obtain ⟨hB, r0, r, b, cert, hr, rfl, hb, hco, -, hok, -⟩ := regionBack_spec h
   rw [← legalizeRegion_denote] at hv
   obtain ⟨-, -, -, -, -, -, -, -, ⟨k, u, hu, -⟩, -⟩ :=
-    regionCo_bytes_of_regionExp_virt (regionExportableB_sound hB) (regionExp_webs _ hr) hco sa V
-      hV hreg fuel hv
+    regionCo_bytes_of_frame_virt (regionExportableB_sound hB) (regionExp_webs _ hr) hok hco sa
+      V hV hreg fuel hv
   obtain ⟨⟨outs, himg⟩, hU⟩ := regionCoB_renImage hco
   rw [X86Backend.LprogBytes.encodeLfundefBytesChecked_eq hb]
   exact renImage_haltsIn himg hU sa hreg _ k u hu

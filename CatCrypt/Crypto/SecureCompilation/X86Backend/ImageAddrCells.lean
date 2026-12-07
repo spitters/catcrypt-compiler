@@ -46,9 +46,10 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem (LinstrRM)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrRun
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (slotOfReg accArr imgInstr
-  reloadOf reloadOf_succ_some reloadOf_succ_lopn reloadOf_succ_none_eq dstHitB bitStore?
-  bitStore?_of_ne bitStore?_of_bitStoreB cellIdxStore? cellIdxStore?_of_ne imgInstr_zeroArr
-  imgInstr_storeImm baseReload? baseReload?_of_ne)
+  reloadOf reloadOf_succ_some reloadOf_succ_lopn reloadOf_succ_none_eq reloadOf_succ_faLoad
+  faLoad? faLoad?_of_slotMov faLoadInto? faLoadInto?_eq_some faLoadInto?_of_none dstHitB
+  bitStore? bitStore?_of_ne bitStore?_of_bitStoreB cellIdxStore? cellIdxStore?_of_ne
+  imgInstr_zeroArr imgInstr_storeImm baseReload? baseReload?_of_ne)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG (LoadSafeAt)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (read64 write64)
@@ -259,7 +260,8 @@ theorem hasPrefix_of_gpOk {r : String} (h : DecodePrinted.gpOk r = true) :
 /-- A reload that the body shows, of a name that is no cell name, is one the cell body
     shows: the scan passes the frame-word move of a cell access exactly where it passes the
     access, since the move writes the access's destination register or a cell name that is
-    no array slot (`CellNoSlot`). -/
+    no array slot (`CellNoSlot`), and the cell body keeps the pointer load of a frame array,
+    which is no cell access. -/
 theorem reloadOf_cellBody {slotArr : String → Option (String × Nat)} {body : Lcmd}
     (hN : CellNoSlot slotArr body) {q : String} :
     ∀ {k : Nat} {b : String}, hasPrefix b "mem." = false → reloadOf slotArr body k b = some q →
@@ -287,6 +289,14 @@ theorem reloadOf_cellBody {slotArr : String → Option (String × Nat)} {body : 
               · exact h
               · exact reloadOf_cellBody hN hpb h
           | none =>
+              rcases hl : faLoadInto? slotArr b j.li_i with _ | q'
+              swap
+              · -- the load of a frame array into the scanned name
+                have hlea := faLoadInto?_eq_some.1 hl
+                rw [cellMove_of_none (ImageAddrSimW.cellA?_faLoad hlea)] at hb'
+                rw [reloadOf_succ_faLoad hbk hlea] at h
+                rw [reloadOf_succ_faLoad hb' hlea]
+                exact h
               obtain ⟨ds, o, ss, hx, hnd, h'⟩ := reloadOf_succ_none_eq hbk hm b h
               have hIH := reloadOf_cellBody hN hpb h'
               cases hc : cellA? j.li_i with
@@ -593,19 +603,25 @@ theorem cellMove_eq_or (slotArr : String → Option (String × Nat)) (body : Lcm
     · exact Or.inl rfl
   · exact Or.inl rfl
 
-/-- Past a move into a name other than `b`, or past an `Lopn` that is no move, the scan
-    `reloadOf` stops with `none` or continues one instruction back. -/
+/-- Past a move into a name other than `b`, or past an `Lopn` that is no move and loads no
+    frame array into `b`, the scan `reloadOf` stops with `none` or continues one instruction
+    back. -/
 theorem reloadOf_succ_pass {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
     {j : Linstr} (hb : body[k]? = some j) {b : String}
     (hj : (∃ d q, slotMov? j.li_i = some (d, q) ∧ d ≠ b) ∨
-      (slotMov? j.li_i = none ∧ ∃ ds o ss, j.li_i = .Lopn ds o ss)) :
+      (slotMov? j.li_i = none ∧ ∃ ds o ss, j.li_i = .Lopn ds o ss))
+    (hl : faLoadInto? slotArr b j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
     reloadOf slotArr body (k + 1) b = none
       ∨ reloadOf slotArr body (k + 1) b = reloadOf slotArr body k b := by
   rcases hj with ⟨d, q, hm, hd⟩ | ⟨hm, ds, o, ss, hx⟩
   · rw [reloadOf_succ_some hb hm]
     simp only [hd, ↓reduceIte]
     split_ifs <;> simp
-  · rw [reloadOf_succ_lopn hb hm hx]
+  · rw [reloadOf_succ_lopn hb hm hx, hl]
     split_ifs <;> simp
 
 /-- **The base of an indexed store through a cell holds no array pointer.** At an indexed
@@ -635,7 +651,15 @@ theorem accArr_of_cellIdxStore {slotArr : String → Option (String × Nat)} {bo
     · rw [hyl, hli] at he; simp at he
   have hym : slotMov? y.li_i = none := by rw [hyli]; simp [slotMov?]
   have hy0 : reloadOf slotArr body (k - 2 + 1) B = none := by
-    rw [reloadOf_succ_lopn hy hym hyli]; simp [dstHitB]
+    rw [reloadOf_succ_lopn hy hym hyli]; simp [dstHitB, hyli, faLoadInto?, faLoad?]
+  have hxl : faLoad? slotArr x.li_i = none := by
+    cases hl0 : faLoad? slotArr x.li_i with
+    | none => rfl
+    | some e =>
+        rw [cellMove_of_none (ImageAddrSimW.cellA?_faLoad hl0)] at hxm
+        subst hxm
+        rw [(JasminLsemAddrImage.faLoad?_eq_some.1 hl0).1] at hm'
+        simp [JasminLsemAddrImage.cellOpMov?, slotMov?] at hm'
   have hx0 := reloadOf_succ_pass (slotArr := slotArr) (b := B) hx (by
     cases hcx : cellA? x.li_i with
     | some op =>
@@ -738,7 +762,8 @@ theorem cellIdxStore?_of_instrGateBW {frame : String → Option (BitVec 64)}
       rw [show ImageAddrSimW.carryI? (.Lopn [.reg cc] "MOV:64" [.reg v]) = none by
           simp [ImageAddrSimW.carryI?],
         show JasminLsemCast.movImmStruct? (.Lopn [.reg cc] "MOV:64" [.reg v]) = none by
-          simp [JasminLsemCast.movImmStruct?], bitStore?_of_ne (by simp)] at hg
+          simp [JasminLsemCast.movImmStruct?], bitStore?_of_ne (by simp),
+        show faLoad? slotArr (.Lopn [.reg cc] "MOV:64" [.reg v]) = none by simp [faLoad?]] at hg
       rw [ImageAddrSimW.cellIdxStore?_of_regArmW hg.2] at hs
       cases hs
 

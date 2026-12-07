@@ -147,7 +147,9 @@ theorem reloadOf_succ_single {W : Lcmd} {k : Nat} {j : Linstr} {d o : String}
     subst hd'
     rw [reloadOf_succ_some hW hm, ite_eq_right (Ne.symm hx)]
   | none =>
-    rw [reloadOf_succ_lopn hW hm hj]
+    have hl : faLoadInto? slotArr x j.li_i = none :=
+      Option.eq_none_iff_forall_ne_some.2 (by grind [faLoadInto?_eq_some, faLoad?_eq_some])
+    rw [reloadOf_succ_lopn hW hm hj, hl]
     simp only [List.any_cons, List.any_nil, Bool.or_false, dstHitB]
     by_cases hs : (slotArr d).isNone = true
     · simp [hs, Ne.symm hx]
@@ -161,13 +163,49 @@ theorem reloadOf_succ_mov {W : Lcmd} {k : Nat} {j : Linstr} {d s : String}
     reloadOf slotArr W (k + 1) d = movScan slotArr W k s := by
   rw [reloadOf_succ_some hW hm, ite_eq_left rfl]; rfl
 
-/-- The scan behind an operation with the single destination `d` that is no move `slotMov?`,
-    for the name `d`. -/
+/-- The scan behind an operation with the single destination `d` that is no move `slotMov?`
+    and loads no frame array into `d`, for the name `d`. -/
 theorem reloadOf_succ_noMov {W : Lcmd} {k : Nat} {j : Linstr} {d o : String}
     {ss : List LOperand} (hW : W[k]? = some j) (hj : j.li_i = .Lopn [.reg d] o ss)
-    (hm : slotMov? j.li_i = none) : reloadOf slotArr W (k + 1) d = none := by
-  rw [reloadOf_succ_lopn hW hm hj]
+    (hm : slotMov? j.li_i = none)
+    (hl : faLoadInto? slotArr d j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) :
+    reloadOf slotArr W (k + 1) d = none := by
+  rw [reloadOf_succ_lopn hW hm hj, hl]
   simp [dstHitB]
+
+/-- **The scan behind a pointer load of a frame array**, for its destination: the frame
+    array. -/
+theorem reloadOf_succ_faLoad {W : Lcmd} {k : Nat} {j : Linstr} {d q : String}
+    (hW : W[k]? = some j) (hl : faLoad? slotArr j.li_i = some (d, q)) :
+    reloadOf slotArr W (k + 1) d = some q := by
+  have hm := slotMov?_faLoad hl
+  have hli : faLoadInto? slotArr d j.li_i = some q := faLoadInto?_eq_some.2 hl
+  obtain ⟨hj, -, -⟩ := faLoad?_eq_some.1 hl
+  rw [PhysImgFold.reloadOf_succ_eq slotArr hW]
+  simp only [PhysImgFold.scanStepF, hm]
+  simp only [hj] at hli ⊢
+  simp [dstHitB, hli]
+
+/-- An operation whose mnemonic is not `LEA:64` is no pointer load of a frame array. -/
+theorem faLoad?_of_ne_lea {ds : List LOperand} {o : String} {ss : List LOperand}
+    (h : o ≠ "LEA:64") : faLoad? slotArr (.Lopn ds o ss) = none := by
+  unfold faLoad?
+  split <;> simp_all
+
+/-- A reload of `asReload` is no pointer load of a frame array. -/
+theorem faLoad?_of_asReload {r : LinstrR} {p : String × String} (h : asReload r = some p) :
+    faLoad? slotArr r = none := by
+  cases hl : faLoad? slotArr r with
+  | none => rfl
+  | some p' =>
+    obtain ⟨d, q⟩ := p'
+    rw [(faLoad?_eq_some.1 hl).1] at h
+    have hn : isMovMnem "LEA:64" = false := by decide +kernel
+    simp [asReload, hn] at h
 
 /-- A move of `slotMov?` is a reload of `asReload`. -/
 theorem asReload_of_slotMov {r : LinstrR} {p : String × String} (h : slotMov? r = some p) :
@@ -427,7 +465,7 @@ theorem elim_transp (hW : W[N]? = some i) (hj : i.li_i = .Lopn [.reg d] o ss)
       rw [reloadOf_succ_mov hW hm] at hy
       exact himp hm hy
     | none =>
-      rw [reloadOf_succ_noMov hW hj hm] at hy
+      rw [reloadOf_succ_noMov hW hj hm (faLoadInto?_of_none (faLoad?_of_asReload hr))] at hy
       simp at hy
   · rw [reloadOf_succ_single hW hj hyd] at hy
     split_ifs at hy
@@ -540,7 +578,8 @@ theorem elimInv_step {P : Lcmd} {h : Held} (hW : W[N]? = some i)
               rw [reloadOf_succ_mov hW hm'] at hV
               exact (hall K s _ hmem).2 (by rw [← hi]; exact hm') hV
             | none =>
-              rw [reloadOf_succ_noMov hW hj hm'] at hV
+              rw [reloadOf_succ_noMov hW hj hm'
+                (faLoadInto?_of_none (faLoad?_of_asReload har))] at hV
               simp at hV
           · exact hV
         · exact surv R K m hm hR hK
@@ -757,10 +796,8 @@ section Sched
 open CatCrypt.Crypto.SecureCompilation.VIR.LprogScheduler (scheduleBody)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSched
 
-/-- **The scheduler keeps the image class inside a context**, when every array slot is a frame
-    slot `qsave.R`. -/
-theorem physImgB_scheduleBody_ctx
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {A b C : Lcmd}
+/-- **The scheduler keeps the image class inside a context**, at every slot map. -/
+theorem physImgB_scheduleBody_ctx {A b C : Lcmd}
     (h : physImgB slotArr (A ++ b ++ C) = true) :
     physImgB slotArr (A ++ scheduleBody b ++ C) = true := by
   have hr : Relation.ReflTransGen SchedSwap (A ++ b ++ C) (A ++ scheduleBody b ++ C) :=
@@ -770,7 +807,7 @@ theorem physImgB_scheduleBody_ctx
   generalize A ++ scheduleBody b ++ C = b' at hr ⊢
   induction hr with
   | refl => exact h
-  | tail _ hs ih => exact physImgB_schedSwap hq hs ih
+  | tail _ hs ih => exact physImgB_schedSwap hs ih
 
 end Sched
 
@@ -1160,7 +1197,8 @@ theorem loadInv_step {b P : Lcmd} {env : LoadEnv} (hW : W[N]? = some i)
       · simp only at hf ⊢
         by_cases hx : x = d'
         · subst hx
-          rw [reloadOf_succ_noMov hW hj hsm0] at hf
+          have hne : mn ≠ "LEA:64" := by rintro rfl; simp [isMov64Mnem] at hmn
+          rw [reloadOf_succ_noMov hW hj hsm0 (by simp [faLoadInto?, faLoad?, hi, hne])] at hf
           cases hf
         · exact dom_succ_ne hW hW' hj hj' hdom hx hf hq
       · simp only [LoadEnv.set, LoadEnv.killReg, LoadEnv.killSlot, List.mem_append,
@@ -1463,10 +1501,16 @@ theorem physImgB_kept_of_passThru {M : List (Linstr × Bool)}
     (by rw [List.getElem?_append_left hlt]; exact hp) y ?_
   rw [hs, List.take_left' hl1]; exact hy
 
-/-- A deleted instruction that is no move into `y` is passed by the scan for `y`. -/
+/-- A deleted instruction that is no move into `y` and loads no frame array into it is passed
+    by the scan for `y`. -/
 theorem passThru_of_not_movInto {j : Linstr} {y : String}
-    (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y) : PassThru slotArr j y :=
-  scanStep_of_not_movInto hj
+    (hj : ∀ d s, slotMov? j.li_i = some (d, s) → d ≠ y)
+    (hl : faLoadInto? slotArr y j.li_i = none := by
+      first
+        | assumption
+        | exact faLoadInto?_of_none (by assumption)
+        | simp [faLoadInto?, faLoad?, *]) : PassThru slotArr j y :=
+  scanStep_of_not_movInto hj hl
 
 /-- The carried name of a scan of a concatenation: the scan of the front part for the name the
     scan of the back part carries. -/
@@ -1837,15 +1881,12 @@ theorem deLive_claim {A b C : Lcmd} {m : Nat} {i : Linstr} {x : String}
         exact deLive_step (by simpa using hkeep) hy hgp ih
 
 /-- A general-purpose name is no array slot when every array slot is a frame slot. -/
-theorem slotArr_physGP (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+theorem slotArr_physGP
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {d : String} (hd : isPhysGP d = true) : slotArr d = none := by
-  cases h : slotArr d with
-  | none => rfl
-  | some _ =>
-    have h1 := hq d (by simp [h])
-    rw [PhysImgFold.isPhysGP_eq_gpNameB] at hd
-    rw [(PhysImgFold.gpNameB_prefix hd).1] at h1
-    cases h1
+  rw [PhysImgFold.isPhysGP_eq_gpNameB] at hd
+  exact slotArr_none_of_prefix hq (PhysImgFold.gpNameB_prefix hd).1
+    (PhysImgFold.faB_of_gpNameB hd)
 
 /-- A position of the marks of a segment inside a context that the marks delete. -/
 theorem ctxMarks_true {A C : Lcmd} {Mb : List (Linstr × Bool)} {p : Nat} {j : Linstr}
@@ -1864,10 +1905,37 @@ theorem ctxMarks_true {A C : Lcmd} {Mb : List (Linstr × Bool)} {p : Nat} {j : L
   · rw [List.getElem?_append_right hge] at hp
     simp at hp
 
+/-- A move of `moveShape` is no pointer load of a frame array: its mnemonic is a move. -/
+theorem faLoad?_of_moveShape {j : Linstr} {d : String} {src : LOperand} {ww : Nat}
+    (h : moveShape j = some (d, src, ww)) : faLoad? slotArr j.li_i = none := by
+  obtain ⟨opn, hj, -, -, ho⟩ := moveShape_inv h
+  cases hl : faLoad? slotArr j.li_i with
+  | none => rfl
+  | some p =>
+    obtain ⟨d', q⟩ := p
+    have he := (faLoad?_eq_some.1 hl).1
+    rw [hj] at he
+    simp only [LinstrR.Lopn.injEq] at he
+    obtain ⟨-, rfl, -⟩ := he
+    exact absurd ho (by decide +kernel)
+
+/-- The mnemonic of a move of `moveShape` is not `LEA:64`. -/
+theorem ne_lea_of_moveShape {j : Linstr} {d : String} {src : LOperand} {ww : Nat}
+    {ds : List LOperand} {o : String} {ss : List LOperand}
+    (h : moveShape j = some (d, src, ww)) (hj : j.li_i = .Lopn ds o ss) : o ≠ "LEA:64" := by
+  obtain ⟨opn, hj', -, -, ho⟩ := moveShape_inv h
+  rw [hj] at hj'
+  simp only [LinstrR.Lopn.injEq] at hj'
+  obtain ⟨-, rfl, -⟩ := hj'
+  rintro rfl
+  revert ho
+  decide +kernel
+
 /-- **The dead-move elimination keeps the image class inside a context**, when every array
-    slot is a frame slot `qsave.R`. -/
+    slot is a save slot `qsave.R` or a frame-array slot. -/
 theorem physImgB_deadElimBody_ctx
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {A b C : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {A b C : Lcmd}
     (h : physImgB slotArr (A ++ b ++ C) = true) :
     physImgB slotArr (A ++ deadElimBody b ++ C) = true := by
   have hM : (A.map (fun i => (i, false)) ++ deMarks b ++ C.map (fun i => (i, false))).map
@@ -1920,9 +1988,12 @@ theorem physImgB_deadElimBody_ctx
           | none =>
             refine ⟨Or.inr ?_, ?_⟩
             · simp only [scanExit, List.getElem?_cons_zero]; rw [hm, hj']; simp [dstHitB]
-            · simp only [reloadOf, List.getElem?_cons_zero]; rw [hm, hj']; simp [dstHitB]
+            · simp only [reloadOf, List.getElem?_cons_zero,
+                faLoadInto?_of_none (faLoad?_of_moveShape hcs)]
+              rw [hm, hj']; simp [dstHitB]
         · rw [hlive hd] at hnl; cases hnl
-      · refine passThru_of_not_movInto fun d' s hm => ?_
+      · refine passThru_of_not_movInto (fun d' s hm => ?_)
+          (faLoadInto?_of_none (faLoad?_of_moveShape hcs))
         rw [hj'] at hm
         rw [slotMov?_single hm]
         exact Ne.symm hyd
@@ -2062,7 +2133,7 @@ variable {W W' : Lcmd} {N : Nat} {i : Linstr} {d o : String} {ss : List LOperand
     another stored register; a move of the input stays a move into the same name unless an
     instruction in front of it is no move. -/
 theorem propInv_step {P : Lcmd} {facts : List MoveFact}
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hqw : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (hW : W[N]? = some i) (hW' : W'[N]? = some (propStep facts i).1)
     (hj : i.li_i = .Lopn [.reg d] o ss) (hPW : ∀ j ∈ P, j ∈ W.take N)
     (hwb : slotWriteB slotArr W N i.li_i = true) (hacc : accOkB slotArr W N i.li_i = true)
@@ -2132,7 +2203,32 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
         reloadOf slotArr W' (N + 1) d = some q := by
       intro q hf hq'
       cases hm : slotMov? i.li_i with
-      | none => rw [reloadOf_succ_noMov hW hj hm] at hf; cases hf
+      | none =>
+        cases hl : faLoad? slotArr i.li_i with
+        | none =>
+          rw [reloadOf_succ_noMov hW hj hm (faLoadInto?_of_none hl)] at hf
+          cases hf
+        | some p =>
+          obtain ⟨d0, q0⟩ := p
+          obtain ⟨he, hfa, -⟩ := faLoad?_eq_some.1 hl
+          have hsh : d0 = d ∧ o = "LEA:64" ∧ ss = [.reg q0] := by
+            rw [hj] at he
+            simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq,
+              and_true] at he
+            exact ⟨he.1.symm, he.2.1, he.2.2⟩
+          obtain ⟨rfl, -, rfl⟩ := hsh
+          have hu : rw (.reg q0) = .reg q0 := by
+            by_contra hne
+            obtain ⟨-, -, hp, -⟩ := hfact q0 hne
+            rw [PhysImgFold.faB_of_gpNameB (by rwa [← PhysImgFold.isPhysGP_eq_gpNameB])]
+              at hfa
+            cases hfa
+          have hl' : faLoad? slotArr (propStep facts i).1.li_i = some (d0, q0) := by
+            rw [hj', ← hl, hj]
+            simp [hu]
+          rw [reloadOf_succ_faLoad hW hl] at hf
+          rw [reloadOf_succ_faLoad hW' hl']
+          exact hf
       | some p =>
         obtain ⟨d', u0⟩ := p
         have hd' : d' = d := by rw [hj] at hm; exact slotMov?_single hm
@@ -2149,7 +2245,7 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
         · obtain ⟨fw, hmf, hpu, -⟩ := hfact u0 hu
           have hFD := (hall _ hmf).2.2.2.2
           have hcu : ((slotArr u0).isNone && gpNameB u0) = true := by
-            simp [slotArr_physGP hq hpu, ← PhysImgFold.isPhysGP_eq_gpNameB, hpu]
+            simp [slotArr_physGP hqw hpu, ← PhysImgFold.isPhysGP_eq_gpNameB, hpu]
           unfold movScan at hf
           rw [ite_eq_left hcu] at hf
           have := hFD q hf hq'
@@ -2164,7 +2260,8 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
               exact slotMov?_resrc hm (cellParts?_physGP hpv)
             rw [reloadOf_succ_mov hW' hm']
             unfold movScan
-            rw [ite_eq_left (by simp [slotArr_physGP hq hpv, ← PhysImgFold.isPhysGP_eq_gpNameB, hpv])]
+            rw [ite_eq_left
+              (by simp [slotArr_physGP hqw hpv, ← PhysImgFold.isPhysGP_eq_gpNameB, hpv])]
             exact this
           | _ => exact this.elim
     -- the facts behind the step
@@ -2223,7 +2320,10 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
                 rw [hs0] at hmf
                 exact hmonoI _ hmf himm
             · cases hm : slotMov? i.li_i with
-              | none => rw [reloadOf_succ_noMov hW hj hm] at hF; cases hF
+              | none =>
+                rw [reloadOf_succ_noMov hW hj hm (faLoadInto?_of_none
+                  (by rw [hj]; exact faLoad?_of_ne_lea (ne_lea_of_moveShape hms rfl)))] at hF
+                cases hF
               | some p =>
                 obtain ⟨d'', u0⟩ := p
                 have hd'' : d'' = d := by rw [hj] at hm; exact slotMov?_single hm
@@ -2239,7 +2339,7 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
                   · obtain ⟨_, _, hp, _⟩ := hfact u0 hu
                     exact hp
                 unfold movScan at hF
-                rw [ite_eq_left (by simp [slotArr_physGP hq hpu, ← PhysImgFold.isPhysGP_eq_gpNameB,
+                rw [ite_eq_left (by simp [slotArr_physGP hqw hpu, ← PhysImgFold.isPhysGP_eq_gpNameB,
                   hpu])] at hF
                 have hdomu : ∃ v', src = .reg v' ∧ reloadOf slotArr W' N v' = some q := by
                   by_cases hu : rw (.reg u0) = .reg u0
@@ -2376,7 +2476,7 @@ theorem propInv_step {P : Lcmd} {facts : List MoveFact}
     have hpd : isPhysGP d = false := by
       cases h : isPhysGP d
       · rfl
-      · exact absurd (slotArr_physGP hq h) hsd
+      · exact absurd (slotArr_physGP hqw h) hsd
     have hfa : (propStep facts i).2 = facts := by
       have e : (⟨i.li_ii, .Lopn [.reg d] o (List.map rw [.reg R])⟩ : Linstr) = i := by
         simp only [List.map_cons, List.map_nil, hR]; rw [← hj]
@@ -2419,7 +2519,7 @@ theorem propagateAux_length : ∀ (facts : List MoveFact) (b : Lcmd),
     another register, and a move stays a move into the same name unless an instruction of the
     segment in front of it is no move. -/
 theorem prop_main {A b C : Lcmd}
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true)
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     (h : physImgB slotArr (A ++ b ++ C) = true) :
     ∀ (rest P Q : Lcmd) (facts : List MoveFact), b = P ++ rest → Q.length = P.length →
       propagateAux [] b = Q ++ propagateAux facts rest → (∀ j ∈ rest, instrModeled j = true) →
@@ -2481,9 +2581,10 @@ theorem prop_main {A b C : Lcmd}
         exact ⟨h1, h2.imp id fun ⟨j, hjP, hjm⟩ => ⟨j, by simpa using hjP, hjm⟩⟩
 
 /-- **The move propagation keeps the image class inside a context**, on a modeled segment, when
-    every array slot is a frame slot `qsave.R`. -/
+    every array slot is a save slot `qsave.R` or a frame-array slot. -/
 theorem physImgB_propagateAux_ctx
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {A b C : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {A b C : Lcmd}
     (h : physImgB slotArr (A ++ b ++ C) = true) (hmod : bodyAllModeled b = true) :
     physImgB slotArr (A ++ propagateAux [] b ++ C) = true := by
   have hm := prop_main (A := A) (C := C) hq h b [] [] [] rfl rfl rfl
@@ -2547,17 +2648,19 @@ theorem physImgB_propagateAux_ctx
     simpa [show A.length + b.length + (k - (A.length + b.length)) = k by omega] using this
 
 /-- **`copyPropagateBody` keeps the image class inside a context**, on a modeled segment, when
-    every array slot is a frame slot `qsave.R`. -/
+    every array slot is a save slot `qsave.R` or a frame-array slot. -/
 theorem physImgB_copyPropagateBody_ctx
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {A b C : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {A b C : Lcmd}
     (h : physImgB slotArr (A ++ b ++ C) = true) (hmod : bodyAllModeled b = true) :
     physImgB slotArr (A ++ copyPropagateBody b ++ C) = true :=
   physImgB_deadElimBody_ctx hq (physImgB_propagateAux_ctx hq h hmod)
 
 /-- **`copyPropagateBody` keeps the image class** on a modeled body, when every array slot is a
-    frame slot `qsave.R`. -/
+    save slot `qsave.R` or a frame-array slot. -/
 theorem physImgB_copyPropagateBody
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {b : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {b : Lcmd}
     (h : physImgB slotArr b = true) (hmod : bodyAllModeled b = true) :
     physImgB slotArr (copyPropagateBody b) = true := by
   simpa using physImgB_copyPropagateBody_ctx (A := []) (C := []) hq (by simpa using h) hmod
@@ -2583,9 +2686,10 @@ def optSideB (slotArr : String → Option (String × Nat)) (seg : Lcmd) : Bool :
         (copyPropagateBody (scheduleBody (reloadElimBody (elimReloads seg)))))
 
 /-- **`optRunBody` keeps the image class inside a context**, under `optSideB` and when every
-    array slot is a frame slot `qsave.R`. -/
+    array slot is a save slot `qsave.R` or a frame-array slot. -/
 theorem physImgB_optRunBody_ctx
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {A b C : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {A b C : Lcmd}
     (h : physImgB slotArr (A ++ b ++ C) = true) (hside : optSideB slotArr b = true) :
     physImgB slotArr (A ++ optRunBody b ++ C) = true := by
   unfold optRunBody
@@ -2595,7 +2699,7 @@ theorem physImgB_optRunBody_ctx
     obtain ⟨⟨he, hr⟩, hl⟩ := hside
     have h1 := physImgB_elimReloads_ctx h he
     have h2 := physImgB_reloadElimBody_ctx h1 hr
-    have h3 := physImgB_scheduleBody_ctx hq h2
+    have h3 := physImgB_scheduleBody_ctx h2
     have hm3 : bodyAllModeled (scheduleBody (reloadElimBody (elimReloads b))) = true := by
       refine List.all_eq_true.mpr fun j hj => ?_
       have hj' := (scheduleBody_perm _).subset hj
@@ -2619,11 +2723,12 @@ theorem physImgB_segments_ctx (g : Lcmd → Lcmd) (P : Lcmd → Prop)
       (by simpa using h1)
     simpa using this
 
-/-- **The basic-block optimiser keeps the image class.** When every array slot is a frame slot
-    `qsave.R` and every run of the segmentation satisfies `optSideB`, `optimizeBasicBlocks`
-    keeps `physImgB`. -/
+/-- **The basic-block optimiser keeps the image class.** When every array slot is a save slot
+    `qsave.R` or a frame-array slot and every run of the segmentation satisfies `optSideB`,
+    `optimizeBasicBlocks` keeps `physImgB`. -/
 theorem physImgB_optimizeBasicBlocks
-    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true) {body : Lcmd}
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {body : Lcmd}
     (h : physImgB slotArr body = true)
     (hside : (splitStraightRuns body).all (optSideB slotArr) = true) :
     physImgB slotArr (optimizeBasicBlocks body) = true := by

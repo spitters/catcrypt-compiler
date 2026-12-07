@@ -13,14 +13,17 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.LinkedFnFrame
 
 `ImageAddrCall.ResStep` and `ImageAddrCall.SiteStep` state the call step of a callee at a
 result `x` fixed before the call, on the `compileA` path the value of the procedure summary.
-This module states the call step at the answer read from the return state of the callee by a
-result reader `ρ : AState → BitVec 64`: after every run of the callee from the entry state of
-the call, ending in the state `sc`, the image state after the write of the word `ρ sc` to the
-destination is related to an address state at the next position. Results are words.
+This module states the call step at the answer read by a result reader
+`ρ : AState → AState → LprogIsa.CallRes` from the entry state of the call and the return state
+of the callee: after every run of the callee from the entry state `se`, ending in the state
+`sc`, the image state after the write of the call result `ρ se sc` (`LprogIsa.retRes`, a word or
+an array of words) to the destination is related to an address state at the next position.
+`ResStepA` and `SiteStepA` are the steps at a reader `AState → BitVec 64` of a word off the
+return state.
 
-`SiteStepA.toSiteStep` gives the step at a fixed result back: where every run from the
-precondition ends in a state at which `ρ` reads `w`, `SiteStepA` gives `SiteStep` at the word
-`w`.
+`SiteStepR.toSiteStep` gives the step at a fixed result back: where every run from the
+precondition has `ρ se sc = x`, `SiteStepR` gives `SiteStep` at `x`; `SiteStepA.toSiteStep` is
+the same at a word.
 
 For a linked function on scalars and read-only arrays (`ImageAddrCallArrChain.InsLayout`), the
 call step holds at the interface `LinkedFn.frameSig` of the frame contract and the reader of
@@ -30,15 +33,18 @@ hypotheses of the kind `ImageAddrCallMeets.CalleeKind.ins`.
 
 ## Main definitions
 
-* `ResStepA`: the call step of a callee at the result reader `ρ`.
-* `SiteStepA`: the step of a call site with the destination `dst` at the dead names before and
-  after it, at the result reader `ρ`.
+* `ResStepR`, `ResStepA`: the call step of a callee at the result reader `ρ`, at a call result
+  and at a word.
+* `SiteStepR`, `SiteStepA`: the step of a call site with the destination `dst` at the dead
+  names before and after it, at the result reader `ρ`, at a call result and at a word.
 
 ## Main results
 
-* `ResStepA.toResStep`, `SiteStepA.toSiteStep`: the steps at a fixed word result.
-* `haltsO_call_imageSA`: a call site from the relaxed relation, for every run of the callee,
-  with the continuation of the run under an oracle that answers the callee.
+* `SiteStepA.toR`: the step at a word reader is the step at the reader of the word result.
+* `ResStepR.toResStep`, `SiteStepR.toSiteStep`: the steps at a fixed result;
+  `ResStepA.toResStep`, `SiteStepA.toSiteStep` at a fixed word.
+* `haltsO_call_imageSR`, `haltsO_call_imageSA`: a call site from the relaxed relation, for every
+  run of the callee, with the continuation of the run under an oracle that answers the callee.
 * `siteStepAt_frame_ins`, `siteStepA_ins`: the step of a call site of a linked function on
   scalars and read-only arrays at the interface of the frame contract.
 -/
@@ -83,17 +89,39 @@ open CatCrypt.Crypto.Hax (LinkedFn)
     to a byte state, at every return index: the entry state of the call satisfies the
     precondition of `c`, and for every run of the callee, ending in `sc`, there is an address
     state at the next position that corresponds to the byte state after the return and is
-    related, up to the names `exemptC c` and the flags, to `LprogIsa.retWord dst (ρ sc) u`. -/
-def ResStepA (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
+    related, up to the names `exemptC c` and the flags, to `LprogIsa.retRes dst (ρ se sc) u`,
+    where `se` is the entry state of the call. The value of `ρ` is a call result, a word or an
+    array of words. -/
+def ResStepR (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
     (base : String → BitVec 64) (rsp : BitVec 64) (body : Lcmd) (X : CalleeRun)
-    (c : CalleeSig) (ρ : AState → BitVec 64) (dst : String) (u : LstateMF) : Prop :=
+    (c : CalleeSig) (ρ : AState → AState → LprogIsa.CallRes) (dst : String) (u : LstateMF) :
+    Prop :=
   ∀ sa zf sA, ImgRel frame slotArr base body u sa zf → ACorr rsp sA sa →
     (∃ bi ra t, body[sa.reg.lpc]? = some bi ∧ bi.li_i = .Lcall ra t) → ∀ ret,
     c.pre (entryOf ret sA) ∧ ∀ t sc, X (entryOf ret sA) t sc →
       ∃ sa', sa'.reg.lpc = sa.reg.lpc + 1 ∧ ACorr rsp (retOps.foldl aMachine.exec sc) sa'
-        ∧ ImgRelF frame slotArr base body (exemptC c) (LprogIsa.retWord dst (ρ sc) u) sa'
+        ∧ ImgRelF frame slotArr base body (exemptC c)
+            (LprogIsa.retRes dst (ρ (entryOf ret sA) sc) u) sa'
+
+/-- **The call step of a callee at the word reader `ρ`**: `ResStepR` at the word that `ρ`
+    reads off the return state. -/
+def ResStepA (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
+    (base : String → BitVec 64) (rsp : BitVec 64) (body : Lcmd) (X : CalleeRun)
+    (c : CalleeSig) (ρ : AState → BitVec 64) (dst : String) (u : LstateMF) : Prop :=
+  ResStepR frame slotArr base rsp body X c (fun _ sc => .word (ρ sc)) dst u
 
 /-- **The step of a call site with the destination `dst` at the result reader `ρ`**, at the
+    names `E` dead before the call and `E'` dead after it: the callee has the call step at `ρ`
+    from every state that agrees with `u` off `E`, and at every value of `ρ` the names dead
+    after the write of that value (`deadAfter`) and the names `exemptC c` are among `E'`. -/
+def SiteStepR (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
+    (base : String → BitVec 64) (rsp : BitVec 64) (body : Lcmd) (X : CalleeRun)
+    (c : CalleeSig) (ρ : AState → AState → LprogIsa.CallRes) (E E' : List String)
+    (dst : String) (u : LstateMF) : Prop :=
+  (∀ u', AgreeOffF E u u' → ResStepR frame slotArr base rsp body X c ρ dst u')
+    ∧ ∀ se sc, ∀ r ∈ deadAfter dst (ρ se sc) E ++ exemptC c, r ∈ E'
+
+/-- **The step of a call site with the destination `dst` at the word reader `ρ`**, at the
     names `E` dead before the call and `E'` dead after it: the callee has the call step at `ρ`
     from every state that agrees with `u` off `E`, and the names of `E` other than `dst` and
     the names `exemptC c` are among `E'`. -/
@@ -108,7 +136,41 @@ section Steps
 
 variable {frame : String → Option (BitVec 64)} {slotArr : String → Option (String × Nat)}
   {base : String → BitVec 64} {rsp : BitVec 64} {body : Lcmd} {X : CalleeRun} {c : CalleeSig}
-  {ρ : AState → BitVec 64}
+
+/-- **The step of a site at the word reader `ρ` is the step at the reader of the word
+    result.** -/
+theorem SiteStepA.toR {ρ : AState → BitVec 64} {E E' : List String} {dst : String}
+    {u : LstateMF} (h : SiteStepA frame slotArr base rsp body X c ρ E E' dst u) :
+    SiteStepR frame slotArr base rsp body X c (fun _ sc => .word (ρ sc)) E E' dst u :=
+  ⟨h.1, fun _ _ => h.2⟩
+
+/-- **The call step at a fixed result.** If every run of the callee from its precondition,
+    from the entry state `s` to the state `sc`, has `ρ s sc = x`, the call step at `ρ` is the
+    call step at the result `x`. -/
+theorem ResStepR.toResStep {ρ : AState → AState → LprogIsa.CallRes} {dst : String}
+    {u : LstateMF} (h : ResStepR frame slotArr base rsp body X c ρ dst u)
+    {x : LprogIsa.CallRes} (hx : ∀ s t sc, c.pre s → X s t sc → ρ s sc = x) :
+    ResStep frame slotArr base rsp body X c dst x u := by
+  intro sa zf sA hrel hc hcall ret
+  obtain ⟨hpre, hall⟩ := h sa zf sA hrel hc hcall ret
+  refine ⟨hpre, fun t sc hrun => ?_⟩
+  obtain ⟨sa', h1, h2, h3⟩ := hall t sc hrun
+  rw [hx _ t sc hpre hrun] at h3
+  exact ⟨sa', h1, h2, h3⟩
+
+/-- **The step of a call site at a fixed result.** If every run of the callee from its
+    precondition, from the entry state `s` to the state `sc`, has `ρ s sc = x`, and the names
+    dead after the write of `x` and the names `exemptC c` are among `E'`, the step of the site
+    at `ρ` with the destination `dst` is the step of the site from `u` to
+    `LprogIsa.retRes dst x u`. -/
+theorem SiteStepR.toSiteStep {ρ : AState → AState → LprogIsa.CallRes} {E E' : List String}
+    {dst : String} {u : LstateMF} (h : SiteStepR frame slotArr base rsp body X c ρ E E' dst u)
+    {x : LprogIsa.CallRes} (hx : ∀ s t sc, c.pre s → X s t sc → ρ s sc = x)
+    (hd : ∀ r ∈ deadAfter dst x E ++ exemptC c, r ∈ E') :
+    SiteStep frame slotArr base rsp body X c E E' u (LprogIsa.retRes dst x u) :=
+  ⟨dst, x, rfl, fun u' hag => (h.1 u' hag).toResStep hx, hd⟩
+
+variable {ρ : AState → BitVec 64}
 
 /-- **The call step at a fixed word.** If every run of the callee from its precondition ends
     in a state at which `ρ` reads `w`, the call step at `ρ` is the call step at the word
@@ -116,13 +178,8 @@ variable {frame : String → Option (BitVec 64)} {slotArr : String → Option (S
 theorem ResStepA.toResStep {dst : String} {u : LstateMF}
     (h : ResStepA frame slotArr base rsp body X c ρ dst u) {w : BitVec 64}
     (hx : ∀ s t sc, c.pre s → X s t sc → ρ sc = w) :
-    ResStep frame slotArr base rsp body X c dst (.word w) u := by
-  intro sa zf sA hrel hc hcall ret
-  obtain ⟨hpre, hall⟩ := h sa zf sA hrel hc hcall ret
-  refine ⟨hpre, fun t sc hrun => ?_⟩
-  obtain ⟨sa', h1, h2, h3⟩ := hall t sc hrun
-  rw [hx _ t sc hpre hrun] at h3
-  exact ⟨sa', h1, h2, h3⟩
+    ResStep frame slotArr base rsp body X c dst (.word w) u :=
+  ResStepR.toResStep h fun s t sc hs hr => by rw [hx s t sc hs hr]
 
 /-- **The step of a call site at a fixed word.** If every run of the callee from its
     precondition ends in a state at which `ρ` reads `w`, the step of the site at `ρ` with the
@@ -132,6 +189,37 @@ theorem SiteStepA.toSiteStep {E E' : List String} {dst : String} {u : LstateMF}
     (hx : ∀ s t sc, c.pre s → X s t sc → ρ sc = w) :
     SiteStep frame slotArr base rsp body X c E E' u (LprogIsa.retWord dst w u) :=
   ⟨dst, .word w, rfl, fun u' hag => (h.1 u' hag).toResStep hx, h.2⟩
+
+/-- **A call site under an oracle that answers its callee, at the result reader `ρ` of the
+    entry state and the return state.** From an image state `u` related up to the names `E` and
+    the flags to an address state at a call that corresponds to a byte state, with the step of
+    the site at `ρ`, index `pc` of `prog` a call to `tgt`, and an oracle `O` that answers every
+    run of the callee at `tgt`: the entry state of the call satisfies the precondition, and for
+    every run of the callee, ending in `sc`, there is an address state at the next position,
+    corresponding to the byte state after the return and related up to `E'` and the flags to
+    `LprogIsa.retRes dst (ρ (entryOf (pc + 1) sA) sc) u`, such that every run under `O` from
+    `pc + 1` on that byte state extends to a run from `pc`. -/
+theorem haltsO_call_imageSR {ρ' : AState → AState → LprogIsa.CallRes} {E E' : List String}
+    {dst : String} {u : LstateMF} {sa : LstateA} (hI : ImgRelF frame slotArr base body E u sa)
+    (hst : SiteStepR frame slotArr base rsp body X c ρ' E E' dst u)
+    {sA : AState} (hc : ACorr rsp sA sa)
+    (hcall' : ∃ bi ra t, body[sa.reg.lpc]? = some bi ∧ bi.li_i = .Lcall ra t)
+    {prog : List RInstr} {pc tgt : Nat} (hcall : prog[pc]? = some (.call tgt))
+    {O : Nat → AState → AState → Prop} (hO : ∀ s tr s', X s tr s' → O tgt s s') :
+    c.pre (entryOf (pc + 1) sA) ∧ ∀ t sc, X (entryOf (pc + 1) sA) t sc →
+      ∃ sa', sa'.reg.lpc = sa.reg.lpc + 1 ∧ ACorr rsp (retOps.foldl aMachine.exec sc) sa'
+        ∧ ImgRelF frame slotArr base body E'
+            (LprogIsa.retRes dst (ρ' (entryOf (pc + 1) sA) sc) u) sa'
+        ∧ ∀ s'', HaltsO aMachine O prog (pc + 1) (retOps.foldl aMachine.exec sc) s'' →
+            HaltsO aMachine O prog pc sA s'' := by
+  obtain ⟨u', zf, hag, hrel⟩ := hI
+  obtain ⟨hpre, hall⟩ := hst.1 u' hag sa zf sA hrel hc hcall' (pc + 1)
+  refine ⟨hpre, fun t sc hrun => ?_⟩
+  obtain ⟨sa', hpc, hA, w, zf', hag2, hrel2⟩ := hall t sc hrun
+  exact ⟨sa', hpc, hA,
+    ⟨w, zf', ((hag.retRes dst (ρ' (entryOf (pc + 1) sA) sc)).trans hag2).mono
+      (hst.2 _ sc), hrel2⟩,
+    fun s'' hr => .call hcall (hO _ t _ hrun) hr⟩
 
 /-- **A call site under an oracle that answers its callee, at the result reader `ρ`.** From an
     image state `u` related up to the names `E` and the flags to an address state at a call
@@ -153,13 +241,8 @@ theorem haltsO_call_imageSA {E E' : List String} {dst : String} {u : LstateMF}
       ∃ sa', sa'.reg.lpc = sa.reg.lpc + 1 ∧ ACorr rsp (retOps.foldl aMachine.exec sc) sa'
         ∧ ImgRelF frame slotArr base body E' (LprogIsa.retWord dst (ρ sc) u) sa'
         ∧ ∀ s'', HaltsO aMachine O prog (pc + 1) (retOps.foldl aMachine.exec sc) s'' →
-            HaltsO aMachine O prog pc sA s'' := by
-  obtain ⟨u', zf, hag, hrel⟩ := hI
-  obtain ⟨hpre, hall⟩ := hst.1 u' hag sa zf sA hrel hc hcall' (pc + 1)
-  refine ⟨hpre, fun t sc hrun => ?_⟩
-  obtain ⟨sa', hpc, hA, w, zf', hag2, hrel2⟩ := hall t sc hrun
-  exact ⟨sa', hpc, hA, ⟨w, zf', ((hag.retWord dst (ρ sc)).trans hag2).mono hst.2, hrel2⟩,
-    fun s'' hr => .call hcall (hO _ t _ hrun) hr⟩
+            HaltsO aMachine O prog pc sA s'' :=
+  haltsO_call_imageSR hI hst.toR hc hcall' hcall hO
 
 end Steps
 
