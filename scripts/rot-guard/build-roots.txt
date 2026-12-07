@@ -1070,6 +1070,7 @@ CatCrypt.Quantum.QPLToQSSASound
 CatCrypt.Quantum.QPLTotal
 CatCrypt.Quantum.QPLWPReset
 CatCrypt.Quantum.QPredAuto
+CatCrypt.Quantum.QPredGram
 CatCrypt.Quantum.QPredSatMathlib
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
