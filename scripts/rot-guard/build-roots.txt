@@ -1055,6 +1055,7 @@ CatCrypt.Quantum.CSSCodeKL
 CatCrypt.Quantum.DeferredCircuit
 CatCrypt.Quantum.DynCircuitCheckWP
 CatCrypt.Quantum.DynCircuitLoopOpt
+CatCrypt.Quantum.DynCircuitRelLoop
 CatCrypt.Quantum.DynCircuitRelRight
 CatCrypt.Quantum.DynCircuitReset
 CatCrypt.Quantum.KochenSpecker
