@@ -33,12 +33,20 @@ theorem: the validator of the allocated body checks the result.
 * `freshBase`, `bodyName` — fresh body register names `r<m>` above every name of the code.
 * `carrySplit` — a carry-out binding `ADCXHI:64 x, …` read only far from it binds a fresh name,
   which a move then copies to `x`.
-* `localNames` — each definition of a block-local body register gets a fresh name;
+* `fixedNames`, `fixedOf`, `instrBases` — the names `localNames` keeps, among them every
+  array base of the code.
+* `localNames` — each definition of a block-local body register gets a fresh name, except a
+  destination equal to the first source (`tiedDst?`), which keeps the name that source reads;
   positions are kept.
-* `rematReach` — a copy of the immediate move reaching an indexed access, in its block, into
-  a fresh name before the access, and a liveness instruction for the old index.
-* `allocPrep`, `allocPrepPos` — the three passes in the order `carrySplit`, `localNames`,
-  `rematReach`, and the position in the code of each output instruction.
+* `OpFix`, `InstrFix`, `TiedRen`, `LocalRen` — the renaming of one instruction by
+  `localNames`: kept names, tied destinations and array bases.
+* `rematReach` — a copy of the immediate move reaching an indexed access that does not write
+  its index, in its block, into a fresh name before the access, and a liveness instruction
+  for the old index.
+* `ReachSegW` — the segment of `rematReach` with an index the access does not write.
+* `allocPrep`, `allocPrepPos`, `prepMap` — the three passes in the order `carrySplit`,
+  `localNames`, `rematReach`, and the position in the code of each output instruction.
+* `segInv` — the first preimage of a position under a position map.
 
 ## Main results
 
@@ -55,7 +63,18 @@ theorem: the validator of the allocated body checks the result.
   `forall_rematReach`, `forall_allocPrep` — instruction-wise properties carry over to the
   output when they hold of the inserted and rewritten shapes.
 * `getElem?_carrySplit`, `getElem?_localNames`, `getElem?_rematReach`,
-  `length_allocPrepPos`, `lt_of_mem_allocPrepPos`, `pairwise_segPos` — the position maps.
+  `length_allocPrepPos`, `lt_of_mem_allocPrepPos`, `pairwise_segPos`, `segPos_cons`,
+  `mem_segPos`, `getElem?_allocPrepPos` — the position maps.
+* `forall₂_localNames_fix` — every name of `fixedNames` is mapped to itself at every
+  instruction of `localNames`, and tied destinations stay tied.
+* `forall₂_localNames'`, `getElem?_localNames'`, `forall_localNames'` — `localNames` renames
+  each instruction by `LocalRen`; `localRen_instrBases`, `localRen_arrIdx_head` and
+  `localRen_tied` — a `LocalRen` keeps the array bases, a store destination equal to its
+  base, and a destination equal to its first source.
+* `reachImm?_eq_some_regWrites`, `forall₂_rematReachSegsW`, `mem_rematReach'`,
+  `forall_rematReach'` — an access `rematReach` rewrites does not write its index.
+* `forall_allocPrep'` — the preservation of `forall_allocPrep` with `LocalRen` and the
+  liveness instruction related to its access.
 -/
 
 @[expose] public section
@@ -297,7 +316,58 @@ theorem getElem?_segPos {segs : List (List α)} {k j : Nat} {a : α}
     obtain ⟨-, s, hs, hs'⟩ := mem_segTagFrom hm
     exact ⟨s, by simpa using hs, hs'⟩
 
+/-- The tags of `segTagFrom` from `j + 1` are those from `j` moved by one. -/
+theorem map_snd_segTagFrom_succ (j : Nat) (ss : List (List α)) :
+    (segTagFrom (j + 1) ss).map Prod.snd = ((segTagFrom j ss).map Prod.snd).map (· + 1) := by
+  induction ss generalizing j with
+  | nil => simp [segTagFrom]
+  | cons s ss ih => simp [segTagFrom, ih, Function.comp_def]
+
+/-- The position map of segments with a first segment. -/
+theorem segPos_cons (s : List α) (ss : List (List α)) :
+    segPos (s :: ss) = s.map (fun _ => 0) ++ (segPos ss).map (· + 1) := by
+  simp only [segPos, segTagFrom, List.map_append, List.map_map]
+  rw [map_snd_segTagFrom_succ 0]
+  simp [Function.comp_def]
+
+/-- The position map is `0` on the first segment. -/
+theorem segPos_cons_getD_lt {s : List α} {ss : List (List α)} {n x : Nat}
+    (h : x < s.length) : (segPos (s :: ss)).getD x n = 0 := by
+  rw [segPos_cons, List.getD_eq_getElem?_getD,
+    List.getElem?_append_left (by simpa using h)]
+  simp [h]
+
+/-- The position map after the first segment is the position map of the rest moved by
+    one. -/
+theorem segPos_cons_getD_add (s : List α) (ss : List (List α)) (n x : Nat) :
+    (segPos (s :: ss)).getD (s.length + x) (n + 1) = (segPos ss).getD x n + 1 := by
+  rw [segPos_cons, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp)]
+  simp [List.getD_eq_getElem?_getD]
+
+/-- Each position of a code with non-empty segments is a value of the position map. -/
+theorem mem_segPos {segs : List (List α)} (hne : ∀ s ∈ segs, s ≠ []) {j : Nat}
+    (hj : j < segs.length) : j ∈ segPos segs := by
+  induction segs generalizing j with
+  | nil => simp at hj
+  | cons s ss ih =>
+    rw [segPos_cons]
+    rcases j with _ | j
+    · obtain ⟨a, as, rfl⟩ := List.exists_cons_of_ne_nil (hne s List.mem_cons_self)
+      simp
+    · have := ih (fun s' hs' => hne s' (List.mem_cons_of_mem _ hs')) (by simpa using hj)
+      simp only [List.mem_append, List.mem_map]
+      exact Or.inr ⟨j, this, rfl⟩
+
 end Segments
+
+/-- The first position `x ≤ n` whose image under `e` is at least `k`, and `n` when there is
+    none. -/
+def segInv (e : Nat → Nat) (n k : Nat) : Nat :=
+  Nat.find (⟨n, Or.inl le_rfl⟩ : ∃ x, n ≤ x ∨ k ≤ e x)
+
+/-- The first preimage is a position of the rewritten code or its end. -/
+theorem segInv_le (e : Nat → Nat) (n k : Nat) : segInv e n k ≤ n :=
+  Nat.find_min' _ (Or.inl le_rfl)
 
 /-! ## Fresh body register names -/
 
@@ -620,36 +690,52 @@ def dstReads : LOperand → List String
   | .arrIdx b x _ => [b, x]
   | _ => []
 
-/-- The names `localNames` never renames: the bases of array operands, the destinations of
-    instructions whose tag is no register step and no load (array names), and the names of
-    instructions that are no `Lopn`. -/
-def fixedNames (code : List LinstrRM) : Std.HashSet String :=
-  code.foldl (fun s i =>
-    match i.1 with
-    | .Lopn ds _ ss =>
-        let s := (ds ++ ss).foldl (fun s o =>
-          match o with
-          | .arr b _ | .arrIdx b _ _ => s.insert b
-          | _ => s) s
+/-- The array base an operand names: the base of an array element or of a SIB element. -/
+def opBases : LOperand → List String
+  | .arr b _ | .arrIdx b _ _ => [b]
+  | _ => []
+
+/-- The array bases of the operands of an instruction (loads and stores alike). -/
+def instrBases : LinstrR → List String
+  | .Lopn ds _ ss => (ds ++ ss).flatMap opBases
+  | _ => []
+
+/-- The names of one instruction that `localNames` never renames: the array bases of its
+    operands, the register destinations of an `Lopn` whose tag is no register step and no
+    load (array names), and the names of an instruction that is no `Lopn`. -/
+def fixedOf (i : LinstrRM) : List String :=
+  match i.1 with
+  | .Lopn ds _ _ =>
+      instrBases i.1 ++
         match i.2 with
-        | .reg _ | .load _ _ => s
-        | _ => ds.foldl (fun s o => match o with | .reg d => s.insert d | _ => s) s
-    | .Lcond c _ => (opRegNames c).foldl (·.insert ·) s
-    | .Ligoto t => (opRegNames t).foldl (·.insert ·) s
-    | .LstoreLabel d _ => s.insert d
-    | .Lcall ra _ => ra.toList.foldl (·.insert ·) s
-    | _ => s) {}
+        | .reg _ | .load _ _ => []
+        | _ => ds.filterMap fun | .reg d => some d | _ => none
+  | .Lcond c _ => opRegNames c
+  | .Ligoto t => opRegNames t
+  | .LstoreLabel d _ => [d]
+  | .Lcall ra _ => ra.toList
+  | _ => []
+
+/-- The names `localNames` never renames: the names `fixedOf` gives at some instruction of
+    the code; among them every array base of the code. -/
+def fixedNames (code : List LinstrRM) : Std.HashSet String :=
+  Std.HashSet.ofList (code.flatMap fixedOf)
+
+/-- One instruction of `exposedNames`: the names read before written in the block, and the
+    names written in the block; an instruction that is no `Lopn` clears the second. -/
+def expStep (st : Std.HashSet String × Std.HashSet String) (i : LinstrRM) :
+    Std.HashSet String × Std.HashSet String :=
+  match i.1 with
+  | .Lopn ds _ ss =>
+      let rd := ss.flatMap opRegNames ++ ds.flatMap dstReads
+      let x := rd.foldl (fun x n => if st.2.contains n then x else x.insert n) st.1
+      (x, ds.foldl (fun w o => match o with | .reg d => w.insert d | _ => w) st.2)
+  | _ => (st.1, {})
 
 /-- The names some block of the code reads before it writes them; a block ends at each
     instruction that is no `Lopn`. -/
 def exposedNames (code : List LinstrRM) : Std.HashSet String :=
-  (code.foldl (fun (st : Std.HashSet String × Std.HashSet String) i =>
-    match i.1 with
-    | .Lopn ds _ ss =>
-        let rd := ss.flatMap opRegNames ++ ds.flatMap dstReads
-        let x := rd.foldl (fun x n => if st.2.contains n then x else x.insert n) st.1
-        (x, ds.foldl (fun w o => match o with | .reg d => w.insert d | _ => w) st.2)
-    | _ => (st.1, {})) ({}, {})).1
+  (code.foldl expStep ({}, {})).1
 
 /-- The name `n` under the current renaming `cur`. -/
 def renName (cur : Std.HashMap String String) (n : String) : String := cur.getD n n
@@ -686,14 +772,26 @@ def localDsts (ok : String → Bool) (isImm : Bool) (base imms : Nat)
       let r := localDsts ok isImm base imms cur0 st ds
       (renOp cur0 d :: r.1, r.2)
 
-/-- One instruction of `localNames`: an `Lopn` has its sources renamed and its destinations
-    given by `localDsts`; every other instruction ends the block and clears the renaming. -/
+/-- The register `c` of an operation `Lopn [.reg c] o (.reg c :: ss)` whose single
+    destination is its first source (a flag-only compare `CMP:64 c, [c, s]`, a two-address
+    update); `none` otherwise. -/
+def tiedDst? : LinstrR → Option String
+  | .Lopn [.reg c] _ (.reg c' :: _) => if c = c' then some c else none
+  | _ => none
+
+/-- One instruction of `localNames`: an `Lopn` has its sources renamed by the current
+    renaming; its destination is renamed by the same renaming when it is its first source
+    (`tiedDst?`), and given by `localDsts` otherwise; every other instruction ends the block
+    and clears the renaming. -/
 def localStep (ok : String → Bool) (base imms : Nat) (st : LocalSt) (i : LinstrRM) :
     LinstrRM × LocalSt :=
   match i.1 with
   | .Lopn ds o ss =>
-      let r := localDsts ok (immMovDst? i.1).isSome base imms st.1 st ds
-      ((.Lopn r.1 o (ss.map (renOp st.1)), i.2), r.2)
+      if (tiedDst? i.1).isSome then
+        ((.Lopn (ds.map (renOp st.1)) o (ss.map (renOp st.1)), i.2), st)
+      else
+        let r := localDsts ok (immMovDst? i.1).isSome base imms st.1 st ds
+        ((.Lopn r.1 o (ss.map (renOp st.1)), i.2), r.2)
   | _ => (i, ({}, st.2))
 
 /-- `localStep` along the code. -/
@@ -819,9 +917,13 @@ theorem forall₂_localGo {ok : String → Bool} (hok : ∀ n, ok n → (regIdx?
     unfold localGo localStep
     cases i1 with
     | Lopn ds o ss =>
-      obtain ⟨h1, h2⟩ := localDsts_spec hok (immMovDst? (.Lopn ds o ss)).isSome base imms hs
-        ds st hs
-      exact List.Forall₂.cons ⟨_, _, rfl, h1, forall₂_map_renOp hs ss⟩ (ih _ h2)
+      simp only
+      split
+      · exact List.Forall₂.cons ⟨_, _, rfl, forall₂_map_renOp hs ds, forall₂_map_renOp hs ss⟩
+          (ih _ hs)
+      · obtain ⟨h1, h2⟩ := localDsts_spec hok (immMovDst? (.Lopn ds o ss)).isSome base imms hs
+          ds st hs
+        exact List.Forall₂.cons ⟨_, _, rfl, h1, forall₂_map_renOp hs ss⟩ (ih _ h2)
     | _ => exact List.Forall₂.cons rfl (ih _ curOK_empty)
 
 /-- **`localNames` renames the code position-wise** (`InstrRen` at each position). -/
@@ -853,6 +955,542 @@ theorem forall_localNames {P : LinstrRM → Prop} {code : List LinstrRM}
   obtain ⟨i, hi, hij⟩ := exists_mem_of_forall₂ (forall₂_localNames code) hj
   exact hr i j hij (h i hi)
 
+/-! ### Frozen names, array bases and tied destinations of `localNames` -/
+
+/-- An operand with the names of `F` kept at their places and its other names renamed. -/
+inductive OpFix (F : String → Prop) : LOperand → LOperand → Prop
+  | reg {a b : String} : (F a → b = a) → OpFix F (.reg a) (.reg b)
+  | arr {a b : String} {k : Nat} : (F a → b = a) → OpFix F (.arr a k) (.arr b k)
+  | arrIdx {a b x y : String} {s : Nat} : (F a → b = a) → (F x → y = x) →
+      OpFix F (.arrIdx a x s) (.arrIdx b y s)
+  | imm {c : Nat} : OpFix F (.imm c) (.imm c)
+
+/-- **An instruction with the names of `F` kept**: an `Lopn` keeps its mnemonic and its tag,
+    and its operands are related by `OpFix F`; every other instruction is unchanged. -/
+def InstrFix (F : String → Prop) (i j : LinstrRM) : Prop :=
+  match i.1 with
+  | .Lopn ds o ss => ∃ ds' ss', j = (.Lopn ds' o ss', i.2) ∧
+      List.Forall₂ (OpFix F) ds ds' ∧ List.Forall₂ (OpFix F) ss ss'
+  | _ => j = i
+
+/-- **A tied destination stays tied**: an operation `Lopn [.reg c] o (.reg c :: ss)` becomes
+    an operation `Lopn [.reg c'] o (.reg c' :: ss')` with the same tag. -/
+def TiedRen (i j : LinstrRM) : Prop :=
+  ∀ c o ss, i.1 = .Lopn [.reg c] o (.reg c :: ss) →
+    ∃ c' ss', j = (.Lopn [.reg c'] o (.reg c' :: ss'), i.2)
+
+/-- **The renaming `localNames` applies to one instruction**: an `InstrRen` that keeps a tied
+    destination tied (`TiedRen`) and keeps every array base of the instruction at its
+    place. -/
+def LocalRen (i j : LinstrRM) : Prop :=
+  InstrRen i j ∧ TiedRen i j ∧ InstrFix (· ∈ instrBases i.1) i j
+
+/-- The renaming maps each name of `F` to itself. -/
+def Frozen (F : String → Prop) (cur : Std.HashMap String String) : Prop :=
+  ∀ n, F n → renName cur n = n
+
+/-- The empty renaming is `Frozen`. -/
+theorem frozen_empty (F : String → Prop) : Frozen F {} := by
+  intro n _
+  simp [renName]
+
+/-- Renaming a name outside `F` keeps `Frozen F`. -/
+theorem frozen_insert {F : String → Prop} {cur : Std.HashMap String String} (h : Frozen F cur)
+    {x : String} (hx : ¬ F x) (y : String) : Frozen F (cur.insert x y) := by
+  intro n hn
+  unfold renName
+  rw [Std.HashMap.getD_insert]
+  split
+  · rename_i he
+    have : x = n := by simpa using he
+    subst this
+    exact absurd hn hx
+  · exact h n hn
+
+/-- `OpFix` is monotone in the set of kept names. -/
+theorem OpFix.mono {F G : String → Prop} (hGF : ∀ n, G n → F n) {a b : LOperand}
+    (h : OpFix F a b) : OpFix G a b := by
+  cases h with
+  | reg h1 => exact OpFix.reg fun hn => h1 (hGF _ hn)
+  | arr h1 => exact OpFix.arr fun hn => h1 (hGF _ hn)
+  | arrIdx h1 h2 => exact OpFix.arrIdx (fun hn => h1 (hGF _ hn)) (fun hn => h2 (hGF _ hn))
+  | imm => exact OpFix.imm
+
+/-- `InstrFix` is monotone in the set of kept names. -/
+theorem instrFix_mono {F G : String → Prop} (hGF : ∀ n, G n → F n) {i j : LinstrRM}
+    (h : InstrFix F i j) : InstrFix G i j := by
+  obtain ⟨i1, t⟩ := i
+  cases i1 with
+  | Lopn ds o ss =>
+    obtain ⟨ds', ss', rfl, h1, h2⟩ := h
+    exact ⟨ds', ss', rfl, h1.imp fun _ _ => OpFix.mono hGF, h2.imp fun _ _ => OpFix.mono hGF⟩
+  | _ => exact h
+
+/-- `renOp` under a `Frozen F` renaming is an `OpFix F`. -/
+theorem opFix_renOp {F : String → Prop} {cur : Std.HashMap String String} (h : Frozen F cur)
+    (d : LOperand) : OpFix F d (renOp cur d) := by
+  cases d with
+  | reg r => exact OpFix.reg (h r)
+  | arr b k => exact OpFix.arr (h b)
+  | imm c => exact OpFix.imm
+  | arrIdx b x s => exact OpFix.arrIdx (h b) (h x)
+
+/-- The operands renamed by a `Frozen F` renaming are related by `OpFix F`. -/
+theorem forall₂_map_renOp_fix {F : String → Prop} {cur : Std.HashMap String String}
+    (h : Frozen F cur) (ss : List LOperand) : List.Forall₂ (OpFix F) ss (ss.map (renOp cur)) := by
+  induction ss with
+  | nil => exact List.Forall₂.nil
+  | cons s ss ih => exact List.Forall₂.cons (opFix_renOp h s) ih
+
+/-- `localDsts` keeps the names of `F` when it renames no name of `F`, and keeps the renaming
+    `Frozen F`. -/
+theorem localDsts_fix {F : String → Prop} {ok : String → Bool} (hok : ∀ n, ok n = true → ¬ F n)
+    (isImm : Bool) (base imms : Nat) {cur0 : Std.HashMap String String} (h0 : Frozen F cur0)
+    (ds : List LOperand) (st : LocalSt) (hs : Frozen F st.1) :
+    List.Forall₂ (OpFix F) ds (localDsts ok isImm base imms cur0 st ds).1 ∧
+      Frozen F (localDsts ok isImm base imms cur0 st ds).2.1 := by
+  induction ds generalizing st with
+  | nil => exact ⟨List.Forall₂.nil, hs⟩
+  | cons d ds ih =>
+    cases d with
+    | reg x =>
+      unfold localDsts
+      split
+      · rename_i hx
+        let st' : LocalSt :=
+          (st.1.insert x (bodyName (if isImm then base + st.2.1 else base + imms + st.2.2)),
+            if isImm then (st.2.1 + 1, st.2.2) else (st.2.1, st.2.2 + 1))
+        obtain ⟨h1, h2⟩ := ih st' (frozen_insert hs (hok x hx) _)
+        exact ⟨List.Forall₂.cons (OpFix.reg fun hF => absurd hF (hok x hx)) h1, h2⟩
+      · obtain ⟨h1, h2⟩ := ih st hs
+        exact ⟨List.Forall₂.cons (OpFix.reg fun _ => rfl) h1, h2⟩
+    | arr b k =>
+      obtain ⟨h1, h2⟩ := ih st hs
+      exact ⟨List.Forall₂.cons (opFix_renOp h0 _) h1, h2⟩
+    | imm c =>
+      obtain ⟨h1, h2⟩ := ih st hs
+      exact ⟨List.Forall₂.cons (opFix_renOp h0 _) h1, h2⟩
+    | arrIdx b x s =>
+      obtain ⟨h1, h2⟩ := ih st hs
+      exact ⟨List.Forall₂.cons (opFix_renOp h0 _) h1, h2⟩
+
+/-- `localGo` keeps the names of `F` when it renames no name of `F`, and keeps tied
+    destinations tied. -/
+theorem forall₂_localGo_fix {F : String → Prop} {ok : String → Bool}
+    (hok : ∀ n, ok n = true → ¬ F n) (base imms : Nat) (l : List LinstrRM) (st : LocalSt)
+    (hs : Frozen F st.1) :
+    List.Forall₂ (fun i j => InstrFix F i j ∧ TiedRen i j) l (localGo ok base imms st l) := by
+  induction l generalizing st with
+  | nil => exact List.Forall₂.nil
+  | cons i is ih =>
+    obtain ⟨i1, t⟩ := i
+    unfold localGo localStep
+    cases i1 with
+    | Lopn ds o ss =>
+      simp only
+      split
+      · refine List.Forall₂.cons ⟨⟨_, _, rfl, forall₂_map_renOp_fix hs ds,
+          forall₂_map_renOp_fix hs ss⟩, ?_⟩ (ih _ hs)
+        intro c o' ss' he
+        simp only [LinstrR.Lopn.injEq] at he
+        obtain ⟨rfl, rfl, rfl⟩ := he
+        exact ⟨_, _, rfl⟩
+      · rename_i htd
+        obtain ⟨h1, h2⟩ := localDsts_fix hok (immMovDst? (.Lopn ds o ss)).isSome base imms hs
+          ds st hs
+        refine List.Forall₂.cons ⟨⟨_, _, rfl, h1, forall₂_map_renOp_fix hs ss⟩, ?_⟩ (ih _ h2)
+        intro c o' ss' he
+        simp only [LinstrR.Lopn.injEq] at he
+        obtain ⟨rfl, rfl, rfl⟩ := he
+        simp [tiedDst?] at htd
+    | _ => exact List.Forall₂.cons ⟨rfl, fun c o ss he => by simp at he⟩ (ih _ (frozen_empty F))
+
+/-- A name of `fixedOf` at an instruction of the code is a name of `fixedNames`. -/
+theorem mem_fixedNames {code : List LinstrRM} {i : LinstrRM} (hi : i ∈ code) {n : String}
+    (hn : n ∈ fixedOf i) : n ∈ fixedNames code := by
+  simp only [fixedNames, Std.HashSet.mem_ofList, List.contains_iff_mem]
+  exact List.mem_flatMap.mpr ⟨i, hi, hn⟩
+
+/-- Every array base of an instruction is a name of `fixedOf`. -/
+theorem mem_fixedOf_of_instrBases {i : LinstrRM} {n : String} (hn : n ∈ instrBases i.1) :
+    n ∈ fixedOf i := by
+  obtain ⟨i1, t⟩ := i
+  cases i1 <;> simp only [instrBases, List.not_mem_nil] at hn
+  simp only [fixedOf, instrBases, List.mem_append]
+  exact Or.inl hn
+
+/-- **The frozen names of `localNames`**: every name of `fixedNames code` is mapped to itself
+    at every instruction of `localNames code`, and tied destinations stay tied. -/
+theorem forall₂_localNames_fix (code : List LinstrRM) :
+    List.Forall₂ (fun i j => InstrFix (· ∈ fixedNames code) i j ∧ TiedRen i j) code
+      (localNames code) :=
+  forall₂_localGo_fix (fun n h hF => by simp_all [localOk]) _ _ _ _ (frozen_empty _)
+
+/-- Two position-wise relations of the same lists, with the left element in the list, give a
+    third one. -/
+theorem forall₂_of_forall₂_mem {β γ : Type} {R S T : β → γ → Prop} {l : List β}
+    {l' : List γ} (h1 : List.Forall₂ R l l') (h2 : List.Forall₂ S l l')
+    (h : ∀ a ∈ l, ∀ b, R a b → S a b → T a b) : List.Forall₂ T l l' := by
+  induction l generalizing l' with
+  | nil => cases h1; exact List.Forall₂.nil
+  | cons a l ih =>
+    cases h1 with
+    | cons hr h1' =>
+      cases h2 with
+      | cons hs h2' =>
+        exact List.Forall₂.cons (h a (by simp) _ hr hs)
+          (ih h1' h2' fun a' ha' b => h a' (by simp [ha']) b)
+
+/-- **`localNames` renames the code position-wise by `LocalRen`.** -/
+theorem forall₂_localNames' (code : List LinstrRM) :
+    List.Forall₂ LocalRen code (localNames code) :=
+  forall₂_of_forall₂_mem (forall₂_localNames code) (forall₂_localNames_fix code)
+    fun _ hi _ h1 h2 => ⟨h1, h2.2,
+      instrFix_mono (fun _ hn => mem_fixedNames hi (mem_fixedOf_of_instrBases hn)) h2.1⟩
+
+/-- The instruction of `localNames` at position `k` is a `LocalRen` of the instruction of the
+    code at `k`. -/
+theorem getElem?_localNames' {code : List LinstrRM} {k : Nat} {j : LinstrRM}
+    (h : (localNames code)[k]? = some j) : ∃ i, code[k]? = some i ∧ LocalRen i j :=
+  getElem?_of_forall₂ (forall₂_localNames' code) h
+
+/-- **`localNames` preserves an instruction-wise property stable under `LocalRen`.** -/
+theorem forall_localNames' {P : LinstrRM → Prop} {code : List LinstrRM}
+    (h : ∀ i ∈ code, P i) (hr : ∀ i j, LocalRen i j → P i → P j) :
+    ∀ j ∈ localNames code, P j := by
+  intro j hj
+  obtain ⟨i, hi, hij⟩ := exists_mem_of_forall₂ (forall₂_localNames' code) hj
+  exact hr i j hij (h i hi)
+
+/-- Operand lists related by `OpFix G` have the same array bases when `G` holds of every array
+    base of the left list. -/
+theorem forall₂_opFix_bases {G : String → Prop} {l l' : List LOperand}
+    (h : List.Forall₂ (OpFix G) l l') (hG : ∀ n ∈ l.flatMap opBases, G n) :
+    l'.flatMap opBases = l.flatMap opBases := by
+  induction h with
+  | nil => rfl
+  | cons ho _ ih =>
+    simp only [List.flatMap_cons, List.mem_append] at hG ⊢
+    rw [ih fun n hn => hG n (Or.inr hn)]
+    congr 1
+    cases ho with
+    | reg _ => rfl
+    | arr h1 => simp only [opBases] at hG ⊢; rw [h1 (hG _ (Or.inl (by simp)))]
+    | arrIdx h1 _ => simp only [opBases] at hG ⊢; rw [h1 (hG _ (Or.inl (by simp)))]
+    | imm => rfl
+
+/-- **A `LocalRen` keeps the array bases of the instruction.** -/
+theorem localRen_instrBases {i j : LinstrRM} (h : LocalRen i j) :
+    instrBases j.1 = instrBases i.1 := by
+  obtain ⟨i1, t⟩ := i
+  obtain ⟨-, -, hf⟩ := h
+  cases i1 with
+  | Lopn ds o ss =>
+    obtain ⟨ds', ss', rfl, h1, h2⟩ := hf
+    simp only [instrBases, List.flatMap_append] at *
+    rw [forall₂_opFix_bases h1 fun n hn => List.mem_append_left _ hn,
+      forall₂_opFix_bases h2 fun n hn => List.mem_append_right _ hn]
+  | _ => rw [hf]
+
+/-- **A `LocalRen` keeps the base of a leading SIB source, and a destination equal to that
+    base** (the form of a store that writes its own base). -/
+theorem localRen_arrIdx_head {i j : LinstrRM} (h : LocalRen i j) {ds : List LOperand}
+    {o b x : String} {s : Nat} {rest : List LOperand}
+    (hi : i.1 = .Lopn ds o (.arrIdx b x s :: rest)) :
+    ∃ ds' y rest', j = (.Lopn ds' o (.arrIdx b y s :: rest'), i.2) ∧
+      (ds = [.reg b] → ds' = [.reg b]) := by
+  obtain ⟨-, -, hf⟩ := h
+  have hb : b ∈ instrBases (.Lopn ds o (.arrIdx b x s :: rest)) := by
+    simp [instrBases, opBases]
+  unfold InstrFix at hf
+  rw [hi] at hf
+  obtain ⟨ds', ss', rfl, h1, h2⟩ := hf
+  cases h2 with
+  | cons ho _ =>
+    cases ho with
+    | arrIdx hb' _ =>
+      rw [hb' hb]
+      refine ⟨ds', _, _, rfl, fun hd => ?_⟩
+      subst hd
+      cases h1 with
+      | cons hr hn =>
+        cases hn
+        cases hr with
+        | reg hr => rw [hr hb]
+
+/-- **A `LocalRen` keeps a tied destination tied**, with the further sources renamed by
+    `OpRen` (the form `CMP:64 c, [c, s]` of a flag-only compare). -/
+theorem localRen_tied {i j : LinstrRM} (h : LocalRen i j) {c o : String}
+    {ss : List LOperand} (hi : i.1 = .Lopn [.reg c] o (.reg c :: ss)) :
+    ∃ c' ss', j = (.Lopn [.reg c'] o (.reg c' :: ss'), i.2) ∧ NameRen c c' ∧
+      List.Forall₂ OpRen ss ss' := by
+  obtain ⟨hr, ht, -⟩ := h
+  obtain ⟨c', ss', rfl⟩ := ht c o ss hi
+  unfold InstrRen at hr
+  rw [hi] at hr
+  obtain ⟨ds', ss'', he, -, h2⟩ := hr
+  simp only [Prod.mk.injEq, LinstrR.Lopn.injEq] at he
+  obtain ⟨⟨-, -, rfl⟩, -⟩ := he
+  cases h2 with
+  | cons ho h2' =>
+    cases ho with
+    | reg hn => exact ⟨c', ss', rfl, hn, h2'⟩
+
+/-! ### Support lemmas on the renamings and the instruction forms -/
+
+/-- A `NameRen` of a name that is no body register name is the identity. -/
+theorem nameRen_eq_of_regIdx_none {a b : String} (h : NameRen a b) (ha : regIdx? a = none) :
+    b = a := by
+  rcases h with h | ⟨h1, -⟩
+  · exact h
+  · simp [ha] at h1
+
+/-- An `InstrRen` of an operation renames its operands by `OpRen` and keeps the mnemonic and
+    the tag. -/
+theorem instrRen_lopn {i j : LinstrRM} {ds : List LOperand} {o : String} {ss : List LOperand}
+    (h : InstrRen i j) (hi : i.1 = .Lopn ds o ss) :
+    ∃ ds' ss', j = (.Lopn ds' o ss', i.2) ∧ List.Forall₂ OpRen ds ds' ∧
+      List.Forall₂ OpRen ss ss' := by
+  unfold InstrRen at h
+  rw [hi] at h
+  exact h
+
+/-- An `InstrRen` of an instruction that is no operation is the identity. -/
+theorem instrRen_nonLopn {i j : LinstrRM} (h : InstrRen i j)
+    (hi : ∀ ds o ss, i.1 ≠ .Lopn ds o ss) : j = i := by
+  unfold InstrRen at h
+  split at h
+  · rename_i ds o ss he
+    exact absurd he (hi ds o ss)
+  · exact h
+
+/-- An `OpRen`-renamed operand list has a SIB element only where the list had one, with the
+    same scale; the base is renamed by `NameRen`. -/
+theorem forall₂_opRen_arrIdx {l l' : List LOperand} (h : List.Forall₂ OpRen l l')
+    {b y : String} {s : Nat} (hm : LOperand.arrIdx b y s ∈ l') :
+    ∃ b0 y0, LOperand.arrIdx b0 y0 s ∈ l ∧ NameRen b0 b := by
+  induction h with
+  | nil => simp at hm
+  | cons ho _ ih =>
+    rcases List.mem_cons.mp hm with he | hm
+    · cases ho <;> simp only [reduceCtorEq, LOperand.arrIdx.injEq] at he
+      rename_i a' b' x' y' s' h1 _
+      obtain ⟨rfl, -, rfl⟩ := he
+      exact ⟨a', x', List.mem_cons_self, h1⟩
+    · obtain ⟨b0, y0, h0, h1⟩ := ih hm
+      exact ⟨b0, y0, List.mem_cons_of_mem _ h0, h1⟩
+
+/-- An `OpRen`-renamed operand list has a compile-time array element only where the list had
+    one. -/
+theorem forall₂_opRen_arr {l l' : List LOperand} (h : List.Forall₂ OpRen l l')
+    (hl : ∀ o ∈ l, ∀ b k, o ≠ .arr b k) : ∀ o ∈ l', ∀ b k, o ≠ .arr b k := by
+  induction h with
+  | nil => simp
+  | cons ho _ ih =>
+    intro o ho' b k he
+    rcases List.mem_cons.mp ho' with rfl | ho'
+    · cases ho <;> simp only [reduceCtorEq, LOperand.arr.injEq] at he
+      rename_i a' b' k' _
+      obtain ⟨-, rfl⟩ := he
+      exact hl _ List.mem_cons_self a' k' rfl
+    · exact ih (fun o' ho'' => hl o' (List.mem_cons_of_mem _ ho'')) o ho' b k he
+
+/-- `renameDst` replaces the register of a single-register operation, and is the identity on
+    every other instruction. -/
+theorem renameDst_cases (y : String) (d : LinstrRM) :
+    (∃ x opn srcs, d.1 = .Lopn [.reg x] opn srcs ∧
+        renameDst y d = (.Lopn [.reg y] opn srcs, d.2)) ∨ renameDst y d = d := by
+  obtain ⟨w, t⟩ := d
+  unfold renameDst
+  split
+  · grind
+  · exact Or.inr rfl
+
+/-- `withIdxReg` replaces the index register of a leading SIB source, and is the identity on
+    every other instruction. -/
+theorem withIdxReg_cases (y : String) (w : LinstrR) :
+    (∃ ds opn b x s rest, w = .Lopn ds opn (.arrIdx b x s :: rest) ∧
+      withIdxReg y w = .Lopn ds opn (.arrIdx b y s :: rest)) ∨ withIdxReg y w = w := by
+  unfold withIdxReg
+  split
+  · exact Or.inl ⟨_, _, _, _, _, _, rfl, rfl⟩
+  · exact Or.inr rfl
+
+/-- An indexed access is a `LOADIDX` or a `STOREIDX`. -/
+theorem idxReg_opn {w : LinstrR} {x : String} (h : idxReg? w = some x) :
+    ∃ ds o ss, w = .Lopn ds o ss ∧ (o = "LOADIDX" ∨ o = "STOREIDX") := by
+  unfold idxReg? at h
+  split at h
+  · split_ifs at h with h1
+    exact ⟨_, _, _, rfl, Or.inl h1⟩
+  · split_ifs at h with h1
+    exact ⟨_, _, _, rfl, Or.inr h1⟩
+  · cases h
+
+/-- An indexed access of `idxReg?` reads its index in its leading array operand. -/
+theorem idxReg?_eq_some {w : LinstrR} {x : String} (h : idxReg? w = some x) :
+    ∃ d opn b s rest, w = .Lopn [.reg d] opn (.arrIdx b x s :: rest) := by
+  unfold idxReg? at h
+  split at h
+  · split_ifs at h; cases h; exact ⟨_, _, _, _, [], rfl⟩
+  · split_ifs at h; cases h; exact ⟨_, _, _, _, _, rfl⟩
+  · cases h
+
+/-- An immediate move has a single register destination and a single immediate source. -/
+theorem immMovDst_form {w : LinstrR} (h : (immMovDst? w).isSome) :
+    ∃ x opn c, w = .Lopn [.reg x] opn [.imm c] := by
+  unfold immMovDst? at h
+  split at h
+  · rename_i x opn c
+    exact ⟨x, opn, c, rfl⟩
+  · simp at h
+
+/-- An immediate move has a width-stripped mnemonic `MOV`. -/
+theorem immMovDst_mn {w : LinstrR} (h : (immMovDst? w).isSome) :
+    ∃ x opn c, w = .Lopn [.reg x] opn [.imm c] ∧ stripWidthTag opn = "MOV" := by
+  unfold immMovDst? at h
+  split at h
+  · rename_i x opn c
+    by_cases hc : stripWidthTag opn = "MOV"
+    · exact ⟨x, opn, c, rfl, hc⟩
+    · simp [hc] at h
+  · simp at h
+
+/-- The renaming of a name is the name, or the value of the name in the renaming. -/
+theorem renName_cases (cur : Std.HashMap String String) (n : String) :
+    (cur[n]? = none ∧ renName cur n = n) ∨ cur[n]? = some (renName cur n) := by
+  unfold renName
+  rw [Std.HashMap.getD_eq_getD_getElem?]
+  cases h : cur[n]? <;> simp
+
+/-- The names of `foldl` of conditional insertions. -/
+theorem mem_foldl_insRd (W : Std.HashSet String) (rd : List String) (X : Std.HashSet String)
+    (n : String) :
+    n ∈ rd.foldl (fun x n => if W.contains n then x else x.insert n) X ↔
+      n ∈ X ∨ (n ∈ rd ∧ n ∉ W) := by
+  induction rd generalizing X with
+  | nil => simp
+  | cons a rd ih =>
+    simp only [List.foldl_cons, List.mem_cons]
+    split <;> rw [ih] <;> grind
+
+/-- The names of `foldl` of the insertions of the register destinations. -/
+theorem mem_foldl_insReg (ds : List LOperand) (W : Std.HashSet String) (n : String) :
+    n ∈ ds.foldl (fun w o => match o with | .reg d => w.insert d | _ => w) W ↔
+      n ∈ W ∨ LOperand.reg n ∈ ds := by
+  induction ds generalizing W with
+  | nil => simp
+  | cons o ds ih =>
+    simp only [List.foldl_cons, List.mem_cons]
+    cases o <;> rw [ih] <;> grind
+
+/-- The first component of `expStep` along a code only grows. -/
+theorem mem_foldl_expStep (l : List LinstrRM) (st : Std.HashSet String × Std.HashSet String)
+    {n : String} (h : n ∈ st.1) : n ∈ (l.foldl expStep st).1 := by
+  induction l generalizing st with
+  | nil => exact h
+  | cons i l ih =>
+    refine ih _ ?_
+    unfold expStep
+    split
+    · exact (mem_foldl_insRd _ _ _ _).mpr (Or.inl h)
+    · exact h
+
+section LocalDsts
+
+variable (ok : String → Bool) (isImm : Bool) (base imms : Nat)
+  (cur0 : Std.HashMap String String)
+
+/-- The renaming after `localDsts` maps a name to its value before, or to a fresh destination
+    of the output when the name is renamed. -/
+theorem localDsts_lookup (ds : List LOperand) (st : LocalSt) (n v : String)
+    (h : (localDsts ok isImm base imms cur0 st ds).2.1[n]? = some v) :
+    st.1[n]? = some v ∨
+      (ok n = true ∧ LOperand.reg v ∈ (localDsts ok isImm base imms cur0 st ds).1) := by
+  induction ds generalizing st with
+  | nil => exact Or.inl h
+  | cons d ds ih =>
+    cases d with
+    | reg x =>
+      unfold localDsts at h ⊢
+      split at h
+      · rename_i hx
+        rcases ih _ h with h1 | ⟨h1, h2⟩
+        · simp only [Std.HashMap.getElem?_insert] at h1
+          split at h1
+          · rename_i he
+            have : x = n := by simpa using he
+            subst this
+            simp only [Option.some.injEq] at h1
+            subst h1
+            simp [hx]
+          · exact Or.inl h1
+        · simp only [hx, ↓reduceIte, List.mem_cons]
+          exact Or.inr ⟨h1, Or.inr h2⟩
+      · rename_i hx
+        simp only [hx, Bool.false_eq_true, ↓reduceIte, List.mem_cons]
+        rcases ih _ h with h1 | ⟨h1, h2⟩
+        · exact Or.inl h1
+        · exact Or.inr ⟨h1, Or.inr h2⟩
+    | arr b k =>
+      rcases ih _ h with h1 | ⟨h1, h2⟩
+      · exact Or.inl h1
+      · exact Or.inr ⟨h1, by simp [localDsts, h2]⟩
+    | imm c =>
+      rcases ih _ h with h1 | ⟨h1, h2⟩
+      · exact Or.inl h1
+      · exact Or.inr ⟨h1, by simp [localDsts, h2]⟩
+    | arrIdx b x s =>
+      rcases ih _ h with h1 | ⟨h1, h2⟩
+      · exact Or.inl h1
+      · exact Or.inr ⟨h1, by simp [localDsts, h2]⟩
+
+/-- The renaming after `localDsts` has the names of the renaming before and the renamed
+    register destinations. -/
+theorem localDsts_contains (ds : List LOperand) (st : LocalSt) (n : String)
+    (h : st.1.contains n = true ∨ (LOperand.reg n ∈ ds ∧ ok n = true)) :
+    (localDsts ok isImm base imms cur0 st ds).2.1.contains n = true := by
+  induction ds generalizing st with
+  | nil => grind only [← List.not_mem_nil, localDsts.eq_def]
+  | cons d ds ih =>
+    cases d with
+    | reg x =>
+      unfold localDsts
+      split
+      · rename_i hx
+        refine ih _ ?_
+        rcases h with h | ⟨h1, h2⟩
+        · exact Or.inl (by simp [h])
+        · simp only [List.mem_cons, LOperand.reg.injEq] at h1
+          rcases h1 with rfl | h1
+          · exact Or.inl (by simp)
+          · exact Or.inr ⟨h1, h2⟩
+      · rename_i hx
+        refine ih _ ?_
+        rcases h with h | ⟨h1, h2⟩
+        · exact Or.inl h
+        · simp only [List.mem_cons, LOperand.reg.injEq] at h1
+          rcases h1 with rfl | h1
+          · simp [h2] at hx
+          · exact Or.inr ⟨h1, h2⟩
+    | arr b k =>
+      refine ih _ ?_
+      rcases h with h | ⟨h1, h2⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨by simpa using h1, h2⟩
+    | imm c =>
+      refine ih _ ?_
+      rcases h with h | ⟨h1, h2⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨by simpa using h1, h2⟩
+    | arrIdx b x s =>
+      refine ih _ ?_
+      rcases h with h | ⟨h1, h2⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨by simpa using h1, h2⟩
+
+end LocalDsts
+
 /-! ## `rematReach`: rematerialization at the reaching definition -/
 
 /-- The liveness instruction reading the register `x`. -/
@@ -870,11 +1508,13 @@ def reachBack (x : String) : List LinstrRM → Option LinstrRM
       | _ => none
 
 /-- The index register `x` of the access `i` with the immediate move that reaches it, when
-    the code writes `x` more than once (table `tbl`) and the last write of `x` before the
-    access in its block (`rpre`, nearest first) is that immediate move. -/
+    the access does not write `x` (the liveness instruction after it then reads the index the
+    access read), the code writes `x` more than once (table `tbl`) and the last write of `x`
+    before the access in its block (`rpre`, nearest first) is that immediate move. -/
 def reachImm? (tbl : Std.HashMap String (Nat × Option LinstrRM)) (rpre : List LinstrRM)
     (i : LinstrRM) : Option (String × LinstrRM) :=
   (idxReg? i.1).bind fun x =>
+    if (regWrites i.1).contains x then none else
     match tbl[x]? with
     | some (1, _) => none
     | _ => ((reachBack x rpre).filter fun d => (immMovDst? d.1).isSome).map fun d => (x, d)
@@ -927,35 +1567,63 @@ theorem mem_of_reachBack {x : String} {rpre : List LinstrRM} {d : LinstrRM}
       · exact List.mem_cons_of_mem _ (ih h)
     · cases h
 
-/-- A site of `reachImm?` is an indexed access with index `x`, reached by an immediate move
-    of the searched instructions. -/
-theorem reachImm?_eq_some {tbl : Std.HashMap String (Nat × Option LinstrRM)}
+/-- **A site of `reachImm?` is an indexed access with index `x` that the access does not
+    write**, reached by an immediate move of the searched instructions. -/
+theorem reachImm?_eq_some_regWrites {tbl : Std.HashMap String (Nat × Option LinstrRM)}
     {rpre : List LinstrRM} {i : LinstrRM} {x : String} {d : LinstrRM}
     (h : reachImm? tbl rpre i = some (x, d)) :
-    idxReg? i.1 = some x ∧ d ∈ rpre ∧ (immMovDst? d.1).isSome := by
+    idxReg? i.1 = some x ∧ x ∉ regWrites i.1 ∧ d ∈ rpre ∧ (immMovDst? d.1).isSome := by
   unfold reachImm? at h
   cases hx : idxReg? i.1 with
   | none => simp [hx] at h
   | some y =>
     simp only [hx, Option.bind_some] at h
-    split at h
-    · cases h
-    · cases hr : reachBack y rpre with
+    split_ifs at h with hw
+    have hw' : y ∉ regWrites i.1 := by simpa using hw
+    revert h
+    split
+    · intro h; cases h
+    · intro h
+      cases hr : reachBack y rpre with
       | none => simp [hr] at h
       | some e =>
         simp only [hr, Option.filter_some] at h
         split_ifs at h with hi
         · simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
-          exact ⟨rfl, mem_of_reachBack hr, hi⟩
+          exact ⟨rfl, hw', mem_of_reachBack hr, hi⟩
         · simp at h
 
-/-- Each segment of `rematReachGo` is a `ReachSeg` of its instruction, when the instructions
+/-- A site of `reachImm?` is an indexed access with index `x`, reached by an immediate move
+    of the searched instructions. -/
+theorem reachImm?_eq_some {tbl : Std.HashMap String (Nat × Option LinstrRM)}
+    {rpre : List LinstrRM} {i : LinstrRM} {x : String} {d : LinstrRM}
+    (h : reachImm? tbl rpre i = some (x, d)) :
+    idxReg? i.1 = some x ∧ d ∈ rpre ∧ (immMovDst? d.1).isSome := by
+  obtain ⟨h1, -, h3, h4⟩ := reachImm?_eq_some_regWrites h
+  exact ⟨h1, h3, h4⟩
+
+/-- The segment of `rematReach` at the instruction `i` (`ReachSeg`), with an index register
+    that the access `i` does not write, so that the liveness instruction after the access
+    reads the index the access read. -/
+def ReachSegW (code : List LinstrRM) (i : LinstrRM) (s : List LinstrRM) : Prop :=
+  s = [i] ∨ ∃ x d m, idxReg? i.1 = some x ∧ x ∉ regWrites i.1 ∧ d ∈ code ∧
+    (immMovDst? d.1).isSome ∧
+    s = [renameDst (bodyName m) d, (withIdxReg (bodyName m) i.1, i.2), idxPin x]
+
+/-- A `ReachSegW` is a `ReachSeg`. -/
+theorem ReachSegW.reachSeg {code : List LinstrRM} {i : LinstrRM} {s : List LinstrRM}
+    (h : ReachSegW code i s) : ReachSeg code i s := by
+  rcases h with h | ⟨x, d, m, h1, -, h3, h4, h5⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨x, d, m, h1, h3, h4, h5⟩
+
+/-- Each segment of `rematReachGo` is a `ReachSegW` of its instruction, when the instructions
     before and the remaining instructions belong to `code`. -/
-theorem forall₂_rematReachGo (code : List LinstrRM)
+theorem forall₂_rematReachGoW (code : List LinstrRM)
     (tbl : Std.HashMap String (Nat × Option LinstrRM)) (base n : Nat) (rpre l : List LinstrRM)
     (hpre : ∀ d ∈ rpre, d ∈ code) (hl : ∀ d ∈ l, d ∈ code) :
-    List.Forall₂ (ReachSeg code) l (rematReachGo tbl base n rpre l) := by
+    List.Forall₂ (ReachSegW code) l (rematReachGo tbl base n rpre l) := by
   induction l generalizing n rpre with
   | nil => exact List.Forall₂.nil
   | cons i rest ih =>
@@ -968,10 +1636,24 @@ theorem forall₂_rematReachGo (code : List LinstrRM)
     unfold rematReachGo
     split
     · rename_i x d hxd
-      obtain ⟨h1, h2, h3⟩ := reachImm?_eq_some hxd
-      exact List.Forall₂.cons (Or.inr ⟨x, d, base + n, h1, hpre d h2, h3, rfl⟩)
+      obtain ⟨h1, h0, h2, h3⟩ := reachImm?_eq_some_regWrites hxd
+      exact List.Forall₂.cons (Or.inr ⟨x, d, base + n, h1, h0, hpre d h2, h3, rfl⟩)
         (ih _ _ hpre' hl')
     · exact List.Forall₂.cons (Or.inl rfl) (ih _ _ hpre' hl')
+
+/-- **Each segment of `rematReach` is a `ReachSegW` of the instruction at its position**: an
+    access that writes its own index register is left unchanged. -/
+theorem forall₂_rematReachSegsW (code : List LinstrRM) :
+    List.Forall₂ (ReachSegW code) code (rematReachSegs code) :=
+  forall₂_rematReachGoW code _ _ _ _ _ (by simp) (fun _ h => h)
+
+/-- Each segment of `rematReachGo` is a `ReachSeg` of its instruction, when the instructions
+    before and the remaining instructions belong to `code`. -/
+theorem forall₂_rematReachGo (code : List LinstrRM)
+    (tbl : Std.HashMap String (Nat × Option LinstrRM)) (base n : Nat) (rpre l : List LinstrRM)
+    (hpre : ∀ d ∈ rpre, d ∈ code) (hl : ∀ d ∈ l, d ∈ code) :
+    List.Forall₂ (ReachSeg code) l (rematReachGo tbl base n rpre l) :=
+  (forall₂_rematReachGoW code tbl base n rpre l hpre hl).imp fun _ _ h => h.reachSeg
 
 /-- **Each segment of `rematReach` is a `ReachSeg` of the instruction at its position.** -/
 theorem forall₂_rematReachSegs (code : List LinstrRM) :
@@ -1051,6 +1733,42 @@ theorem forall_rematReach {P : LinstrRM → Prop} {code : List LinstrRM}
   · exact ha j x m (h j hj) h1
   · exact hp x
 
+/-- An instruction of `rematReach` is an instruction of the code, a copy of an immediate move
+    of the code into a fresh name, an indexed access of the code reading a fresh name, or the
+    liveness instruction of the index of an indexed access of the code that does not write
+    its index. -/
+theorem mem_rematReach' {code : List LinstrRM} {i : LinstrRM} (h : i ∈ rematReach code) :
+    i ∈ code ∨
+      (∃ d ∈ code, ∃ m, (immMovDst? d.1).isSome ∧ i = renameDst (bodyName m) d) ∨
+      (∃ j ∈ code, ∃ x m, idxReg? j.1 = some x ∧ i = (withIdxReg (bodyName m) j.1, j.2)) ∨
+      ∃ j ∈ code, ∃ x, idxReg? j.1 = some x ∧ x ∉ regWrites j.1 ∧ i = idxPin x := by
+  obtain ⟨s, hs, his⟩ := List.mem_flatten.mp h
+  obtain ⟨j, hj, hr⟩ := exists_mem_of_forall₂ (forall₂_rematReachSegsW code) hs
+  rcases hr with rfl | ⟨x, d, m, h1, h0, h2, h3, rfl⟩
+  · exact Or.inl (by rw [List.mem_singleton.mp his]; exact hj)
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at his
+    rcases his with rfl | rfl | rfl
+    · exact Or.inr (Or.inl ⟨d, h2, m, h3, rfl⟩)
+    · exact Or.inr (Or.inr (Or.inl ⟨j, hj, x, m, h1, rfl⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨j, hj, x, h1, h0, rfl⟩))
+
+/-- `rematReach` preserves an instruction-wise property that holds of the copy of an immediate
+    move, of an indexed access with another index register, and of the liveness instruction of
+    the index of an indexed access that has it and does not write it. -/
+theorem forall_rematReach' {P : LinstrRM → Prop} {code : List LinstrRM}
+    (h : ∀ i ∈ code, P i)
+    (hd : ∀ d m, P d → (immMovDst? d.1).isSome → P (renameDst (bodyName m) d))
+    (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
+    (hp : ∀ j x, P j → idxReg? j.1 = some x → x ∉ regWrites j.1 → P (idxPin x)) :
+    ∀ i ∈ rematReach code, P i := by
+  intro i hi
+  rcases mem_rematReach' hi with hi | ⟨d, hd', m, h3, rfl⟩ | ⟨j, hj, x, m, h1, rfl⟩ |
+    ⟨j, hj, x, h1, h0, rfl⟩
+  · exact h i hi
+  · exact hd d m (h d hd') h3
+  · exact ha j x m (h j hj) h1
+  · exact hp j x (h j hj) h1 h0
+
 /-- The code has as many segments as instructions. -/
 @[simp] theorem length_rematReachSegs (code : List LinstrRM) :
     (rematReachSegs code).length = code.length :=
@@ -1121,5 +1839,48 @@ theorem forall_allocPrep {P : LinstrRM → Prop} {code : List LinstrRM}
     (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
     (hp : ∀ x, P (idxPin x)) : ∀ i ∈ allocPrep code, P i :=
   forall_rematReach (forall_localNames (forall_carrySplit 16 h hc) hr) hd ha hp
+
+/-- **`allocPrep` preserves an instruction-wise property** stable under the rewrites of its
+    three passes, with the renaming of `localNames` as a `LocalRen` (tied destinations and
+    array bases kept), and the liveness instruction of an index related to the access it
+    follows, which does not write that index. -/
+theorem forall_allocPrep' {P : LinstrRM → Prop} {code : List LinstrRM}
+    (h : ∀ i ∈ code, P i)
+    (hc : ∀ x ss t m, P (.Lopn [.reg x] "ADCXHI:64" ss, t) →
+      P (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss, t) ∧ P (carryMov x (bodyName m)))
+    (hr : ∀ i j, LocalRen i j → P i → P j)
+    (hd : ∀ d m, P d → (immMovDst? d.1).isSome → P (renameDst (bodyName m) d))
+    (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
+    (hp : ∀ j x, P j → idxReg? j.1 = some x → x ∉ regWrites j.1 → P (idxPin x)) :
+    ∀ i ∈ allocPrep code, P i :=
+  forall_rematReach' (forall_localNames' (forall_carrySplit 16 h hc) hr) hd ha hp
+
+/-- The position map of `allocPrep` as a function: the position in the code of each output
+    position, and the end of the code at the end. -/
+def prepMap (A : List LinstrRM) (x : Nat) : Nat :=
+  (carrySplitPos A).getD ((rematReachPos (localNames (carrySplit A))).getD
+    x (localNames (carrySplit A)).length) A.length
+
+/-- `prepMap` agrees with `allocPrepPos` on the positions of `allocPrep`. -/
+theorem getElem?_allocPrepPos {A : List LinstrRM} {x : Nat} (hx : x < (allocPrep A).length) :
+    (allocPrepPos A)[x]? = some (prepMap A x) := by
+  set L := localNames (carrySplit A)
+  have hx' : x < (rematReachPos L).length := by
+    rw [← length_allocPrepPos] at hx
+    simpa [allocPrepPos] using hx
+  have hj : (rematReachPos L).getD x L.length ∈ rematReachPos L := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx']
+    exact List.getElem_mem hx'
+  have hjl : (rematReachPos L).getD x L.length < (carrySplitPos A).length := by
+    have := lt_of_mem_rematReachPos hj
+    simpa [L, carrySplitPos, carrySplit] using this
+  unfold allocPrepPos prepMap
+  rw [List.getElem?_map, List.getElem?_eq_getElem hx']
+  simp only [Option.map_some, Option.some.injEq]
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjl]
+  have e : (rematReachPos L).getD x L.length = (rematReachPos L)[x] := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx']
+  rw [e] at hjl
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx', List.getElem?_eq_getElem hjl]
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
