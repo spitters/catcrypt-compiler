@@ -700,13 +700,21 @@ def instrBases : LinstrR → List String
   | .Lopn ds _ ss => (ds ++ ss).flatMap opBases
   | _ => []
 
+/-- The array names of the constant-index array writes: the destination of a `ZEROARR` and the
+    base register of a `STOREIMM`. -/
+def constArrNames : LinstrR → List String
+  | .Lopn [.reg b] "ZEROARR" _ => [b]
+  | .Lopn _ "STOREIMM" (.reg b :: _) => [b]
+  | _ => []
+
 /-- The names of one instruction that `localNames` never renames: the array bases of its
-    operands, the register destinations of an `Lopn` whose tag is no register step and no
-    load (array names), and the names of an instruction that is no `Lopn`. -/
+    operands, the array names of its constant-index array writes, the register destinations of
+    an `Lopn` whose tag is no register step and no load (array names), and the names of an
+    instruction that is no `Lopn`. -/
 def fixedOf (i : LinstrRM) : List String :=
   match i.1 with
   | .Lopn ds _ _ =>
-      instrBases i.1 ++
+      instrBases i.1 ++ constArrNames i.1 ++
         match i.2 with
         | .reg _ | .load _ _ => []
         | _ => ds.filterMap fun | .reg d => some d | _ => none
@@ -980,10 +988,10 @@ def TiedRen (i j : LinstrRM) : Prop :=
     ∃ c' ss', j = (.Lopn [.reg c'] o (.reg c' :: ss'), i.2)
 
 /-- **The renaming `localNames` applies to one instruction**: an `InstrRen` that keeps a tied
-    destination tied (`TiedRen`) and keeps every array base of the instruction at its
-    place. -/
+    destination tied (`TiedRen`) and keeps every array base and every array name of a
+    constant-index array write at its place. -/
 def LocalRen (i j : LinstrRM) : Prop :=
-  InstrRen i j ∧ TiedRen i j ∧ InstrFix (· ∈ instrBases i.1) i j
+  InstrRen i j ∧ TiedRen i j ∧ InstrFix (· ∈ instrBases i.1 ++ constArrNames i.1) i j
 
 /-- The renaming maps each name of `F` to itself. -/
 def Frozen (F : String → Prop) (cur : Std.HashMap String String) : Prop :=
@@ -1117,7 +1125,18 @@ theorem mem_fixedOf_of_instrBases {i : LinstrRM} {n : String} (hn : n ∈ instrB
   obtain ⟨i1, t⟩ := i
   cases i1 <;> simp only [instrBases, List.not_mem_nil] at hn
   simp only [fixedOf, instrBases, List.mem_append]
-  exact Or.inl hn
+  exact Or.inl (Or.inl hn)
+
+/-- Every array base and every array name of a constant-index array write of an instruction is
+    a name of `fixedOf`. -/
+theorem mem_fixedOf_of_fixed {i : LinstrRM} {n : String}
+    (hn : n ∈ instrBases i.1 ++ constArrNames i.1) : n ∈ fixedOf i := by
+  obtain ⟨i1, t⟩ := i
+  cases i1 <;> simp only [instrBases, constArrNames, List.not_mem_nil, List.append_nil] at hn
+  simp only [fixedOf, instrBases, List.mem_append] at hn ⊢
+  rcases hn with h | h
+  · exact Or.inl (Or.inl h)
+  · exact Or.inl (Or.inr h)
 
 /-- **The frozen names of `localNames`**: every name of `fixedNames code` is mapped to itself
     at every instruction of `localNames code`, and tied destinations stay tied. -/
@@ -1146,7 +1165,7 @@ theorem forall₂_localNames' (code : List LinstrRM) :
     List.Forall₂ LocalRen code (localNames code) :=
   forall₂_of_forall₂_mem (forall₂_localNames code) (forall₂_localNames_fix code)
     fun _ hi _ h1 h2 => ⟨h1, h2.2,
-      instrFix_mono (fun _ hn => mem_fixedNames hi (mem_fixedOf_of_instrBases hn)) h2.1⟩
+      instrFix_mono (fun _ hn => mem_fixedNames hi (mem_fixedOf_of_fixed hn)) h2.1⟩
 
 /-- The instruction of `localNames` at position `k` is a `LocalRen` of the instruction of the
     code at `k`. -/
@@ -1184,6 +1203,7 @@ theorem localRen_instrBases {i j : LinstrRM} (h : LocalRen i j) :
     instrBases j.1 = instrBases i.1 := by
   obtain ⟨i1, t⟩ := i
   obtain ⟨-, -, hf⟩ := h
+  replace hf := instrFix_mono (G := (· ∈ instrBases i1)) (fun _ hn => List.mem_append_left _ hn) hf
   cases i1 with
   | Lopn ds o ss =>
     obtain ⟨ds', ss', rfl, h1, h2⟩ := hf
@@ -1200,8 +1220,9 @@ theorem localRen_arrIdx_head {i j : LinstrRM} (h : LocalRen i j) {ds : List LOpe
     ∃ ds' y rest', j = (.Lopn ds' o (.arrIdx b y s :: rest'), i.2) ∧
       (ds = [.reg b] → ds' = [.reg b]) := by
   obtain ⟨-, -, hf⟩ := h
-  have hb : b ∈ instrBases (.Lopn ds o (.arrIdx b x s :: rest)) := by
-    simp [instrBases, opBases]
+  have hb : b ∈ instrBases (.Lopn ds o (.arrIdx b x s :: rest)) ++
+      constArrNames (.Lopn ds o (.arrIdx b x s :: rest)) :=
+    List.mem_append_left _ (by simp [instrBases, opBases])
   unfold InstrFix at hf
   rw [hi] at hf
   obtain ⟨ds', ss', rfl, h1, h2⟩ := hf
@@ -1217,6 +1238,32 @@ theorem localRen_arrIdx_head {i j : LinstrRM} (h : LocalRen i j) {ds : List LOpe
         cases hn
         cases hr with
         | reg hr => rw [hr hb]
+
+/-- **A `LocalRen` keeps the array names of the constant-index array writes**: the destination
+    of a `ZEROARR` and the base register of a `STOREIMM`. -/
+theorem localRen_constArr {i j : LinstrRM} (h : LocalRen i j) {ds : List LOperand} {o : String}
+    {ss : List LOperand} (hi : i.1 = .Lopn ds o ss) :
+    ∃ ds' ss', j = (.Lopn ds' o ss', i.2) ∧
+      (o = "ZEROARR" → ∀ b, ds = [.reg b] → ds' = [.reg b]) ∧
+      (o = "STOREIMM" → ∀ b rest, ss = .reg b :: rest → ∃ rest', ss' = .reg b :: rest') := by
+  obtain ⟨-, -, hf⟩ := h
+  unfold InstrFix at hf
+  rw [hi] at hf
+  obtain ⟨ds', ss', rfl, h1, h2⟩ := hf
+  refine ⟨ds', ss', rfl, fun ho b hd => ?_, fun ho b rest hs => ?_⟩
+  · subst ho hd
+    cases h1 with
+    | cons hr hn =>
+      cases hn
+      cases hr with
+      | reg hr => rw [hr (by simp [constArrNames])]
+  · subst ho hs
+    cases h2 with
+    | cons hr hn =>
+      cases hr with
+      | reg hr =>
+        rw [hr (by simp [constArrNames])]
+        exact ⟨_, rfl⟩
 
 /-- **A `LocalRen` keeps a tied destination tied**, with the further sources renamed by
     `OpRen` (the form `CMP:64 c, [c, s]` of a flag-only compare). -/
