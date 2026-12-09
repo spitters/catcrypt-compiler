@@ -144,7 +144,7 @@ inputs, the high halves of the output slots, and the callee-saved registers.
 ## Timing (`make run`)
 
 `compare bench` prints, per kernel and arm, the median and minimum over `SAMPLES` samples of
-TSC cycles per call (`SSProve-lean/bench/measurement_lib/tscbench.h`, CPUID/RDTSC/RDTSCP fences, pinned to
+TSC cycles per call (`bench/measurement_lib/tscbench.h`, CPUID/RDTSC/RDTSCP fences, pinned to
 `CPU`). Each sample runs `INNER` calls, chained: a peer updates its state in place; ours
 alternates two input arrays, each call writing its output into the chaining words (or the
 lanes) of the other, so every call depends on the previous one. The peers' state stays
