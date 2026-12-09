@@ -28,12 +28,53 @@ def _const(op, ids):
     return {"op": "constInt", "out": out, "v": int(v)}
 
 
-def _op_json(op, ids) -> dict[str, Any]:
+_GATE_NAMES = {"t_dg": "tdg", "s_dg": "sdg"}
+_CMP = {"EQ": "eq", "NE": "ne", "LT": "lt", "LE": "le", "GT": "gt", "GE": "ge"}
+_CMPI = {0: "eq", 1: "ne", 2: "lt", 3: "le", 4: "gt", 5: "ge"}
+
+
+def _cmp_dir(op) -> str:
+    d = op.properties.get("comparison_direction") or op.attributes.get("comparison_direction")
+    if d is not None:
+        return _CMP[str(d).rsplit(" ", 1)[-1].rstrip(">").upper()]
+    p = op.properties["predicate"]
+    return _CMPI[p.value.data]
+
+
+def _op_json(op, ids, ctx) -> dict[str, Any]:
     n = op.attributes["op_name__"].data if op.name == "builtin.unregistered" else op.name
+    if n == "func.call":
+        raise ValueError("a call is inlined by the block converter")
+    if n == "scf.while":
+        inits = [ids(o) for o in op.operands]
+        before, after = op.before_region.blocks.first, op.after_region.blocks.first
+        bargs = [ids(a) for a in before.args]
+        bops, term = ctx.block(before)
+        aargs = [ids(a) for a in after.args]
+        aops, yterm = ctx.block(after)
+        return {"op": "while", "outs": [ids(r) for r in op.results], "inits": inits,
+                "before": {"args": bargs, "ops": bops, "cond": term[0], "forward": term[1:]},
+                "after": {"args": aargs, "ops": aops, "yield": yterm}}
+    if n == "scf.if":
+        cond = ids(op.operands[0])
+        tops, tyield = ctx.block(op.true_region.blocks.first)
+        eops, eyield = ctx.block(op.false_region.blocks.first)
+        return {"op": "if", "cond": cond, "outs": [ids(r) for r in op.results],
+                "then": {"ops": tops, "yield": tyield}, "else": {"ops": eops, "yield": eyield}}
     res = [ids(r) for r in op.results]
     opd = [ids(o) for o in op.operands]
-    if n == "stablehlo.constant":
+    if n in ("stablehlo.constant", "arith.constant"):
         return _const(op, ids)
+    if n in ("stablehlo.add", "arith.addi"):
+        return {"op": "add", "out": res[0], "a": opd[0], "b": opd[1]}
+    if n in ("stablehlo.subtract", "arith.subi"):
+        return {"op": "subtract", "out": res[0], "a": opd[0], "b": opd[1]}
+    if n in ("stablehlo.compare", "arith.cmpi"):
+        return {"op": "cmp", "out": res[0], "dir": _cmp_dir(op), "a": opd[0], "b": opd[1]}
+    if n == "tensor.extract":
+        return {"op": "extract", "out": res[0], "a": opd[0]}
+    if n == "stablehlo.convert":
+        return {"op": "convert", "out": res[0], "a": opd[0]}
     if n == "jasp.create_quantum_kernel":
         return {"op": "createKernel", "st": res[0]}
     if n == "jasp.consume_quantum_kernel":
@@ -52,34 +93,65 @@ def _op_json(op, ids) -> dict[str, Any]:
         return {"op": "fuse", "out": res[0], "a": opd[0], "b": opd[1]}
     if n == "jasp.quantum_gate":
         name = op.attributes["gate_type"]
-        return {"op": "gate", "so": res[0], "name": name.data, "args": opd[:-1], "si": opd[-1]}
+        return {"op": "gate", "so": res[0], "name": _GATE_NAMES.get(name.data, name.data), "args": opd[:-1], "si": opd[-1]}
     if n == "jasp.reset":
         return {"op": "reset", "so": res[0], "x": opd[0], "si": opd[1]}
     if n == "jasp.measure":
         return {"op": "measure", "out": res[0], "so": res[1], "x": opd[0], "si": opd[1]}
     if n == "jasp.parity":
         return {"op": "parity", "out": res[0], "args": opd}
-    raise ValueError(f"operation outside the straight-line fragment: {n}")
+    raise ValueError(f"operation outside the supported fragment: {n}")
+
+
+class _Ctx:
+    """Converts blocks; a call of a private function is inlined with fresh identifiers."""
+
+    def __init__(self, module):
+        self.funcs = {f.sym_name.data: f for f in module.ops if f.name == "func.func"}
+        self.counter = 0
+        self.scopes: list[dict[Any, int]] = [{}]
+
+    def ids(self, v) -> int:
+        for t in reversed(self.scopes):
+            if v in t:
+                return t[v]
+        t = self.scopes[-1]
+        self.counter += 1
+        t[v] = self.counter - 1
+        return t[v]
+
+    def block(self, block) -> tuple[list[dict[str, Any]], list[int]]:
+        """The operations of a block and the identifiers of its terminator operands."""
+        ops: list[dict[str, Any]] = []
+        term: list[int] = []
+        for op in block.ops:
+            if op.name in ("func.return", "scf.yield", "scf.condition"):
+                term = [self.ids(o) for o in op.operands]
+            elif op.name == "func.call":
+                self.inline(op, ops)
+            else:
+                ops.append(_op_json(op, self.ids, self))
+        return ops, term
+
+    def inline(self, op, out: list[dict[str, Any]]) -> None:
+        fn = self.funcs[op.callee.string_value()]
+        body = fn.body.blocks.first
+        local: dict[Any, int] = {a: self.ids(o) for a, o in zip(body.args, op.operands)}
+        self.scopes.append(local)
+        ops, term = self.block(body)
+        out.extend(ops)
+        self.scopes.pop()
+        # results of the call are the callee's returned identifiers
+        for r, t in zip(op.results, term):
+            self.scopes[-1][r] = t
 
 
 def prog_json(module, name: str = "main") -> dict[str, Any]:
-    fn = next(
-        f for f in module.ops
-        if f.name == "func.func" and f.sym_name.data == name)
+    ctx = _Ctx(module)
+    fn = ctx.funcs[name]
     block = fn.body.blocks.first
-    table: dict[Any, int] = {}
-
-    def ids(v):
-        return table.setdefault(v, len(table))
-
-    args = [ids(a) for a in block.args]
-    ops: list[dict[str, Any]] = []
-    results: list[int] = []
-    for op in block.ops:
-        if op.name == "func.return":
-            results = [ids(o) for o in op.operands]
-        else:
-            ops.append(_op_json(op, ids))
+    args = [ctx.ids(a) for a in block.args]
+    ops, results = ctx.block(block)
     return {"args": args, "ops": ops, "results": results}
 
 

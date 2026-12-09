@@ -26,7 +26,7 @@ from catq.compiler import VerifiedCompiler  # noqa: E402
 from catq.jasp_export import prog_json  # noqa: E402
 
 from qrisp import QuantumVariable, cp, cx, cz, h, p, rx, ry, rz, s, swap, t, x, y, z  # noqa: E402
-from qrisp.jasp import make_jaspr  # noqa: E402
+from qrisp.jasp import jrange, make_jaspr  # noqa: E402
 
 
 def bell():
@@ -52,7 +52,28 @@ def mixed():
     p(0.125, qv[1])
 
 
-PROGRAMS = {"bell": bell, "mixed": mixed}
+def loop_h():
+    """A counter loop with a constant bound: h on each qubit of a 3-qubit variable."""
+    qv = QuantumVariable(3)
+    for i in jrange(3):
+        h(qv[i])
+
+
+def hall():
+    """h on a whole QuantumVariable: the loop bound is the size of the array."""
+    qv = QuantumVariable(4)
+    h(qv)
+
+
+def ghz_loop():
+    """A counter loop whose body addresses qubit i + 1."""
+    qv = QuantumVariable(5)
+    h(qv[0])
+    for i in jrange(4):
+        cx(qv[i], qv[i + 1])
+
+
+PROGRAMS = {"bell": bell, "mixed": mixed, "loop_h": loop_h, "hall": hall, "ghz_loop": ghz_loop}
 
 _SINGLE = {"h": "h", "x": "x", "y": "y", "z": "z", "s": "s", "t": "t", "sdg": "sdg", "tdg": "tdg"}
 
