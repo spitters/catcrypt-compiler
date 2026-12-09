@@ -1061,6 +1061,7 @@ CatCrypt.Quantum.DynCircuitReset
 CatCrypt.Quantum.GottesmanKnillDecide
 CatCrypt.Quantum.KochenSpecker
 CatCrypt.Quantum.Loop.WhileReadings
+CatCrypt.Quantum.Optimization.CZBasis
 CatCrypt.Quantum.Optimization.DynRefinesWP
 CatCrypt.Quantum.Optimization.QASMRefinesWP
 CatCrypt.Quantum.Optimization.QSSARefinesWP
