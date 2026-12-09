@@ -212,6 +212,9 @@ checks of the linked kernels [`Sha256Linked`](CatCrypt/Crypto/SecureCompilation/
 [`Gf128Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Gf128Linked.lean) and
 [`Blake2sLinked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Blake2sLinked.lean).
 
+A theorem proved by `bv_decide` depends in the same way on axioms that record the result of a
+compiled check of the solver's certificate; the end-to-end theorem `com_arm_e2e` is of this kind.
+
 ## Further reading
 
 - [OVERVIEW.md](OVERVIEW.md): a worked example and related work.
