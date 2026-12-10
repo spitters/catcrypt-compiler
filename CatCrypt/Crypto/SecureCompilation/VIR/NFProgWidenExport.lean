@@ -56,7 +56,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.ChainTotal (callsAll callsAll_map?)
 theorem opBlock?_isSome {Γ : Ctxt jasminDialect} (op : JasminOp)
     (args : HVector (fun t => Var Γ t) (DialectSignature.sig (d := jasminDialect) op))
     (h : opMemB op = true) : (wideOpBlock? op args).isSome = true := by
-  cases op <;> simp_all [opMemB, wideOpBlock?] <;> rfl
+  cases op <;> simp_all [opMemB, wideOpBlock?, wideOpBlockAt] <;> rfl
 
 /-- **The blocks stay in the fragment.** The block of an operation of `opMemB` has its
     operations in `opMemB`. -/
@@ -66,7 +66,8 @@ theorem opBlock?_opMemB {Γ : Ctxt jasminDialect} (op : JasminOp)
     (blk : Com jasminDialect (Γ.map wideTy)
       (wideTy (DialectSignature.ret (d := jasminDialect) op)))
     (h : wideOpBlock? op args = some blk) : CoveredCom (fun e => opMemB e.op = true) blk := by
-  cases op <;> simp only [wideOpBlock?, reduceCtorEq] at h <;> (injection h with h; subst h)
+  cases op <;> simp only [wideOpBlock?, wideOpBlockAt, reduceCtorEq] at h <;>
+    (injection h with h; subst h)
   case regArith bop w =>
     unfold arithBlock
     split

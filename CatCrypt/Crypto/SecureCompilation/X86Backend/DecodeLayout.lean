@@ -194,6 +194,24 @@ def decodableLcmd (body : Lcmd) : Bool :=
     && dispOk32 (-(Int.ofNat (Params.ofBody body).frame))
     && branchOKL (fundefItems body) 0 (fundefItems body)
 
+/-- `decodableLcmd` with the body parameters, the shape table and the item list each bound
+    once. -/
+def decodableLcmdImpl (body : Lcmd) : Bool :=
+  let P := Params.ofBody body
+  let sh := shapesOf P body
+  let items := fundefItemsL body (sh.getD [])
+  sh.isSome
+    && (calleeSavedToSave body).isEmpty
+    && P.frame != 0
+    && dispOk32 (Int.ofNat P.frame)
+    && dispOk32 (-(Int.ofNat P.frame))
+    && branchOKL items 0 items
+
+/-- The class `decodableLcmd` is evaluated as `decodableLcmdImpl`. -/
+@[csimp] theorem decodableLcmd_eq_impl : @decodableLcmd = @decodableLcmdImpl := by
+  funext body
+  simp only [decodableLcmd, decodableLcmdImpl, fundefItems, shapesD]
+
 /-- **The decode equation of a decodable body.** The function bytes of every body in the class
     `decodableLcmd` whose item list denotes the program `p` decode to `p`. -/
 theorem decodeLprog_encodeLfundefBytes {body : Lcmd} {p : List RInstr}

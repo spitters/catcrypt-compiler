@@ -669,7 +669,8 @@ theorem opBlock?_ctLeak (hV : ∀ op, Pj.opVT op = none) {Γ : Ctxt jasminDialec
       ComLevelCheck.Expr.ctLeak (jLeakModel Pj)
         (⟨op, rfl, args⟩ : Expr jasminDialect Γ _) V := by
   have L := fun {t : JasminTy} (v : Var Γ t) => lookup_mapVar_mapVal_wide v V
-  cases op <;> simp only [wideOpBlock?, reduceCtorEq] at h <;> (injection h with h; subst h)
+  cases op <;> simp only [wideOpBlock?, wideOpBlockAt, reduceCtorEq] at h <;>
+    (injection h with h; subst h)
   case stackLoad w n =>
     rcases args with _ | ⟨a, _ | ⟨i, _ | _⟩⟩
     have hi : (mapVar i).lookup (mapVal V) = i.lookup V := (L i).trans (transTy_reg64 _)
