@@ -27,6 +27,8 @@ within the bound of the run of the denotation `den p`.
 * `distinct_prepQ_of_emitted` — the prepared statements of an export have distinct operands.
 * `norm_compile_export_sub_den_le` — on a clean pool the run on the exported program is within
   its bound of the denotation, in the `ℓ²` operator norm.
+* `norm_compile_export_sub_listMatrix_le` — the same bound against the matrix of a gate list
+  without the real-angle `Rz`.
 * `noRz_elabGates` — a decidable condition on the program that excludes the real-angle `Rz`
   from the elaboration.
 -/
@@ -247,6 +249,43 @@ theorem noRz_elabGates (p : QProg n) (h : progNoRz p = true) (anc : List (Fin n)
     · exact noRz_revGates h.1 g hg
     · exact ih h.2 _ g hg
     · exact noRz_revGates hi g hg
+
+/-! ## The compile bound against a gate list -/
+
+/-- **The compile bound against the matrix of a gate list.** For a gate list without the
+    real-angle `Rz`, the exported OpenQASM text reads back as statements `qs`, and the output
+    matrix of the whole run on `qs`, with its output wire permutation, the phase of the rounds
+    and the phase of the export, is within the snap bound plus the sum of the bounds of the
+    rounds of the matrix of the list, in the `ℓ²` operator norm. -/
+theorem norm_compile_export_sub_listMatrix_le {N : ℕ} {stage : Circuit N → Resynth N}
+    (hS : StageBound stage) (kk : ℕ) (elide snap : Bool) (cost : Cost) (l : List (Gate N))
+    (hr : ∀ g ∈ l, NoRz g) :
+    ∃ qs, importQ N (exportQASM l) = some qs ∧
+      let r := compileQGates stage kk elide snap qs cost
+      ‖Complex.exp (-(Complex.I * (exportPhase l).toReal)) •
+            (wireMatrix r.perm *
+              (Complex.exp (-(Complex.I * (sumPhase r.rounds).toReal)) • qelibListMatrix r.out)) -
+          listMatrix l‖ ≤ ((r.snapEps + sumEps r.rounds : ℚ) : ℝ) := by
+  refine ⟨_, importQ_exportQASM l, ?_⟩
+  intro r
+  have hc := norm_compileQGates_sub_le_of_distinct hS kk elide snap (exportQ l) cost
+    (distinct_prepQ_of_emitted elide snap _ (emitted_toQelib _))
+  change ‖qelibListMatrix (exportQ l) - wireMatrix r.perm *
+      (Complex.exp (-(Complex.I * (sumPhase r.rounds).toReal)) • qelibListMatrix r.out)‖ ≤
+    ((r.snapEps + sumEps r.rounds : ℚ) : ℝ) at hc
+  rw [qelibListMatrix_exportQ l hr] at hc
+  set M := wireMatrix r.perm *
+    (Complex.exp (-(Complex.I * (sumPhase r.rounds).toReal)) • qelibListMatrix r.out)
+  set x := (exportPhase l).toReal
+  have hx : Complex.exp (-(Complex.I * x)) * Complex.exp (Complex.I * x) = 1 := by
+    rw [← Complex.exp_add, neg_add_cancel, Complex.exp_zero]
+  have hn : ‖Complex.exp (-(Complex.I * x))‖ = 1 := by
+    rw [Complex.norm_exp]; simp
+  have he : Complex.exp (-(Complex.I * x)) • M - listMatrix l =
+      Complex.exp (-(Complex.I * x)) • (M - Complex.exp (Complex.I * x) • listMatrix l) := by
+    rw [smul_sub, smul_smul, hx, one_smul]
+  rw [he, norm_smul, hn, one_mul, norm_sub_rev]
+  exact hc
 
 /-- The theorem applies to `exControl` at the resynthesis level. -/
 example := norm_compile_export_sub_den_le (stageBound_resynth (n := 3)) 2 true true .cx
