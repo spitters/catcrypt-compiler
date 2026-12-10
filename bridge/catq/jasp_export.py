@@ -101,6 +101,8 @@ def _op_json(op, ids, ctx) -> dict[str, Any]:
         return {"op": "fuse", "out": res[0], "a": opd[0], "b": opd[1]}
     if n == "jasp.quantum_gate":
         name = op.attributes["gate_type"]
+        if name.data == "sx":
+            raise ValueError("gate sx: Qrisp lowers sx_dg to the same name, so the gate is ambiguous")
         return {"op": "gate", "so": res[0], "name": _GATE_NAMES.get(name.data, name.data), "args": opd[:-1], "si": opd[-1]}
     if n == "jasp.reset":
         return {"op": "reset", "so": res[0], "x": opd[0], "si": opd[1]}
