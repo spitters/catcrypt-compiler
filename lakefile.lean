@@ -4156,6 +4156,11 @@ lean_lib HaxAscent where
 require catcryptCore from git
   "https://github.com/spitters/CatCrypt-core.git" @ "901cbb557751ddcf47c072a9daf7aaa8bbf730ba"
 
+-- refinement-wp, pinned here above the revision the core pin carries: `RelationalWRP` uses
+-- `RefinementWP.Refines.of_wp_le`.
+require «refinement-wp» from git
+  "https://github.com/spitters/refinement-wp" @ "e9daab7b08ec37f7674eb71642f197fbed3a5130"
+
 -- IR lowering target (`Com` → Veir / MLIR). Pinned to the public fork
 -- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `ae4fa0a1` plus the five
 -- CatCrypt dialect folders `Veir/Dialects/{Catcrypt,Memref,Polynomial,Vector,X86vector}`.
