@@ -14,3 +14,5 @@ the main procedure live in the `CatCrypt.Deep` namespace provided by the upstrea
 module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

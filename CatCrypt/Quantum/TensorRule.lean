@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.RelationalWP
+public import CatCryptCore.Quantum.RelationalWP
 
 @[expose] public section
 

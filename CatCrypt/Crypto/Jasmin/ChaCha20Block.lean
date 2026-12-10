@@ -9,10 +9,10 @@ public meta import CatCrypt.Crypto.Jasmin.ChaCha20QR
 public import CatCrypt.Crypto.Jasmin.ChaCha20QR
 public meta import CatCrypt.Crypto.Jasmin.JasminVar
 public meta import CatCrypt.Crypto.Jasmin.JasminOps
-public meta import CatCrypt.Deep.RawCode
+public meta import CatCryptCore.Deep.RawCode
 public import CatCrypt.Crypto.Jasmin.JasminVar
 public import CatCrypt.Crypto.Jasmin.JasminOps
-public import CatCrypt.Deep.RawCode
+public import CatCryptCore.Deep.RawCode
 
 /-!
 # ChaCha20 Full Block Function (RFC 8439)

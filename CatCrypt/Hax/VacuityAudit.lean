@@ -5,8 +5,8 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public meta import CatCrypt.Hax.CType
-public import CatCrypt.Hax.CType
+public meta import CatCryptCore.Hax.CType
+public import CatCryptCore.Hax.CType
 public meta import CatCrypt.Hax.CTypeValue
 public import CatCrypt.Hax.CTypeValue
 

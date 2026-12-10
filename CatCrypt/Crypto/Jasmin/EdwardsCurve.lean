@@ -10,7 +10,7 @@ public import Mathlib.Tactic.NormNum.Prime
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.Group.Defs
-public import CatCrypt.Tactic.FieldClear
+public import CatCryptCore.Tactics.FieldClear
 
 /-!
 # Abstract Edwards curve over `ZMod p`

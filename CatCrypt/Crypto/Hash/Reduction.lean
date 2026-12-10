@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.Hash.Security
-public import CatCrypt.Crypto.UCDSL
+public import CatCryptCore.Crypto.UCDSL
 
 /-!
 # Hash Security: SHAKE bounds by capacity

@@ -9,8 +9,8 @@ public import CatCrypt.Quantum.QTree
 public import CatCrypt.Quantum.QCircuit
 public import CatCrypt.Quantum.QPLToCircuit
 public import CatCrypt.Quantum.GateUnitarity
-public import CatCrypt.Quantum.UnitaryChannel
-public import CatCrypt.Quantum.Measurement
+public import CatCryptCore.Quantum.UnitaryChannel
+public import CatCryptCore.Quantum.Measurement
 public import CatCrypt.Quantum.Programs.Qubit
 
 @[expose] public section

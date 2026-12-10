@@ -6,8 +6,8 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.QCircuit
-public import CatCrypt.Quantum.UnitaryChannel
-public import CatCrypt.Crypto.UCMonad.QuantumUC
+public import CatCryptCore.Quantum.UnitaryChannel
+public import CatCryptCore.Crypto.UCMonad.QuantumUC
 public import CatCrypt.Tactic.NormSqrt
 
 

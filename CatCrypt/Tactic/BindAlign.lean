@@ -20,3 +20,5 @@ a single source of truth.
 -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

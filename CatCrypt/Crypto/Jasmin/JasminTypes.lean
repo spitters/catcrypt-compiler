@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.Jasmin.JasminAST
-public import CatCrypt.Crypto.CryptoWord
+public import CatCryptCore.Crypto.CryptoWord
 public import Mathlib.Data.Fintype.Pi
 
 /-!

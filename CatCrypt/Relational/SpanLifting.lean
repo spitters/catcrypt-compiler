@@ -9,3 +9,5 @@ public import CatCryptCore.Relational.SpanLifting
 
 /-! Re-export of `CatCryptCore.Relational.SpanLifting` from the CatCrypt-core package, so existing
 `import CatCrypt.Relational.SpanLifting` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

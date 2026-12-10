@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.SDist
+public import CatCryptCore.Crypto.SDist
 
 /-!
 # `sdistr_norm`: normalization of `SDistr` do-block goals

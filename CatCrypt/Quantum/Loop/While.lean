@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.Loop.Unfold
-public import CatCrypt.Quantum.EffectWP
+public import CatCryptCore.Quantum.EffectWP
 public import CatCrypt.Quantum.QHLTotal
 public import CatCryptCore.ForMathlib.MatrixPosSemidef
 

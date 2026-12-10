@@ -7,7 +7,7 @@ module
 
 public import CatCrypt.Quantum.Programs.Qubit
 public import CatCrypt.Quantum.Programs.Teleportation
-public import CatCrypt.Quantum.Measurement
+public import CatCryptCore.Quantum.Measurement
 
 /-!
 # Superdense Coding

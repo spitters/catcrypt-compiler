@@ -11,3 +11,5 @@ public import CatCryptCore.Quantum.EffectWP
 `import CatCrypt.Quantum.EffectWP` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

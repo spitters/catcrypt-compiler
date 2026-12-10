@@ -6,8 +6,8 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.Programs.Qubit
-public import CatCrypt.Quantum.UnitaryChannel
-public import CatCrypt.Quantum.TensorProduct
+public import CatCryptCore.Quantum.UnitaryChannel
+public import CatCryptCore.Quantum.TensorProduct
 public import CatCryptCore.Quantum.PartialTrace
 
 @[expose] public section

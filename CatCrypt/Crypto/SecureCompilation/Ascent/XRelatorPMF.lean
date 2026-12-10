@@ -9,3 +9,5 @@ public import CatCryptCore.XDijkstra.XRelatorPMF
 
 /-! Re-export of `CatCryptCore.XDijkstra.XRelatorPMF` from the CatCrypt-core package, so existing
 `import CatCrypt.Crypto.SecureCompilation.Ascent.XRelatorPMF` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

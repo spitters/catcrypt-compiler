@@ -5,9 +5,9 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.Instrument
-public import CatCrypt.Quantum.UnitaryChannel
-public import CatCrypt.Quantum.TensorProduct
+public import CatCryptCore.Quantum.Instrument
+public import CatCryptCore.Quantum.UnitaryChannel
+public import CatCryptCore.Quantum.TensorProduct
 public import CatCrypt.Tactic.MatrixDecide
 public import Mathlib.Data.Fin.VecNotation
 

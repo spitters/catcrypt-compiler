@@ -6,9 +6,9 @@ Authors: CatCrypt Contributors
 module
 
 import all Init.Data.Repr
-public import CatCrypt.Crypto.Optimizer.Lattice.NTTFullInversionGeneric
+public import CatCryptCore.Crypto.Lattice.NTTFullInversionGeneric
 public import CatCrypt.Crypto.Optimizer.Lattice.NTTConvolutionTheorem
-public import CatCrypt.Crypto.Optimizer.Lattice.CyclicConvolutionGeneric
+public import CatCryptCore.Crypto.Lattice.CyclicConvolutionGeneric
 
 /-!
 # NTT-multiply correctness: transform, pointwise-multiply, inverse-transform

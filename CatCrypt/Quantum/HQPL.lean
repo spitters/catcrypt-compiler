@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.QPL
-public import CatCrypt.Quantum.Instrument
+public import CatCryptCore.Quantum.Instrument
 public import CatCrypt.Quantum.QFT.Inverse
 public import CatCrypt.Quantum.ControlledGates
 public import CatCrypt.Quantum.XQPLGates

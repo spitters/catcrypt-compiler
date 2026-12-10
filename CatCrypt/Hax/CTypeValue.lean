@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 import all Init.Data.Repr
-public import CatCrypt.Hax.CType
+public import CatCryptCore.Hax.CType
 public import HaxLean.Value
 
 /-!

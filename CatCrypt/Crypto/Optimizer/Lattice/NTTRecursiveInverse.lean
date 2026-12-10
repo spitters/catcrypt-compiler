@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.Optimizer.Lattice.NTTRecursiveFull
-public import CatCrypt.Crypto.Optimizer.Lattice.NTTFullInversionGeneric
+public import CatCryptCore.Crypto.Lattice.NTTFullInversionGeneric
 
 /-!
 # Recursive (butterfly-network) inverse NTT

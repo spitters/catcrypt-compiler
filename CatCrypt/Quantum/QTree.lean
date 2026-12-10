@@ -5,8 +5,8 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.Instrument
-public import CatCrypt.Tactics.LeOfSum
+public import CatCryptCore.Quantum.Instrument
+public import CatCryptCore.Tactics.LeOfSum
 
 /-!
 # QTree: Syntactic Computation Trees for QComp

@@ -4,9 +4,9 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 module
-import all CatCrypt.Core.Heap
-import all CatCrypt.Core.Location
-import all CatCrypt.Crypto.CryptoWord
+import CatCryptCore.Core.Heap
+import CatCryptCore.Core.Location
+import CatCryptCore.Crypto.CryptoWord
 import all CatCrypt.Crypto.Jasmin.JasminAST
 import all CatCrypt.Crypto.Jasmin.JasminOps
 import all CatCrypt.Crypto.Jasmin.JasminTypes
@@ -49,8 +49,8 @@ import all CatCrypt.Crypto.SecureCompilation.X86Backend.SailX86Validation
 import all CatCrypt.Crypto.SecureCompilation.X86Backend.ScalarEncoder
 import all CatCrypt.Crypto.SecureCompilation.X86Backend.TranslationValidation
 import all CatCrypt.Crypto.SecureCompilation.X86Backend.X86Dialect
-import all CatCrypt.Deep.Eval
-import all CatCrypt.Deep.RawCode
+import CatCryptCore.Deep.Eval
+import CatCryptCore.Deep.RawCode
 import all CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes
 import all CatCrypt.Crypto.SecureCompilation.X86Backend.GatherInPlace
 import all CatCrypt.Crypto.SecureCompilation.X86Backend.ComToFramedJInstrLeaq

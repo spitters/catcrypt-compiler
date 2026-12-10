@@ -13,3 +13,5 @@ reflective SSP tactic, driving two shallow games through reflection to package a
 security, lives in the `CatCrypt.Deep` namespace provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

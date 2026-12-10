@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.Programs.Qubit
-public import CatCrypt.Quantum.Instrument
+public import CatCryptCore.Quantum.Instrument
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 
 @[expose] public section

@@ -13,3 +13,5 @@ condition tactics (`ssprove_ispure`, `ssprove_nofail`, `ssprove_vc`) live in the
 `CatCrypt.Tactics.VC` namespace provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

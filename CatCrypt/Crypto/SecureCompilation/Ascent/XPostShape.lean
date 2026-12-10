@@ -9,3 +9,5 @@ public import CatCryptCore.XDijkstra.XPostShape
 
 /-! Re-export of `CatCryptCore.XDijkstra.XPostShape` from the CatCrypt-core package, so existing
 `import CatCrypt.Crypto.SecureCompilation.Ascent.XPostShape` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

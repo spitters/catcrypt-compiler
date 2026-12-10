@@ -5,8 +5,8 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.Instrument
-public import CatCrypt.Quantum.UnitaryChannel
+public import CatCryptCore.Quantum.Instrument
+public import CatCryptCore.Quantum.UnitaryChannel
 public import CatCrypt.Quantum.QCircuit
 public import CatCrypt.Quantum.GateUnitarity
 public import CatCrypt.Quantum.Programs.Qubit

@@ -7,7 +7,7 @@ module
 
 public import CatCrypt.Quantum.Programs.Qubit
 public import CatCryptCore.Quantum.QRHL
-public import CatCrypt.Quantum.Measurement
+public import CatCryptCore.Quantum.Measurement
 public import CatCryptCore.Quantum.PartialTrace
 
 /-!

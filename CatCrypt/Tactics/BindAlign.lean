@@ -14,3 +14,5 @@ the `CatCrypt.Tactic` namespace provided by the upstream module. `CatCrypt.Tacti
 re-exports the same module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

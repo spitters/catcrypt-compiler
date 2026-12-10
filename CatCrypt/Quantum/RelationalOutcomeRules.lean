@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.RelationalOutcome
-public import CatCrypt.Quantum.RelationalRules
+public import CatCryptCore.Quantum.RelationalRules
 public import CatCrypt.Quantum.InstrumentTensor
 
 /-!

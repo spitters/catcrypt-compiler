@@ -11,3 +11,5 @@ public import CatCryptCore.Hax.CType
 `import CatCrypt.Hax.CType` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

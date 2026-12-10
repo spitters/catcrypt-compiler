@@ -8,7 +8,7 @@ module
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Complex.Norm
 public import Mathlib.Data.Matrix.Basis
-public import CatCrypt.Quantum.TensorProduct
+public import CatCryptCore.Quantum.TensorProduct
 
 /-!
 # Complex ball arithmetic in fixed-point dyadics

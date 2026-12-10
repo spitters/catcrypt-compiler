@@ -9,7 +9,7 @@ public import CatCrypt.Crypto.Optimizer.Lattice.NTTButterflyPass
 public import CatCrypt.Crypto.Optimizer.Lattice.IterativeNttEqRec
 public import CatCrypt.Crypto.Optimizer.Lattice.MlkemNttLayout
 public import CatCrypt.Crypto.Optimizer.Lattice.NTTConvolutionTheorem
-public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttRoots
+public import CatCryptCore.Crypto.Lattice.ConcreteNttRoots
 
 /-!
 # The ML-KEM NTT butterfly stage computes the number-theoretic transform

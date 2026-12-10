@@ -7,7 +7,7 @@ module
 
 import all Init.Data.Repr
 public import CatCrypt.Crypto.Jasmin.JasminTypes
-public import CatCrypt.Core.Location
+public import CatCryptCore.Core.Location
 public import Mathlib.Data.Nat.Pairing
 
 /-!

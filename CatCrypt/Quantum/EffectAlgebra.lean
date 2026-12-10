@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.EffectWP
+public import CatCryptCore.Quantum.EffectWP
 public import CatCryptCore.Category.Effectus
 
 @[expose] public section

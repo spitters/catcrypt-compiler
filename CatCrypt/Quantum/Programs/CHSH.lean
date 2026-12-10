@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.Programs.Qubit
-public import CatCrypt.Quantum.TensorProduct
+public import CatCryptCore.Quantum.TensorProduct
 
 @[expose] public section
 

@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.Jasmin.JasminOps
-public import CatCrypt.Deep.RawCode
+public import CatCryptCore.Deep.RawCode
 
 /-!
 # AES-128 Functional Specification

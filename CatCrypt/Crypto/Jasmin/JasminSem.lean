@@ -9,7 +9,7 @@ public import CatCrypt.Crypto.Jasmin.JasminAST
 public import CatCrypt.Crypto.Jasmin.JasminVar
 public import CatCrypt.Crypto.Jasmin.LowCTExec
 public import CatCrypt.Crypto.Jasmin.LowCTToJasmin
-public import CatCrypt.Core.Heap
+public import CatCryptCore.Core.Heap
 
 /-!
 # Jasmin Operational Semantics Bridge (Item 1)

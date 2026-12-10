@@ -12,3 +12,5 @@ so existing `import CatCrypt.Tactics.Invariant` lines resolve to the upstream li
 Declarations and namespaces (`CatCrypt.*`) are provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

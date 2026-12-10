@@ -5,8 +5,8 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.Instrument
-public import CatCrypt.Quantum.TensorProduct
+public import CatCryptCore.Quantum.Instrument
+public import CatCryptCore.Quantum.TensorProduct
 public import CatCrypt.Quantum.Programs.Qubit
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic

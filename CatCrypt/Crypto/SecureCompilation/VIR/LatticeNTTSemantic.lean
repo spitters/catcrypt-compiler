@@ -17,8 +17,8 @@ public meta import CatCrypt.Crypto.SecureCompilation.VIR.Core
 public import CatCrypt.Crypto.SecureCompilation.VIR.Core
 public meta import CatCrypt.Crypto.SecureCompilation.VIR.LatticeDialect
 public import CatCrypt.Crypto.SecureCompilation.VIR.LatticeDialect
-public meta import CatCrypt.Crypto.SecureCompilation.VIR.Negacyclic
-public import CatCrypt.Crypto.SecureCompilation.VIR.Negacyclic
+public meta import CatCryptCore.Crypto.Lattice.Negacyclic
+public import CatCryptCore.Crypto.Lattice.Negacyclic
 public import CompPoly.Univariate.ToPoly.Equiv
 public import Mathlib.Algebra.Field.ZMod
 

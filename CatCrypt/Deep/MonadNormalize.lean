@@ -14,3 +14,5 @@ its once-and-for-all soundness proof — lives in the `CatCrypt.Deep` and
 `CatCrypt.Deep.RawCode` namespaces provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

@@ -5,9 +5,9 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Core.Code
-public import CatCrypt.Crypto.SDist
-public import CatCrypt.Crypto.CryptoWord
+public import CatCryptCore.Core.Code
+public import CatCryptCore.Crypto.SDist
+public import CatCryptCore.Crypto.CryptoWord
 
 /-!
 # CryptoSSA: the typed substrate for cryptographic compilation

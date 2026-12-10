@@ -11,3 +11,5 @@ public import CatCryptCore.Crypto.MLKEM.Libcrux.RqAlgebra
 `import CatCrypt.Crypto.MLKEM.Libcrux.RqAlgebra` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

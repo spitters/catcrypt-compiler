@@ -9,7 +9,7 @@ public import HaxLean.AST
 public import HaxLean.Value
 public import HaxLean.Features
 public import HaxLean.Pipeline
-public import CatCrypt.Deep.RawCode
+public import CatCryptCore.Deep.RawCode
 
 /-!
 # Translation from ImpExpr to RawCode

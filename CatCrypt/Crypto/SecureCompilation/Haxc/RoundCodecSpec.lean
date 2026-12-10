@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.VIR.RoundCodec
-public import CatCrypt.Crypto.MLKEM.Compress
+public import CatCryptCore.Crypto.MLKEM.Compress
 public import CatCrypt.Crypto.MLDSA.Spec.Rounding
 
 /-!

@@ -12,3 +12,5 @@ so existing `import CatCrypt.Tactics.UpToBad` lines resolve to the upstream libr
 Declarations and namespaces (`CatCrypt.Tactics.UpToBad.*`) are provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

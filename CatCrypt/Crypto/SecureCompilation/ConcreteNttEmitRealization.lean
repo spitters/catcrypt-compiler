@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.GenericNttEmitValue
-public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttRoots
+public import CatCryptCore.Crypto.Lattice.ConcreteNttRoots
 public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttInstances
 
 /-!

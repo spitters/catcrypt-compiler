@@ -17,3 +17,5 @@ the `CatCrypt.Deep.PureCode` import path.
 -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

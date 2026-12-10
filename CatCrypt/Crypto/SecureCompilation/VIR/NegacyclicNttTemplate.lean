@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.VIR.NttStageFieldGeneral
-public import CatCrypt.Crypto.Optimizer.Lattice.BitReversalGeneric
+public import CatCryptCore.Crypto.Lattice.BitReversalGeneric
 public import CatCrypt.Crypto.Number.MontgomeryReduction
 
 /-!

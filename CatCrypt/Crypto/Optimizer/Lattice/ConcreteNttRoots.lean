@@ -11,3 +11,5 @@ public import CatCryptCore.Crypto.Lattice.ConcreteNttRoots
 `import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttRoots` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

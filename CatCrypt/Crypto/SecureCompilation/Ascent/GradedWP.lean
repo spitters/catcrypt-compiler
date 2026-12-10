@@ -9,3 +9,5 @@ public import CatCryptCore.XDijkstra.GradedWP
 
 /-! Re-export of `CatCryptCore.XDijkstra.GradedWP` from the CatCrypt-core package, so existing
 `import CatCrypt.Crypto.SecureCompilation.Ascent.GradedWP` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

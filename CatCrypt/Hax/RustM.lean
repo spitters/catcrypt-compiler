@@ -12,3 +12,5 @@ so existing `import CatCrypt.Hax.RustM` lines resolve to the upstream
 library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

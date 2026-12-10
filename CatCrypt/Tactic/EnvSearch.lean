@@ -10,3 +10,5 @@ public import CatCryptCore.Tactics.EnvSearch
 /-! Re-export of `CatCryptCore.Tactics.EnvSearch`. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCryptCore.Tactics.CryptoAuto
-public import CatCrypt.Tactics.VC
+public import CatCryptCore.Tactics.VC
 
 /-! Re-export of `CatCryptCore.Tactics.CryptoAuto` from the CatCrypt-core package,
 so existing `import CatCrypt.Tactics.CryptoAuto` lines resolve to the upstream library.

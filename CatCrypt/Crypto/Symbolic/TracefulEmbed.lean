@@ -7,8 +7,8 @@ module
 
 import all Init.Data.Repr
 public import CatCrypt.Crypto.Symbolic.TracefulSpec
-public import CatCrypt.Crypto.Advantage
-public import CatCrypt.Crypto.CryptoWord
+public import CatCryptCore.Crypto.Advantage
+public import CatCryptCore.Crypto.CryptoWord
 
 /-!
 # Traceful → SPComp Embedding

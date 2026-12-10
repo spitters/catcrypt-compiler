@@ -11,3 +11,5 @@ public import CatCryptCore.Crypto.UCMonad
 `import CatCrypt.Crypto.UCMonad` lines resolve to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

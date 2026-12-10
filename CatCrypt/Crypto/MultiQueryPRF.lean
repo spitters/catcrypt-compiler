@@ -14,3 +14,5 @@ existing `import CatCrypt.Crypto.MultiQueryPRF` lines resolve to the upstream li
 `CatCrypt.Crypto.MultiQueryPRF` namespace provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

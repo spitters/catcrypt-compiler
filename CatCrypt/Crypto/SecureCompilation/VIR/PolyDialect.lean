@@ -7,7 +7,7 @@ module
 
 import all Init.Data.Repr
 public import CatCrypt.Crypto.SecureCompilation.VIR.LatticeNTTSemantic
-public import CatCrypt.Crypto.SecureCompilation.VIR.Negacyclic
+public import CatCryptCore.Crypto.Lattice.Negacyclic
 
 /-!
 # Poly VIR dialect (the L4′ polynomial-ring layer, over Field/ModArith)
