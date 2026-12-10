@@ -11,8 +11,7 @@ With `--dyn` the programs measure and branch on the outcomes. The JSON, after
 `catq.jasp_export.positive_guards`, goes to the executable `jasp-dyn`, which evaluates it into a
 dynamic circuit and prints it as OpenQASM 3. The exact outcome distribution of that program
 (simulated here) is compared in total variation with the frequencies of Qrisp's simulator
-(`jaspify`). The programs of `DYN_REFUSED` are outside the fragment of the executable and must be
-refused. `--mutate` is the negative control: it exchanges the branches of every `if`.
+(`jaspify`). `--mutate` is the negative control: it exchanges the branches of every `if`.
 
     uv run --with xdsl python -I ../bench/qrunch/qrisp_jasp_diff.py --dyn --exe <path of jasp-dyn>
 """
@@ -163,8 +162,8 @@ def while_measured():
     return m
 
 
-DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure}
-DYN_REFUSED = {"while_measured": while_measured}
+DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure,
+                "while_measured": while_measured}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
@@ -205,6 +204,10 @@ def parse_block(lines: list[str], i: int) -> tuple[list, int]:
         elif " = measure q[" in ln:
             bit = int(ln[2:ln.index("]")])
             out.append(("measure", int(ln[ln.rindex("[") + 1:ln.rindex("]")]), bit))
+        elif ln.startswith("c["):
+            for copy in ln.rstrip(";").split("; "):
+                dst, src = copy.split(" = ")
+                out.append(("copy", int(dst[2:-1]), int(src[2:-1])))
         else:
             name, _, operands = ln.rstrip(";").partition(" ")
             wires = [int(w.strip()[2:-1]) for w in operands.split(",")]
@@ -250,6 +253,8 @@ def run_block(stmts: list, branches: list) -> list:
                     if np.vdot(w, w).real > 1e-12:
                         new.append((w, c[:st[2]] + (b,) + c[st[2] + 1:]))
             branches = new
+        elif st[0] == "copy":
+            branches = [(v, c[:st[1]] + (c[st[2]],) + c[st[1] + 1:]) for v, c in branches]
         elif st[0] == "if":
             branches = run_block(st[2], [br for br in branches if br[1][st[1]]]) + run_block(
                 st[3], [br for br in branches if not br[1][st[1]]])
@@ -324,11 +329,6 @@ def main_dyn(exe: str, shots: int, mutate: bool) -> int:
         ok = tv < 0.08
         print(f"{name}\tshots {shots}\ttotal variation {tv:.3f}\t{'ok' if ok else 'DIFFERENT'}")
         rc |= not ok
-    for name, f in DYN_REFUSED.items():
-        out = run_exe(exe, positive_guards(prog_json(make_jaspr(f)().to_mlir())))
-        refused = out.returncode == 1 and out.stdout.startswith("error dynGo")
-        print(f"{name}\t{'refused as expected' if refused else 'NOT REFUSED'}")
-        rc |= not refused
     return int(rc)
 
 
