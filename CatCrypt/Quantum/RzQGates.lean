@@ -140,10 +140,6 @@ theorem tCount_quarterGates (q : Fin n) (k : ℤ) :
 
 /-! ## The decomposition realizes the rotation -/
 
-theorem rzGate_zero : rzGate 0 = 1 := by
-  ext i j
-  fin_cases i <;> fin_cases j <;> simp [rzGate, Matrix.of_apply]
-
 /-- **The emitted gates are the rotation**, at the residue of `k` mod eight. -/
 theorem quarterGates_unitary (q : Fin n) (k : ℤ) :
     circuitUnitaryN (Circuit.ofList (quarterGates q k))

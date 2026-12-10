@@ -237,39 +237,9 @@ lemma sum_pin_transfer {m : ℕ} (g : ZXGraph m n) (u v : Fin g.totalVertices) (
 
 /-- The shape `removeEdge` acts on: `fc` and `ft` are the frontier spiders of
     wires `c` and `t`, and they are joined. -/
-structure IsEdgeSite (g : ZXGraph n n) (c t : Fin n) (fc ft : Fin g.totalVertices) : Prop where
-  hct : c ≠ t
-  interior_c : g.isInterior fc
-  interior_t : g.isInterior ft
-  ne : fc ≠ ft
+structure IsEdgeSite (g : ZXGraph n n) (c t : Fin n) (fc ft : Fin g.totalVertices) : Prop
+    extends IsFrontPair g c t fc ft where
   edge : g.adj fc ft = true
-  out_c : ∀ z, g.adj (outV g c) z = true ↔ z = fc
-  out_t : ∀ z, g.adj (outV g t) z = true ↔ z = ft
-
-namespace IsEdgeSite
-
-variable {g : ZXGraph n n} {c t : Fin n} {fc ft : Fin g.totalVertices}
-  (hs : IsEdgeSite g c t fc ft)
-
-include hs
-
-lemma fc_ne_outV (q : Fin n) : fc ≠ outV g q :=
-  fun h => not_isInterior_outV g q (h ▸ hs.interior_c)
-
-lemma ft_ne_outV (q : Fin n) : ft ≠ outV g q :=
-  fun h => not_isInterior_outV g q (h ▸ hs.interior_t)
-
-lemma outV_ne_fc (q : Fin n) : outV g q ≠ fc := (hs.fc_ne_outV q).symm
-
-lemma outV_ne_ft (q : Fin n) : outV g q ≠ ft := (hs.ft_ne_outV q).symm
-
-lemma oc_ne_ot : outV g c ≠ outV g t := fun h => hs.hct (outV_injective g h)
-
-lemma fc_val_ge : fc.val ≥ n + n := hs.interior_c
-
-lemma ft_val_ge : ft.val ≥ n + n := hs.interior_t
-
-end IsEdgeSite
 
 /-! ## The weight away from the two outputs -/
 
@@ -556,7 +526,7 @@ theorem graphDenote_removeEdge_eq (g : ZXGraph n n) (c t : Fin n) (hct : c ≠ t
     (houtt : ∀ z, g.adj (outV g t) z = true ↔ z = ft) :
     graphDenote g = CatCrypt.Quantum.QCircuit.embedGate2 n c t (Builder.crossGate * hhGate) hct
       * graphDenote (g.removeEdge fc ft) := by
-  have hs : IsEdgeSite g c t fc ft := ⟨hct, hfc, hft, hne, hadj, houtc, houtt⟩
+  have hs : IsEdgeSite g c t fc ft := ⟨⟨hct, hfc, hft, hne, houtc, houtt⟩, hadj⟩
   ext i j
   exact graphDenote_removeEdge_entry hs i j
 

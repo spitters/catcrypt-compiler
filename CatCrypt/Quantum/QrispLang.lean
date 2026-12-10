@@ -277,11 +277,6 @@ theorem listMatrix_unitary (l : List (Gate n)) :
     rw [listMatrix_cons]
     exact mul_mem ih (GateUnitarity.gateEmbedding_unitaryGroup g).2
 
-/-- The clean projector of a pool with head `a`. -/
-theorem cleanProj_cons (a : Fin n) (as : List (Fin n)) :
-    cleanProj (a :: as) = embedGate1 n a proj0 * cleanProj as := by
-  simp [cleanProj]
-
 /-- The clean projector of a pool splits off any of its qubits. -/
 theorem cleanProj_erase {a : Fin n} {anc : List (Fin n)} (ha : a ∈ anc) (hnd : anc.Nodup) :
     cleanProj anc = embedGate1 n a proj0 * cleanProj (anc.erase a) := by

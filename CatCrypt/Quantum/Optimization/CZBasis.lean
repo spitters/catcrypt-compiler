@@ -8,6 +8,7 @@ module
 public import CatCrypt.Quantum.Optimization.CommuteCancel
 public import CatCrypt.Quantum.ControlledGates
 public import CatCrypt.Quantum.Optimization.QPass
+public import CatCrypt.Quantum.Synthesis.KAKPass
 
 /-!
 # The CZ basis
@@ -44,6 +45,7 @@ open CatCrypt.Quantum.Programs.Qubit CatCrypt.Quantum.UnitaryChannel
 open CatCrypt.Quantum.Optimization.CommuteCancel
 open CatCrypt.Quantum.Optimization.MatrixSound
 open CatCrypt.Quantum.Optimization.RoutingPerm (circuitUnitary)
+open CatCrypt.Quantum.Synthesis.KAKPass (isCNOT cnotCount)
 
 variable {n : ℕ}
 
@@ -54,14 +56,6 @@ def cxToCz : Gate n → List (Gate n)
 
 /-- The rewriting of a gate list. -/
 def czBasisGates (l : List (Gate n)) : List (Gate n) := l.flatMap cxToCz
-
-/-- Whether a gate is a `CNOT`. -/
-def isCnot : Gate n → Bool
-  | .CNOT _ _ => true
-  | _ => false
-
-/-- The number of `CNOT`s in a gate list. -/
-def cnotCount (l : List (Gate n)) : ℕ := l.countP isCnot
 
 noncomputable section
 
@@ -86,7 +80,7 @@ theorem listM_czBasisGates (l : List (Gate n)) : listM (czBasisGates l) = listM 
       listM_cons]
 
 /-- The output of the rewriting contains no `CNOT`. -/
-theorem noCNOT_czBasisGates (l : List (Gate n)) : ∀ g ∈ czBasisGates l, isCnot g = false := by
+theorem noCNOT_czBasisGates (l : List (Gate n)) : ∀ g ∈ czBasisGates l, isCNOT g = false := by
   induction l with
   | nil => simp [czBasisGates]
   | cons g l ih =>
@@ -94,7 +88,7 @@ theorem noCNOT_czBasisGates (l : List (Gate n)) : ∀ g ∈ czBasisGates l, isCn
     rw [czBasisGates, List.flatMap_cons, List.mem_append] at hx
     rcases hx with hx | hx
     · cases g <;> simp only [cxToCz, List.mem_cons, List.not_mem_nil, or_false] at hx <;>
-        grind [isCnot]
+        grind [isCNOT]
     · exact ih x hx
 
 /-- The output of the rewriting has no `CNOT`, counted. -/
@@ -111,7 +105,7 @@ theorem length_czBasisGates (l : List (Gate n)) :
   | nil => simp [czBasisGates, cnotCount]
   | cons g l ih =>
     rw [czBasisGates, List.flatMap_cons, List.length_append, ← czBasisGates, ih]
-    cases g <;> simp [cxToCz, cnotCount, List.countP_cons, isCnot] <;> omega
+    cases g <;> simp [cxToCz, cnotCount, List.countP_cons, isCNOT] <;> omega
 
 /-- The rewriting at most triples the gate count. -/
 theorem length_czBasisGates_le (l : List (Gate n)) :

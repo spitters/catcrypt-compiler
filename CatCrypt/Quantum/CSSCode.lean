@@ -152,21 +152,6 @@ theorem commute_xOp (a b : Fin n → ZMod 2) : Commute (xOp a) (xOp b) := by
 theorem commute_zOp (a b : Fin n → ZMod 2) : Commute (zOp a) (zOp b) := by
   rw [Commute, SemiconjBy, ← zOp_add, ← zOp_add, add_comm]
 
-/-- A product over a commuting family of Hermitian matrices is Hermitian. -/
-theorem pw_conjTranspose {E : Fin n → Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) ℂ}
-    (hc : ∀ i j, Commute (E i) (E j)) (hh : ∀ i, (E i)ᴴ = E i) (x : Fin n → ZMod 2) :
-    (pw E x)ᴴ = pw E x := by
-  unfold pw
-  induction (List.finRange n) with
-  | nil => simp
-  | cons i l ih =>
-    have hcomm : Commute (l.map fun i => E i ^ (x i).val).prod (E i ^ (x i).val) :=
-      Commute.list_prod_left _ _ fun z hz => by
-        obtain ⟨j, _, rfl⟩ := List.mem_map.mp hz
-        exact (hc j i).pow_pow _ _
-    rw [List.map_cons, List.prod_cons, conjTranspose_mul, ih, conjTranspose_pow, hh]
-    exact hcomm.eq
-
 theorem xOp_conjTranspose (a : Fin n → ZMod 2) : (xOp a)ᴴ = xOp a :=
   pw_conjTranspose commute_Xq (fun i => by
     rw [GateUnitarity.embedGate1_conjTranspose, Programs.Qubit.pauliX_hermitian]) a

@@ -53,8 +53,9 @@ set_option autoImplicit false
 meta section
 
 open Lean Meta Elab Term
+open CatCrypt.Hax
 
-namespace CatCrypt.Hax.ReifyDeps
+namespace CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps
 
 /-- A call of a method of a class at an instance binder: the application of the projection
     function `c` of a class to its class parameters, an instance that is a free variable (an
@@ -222,11 +223,11 @@ def elabReifyDeps : TermElab := fun stx _ => do
     reifyDepsConst c n us
   | _ => throwUnsupportedSyntax
 
-end CatCrypt.Hax.ReifyDeps
+end CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps
 
 end
 
-namespace CatCrypt.Hax.ReifyDeps
+namespace CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps
 
 open _root_.Hax _root_.Hax.Ascent
 
@@ -290,4 +291,4 @@ theorem mixFlip_fnCorres (D : Type) [PairOps D] :
       (fun a => mixFlipLean (D := D) a.1 a.2.1) := by
   ascend_reified (mixFlipLean (D := D)) using [pairBi_mix, pairBi_flip]
 
-end CatCrypt.Hax.ReifyDeps
+end CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps

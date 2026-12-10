@@ -26,7 +26,7 @@ x86-specific `GraphColoringRegAlloc.lean` / `GraphColoringCoalesce.lean`.
 
 ## What is built (all generic over `[MachineModel I]`)
 
-1. **The interference graph generically** (§1): `rangesOverlap`/`interfere`/`neighbours`
+1. **The interference graph generically** (§1): `rangesOverlap`/`interfere`/`rangeNeighbours`
    /`degree`/`interferenceGraph` over `LiveRange` — already backend-agnostic in the x86
    file, restated here in the generic namespace, plus the basic structural property that
    `interfere` is **symmetric** (`interfere_symm`, proved) and a name never interferes
@@ -120,17 +120,17 @@ theorem interfere_irrefl (a : LiveRange) : interfere a a = false := by
 
 /-- The neighbours of `lr` in the interference graph: every other live range whose
     interval overlaps `lr`'s. -/
-def neighbours (lrs : List LiveRange) (lr : LiveRange) : List LiveRange :=
+def rangeNeighbours (lrs : List LiveRange) (lr : LiveRange) : List LiveRange :=
   lrs.filter (fun b => interfere lr b)
 
 /-- The interference **degree** of a node: how many other live ranges it conflicts
     with. -/
 def degree (lrs : List LiveRange) (lr : LiveRange) : Nat :=
-  (neighbours lrs lr).length
+  (rangeNeighbours lrs lr).length
 
 /-- The interference graph as a name ↦ neighbour-names adjacency list. -/
 def interferenceGraph (lrs : List LiveRange) : List (String × List String) :=
-  lrs.map (fun lr => (lr.name, (neighbours lrs lr).map (·.name)))
+  lrs.map (fun lr => (lr.name, (rangeNeighbours lrs lr).map (·.name)))
 
 /-! ## 2. Spill cost = use density (generic over the read/write interface)
 
@@ -168,7 +168,7 @@ is not verified, only total and generic. -/
 
 /-- The degree of `lr` restricted to a remaining node set `rem`. -/
 def degreeIn (lrs : List LiveRange) (rem : List String) (lr : LiveRange) : Nat :=
-  ((neighbours lrs lr).filter (fun b => rem.contains b.name)).length
+  ((rangeNeighbours lrs lr).filter (fun b => rem.contains b.name)).length
 
 /-- One simplify/spill step: prefer a node of restricted degree `< k` (simplify); else
     the cheapest-spill node (lowest use density — potential spill). -/
@@ -207,7 +207,7 @@ def simplifyStack [MachineModel I] (block : List I) (lrs : List LiveRange) (k : 
     coloring `assigned`. `none` ⇒ must spill. -/
 def firstFreeColor (pool : List String) (lrs : List LiveRange)
     (assigned : List (String × String)) (lr : LiveRange) : Option String :=
-  let nbrRegs := (neighbours lrs lr).filterMap (fun b => assigned.lookup b.name)
+  let nbrRegs := (rangeNeighbours lrs lr).filterMap (fun b => assigned.lookup b.name)
   pool.find? (fun r => ¬ nbrRegs.contains r)
 
 /-- The select step: `st` is the remaining simplify stack, `assigned` the partial

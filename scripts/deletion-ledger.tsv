@@ -556,3 +556,47 @@ CatCrypt.Crypto.SecureCompilation.VIR.SmokeTest.prog	CatCrypt/Crypto/SecureCompi
 CatCrypt.Crypto.SecureCompilation.VIR.SmokeTest.prog_denote	CatCrypt/Crypto/SecureCompilation/VIR/MultiCom.lean	CatCrypt.Crypto.SecureCompilation.VIR.PairSmokeTest.prog_denote	-	renamed unchanged; the old name clashed with MultiReturnCom
 CatCrypt.Crypto.SecureCompilation.VIR.SmokeTest.prog₂	CatCrypt/Crypto/SecureCompilation/VIR/MultiCom.lean	CatCrypt.Crypto.SecureCompilation.VIR.PairSmokeTest.prog₂	-	renamed unchanged; the old name clashed with MultiReturnCom
 CatCrypt.Crypto.SecureCompilation.VIR.SmokeTest.prog₂_denote	CatCrypt/Crypto/SecureCompilation/VIR/MultiCom.lean	CatCrypt.Crypto.SecureCompilation.VIR.PairSmokeTest.prog₂_denote	-	renamed unchanged; the old name clashed with MultiReturnCom
+CatCrypt.Crypto.Optimizer.GraphColoringGeneric.neighbours	CatCrypt/Crypto/Optimizer/GraphColoringGeneric.lean	CatCrypt.Crypto.Optimizer.GraphColoringGeneric.rangeNeighbours	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.classMethod?	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.classMethod?	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.collectMethods	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.collectMethods	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.methodName	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.methodName	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.withMethods	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.withMethods	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.replaceMethods	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.replaceMethods	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.intArrOp?	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.intArrOp?	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.collectIntArrOps	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.collectIntArrOps	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.withIntArrOps	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.withIntArrOps	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.replaceIntArrOps	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.replaceIntArrOps	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.reifyDepsConst	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.reifyDepsConst	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.elabReifyDeps	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.elabReifyDeps	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.PairOps	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.PairOps	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.mixPickLean	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.mixPickLean	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.mixPickImp	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.mixPickImp	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.mixPickImp_eq	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.mixPickImp_eq	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.pairBi	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.pairBi	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.pairBi_mix	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.pairBi_mix	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.pairBi_flip	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.pairBi_flip	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.mixFlipLean	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.mixFlipLean	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.mixFlipImp	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.mixFlipImp	-	code-lint cleanup, statement unchanged
+CatCrypt.Hax.ReifyDeps.mixFlip_fnCorres	CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDeps.lean	CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps.mixFlip_fnCorres	-	code-lint cleanup, statement unchanged
+CatCrypt.Crypto.Vale.SafegcdDivstep62Emit.normalize	CatCrypt/Crypto/Vale/SafegcdDivstep62Emit.lean	CatCrypt.Crypto.Vale.SafegcdDivstep62Emit.normalize62	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.CSSCode.pw_conjTranspose	CatCrypt/Quantum/CSSCode.lean	CatCrypt.Quantum.GottesmanKnill.pw_conjTranspose	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.Optimization.CZBasis.isCnot	CatCrypt/Quantum/Optimization/CZBasis.lean	CatCrypt.Quantum.Synthesis.KAKPass.isCNOT	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.Optimization.CZBasis.cnotCount	CatCrypt/Quantum/Optimization/CZBasis.lean	CatCrypt.Quantum.Synthesis.KAKPass.cnotCount	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.Optimization.CommuteCancel.rzGate_zero	CatCrypt/Quantum/Optimization/CommuteCancel.lean	CatCrypt.Quantum.Optimization.FusionSound.rzGate_zero	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.QPred.pauliX_conjTranspose	CatCrypt/Quantum/QPred.lean	CatCrypt.Quantum.Programs.Qubit.pauliX_hermitian	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.QrispLang.cleanProj_cons	CatCrypt/Quantum/QrispLang.lean	CatCrypt.Quantum.AndLadder.cleanProj_cons	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.RzQGates.rzGate_zero	CatCrypt/Quantum/RzQGates.lean	CatCrypt.Quantum.Optimization.FusionSound.rzGate_zero	-	code-lint cleanup, statement unchanged
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.fc_ne_outV	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.fc_ne_outV	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.ft_ne_outV	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.ft_ne_outV	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.outV_ne_fc	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.outV_ne_fc	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.outV_ne_ft	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.outV_ne_ft	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.oc_ne_ot	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.oc_ne_ot	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.fc_val_ge	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.fc_val_ge	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsEdgeSite.ft_val_ge	CatCrypt/Quantum/ZXFrontEdge.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.ft_val_ge	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.fc_ne_outV	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.fc_ne_outV	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.ft_ne_outV	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.ft_ne_outV	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.outV_ne_fc	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.outV_ne_fc	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.outV_ne_ft	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.outV_ne_ft	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.oc_ne_ot	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.oc_ne_ot	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.fc_val_ge	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.fc_val_ge	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.ZXGraph.IsCrossSite.ft_val_ge	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.ft_val_ge	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)

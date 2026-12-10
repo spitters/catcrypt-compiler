@@ -265,30 +265,22 @@ lemma sum_collapse_two_bits {N : ℕ} (G : Fin 2 → Fin 2 → ℂ) (F : (Fin N 
   simp only [mul_ite, mul_zero, ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero,
     Fintype.sum_ite_eq]
 
-/-! ## A cross site -/
+/-! ## A pair of frontier spiders -/
 
-/-- The shape `uncross` reverses: `fc` and `ft` are the frontier spiders of wires
-    `c` and `t`, at phase `0`, joined to each other, and each has exactly one
-    further neighbour (`wc`, `wt`). -/
-structure IsCrossSite (g : ZXGraph n n) (c t : Fin n) (fc ft wc wt : Fin g.totalVertices) :
-    Prop where
+/-- `fc` and `ft` are distinct interior vertices, and each is the only neighbour of the
+    output of wire `c` resp. `t`. -/
+structure IsFrontPair (g : ZXGraph n n) (c t : Fin n) (fc ft : Fin g.totalVertices) : Prop where
   hct : c ≠ t
   interior_c : g.isInterior fc
   interior_t : g.isInterior ft
-  phase_c : g.phase (interiorIndex g fc interior_c) = 0
-  phase_t : g.phase (interiorIndex g ft interior_t) = 0
   ne : fc ≠ ft
-  wc_ne : wc ≠ fc ∧ wc ≠ ft ∧ wc ≠ outV g c
-  wt_ne : wt ≠ fc ∧ wt ≠ ft ∧ wt ≠ outV g t
   out_c : ∀ z, g.adj (outV g c) z = true ↔ z = fc
   out_t : ∀ z, g.adj (outV g t) z = true ↔ z = ft
-  nbr_c : ∀ z, g.adj fc z = true ↔ (z = outV g c ∨ z = wc ∨ z = ft)
-  nbr_t : ∀ z, g.adj ft z = true ↔ (z = outV g t ∨ z = wt ∨ z = fc)
 
-namespace IsCrossSite
+namespace IsFrontPair
 
-variable {g : ZXGraph n n} {c t : Fin n} {fc ft wc wt : Fin g.totalVertices}
-  (hs : IsCrossSite g c t fc ft wc wt)
+variable {g : ZXGraph n n} {c t : Fin n} {fc ft : Fin g.totalVertices}
+  (hs : IsFrontPair g c t fc ft)
 
 include hs
 
@@ -304,6 +296,33 @@ lemma outV_ne_ft (q : Fin n) : outV g q ≠ ft := (hs.ft_ne_outV q).symm
 
 lemma oc_ne_ot : outV g c ≠ outV g t := fun h => hs.hct (outV_injective g h)
 
+lemma fc_val_ge : fc.val ≥ n + n := hs.interior_c
+
+lemma ft_val_ge : ft.val ≥ n + n := hs.interior_t
+
+end IsFrontPair
+
+/-! ## A cross site -/
+
+/-- The shape `uncross` reverses: `fc` and `ft` are the frontier spiders of wires
+    `c` and `t`, at phase `0`, joined to each other, and each has exactly one
+    further neighbour (`wc`, `wt`). -/
+structure IsCrossSite (g : ZXGraph n n) (c t : Fin n) (fc ft wc wt : Fin g.totalVertices) : Prop
+    extends IsFrontPair g c t fc ft where
+  phase_c : g.phase (interiorIndex g fc interior_c) = 0
+  phase_t : g.phase (interiorIndex g ft interior_t) = 0
+  wc_ne : wc ≠ fc ∧ wc ≠ ft ∧ wc ≠ outV g c
+  wt_ne : wt ≠ fc ∧ wt ≠ ft ∧ wt ≠ outV g t
+  nbr_c : ∀ z, g.adj fc z = true ↔ (z = outV g c ∨ z = wc ∨ z = ft)
+  nbr_t : ∀ z, g.adj ft z = true ↔ (z = outV g t ∨ z = wt ∨ z = fc)
+
+namespace IsCrossSite
+
+variable {g : ZXGraph n n} {c t : Fin n} {fc ft wc wt : Fin g.totalVertices}
+  (hs : IsCrossSite g c t fc ft wc wt)
+
+include hs
+
 lemma wc_ne_ot : wc ≠ outV g t := by
   intro h
   have h1 : g.adj fc wc = true := (hs.nbr_c wc).mpr (Or.inr (Or.inl rfl))
@@ -315,10 +334,6 @@ lemma wt_ne_oc : wt ≠ outV g c := by
   have h1 : g.adj ft wt = true := (hs.nbr_t wt).mpr (Or.inr (Or.inl rfl))
   rw [h, g.adj_symm] at h1
   exact hs.ne.symm ((hs.out_c ft).mp h1)
-
-lemma fc_val_ge : fc.val ≥ n + n := hs.interior_c
-
-lemma ft_val_ge : ft.val ≥ n + n := hs.interior_t
 
 end IsCrossSite
 
@@ -963,7 +978,7 @@ theorem graphDenote_uncross (g : ZXGraph n n) (c t : Fin n) (hct : c ≠ t)
       graphDenote g = k • (CatCrypt.Quantum.QCircuit.embedGate2 n c t Builder.crossGate hct
         * graphDenote (uncross g c t fc ft wc wt)) := by
   have hs : IsCrossSite g c t fc ft wc wt :=
-    ⟨hct, hfc, hft, hphc, hpht, hne, hwc, hwt, houtc, houtt, hnbrc, hnbrt⟩
+    ⟨⟨hct, hfc, hft, hne, houtc, houtt⟩, hphc, hpht, hwc, hwt, hnbrc, hnbrt⟩
   refine ⟨(4 : ℂ)⁻¹, inv_ne_zero (by norm_num), ?_⟩
   ext i j
   rw [Matrix.smul_apply, smul_eq_mul]

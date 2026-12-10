@@ -541,19 +541,15 @@ theorem equiv_meas_Iq (q : Fin n) :
   rw [projB_false, projB_true]
   exact embedGate1_proj0_add_proj1 q
 
-/-- The Pauli `X` matrix is Hermitian. -/
-theorem pauliX_conjTranspose : pauliXᴴ = pauliX := by
-  ext i j; fin_cases i <;> fin_cases j <;> simp [pauliX]
-
 /-- Pauli `X` exchanges the atoms. -/
 theorem denote_gate_X_zero (q : Fin n) : denote (gate (.X q) (zero q)) = denote (one q) := by
   simp only [denote, gateEmbedding, embedGate1_conjTranspose, embedGate1_mul,
-    pauliX_conjTranspose, pauliX_proj0_pauliX]
+    pauliX_hermitian, pauliX_proj0_pauliX]
 
 /-- Pauli `X` exchanges the atoms. -/
 theorem denote_gate_X_one (q : Fin n) : denote (gate (.X q) (one q)) = denote (zero q) := by
   simp only [denote, gateEmbedding, embedGate1_conjTranspose, embedGate1_mul,
-    pauliX_conjTranspose, pauliX_proj1_pauliX]
+    pauliX_hermitian, pauliX_proj1_pauliX]
 
 /-- Measuring outcome `0` leaves `0_q`. -/
 theorem denote_meas_zero_zero (q : Fin n) : denote (meas false q (zero q)) = denote (zero q) := by
@@ -668,7 +664,7 @@ theorem ctrl_conjTranspose {c t : Fin n} (hct : c ≠ t) :
     (ctrlMatrix c (embedGate1 n t pauliX))ᴴ = ctrlMatrix c (embedGate1 n t pauliX) := by
   have hX : CommOn c (embedGate1 n t pauliX) := commOn_embedGate1 (Ne.symm hct) _
   simp only [ctrlMatrix, Matrix.conjTranspose_add, Matrix.conjTranspose_mul,
-    embedGate1_conjTranspose, proj0_conjTranspose, proj1_conjTranspose, pauliX_conjTranspose]
+    embedGate1_conjTranspose, proj0_conjTranspose, proj1_conjTranspose, pauliX_hermitian]
   rw [← hX proj1]
 
 /-- Action of `CNOT c t` on the atom `0_t`: `CNOT† (I ⊗ 0_t) CNOT = 0_c ⊗ 0_t + 1_c ⊗ 1_t`. -/

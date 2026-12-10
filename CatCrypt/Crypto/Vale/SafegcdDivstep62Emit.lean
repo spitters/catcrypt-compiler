@@ -684,7 +684,7 @@ def updateFG : LowCT :=
 
 /-! ## §10. normalize_62 (sign = f[N-1]) -/
 
-def normalize : LowCT :=
+def normalize62 : LowCT :=
   seqAll
     [ loadLimb farr "nsign" (n5 - 1)   -- sign of the final f (= input mod)
     , loadLimb darr "dtop" (n5 - 1)
@@ -780,12 +780,12 @@ def updateFGFn (cont : LowCT) : LowCT :=
     [farr, garr, marr] [farr, garr]
     (withSnaps updateFG) cont
 
-/-- `normalize` subroutine.  In/out `darr`; reads `modarr`, `farr` (for the
+/-- `normalize62` subroutine.  In/out `darr`; reads `modarr`, `farr` (for the
     final-`f` sign). -/
 def normalizeFn (cont : LowCT) : LowCT :=
   .RFnDef "sg62_normalize"
     [darr, modarr, farr] [darr]
-    normalize cont
+    normalize62 cont
 
 /-! ## §12. Top-level driver (calls the subroutines) -/
 

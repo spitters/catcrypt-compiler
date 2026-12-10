@@ -56,7 +56,7 @@ Com jasminDialect (vsimd) ──collectVsimdDefs──▶ List (String × List S
 
 1. **The seam** (§1): the `MachineModel VsimdEntry` instance. Everything the
    Chaitin–Briggs pipeline needs is this instance; the pipeline itself —
-   `GraphColoringGeneric.{rangesOverlap, interfere, neighbours, useCount, rangeLen,
+   `GraphColoringGeneric.{rangesOverlap, interfere, rangeNeighbours, useCount, rangeLen,
    spillCostFrac, cheaperSpill, degreeIn, pickNode, simplifyStack, firstFreeColor,
    valueRanges}` and `GenericRegAlloc.{LiveRange, liveRanges, Slot, spillCount,
    residentCount, rewriteBlock, rewriteBlock_length}` — is inherited unchanged.

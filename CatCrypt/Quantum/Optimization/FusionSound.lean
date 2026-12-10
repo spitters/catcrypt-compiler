@@ -76,6 +76,11 @@ theorem rzGate_mul (α β : ℝ) :
     | rfl
     | (rw [← Complex.exp_add]; congr 1; push_cast; ring)
 
+/-- `Rz(0)` is the identity matrix. -/
+theorem rzGate_zero : rzGate 0 = 1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [rzGate]
+
 /-- `Rz(α); Rz(β) = Rz(α + β)` under the real unitary semantics.
 
     Exact analogue of `mergeTdgTdg_correctU` (which is the `α = β = -π/2`
@@ -110,9 +115,7 @@ theorem mergeRzRzInv_correctU (q : Fin n) (θ : ℝ) :
     apply Subtype.ext
     show gateEmbedding (Gate.Rz q (0 : ℝ)) = 1
     simp only [gateEmbedding]
-    have hrz : rzGate (0 : ℝ) = 1 := by
-      ext i j; fin_cases i <;> fin_cases j <;> simp [rzGate, Matrix.one_apply]
-    rw [hrz, embedGate1_one]
+    rw [rzGate_zero, embedGate1_one]
   rw [hθ, unitaryDenote_single, unitaryDenote_empty, denoteGateU, h1,
     unitaryChannel_one_eq_qpure]
 

@@ -405,11 +405,6 @@ theorem itemComm_sound {x y : Item n} (h : itemComm x y = true) :
 
 /-! ## Absorption -/
 
-theorem rzGate_zero : rzGate 0 = 1 := by
-  rw [CommuteSound.rzGate_eq_diagB]
-  ext i j
-  fin_cases i <;> fin_cases j <;> simp [CommuteSound.diagB]
-
 theorem gateEmbedding_CNOT_mul_self (c t : Fin n) :
     gateEmbedding (Gate.CNOT c t) * gateEmbedding (Gate.CNOT c t) = 1 := by
   by_cases h : c = t
@@ -448,7 +443,8 @@ theorem absorb_sound {x y : Gate n} {r : List (Gate n)} (h : absorb x y = some r
     exact (gateEmbedding_CZ_mul_self _ _).symm
   · rename_i q θ q' φ hz
     subst hab
-    rw [gateEmbedding_RzQ_mul, hz, PiLin.toReal_zero, rzGate_zero, embedGate1_one, listM_nil]
+    rw [gateEmbedding_RzQ_mul, hz, PiLin.toReal_zero, FusionSound.rzGate_zero, embedGate1_one,
+      listM_nil]
   · subst hab
     rw [listM_single, gateEmbedding_RzQ_mul]
     rfl

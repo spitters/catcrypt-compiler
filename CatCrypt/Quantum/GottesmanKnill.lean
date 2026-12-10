@@ -142,6 +142,20 @@ end Family
 
 variable {n : ℕ}
 
+/-- A product over a commuting family of Hermitian matrices is Hermitian. -/
+theorem pw_conjTranspose {E : Fin n → Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) ℂ}
+    (hc : ∀ i j, Commute (E i) (E j)) (hh : ∀ i, (E i)ᴴ = E i) (x : Fin n → ZMod 2) :
+    (pw E x)ᴴ = pw E x := by
+  unfold pw
+  induction (List.finRange n) with
+  | nil => simp
+  | cons i l ih =>
+    simp only [List.map_cons, List.prod_cons, Matrix.conjTranspose_mul, ih,
+      Matrix.conjTranspose_pow, hh]
+    refine (Commute.list_prod_left _ _ fun w hw => ?_).eq
+    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hw
+    exact (hc j i).pow_pow _ _
+
 /-- The single-qubit `X` on qubit `i`. -/
 noncomputable abbrev Xq (i : Fin n) : Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) ℂ := embedGate1 n i pauliX
 

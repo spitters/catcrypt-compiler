@@ -105,19 +105,6 @@ theorem PauliStr.mat_mul_comm (P Q : PauliStr n) :
   have h4 : (4 : ZMod 4) = 0 := rfl
   linear_combination (-(zxDot Q.z P.x (List.finRange n) : ZMod 4)) * h4
 
-theorem pw_conjTranspose {E : Fin n → Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) ℂ}
-    (hc : ∀ i j, Commute (E i) (E j)) (hh : ∀ i, (E i)ᴴ = E i) (x : Fin n → ZMod 2) :
-    (pw E x)ᴴ = pw E x := by
-  unfold pw
-  induction (List.finRange n) with
-  | nil => simp
-  | cons i l ih =>
-    simp only [List.map_cons, List.prod_cons, Matrix.conjTranspose_mul, ih,
-      Matrix.conjTranspose_pow, hh]
-    refine (Commute.list_prod_left _ _ fun w hw => ?_).eq
-    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hw
-    exact (hc j i).pow_pow _ _
-
 theorem Xq_conjTranspose (i : Fin n) : (Xq i)ᴴ = Xq i := by
   rw [Xq, embedGate1_conjTranspose, pauliX_hermitian]
 
