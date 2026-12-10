@@ -6,10 +6,21 @@ compared, as a unitary up to a global phase, with the circuit that Qrisp builds 
 (`Jaspr.to_qc`). Run from `bridge/` through `heavy-run.sh`:
 
     uv run --with xdsl python -I ../bench/qrunch/qrisp_jasp_diff.py --exe <path of jasp-flatten>
+
+With `--dyn` the programs measure and branch on the outcomes. The JSON, after
+`catq.jasp_export.positive_guards`, goes to the executable `jasp-dyn`, which evaluates it into a
+dynamic circuit and prints it as OpenQASM 3. The exact outcome distribution of that program
+(simulated here) is compared in total variation with the frequencies of Qrisp's simulator
+(`jaspify`). The programs of `DYN_REFUSED` are outside the fragment of the executable and must be
+refused. `--mutate` is the negative control: it exchanges the branches of every `if`.
+
+    uv run --with xdsl python -I ../bench/qrunch/qrisp_jasp_diff.py --dyn --exe <path of jasp-dyn>
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -23,10 +34,10 @@ from qiskit.quantum_info import Operator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
 from catq.compiler import VerifiedCompiler  # noqa: E402
-from catq.jasp_export import prog_json  # noqa: E402
+from catq.jasp_export import positive_guards, prog_json  # noqa: E402
 
-from qrisp import QuantumVariable, cp, cx, cz, h, p, rx, ry, rz, s, swap, t, x, y, z  # noqa: E402
-from qrisp.jasp import jrange, make_jaspr  # noqa: E402
+from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, s, swap, t, x, y, z  # noqa: E402
+from qrisp.jasp import jaspify, jrange, make_jaspr, q_while_loop  # noqa: E402
 
 
 def bell():
@@ -104,11 +115,233 @@ def equal_up_to_phase(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.max(np.abs(a - ph * b)))
 
 
+def if_x():
+    """x on the second qubit when the first measurement gives 1: the two outcomes agree."""
+    qv = QuantumVariable(2)
+    h(qv[0])
+    m = measure(qv[0])
+    with control(m):
+        x(qv[1])
+    return m, measure(qv[1])
+
+
+def if_h():
+    """h on the second qubit when the first measurement gives 1."""
+    qv = QuantumVariable(2)
+    h(qv[0])
+    m = measure(qv[0])
+    with control(m):
+        h(qv[1])
+    return m, measure(qv[1])
+
+
+def for_measure():
+    """A counter loop that measures and flips on each pass: the parity of three biased outcomes."""
+    qv = QuantumVariable(2)
+    for _ in jrange(3):
+        h(qv[0])
+        t(qv[0])
+        h(qv[0])
+        m = measure(qv[0])
+        with control(m):
+            x(qv[1])
+    return measure(qv[0]), measure(qv[1])
+
+
+def while_measured():
+    """A loop whose guard is a measured bit that the body measures again."""
+    qv = QuantumVariable(1)
+    h(qv[0])
+    m = measure(qv[0])
+
+    def body(v):
+        _, q = v
+        h(q)
+        return measure(q), q
+
+    m, _ = q_while_loop(lambda v: v[0], body, (m, qv[0]))
+    return m
+
+
+DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure}
+DYN_REFUSED = {"while_measured": while_measured}
+
+_ONE = {
+    "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
+    "x": np.array([[0, 1], [1, 0]]),
+    "y": np.array([[0, -1j], [1j, 0]]),
+    "z": np.diag([1, -1]),
+    "s": np.diag([1, 1j]),
+    "t": np.diag([1, np.exp(1j * np.pi / 4)]),
+    "tdg": np.diag([1, np.exp(-1j * np.pi / 4)]),
+}
+
+
+def parse_block(lines: list[str], i: int) -> tuple[list, int]:
+    """Statements from line `i` up to the end or a closing line, and the index of that line."""
+    out: list = []
+    while i < len(lines) and not lines[i].startswith("}"):
+        ln = lines[i]
+        i += 1
+        if ln == "{}":
+            continue
+        if ln == "{":
+            body, i = parse_block(lines, i)
+            out += body
+            i += 1
+        elif ln.startswith("if (c["):
+            bit = int(ln[len("if (c["):ln.index("]")])
+            then, i = parse_block(lines, i)
+            if lines[i] != "} else {":
+                raise ValueError(f"missing else branch: {lines[i]}")
+            other, i = parse_block(lines, i + 1)
+            i += 1
+            out.append(("if", bit, then, other))
+        elif ln.startswith("while (c["):
+            bit = int(ln[len("while (c["):ln.index("]")])
+            body, i = parse_block(lines, i)
+            i += 1
+            out.append(("while", bit, body))
+        elif " = measure q[" in ln:
+            bit = int(ln[2:ln.index("]")])
+            out.append(("measure", int(ln[ln.rindex("[") + 1:ln.rindex("]")]), bit))
+        else:
+            name, _, operands = ln.rstrip(";").partition(" ")
+            wires = [int(w.strip()[2:-1]) for w in operands.split(",")]
+            out.append(("gate", name, wires))
+    return out, i
+
+
+def apply_gate(state: np.ndarray, name: str, wires: list[int]) -> np.ndarray:
+    """The gate on a state tensor with one axis per qubit."""
+    if name in _ONE:
+        return np.moveaxis(np.tensordot(_ONE[name], state, axes=([1], [wires[0]])), 0, wires[0])
+    if name in ("cx", "cz"):
+        out = state.copy()
+        idx: list = [slice(None)] * state.ndim
+        idx[wires[0]] = 1
+        target = wires[1] - (wires[1] > wires[0])
+        sub = state[tuple(idx)]
+        if name == "cx":
+            out[tuple(idx)] = np.flip(sub, axis=target)
+        else:
+            sub = sub.copy()
+            high: list = [slice(None)] * sub.ndim
+            high[target] = 1
+            sub[tuple(high)] *= -1
+            out[tuple(idx)] = sub
+        return out
+    raise ValueError(f"gate without a matrix here: {name}")
+
+
+def run_block(stmts: list, branches: list) -> list:
+    """Runs statements on a list of branches `(unnormalised state, bits)`."""
+    for st in stmts:
+        if st[0] == "gate":
+            branches = [(apply_gate(v, st[1], st[2]), c) for v, c in branches]
+        elif st[0] == "measure":
+            new = []
+            for v, c in branches:
+                for b in (0, 1):
+                    w = np.zeros_like(v)
+                    idx: list = [slice(None)] * v.ndim
+                    idx[st[1]] = b
+                    w[tuple(idx)] = v[tuple(idx)]
+                    if np.vdot(w, w).real > 1e-12:
+                        new.append((w, c[:st[2]] + (b,) + c[st[2] + 1:]))
+            branches = new
+        elif st[0] == "if":
+            branches = run_block(st[2], [br for br in branches if br[1][st[1]]]) + run_block(
+                st[3], [br for br in branches if not br[1][st[1]]])
+        else:
+            done = [br for br in branches if not br[1][st[1]]]
+            live = [br for br in branches if br[1][st[1]]]
+            while sum(np.vdot(v, v).real for v, _ in live) > 1e-9:
+                live = run_block(st[2], live)
+                done += [br for br in live if not br[1][st[1]]]
+                live = [br for br in live if br[1][st[1]]]
+            branches = done
+    return branches
+
+
+def swap_branches(stmts: list) -> list:
+    """The statements with the branches of every `if` exchanged."""
+    out = []
+    for st in stmts:
+        if st[0] == "if":
+            out.append(("if", st[1], swap_branches(st[3]), swap_branches(st[2])))
+        elif st[0] == "while":
+            out.append(("while", st[1], swap_branches(st[2])))
+        else:
+            out.append(st)
+    return out
+
+
+def distribution(text: str, mutate: bool) -> dict[tuple[int, ...], float]:
+    """The distribution of the result bits of an output of `jasp-dyn`."""
+    lines = text.strip().splitlines()
+    slots = [int(w) for w in lines[0].split()[1:]]
+    n = int(lines[3][len("qubit["):lines[3].index("]")])
+    m = int(lines[4][len("bit["):lines[4].index("]")])
+    stmts, end = parse_block(lines, 5)
+    if end != len(lines):
+        raise ValueError(f"unparsed line: {lines[end]}")
+    if mutate:
+        stmts = swap_branches(stmts)
+    state = np.zeros((2,) * n, dtype=complex)
+    state[(0,) * n] = 1
+    dist: dict[tuple[int, ...], float] = {}
+    for v, c in run_block(stmts, [(state, (0,) * m)]):
+        key = tuple(c[j] for j in slots)
+        dist[key] = dist.get(key, 0.0) + float(np.vdot(v, v).real)
+    return dist
+
+
+def run_exe(exe: str, js: dict) -> subprocess.CompletedProcess:
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        json.dump(js, fh)
+    return subprocess.run([exe, fh.name], capture_output=True, text=True)
+
+
+def main_dyn(exe: str, shots: int, mutate: bool) -> int:
+    rc = 0
+    for name, f in DYN_PROGRAMS.items():
+        out = run_exe(exe, positive_guards(prog_json(make_jaspr(f)().to_mlir())))
+        if out.returncode != 0:
+            print(f"{name}\trefused\t{out.stdout.strip()}")
+            rc = 1
+            continue
+        ours = distribution(out.stdout, mutate)
+        sample = jaspify(f)
+        freq: dict[tuple[int, ...], float] = {}
+        # the simulator draws a progress bar on every call
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            for _ in range(shots):
+                res = sample()
+                key = tuple(int(b) for b in (res if isinstance(res, tuple) else (res,)))
+                freq[key] = freq.get(key, 0.0) + 1 / shots
+        tv = sum(abs(ours.get(k, 0.0) - freq.get(k, 0.0)) for k in ours.keys() | freq.keys()) / 2
+        ok = tv < 0.08
+        print(f"{name}\tshots {shots}\ttotal variation {tv:.3f}\t{'ok' if ok else 'DIFFERENT'}")
+        rc |= not ok
+    for name, f in DYN_REFUSED.items():
+        out = run_exe(exe, positive_guards(prog_json(make_jaspr(f)().to_mlir())))
+        refused = out.returncode == 1 and out.stdout.startswith("error dynGo")
+        print(f"{name}\t{'refused as expected' if refused else 'NOT REFUSED'}")
+        rc |= not refused
+    return int(rc)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", required=True)
-    ap.add_argument("--mutate", action="store_true", help="negative control: the Hadamard of the flat list becomes X")
+    ap.add_argument("--mutate", action="store_true",
+                    help="negative control: h becomes x in the flat list; with --dyn the branches of if are exchanged")
+    ap.add_argument("--dyn", action="store_true", help="programs with measurements, through jasp-dyn")
+    ap.add_argument("--shots", type=int, default=2000, help="samples of Qrisp's simulator per program of --dyn")
     args = ap.parse_args()
+    if args.dyn:
+        return main_dyn(args.exe, args.shots, args.mutate)
     rc = 0
     for name, f in PROGRAMS.items():
         jaspr = make_jaspr(f)()
