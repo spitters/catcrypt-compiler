@@ -3634,6 +3634,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitRelRight,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitReset,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitWP,
+    Lake.Glob.one `CatCrypt.Quantum.DynKernelReplace,
     Lake.Glob.one `CatCrypt.Quantum.EffectAlgebra,
     Lake.Glob.one `CatCrypt.Quantum.EffectWP,
     Lake.Glob.one `CatCrypt.Quantum.GateUnitarity,
@@ -3673,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphRuleSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.Embed2Commute,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.FullOptimizer,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.FullOptimizer,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.FusionSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.GateFloat,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.HardwareRouting,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXWires,
     Lake.Glob.one `CatCrypt.Relational.Approx,
     Lake.Glob.one `CatCrypt.Relational.BadEventAlgebra,
-    Lake.Glob.one `CatCrypt.Relational.Basic,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Relational.Basic,
     Lake.Glob.one `CatCrypt.Relational.ForLoop,
     Lake.Glob.one `CatCrypt.Relational.Frame,
     Lake.Glob.one `CatCrypt.Relational.Judgment,

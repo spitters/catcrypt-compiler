@@ -4,10 +4,14 @@
 -- Regenerate with:
 --   ROT_GUARD_WRITE_MANIFEST=1 bash scripts/rot-guard-build.sh --check
 CatCrypt.Core.Basic
+CatCrypt.Core.Code
 CatCrypt.Core.GenHeap
 CatCrypt.Core.GenHeapRandomOracle
+CatCrypt.Core.Heap
+CatCrypt.Core.Location
 CatCrypt.Core.SPTree
 CatCrypt.Core.StdDoBridge
+CatCrypt.Crypto.Advantage
 CatCrypt.Crypto.BadEvent
 CatCrypt.Crypto.Bridges.CoqEAL.GaussPivotStep
 CatCrypt.Crypto.Bridges.CoqEAL.KaratsubaBenchTest
@@ -15,6 +19,7 @@ CatCrypt.Crypto.Bridges.ReprTransferCompute
 CatCrypt.Crypto.Bridges.ReprTransferInstancesCircleSTARKField
 CatCrypt.Crypto.Bridges.Transfer.CompilerRegistryExt
 CatCrypt.Crypto.Bridges.Transfer.ForallFoldTactic
+CatCrypt.Crypto.CryptoWord
 CatCrypt.Crypto.Hash.FullSecurity
 CatCrypt.Crypto.Hash.KangarooTwelve
 CatCrypt.Crypto.Hash.StateBytesCodec
@@ -111,8 +116,10 @@ CatCrypt.Crypto.Jasmin.SpartanSumCheckReflect
 CatCrypt.Crypto.Jasmin.TowerTupleLoad
 CatCrypt.Crypto.Jasmin.VaesReflect
 CatCrypt.Crypto.KeyAgreement.MontgomeryLadder
+CatCrypt.Crypto.MLKEM.Compress
 CatCrypt.Crypto.MLKEM.Libcrux.RqAlgebra
 CatCrypt.Crypto.MLKEM.Spec.Coeffs
+CatCrypt.Crypto.MLKEM.Spec.Ntt
 CatCrypt.Crypto.MultiQueryPRF
 CatCrypt.Crypto.Optimizer.AlgebraicCensusMain
 CatCrypt.Crypto.Optimizer.ComCanonical
@@ -198,6 +205,7 @@ CatCrypt.Crypto.Primitives.RandomOracle
 CatCrypt.Crypto.Primitives.SHA256Rounds
 CatCrypt.Crypto.Primitives.SP800185
 CatCrypt.Crypto.Primitives.SpecKat
+CatCrypt.Crypto.SDist
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmAllocValid
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmAsmSim
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmBignumKernel
@@ -422,7 +430,6 @@ CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
-CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
@@ -450,7 +457,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontEc
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontMixed
 CatCrypt.Crypto.SecureCompilation.Haxc.LowCTEntryCompile
 CatCrypt.Crypto.SecureCompilation.Haxc.MpnBytes
-CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Universal
 CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeStatements
 CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeTransEv
 CatCrypt.Crypto.SecureCompilation.Haxc.NFTreeFuelMono
@@ -983,7 +989,9 @@ CatCrypt.Crypto.Symbolic.TLS.ServerAuth
 CatCrypt.Crypto.Symbolic.Tactic
 CatCrypt.Crypto.Symbolic.TracefulEmbed
 CatCrypt.Crypto.UC
+CatCrypt.Crypto.UCDSL
 CatCrypt.Crypto.UCMonad
+CatCrypt.Crypto.UCMonad.QuantumUC
 CatCrypt.Crypto.Util.BLS12377PPrimeCert
 CatCrypt.Crypto.Util.BN254RPrimeCert
 CatCrypt.Crypto.Util.Bls12381RPrimeCert
@@ -992,6 +1000,7 @@ CatCrypt.Crypto.Util.Gf16MatRing
 CatCrypt.Crypto.Util.MsmToyVerified
 CatCrypt.Crypto.Util.P384NPrimeCert
 CatCrypt.Crypto.Util.ZMod251
+CatCrypt.Crypto.Util.ZMod3329
 CatCrypt.Crypto.Util.ZMod8380417
 CatCrypt.Crypto.Vale.Bls12381FieldMulCoqAxioms
 CatCrypt.Crypto.Vale.Bls12381MsmCoqAxioms
@@ -1027,6 +1036,7 @@ CatCrypt.Crypto.Vale.VestaFieldMulCoqAxioms
 CatCrypt.Deep.Bridge
 CatCrypt.Deep.Deterministic
 CatCrypt.Deep.DeterministicInterp
+CatCrypt.Deep.Eval
 CatCrypt.Deep.GamePackage
 CatCrypt.Deep.HybridDemo
 CatCrypt.Deep.Location
@@ -1037,6 +1047,7 @@ CatCrypt.Deep.PackageEquiv
 CatCrypt.Deep.PkgCategory
 CatCrypt.Deep.ProofFrog
 CatCrypt.Deep.PureCode
+CatCrypt.Deep.RawCode
 CatCrypt.Deep.Reflect
 CatCrypt.Deep.ReflectOracleDemo
 CatCrypt.Deep.ReflectTactic
@@ -1044,6 +1055,7 @@ CatCrypt.Deep.ReflectUCHelpers
 CatCrypt.Deep.Strategy
 CatCrypt.Deep.Tactics
 CatCrypt.EmitArtifacts.P384Rust
+CatCrypt.Hax.CType
 CatCrypt.Hax.ClassBuiltinsTest
 CatCrypt.Hax.LoopFacts
 CatCrypt.Hax.ReifyFieldArrayTest
@@ -1067,11 +1079,14 @@ CatCrypt.Quantum.DynCircuitLoopOpt
 CatCrypt.Quantum.DynCircuitRelLoopLeft
 CatCrypt.Quantum.DynCircuitRelRight
 CatCrypt.Quantum.DynCircuitReset
+CatCrypt.Quantum.DynKernelReplace
+CatCrypt.Quantum.EffectWP
 CatCrypt.Quantum.GottesmanKnillDecide
+CatCrypt.Quantum.Instrument
 CatCrypt.Quantum.KochenSpecker
 CatCrypt.Quantum.Loop.WhileReadings
+CatCrypt.Quantum.Measurement
 CatCrypt.Quantum.Optimization.CZBasis
-CatCrypt.Quantum.Optimization.DynRefinesWP
 CatCrypt.Quantum.Optimization.QASMRefinesWP
 CatCrypt.Quantum.Optimization.QSSARefinesWP
 CatCrypt.Quantum.Optimization.ZXRefinesWP
@@ -1093,10 +1108,14 @@ CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
 CatCrypt.Quantum.QrunchConnect
 CatCrypt.Quantum.RelationalOutcomeTensor
+CatCrypt.Quantum.RelationalRules
+CatCrypt.Quantum.RelationalWP
 CatCrypt.Quantum.Synthesis.MultiControlledX
 CatCrypt.Quantum.Synthesis.SKReplace
 CatCrypt.Quantum.Synthesis.SynthesisError
 CatCrypt.Quantum.Synthesis.ToffoliBarenco
+CatCrypt.Quantum.TensorProduct
+CatCrypt.Quantum.UnitaryChannel
 CatCrypt.Quantum.ZXExtractBound
 CatCrypt.Quantum.ZXGflowLCPreserve
 CatCrypt.Quantum.ZXGraphCircuitExample
@@ -1105,12 +1124,14 @@ CatCrypt.Quantum.ZXPhaseTransfer
 CatCrypt.Quantum.ZXRewrite
 CatCrypt.Quantum.ZXSparseGadget
 CatCrypt.Quantum.ZXToQSys
+CatCrypt.Relational.Approx
 CatCrypt.Relational.BadEventAlgebra
 CatCrypt.Relational.Basic
 CatCrypt.Relational.ForLoop
 CatCrypt.Relational.Frame
 CatCrypt.Relational.Judgment
 CatCrypt.Relational.Reorder
+CatCrypt.Relational.Rules
 CatCrypt.Relational.SpanLifting
 CatCrypt.Relational.Sync
 CatCrypt.Tactic.Basic
@@ -1118,6 +1139,7 @@ CatCrypt.Tactic.BignumReason
 CatCrypt.Tactic.BindAlign
 CatCrypt.Tactic.BindVcgen
 CatCrypt.Tactic.EnvSearch
+CatCrypt.Tactic.FieldClear
 CatCrypt.Tactic.ProofTermAudit
 CatCrypt.Tactic.ReprTransferAuto
 CatCrypt.Tactic.SDistrNorm
@@ -1138,6 +1160,7 @@ CatCrypt.Tactics.EnvSearch
 CatCrypt.Tactics.FieldClear
 CatCrypt.Tactics.Invariant
 CatCrypt.Tactics.LazySampling
+CatCrypt.Tactics.LeOfSum
 CatCrypt.Tactics.PkgCoherenceBang
 CatCrypt.Tactics.PolyZpTest
 CatCrypt.Tactics.PreservationCombinator
@@ -1156,6 +1179,7 @@ CatCrypt.Tactics.Sync
 CatCrypt.Tactics.Triangle
 CatCrypt.Tactics.TryBij2
 CatCrypt.Tactics.UpToBad
+CatCrypt.Tactics.VC
 CatCrypt.Tactics.WP
 HaxAscent.Ascent.ArrStructs
 HaxAscent.Ascent.FnCorresIte
