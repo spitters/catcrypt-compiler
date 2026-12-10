@@ -5,6 +5,8 @@
 # document presents as a result; any other named theorem is cited.
 # declaration	role	kind	witness
 CatCrypt.Crypto.SecureCompilation.Haxc.haxc_correct_auto	headline	statement	-
+CatCrypt.Crypto.SecureCompilation.Haxc.NFCallTreeR3Universal.r3FA_compileA	headline	statement	CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance.sha256Module_r3Concl
+CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance.sha256Module_r3Concl	cited	statement	-
 CatCrypt.Crypto.SecureCompilation.Haxc.haxc_ct_proved_all	headline	statement	-
 CatCrypt.Crypto.SecureCompilation.Haxc.haxc_rc_proved_all	headline	statement	-
 CatCrypt.Crypto.SecureCompilation.Haxc.haxc_gate_proved_all	headline	statement	-
