@@ -23,6 +23,7 @@ of the precondition under each of them, tensored with the identity on the other 
   right.
 * `DCircuitRel.qRHoareOut_gate_right`, `qRHoareOut_measure_right` — gate and measurement on the
   right.
+* `DCircuitRel.qRHoareOut_assign_right` — the classical assignment on the right.
 * `DCircuitRel.qRHoareOut_reset_left`, `qRHoareOut_reset_right` — reset on either side.
 -/
 
@@ -95,6 +96,16 @@ theorem qRHoareOut_measure_right {P : Proj (d₁ * 2 ^ n)}
   exact qRHoareOut_qbind (Q := fun _ r => Q () (Function.update s b r))
     (qRHoareOut_ofKraus_right_supp _ _ hQ)
     fun _ r => qRHoareOut_qpure () _ (Proj.Le.refl _)
+
+/-- **Assignment (right).** -/
+theorem qRHoareOut_assign_right {P : Proj (d₁ * 2 ^ n)}
+    {Q : Unit → CReg m → Proj (d₁ * 2 ^ n)} (f : CReg m → CReg m) (s : CReg m)
+    (hP : P.Le (Q () (f s))) :
+    qRHoareOut P (QComp.qpure () : QComp d₁ Unit)
+      ((DCircuit.assign f : DCircuit n m).denoteCP s).toQComp Q := by
+  classical
+  simp only [DCircuit.denoteCP, CPComp.toQComp_qpure]
+  exact qRHoareOut_qpure () (f s) hP
 
 /-! ## Reset -/
 

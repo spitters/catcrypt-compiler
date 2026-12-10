@@ -16,15 +16,18 @@ stated on the instruments `(c.denoteCP s).toQComp` from a classical register `s`
 one-sided rules relate a circuit on the left to the trivial program on the right: the empty
 circuit, a gate and a measurement with support side conditions (the postcondition must contain
 the image of the precondition under the gate or the measurement projector, tensored with the
-identity), a sequence through an intermediate relation indexed by the intermediate register,
-and a branch on a classical bit. The two-sided rules relate two circuits run in lock step: a
-sequence, and a gate on each side. The loop `whileBit` has no rule here.
+identity), a classical assignment, a sequence through an intermediate relation indexed by the
+intermediate register, and a branch on a classical bit. The two-sided rules relate two circuits
+run in lock step: a sequence, a gate on each side, and an assignment on each side. The loop
+`whileBit` has no rule here.
 
 ## Main results
 
 * `DCircuitRel.qRHoareOut_skip_left`, `qRHoareOut_gate_left`, `qRHoareOut_measure_left`,
   `qRHoareOut_seq_left`, `qRHoareOut_ifBit_left` — the one-sided rules.
-* `DCircuitRel.qRHoareOut_seq`, `qRHoareOut_gate_gate` — the two-sided rules.
+* `DCircuitRel.qRHoareOut_assign_left` — the classical assignment on the left.
+* `DCircuitRel.qRHoareOut_seq`, `qRHoareOut_gate_gate`, `qRHoareOut_assign_assign` — the
+  two-sided rules.
 * `DCircuitRel.qRHoareOut_skip_right`, `qRHoareOut_seq_right`, `qRHoareOut_ifBit_right` — the
   structural rules with the circuit on the right.
 -/
@@ -126,6 +129,16 @@ theorem qRHoareOut_ifBit_left {β : Type} [Fintype β] {P : Proj (2 ^ n * d₂)}
   · simpa only [DCircuit.denoteCP, hb, Bool.false_eq_true, ite_false] using h₂ hb
   · simpa only [DCircuit.denoteCP, hb, ite_true] using h₁ hb
 
+/-- **Assignment (left).** The postcondition at the assigned register `f s` contains the
+    precondition. -/
+theorem qRHoareOut_assign_left {P : Proj (2 ^ n * d₂)} {Q : CReg m → Unit → Proj (2 ^ n * d₂)}
+    (f : CReg m → CReg m) (s : CReg m) (hP : P.Le (Q (f s) ())) :
+    qRHoareOut P ((DCircuit.assign f : DCircuit n m).denoteCP s).toQComp
+      (QComp.qpure () : QComp d₂ Unit) Q := by
+  classical
+  simp only [DCircuit.denoteCP, CPComp.toQComp_qpure]
+  exact qRHoareOut_qpure (f s) () hP
+
 /-! ## Two-sided rules -/
 
 /-- **Sequence (two-sided).** -/
@@ -157,6 +170,17 @@ theorem qRHoareOut_gate_gate {m' : ℕ} {d : ℕ} {P : Proj (2 ^ n * 2 ^ d)}
     (qRHoareOut_unitary P (GateUnitarity.gateEmbedding_unitaryGroup g)
       (GateUnitarity.gateEmbedding_unitaryGroup g'))
     fun _ _ => qRHoareOut_qpure s s' hQ
+
+/-- **An assignment on each side.** The postcondition at the two assigned registers contains
+    the precondition. -/
+theorem qRHoareOut_assign_assign {m' : ℕ} {d : ℕ} {P : Proj (2 ^ n * 2 ^ d)}
+    {Q : CReg m → CReg m' → Proj (2 ^ n * 2 ^ d)} (f : CReg m → CReg m) (f' : CReg m' → CReg m')
+    (s : CReg m) (s' : CReg m') (hP : P.Le (Q (f s) (f' s'))) :
+    qRHoareOut P ((DCircuit.assign f : DCircuit n m).denoteCP s).toQComp
+      ((DCircuit.assign f' : DCircuit d m').denoteCP s').toQComp Q := by
+  classical
+  simp only [DCircuit.denoteCP, CPComp.toQComp_qpure]
+  exact qRHoareOut_qpure (f s) (f' s') hP
 
 /-! ## Right-hand rules -/
 
