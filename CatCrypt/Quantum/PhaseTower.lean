@@ -52,6 +52,13 @@ abbrev Z32 : Type := QExt Z16 (PhaseData.zeta : Z16)
 /-- The cyclotomic field `ℚ(ζ₆₄)`, level 6. -/
 abbrev Z64 : Type := QExt Z32 (PhaseData.zeta : Z32)
 
+/-- The phase-ring structure of `Z64`, declared because instance search does not find the step
+instance at the third level of the tower. -/
+noncomputable instance instPhaseRingZ64 : PhaseRing Z64 := QExt.instPhaseRing (F := Z32)
+
+/-- The span property of `Z64`, declared for the same reason as `instPhaseRingZ64`. -/
+instance instPhaseSpanZ64 : PhaseSpan Z64 := QExt.instPhaseSpan (F := Z32)
+
 namespace PhaseTower
 
 open PhaseData

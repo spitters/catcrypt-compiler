@@ -7,6 +7,7 @@ module
 
 public import CatCrypt.Quantum.QPredCheck
 public import CatCryptCore.ForMathlib.Matrix.GramPSD
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Structural reduction of quantum predicate formulas to a Gram matrix
@@ -31,7 +32,8 @@ constructed. For columns `J` with real coefficients `D`,
 * `factor`, `atomProj`, `seed` — the factor `K_N`, the atom projector and its diagonal.
 * `rankSum`, `colMat`, `coeffs` — a sum of real multiples of rank-one terms as `J D Jᴴ`.
 * `expand` — the rank-one expansion of an additive normal form.
-* `applyZ8`, `expandZ8`, `gramT`, `gramCheck` — the expansion and the Gram test over `Z8`.
+* `applyF`, `expandF`, `gramT`, `gramCheckF` — the expansion and the Gram test over a phase ring
+  `F`; `applyZ8`, `expandZ8`, `gramCheck` are their applications at `Z8`.
 
 ## Main results
 
@@ -43,7 +45,7 @@ constructed. For columns `J` with real coefficients `D`,
   well formed on closed supports (Lemma 6.1 (b), corrected); `normalize_not_wf` shows that the
   nomials need not satisfy `WF`.
 * `positive_of_gram` — the structural reduction for a formula.
-* `posSemidef_of_gramCheck` — soundness of the exact Gram test.
+* `posSemidef_of_gramCheckF`, `posSemidef_of_gramCheck` — soundness of the exact Gram test.
 * `ghz_positive` — `P₀₀₀ + P₁₁₁ - |GHZ⟩⟨GHZ| ⪰ 0` on three qubits by a `3 × 3` Gram test.
 -/
 
@@ -487,7 +489,8 @@ theorem positive_iff_gram {A : QPred n} (hA : QWFs A) :
         ((colMat (expand (QPred.normalize A)))ᴴ * colMat (expand (QPred.normalize A)))).PosSemidef
     := by
   have hw : ∀ p ∈ QPred.normalize A, WFs p.2 := fun p hp => (normalize_wfs hA p hp).1
-  rw [Positive, ← denote_normalize, sumDenote_eq_rankSum _ hw, rankSum_eq, Matrix.posSemidef_iff_gram]
+  rw [Positive, ← denote_normalize, sumDenote_eq_rankSum _ hw, rankSum_eq,
+    Matrix.posSemidef_iff_gram]
 
 /-- **Soundness of the structural reduction.** A positive semidefinite Gram form gives a positive
     formula. -/
@@ -499,15 +502,20 @@ theorem positive_of_gram {A : QPred n} (hA : QWFs A)
     Positive A :=
   (positive_iff_gram hA).2 hT
 
-/-! ## The Gram test over Z8 -/
+/-! ## The Gram test over a phase ring -/
 
-/-- The matrix–vector product over `Z8` along `List.finRange`, skipping zero entries. -/
-def mulVecZ {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) (v : Fin k → Z8) : Fin k → Z8 :=
+section GramF
+
+variable {F : Type}
+
+/-- The matrix–vector product along `List.finRange`, skipping zero entries. -/
+def mulVecZ [CommRing F] [DecidableEq F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F) (v : Fin k → F) :
+    Fin k → F :=
   fun i => (List.finRange k).foldr (fun j acc => if M i j = 0 then acc else M i j * v j + acc) 0
 
 /-- `mulVecZ` is the matrix–vector product. -/
-theorem mulVecZ_eq {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) (v : Fin k → Z8) :
-    mulVecZ M v = M *ᵥ v := by
+theorem mulVecZ_eq [CommRing F] [DecidableEq F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F)
+    (v : Fin k → F) : mulVecZ M v = M *ᵥ v := by
   funext i
   simp only [mulVecZ, Matrix.mulVec, dotProduct, Fin.sum_univ_def]
   generalize List.finRange k = l
@@ -520,133 +528,144 @@ theorem mulVecZ_eq {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) (v : Fin k → Z8) 
     · rw [ih]
 
 /-- Tabulation of a vector: each entry is computed once and stored in a list. -/
-def tabV {k : ℕ} (v : Fin k → Z8) : Fin k → Z8 :=
-  let l : List Z8 := (List.finRange k).map v
+def tabV [Zero F] {k : ℕ} (v : Fin k → F) : Fin k → F :=
+  let l : List F := (List.finRange k).map v
   fun i => l.getD i.val 0
 
 /-- Tabulation does not change the vector. -/
-theorem tabV_eq {k : ℕ} (v : Fin k → Z8) : tabV v = v := by
+theorem tabV_eq [Zero F] {k : ℕ} (v : Fin k → F) : tabV v = v := by
   funext i
   simp [tabV]
 
-/-- The complex vector of a vector over `Z8`. -/
-noncomputable def toCv {k : ℕ} (v : Fin k → Z8) : Fin k → ℂ := fun i => Z8.toComplex (v i)
+/-- The complex vector of a vector over a phase ring. -/
+noncomputable def toCv [PhaseRing F] {k : ℕ} (v : Fin k → F) : Fin k → ℂ :=
+  fun i => PhaseRing.toComplex (F := F) (v i)
 
 /-- `toCv` of a matrix–vector product. -/
-theorem toCv_mulVec {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) (v : Fin k → Z8) :
+theorem toCv_mulVec [PhaseRing F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F) (v : Fin k → F) :
     toCv (M *ᵥ v) = toC M *ᵥ toCv v := by
   funext i
   simp [toCv, toC, Matrix.mulVec, dotProduct, map_sum]
 
-/-- The basis vector `|x⟩` over `Z8`. -/
-def basisZ {k : ℕ} (x : Fin k) : Fin k → Z8 := fun r => if r = x then 1 else 0
+/-- The basis vector `|x⟩` over a ring. -/
+def basisZ [Zero F] [One F] {k : ℕ} (x : Fin k) : Fin k → F := fun r => if r = x then 1 else 0
 
 /-- The complex vector of `basisZ x` is `|x⟩`. -/
-theorem toCv_basisZ {k : ℕ} (x : Fin k) : toCv (basisZ x) = Pi.single x 1 := by
+theorem toCv_basisZ [PhaseRing F] {k : ℕ} (x : Fin k) :
+    toCv (basisZ (F := F) x) = Pi.single x 1 := by
   funext r
   by_cases hr : r = x
-  · subst hr; simp [toCv, basisZ, Z8.toComplex_apply, Z8.toComplexFun]
+  · subst hr; simp [toCv, basisZ]
   · simp [toCv, basisZ, hr]
 
-/-- The factor of a nomial applied to a vector over `Z8`, `none` when a gate has no matrix over
-`Z8` (`gateZ8`). -/
-def applyZ8 : Nomial n → (Fin (2 ^ n) → Z8) → Option (Fin (2 ^ n) → Z8)
-  | .zero q, v => some (tabV (mulVecZ (embed1Z8 n q proj0Z) v))
-  | .one q, v => some (tabV (mulVecZ (embed1Z8 n q proj1Z) v))
-  | .shift i j q N, v => (applyZ8 N v).map fun w => tabV (mulVecZ (embed1Z8 n q (ketZ i j)) w)
-  | .tensor N M, v => (applyZ8 M v).bind fun w => applyZ8 N w
+/-- The factor of a nomial applied to a vector over `F`, `none` when a gate has no matrix over
+`F` (`gateF`). -/
+def applyF (F : Type) [PhaseData F] [DecidableEq F] :
+    Nomial n → (Fin (2 ^ n) → F) → Option (Fin (2 ^ n) → F)
+  | .zero q, v => some (tabV (mulVecZ (embed1F n q (proj0F F)) v))
+  | .one q, v => some (tabV (mulVecZ (embed1F n q (proj1F F)) v))
+  | .shift i j q N, v =>
+    (applyF F N v).map fun w => tabV (mulVecZ (embed1F n q (ketF F i j)) w)
+  | .tensor N M, v => (applyF F M v).bind fun w => applyF F N w
   | .gate g N, v =>
-    (gateZ8 g).bind fun G => (applyZ8 N v).map fun w => tabV (mulVecZ (adjZ8 G) w)
-  | .meas m q N, v => (applyZ8 N v).map fun w => tabV (mulVecZ (embed1Z8 n q (projBZ m)) w)
+    (gateF F g).bind fun G => (applyF F N v).map fun w => tabV (mulVecZ (adjF G) w)
+  | .meas m q N, v =>
+    (applyF F N v).map fun w => tabV (mulVecZ (embed1F n q (projBF F m)) w)
 
-/-- **Soundness of `applyZ8`**: it computes `K_N v`. -/
-theorem applyZ8_sound : ∀ (N : Nomial n) (v w : Fin (2 ^ n) → Z8),
-    applyZ8 N v = some w → toCv w = factor N *ᵥ toCv v
+/-- **Soundness of `applyF`**: it computes `K_N v`. -/
+theorem applyF_sound [PhaseRing F] [DecidableEq F] : ∀ (N : Nomial n) (v w : Fin (2 ^ n) → F),
+    applyF F N v = some w → toCv w = factor N *ᵥ toCv v
   | .zero q, v, w, h => by
-    simp only [applyZ8, Option.some.injEq] at h
+    simp only [applyF, Option.some.injEq] at h
     subst h
-    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1Z8, show proj0Z.map Z8.toComplex = proj0 by
-      simpa [projBZ, QPred.projB] using projBZ_map false]
+    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1F,
+      show (proj0F F).map (PhaseRing.toComplex (F := F)) = proj0 from
+        projBF_map (F := F) false]
     rfl
   | .one q, v, w, h => by
-    simp only [applyZ8, Option.some.injEq] at h
+    simp only [applyF, Option.some.injEq] at h
     subst h
-    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1Z8, show proj1Z.map Z8.toComplex = proj1 by
-      simpa [projBZ, QPred.projB] using projBZ_map true]
+    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1F,
+      show (proj1F F).map (PhaseRing.toComplex (F := F)) = proj1 from
+        projBF_map (F := F) true]
     rfl
   | .shift i j q N, v, w, h => by
-    rcases hN : applyZ8 N v with _ | w' <;>
-      simp only [applyZ8, hN, Option.map_none, Option.map_some, reduceCtorEq,
+    rcases hN : applyF F N v with _ | w' <;>
+      simp only [applyF, hN, Option.map_none, Option.map_some, reduceCtorEq,
         Option.some.injEq] at h
     subst h
-    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1Z8, ketZ_map, applyZ8_sound N v w' hN,
+    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1F, ketF_map, applyF_sound N v w' hN,
       factor, Matrix.mulVec_mulVec]
   | .tensor N M, v, w, h => by
-    rcases hM : applyZ8 M v with _ | u <;>
-      simp only [applyZ8, hM, Option.bind_none, Option.bind_some, reduceCtorEq] at h
-    rw [applyZ8_sound N u w h, applyZ8_sound M v u hM, factor, Matrix.mulVec_mulVec]
+    rcases hM : applyF F M v with _ | u <;>
+      simp only [applyF, hM, Option.bind_none, Option.bind_some, reduceCtorEq] at h
+    rw [applyF_sound N u w h, applyF_sound M v u hM, factor, Matrix.mulVec_mulVec]
   | .gate g N, v, w, h => by
-    rcases hG : gateZ8 g with _ | G <;> rcases hN : applyZ8 N v with _ | w' <;>
-      simp only [applyZ8, hG, hN, Option.bind_none, Option.bind_some, Option.map_none,
+    rcases hG : gateF F g with _ | G <;> rcases hN : applyF F N v with _ | w' <;>
+      simp only [applyF, hG, hN, Option.bind_none, Option.bind_some, Option.map_none,
         Option.map_some, reduceCtorEq, Option.some.injEq] at h
     subst h
-    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_adjZ8, gateZ8_sound g G hG,
-      applyZ8_sound N v w' hN, factor, Matrix.mulVec_mulVec]
+    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_adjF, gateF_sound g G hG,
+      applyF_sound N v w' hN, factor, Matrix.mulVec_mulVec]
   | .meas m q N, v, w, h => by
-    rcases hN : applyZ8 N v with _ | w' <;>
-      simp only [applyZ8, hN, Option.map_none, Option.map_some, reduceCtorEq,
+    rcases hN : applyF F N v with _ | w' <;>
+      simp only [applyF, hN, Option.map_none, Option.map_some, reduceCtorEq,
         Option.some.injEq] at h
     subst h
-    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1Z8, projBZ_map, applyZ8_sound N v w' hN,
+    rw [tabV_eq, mulVecZ_eq, toCv_mulVec, toC_embed1F, projBF_map, applyF_sound N v w' hN,
       factor, Matrix.mulVec_mulVec]
 
-/-- The columns of a nomial at a list of basis states, over `Z8`. -/
-def colsZ8 (N : Nomial n) : List (Fin (2 ^ n)) → Option (List (Fin (2 ^ n) → Z8))
+/-- The columns of a nomial at a list of basis states, over `F`. -/
+def colsF (F : Type) [PhaseData F] [DecidableEq F] (N : Nomial n) :
+    List (Fin (2 ^ n)) → Option (List (Fin (2 ^ n) → F))
   | [] => some []
-  | x :: xs => (applyZ8 N (basisZ x)).bind fun v => (colsZ8 N xs).map (v :: ·)
+  | x :: xs => (applyF F N (basisZ x)).bind fun v => (colsF F N xs).map (v :: ·)
 
-/-- **Soundness of `colsZ8`**: it computes the columns `K_N |x⟩`. -/
-theorem colsZ8_sound (N : Nomial n) : ∀ (xs : List (Fin (2 ^ n))) (vs : List (Fin (2 ^ n) → Z8)),
-    colsZ8 N xs = some vs → vs.map toCv = xs.map fun x r => factor N r x
+/-- **Soundness of `colsF`**: it computes the columns `K_N |x⟩`. -/
+theorem colsF_sound [PhaseRing F] [DecidableEq F] (N : Nomial n) :
+    ∀ (xs : List (Fin (2 ^ n))) (vs : List (Fin (2 ^ n) → F)),
+    colsF F N xs = some vs → vs.map toCv = xs.map fun x r => factor N r x
   | [], vs, h => by
-    simp only [colsZ8, Option.some.injEq] at h
+    simp only [colsF, Option.some.injEq] at h
     subst h
     rfl
   | x :: xs, vs, h => by
-    rcases hx : applyZ8 N (basisZ x) with _ | v <;> rcases hxs : colsZ8 N xs with _ | ws <;>
-      simp only [colsZ8, hx, hxs, Option.bind_none, Option.bind_some, Option.map_none,
+    rcases hx : applyF F N (basisZ x) with _ | v <;> rcases hxs : colsF F N xs with _ | ws <;>
+      simp only [colsF, hx, hxs, Option.bind_none, Option.bind_some, Option.map_none,
         Option.map_some, reduceCtorEq, Option.some.injEq] at h
     subst h
-    have hv := applyZ8_sound N _ v hx
+    have hv := applyF_sound N _ v hx
     rw [toCv_basisZ, Matrix.mulVec_single_one] at hv
-    rw [List.map_cons, List.map_cons, colsZ8_sound N xs ws hxs, hv]
+    rw [List.map_cons, List.map_cons, colsF_sound N xs ws hxs, hv]
     rfl
 
-/-- The rank-one expansion of a list of rational multiples of nomials, over `Z8`. -/
-def expandZ8 : List (ℚ × Nomial n) → Option (List (ℚ × (Fin (2 ^ n) → Z8)))
+/-- The rank-one expansion of a list of rational multiples of nomials, over `F`. -/
+def expandF (F : Type) [PhaseData F] [DecidableEq F] :
+    List (ℚ × Nomial n) → Option (List (ℚ × (Fin (2 ^ n) → F)))
   | [] => some []
-  | p :: l => (colsZ8 p.2 ((List.finRange (2 ^ n)).filter (seed p.2))).bind fun vs =>
-      (expandZ8 l).map fun rest => vs.map (fun v => (p.1, v)) ++ rest
+  | p :: l => (colsF F p.2 ((List.finRange (2 ^ n)).filter (seed p.2))).bind fun vs =>
+      (expandF F l).map fun rest => vs.map (fun v => (p.1, v)) ++ rest
 
 /-- Rational coefficients read as real coefficients. -/
 def realTerms (l : List (ℚ × Nomial n)) : List (ℝ × Nomial n) :=
   l.map fun p => ((p.1 : ℝ), p.2)
 
-/-- **Soundness of `expandZ8`**: it computes the expansion. -/
-theorem expandZ8_sound : ∀ (l : List (ℚ × Nomial n)) (cs : List (ℚ × (Fin (2 ^ n) → Z8))),
-    expandZ8 l = some cs → cs.map (fun p => ((p.1 : ℝ), toCv p.2)) = expand (realTerms l)
+/-- **Soundness of `expandF`**: it computes the expansion. -/
+theorem expandF_sound [PhaseRing F] [DecidableEq F] :
+    ∀ (l : List (ℚ × Nomial n)) (cs : List (ℚ × (Fin (2 ^ n) → F))),
+    expandF F l = some cs → cs.map (fun p => ((p.1 : ℝ), toCv p.2)) = expand (realTerms l)
   | [], cs, h => by
-    simp only [expandZ8, Option.some.injEq] at h
+    simp only [expandF, Option.some.injEq] at h
     subst h
     rfl
   | p :: l, cs, h => by
-    rcases hp : colsZ8 p.2 ((List.finRange (2 ^ n)).filter (seed p.2)) with _ | vs <;>
-      rcases hl : expandZ8 l with _ | rest <;>
-      simp only [expandZ8, hp, hl, Option.bind_none, Option.bind_some, Option.map_none,
+    rcases hp : colsF F p.2 ((List.finRange (2 ^ n)).filter (seed p.2)) with _ | vs <;>
+      rcases hl : expandF F l with _ | rest <;>
+      simp only [expandF, hp, hl, Option.bind_none, Option.bind_some, Option.map_none,
         Option.map_some, reduceCtorEq, Option.some.injEq] at h
     subst h
-    have hv := colsZ8_sound p.2 _ vs hp
-    have ih := expandZ8_sound l rest hl
+    have hv := colsF_sound p.2 _ vs hp
+    have ih := expandF_sound l rest hl
     simp only [realTerms, List.map_cons] at ih ⊢
     simp only [expand, List.flatMap_cons, List.map_append, List.map_map]
     simp only [expand] at ih
@@ -656,7 +675,7 @@ theorem expandZ8_sound : ∀ (l : List (ℚ × Nomial n)) (cs : List (ℚ × (Fi
     rfl
 
 /-- The sum `∑_r f r` along `List.finRange`. -/
-theorem foldr_add_eq_sum {k : ℕ} (f : Fin k → Z8) :
+theorem foldr_add_eq_sum [AddCommMonoid F] {k : ℕ} (f : Fin k → F) :
     (List.finRange k).foldr (fun r acc => f r + acc) 0 = ∑ r, f r := by
   rw [Fin.sum_univ_def]
   generalize List.finRange k = l
@@ -664,50 +683,55 @@ theorem foldr_add_eq_sum {k : ℕ} (f : Fin k → Z8) :
   | nil => simp
   | cons r l ih => simp [ih]
 
-/-- The Gram matrix `JᴴJ` of the columns of an expansion over `Z8`. -/
-def gramZ8 (cs : List (ℚ × (Fin (2 ^ n) → Z8))) : Matrix (Fin cs.length) (Fin cs.length) Z8 :=
+/-- The Gram matrix `JᴴJ` of the columns of an expansion over `F`. -/
+def gramF [PhaseData F] (cs : List (ℚ × (Fin (2 ^ n) → F))) :
+    Matrix (Fin cs.length) (Fin cs.length) F :=
   tab (Matrix.of fun a b =>
-    (List.finRange (2 ^ n)).foldr (fun r acc => Z8.conj ((cs.get a).2 r) * (cs.get b).2 r + acc) 0)
+    (List.finRange (2 ^ n)).foldr
+      (fun r acc => PhaseData.conj ((cs.get a).2 r) * (cs.get b).2 r + acc) 0)
 
-/-- The coefficients of an expansion as a diagonal matrix over `Z8`. -/
-def coeffZ8 (cs : List (ℚ × (Fin (2 ^ n) → Z8))) : Matrix (Fin cs.length) (Fin cs.length) Z8 :=
-  Matrix.diagonal fun k => Z8.ofRat (cs.get k).1
+/-- The coefficients of an expansion as a diagonal matrix over `F`. -/
+def coeffF [PhaseData F] (cs : List (ℚ × (Fin (2 ^ n) → F))) :
+    Matrix (Fin cs.length) (Fin cs.length) F :=
+  Matrix.diagonal fun k => PhaseData.ofRat (cs.get k).1
 
-/-- The matrix `T = (JᴴJ) D (JᴴJ)` of the Gram test over `Z8`. -/
-def gramT (cs : List (ℚ × (Fin (2 ^ n) → Z8))) : Matrix (Fin cs.length) (Fin cs.length) Z8 :=
-  tab (mulZ (tab (mulZ (gramZ8 cs) (coeffZ8 cs))) (gramZ8 cs))
+/-- The matrix `T = (JᴴJ) D (JᴴJ)` of the Gram test over `F`. -/
+def gramT [PhaseData F] [DecidableEq F] (cs : List (ℚ × (Fin (2 ^ n) → F))) :
+    Matrix (Fin cs.length) (Fin cs.length) F :=
+  tab (mulZ (tab (mulZ (gramF cs) (coeffF cs))) (gramF cs))
 
 /-- The complex matrix of `gramT cs` is `(JᴴJ) D (JᴴJ)` for the complex columns `J`. -/
-theorem toC_gramT (cs : List (ℚ × (Fin (2 ^ n) → Z8))) :
+theorem toC_gramT [PhaseRing F] [DecidableEq F] (cs : List (ℚ × (Fin (2 ^ n) → F))) :
     toC (gramT cs) =
       (Matrix.of fun r k => toCv (cs.get k).2 r)ᴴ * (Matrix.of fun r k => toCv (cs.get k).2 r) *
         Matrix.diagonal (fun k => (((cs.get k).1 : ℝ) : ℂ)) *
         ((Matrix.of fun r k => toCv (cs.get k).2 r)ᴴ *
           (Matrix.of fun r k => toCv (cs.get k).2 r)) := by
-  have hG : toC (gramZ8 cs) = (Matrix.of fun r k => toCv (cs.get k).2 r)ᴴ *
+  have hG : toC (gramF cs) = (Matrix.of fun r k => toCv (cs.get k).2 r)ᴴ *
       (Matrix.of fun r k => toCv (cs.get k).2 r) := by
     ext a b
-    simp only [gramZ8, tab_eq, toC, Matrix.of_apply, foldr_add_eq_sum, map_sum, map_mul,
-      Matrix.mul_apply, Matrix.conjTranspose_apply, toCv, toComplex_Z8, Z8.toComplex_conj]
-  have hD : toC (coeffZ8 cs) = Matrix.diagonal (fun k => (((cs.get k).1 : ℝ) : ℂ)) := by
+    simp only [gramF, tab_eq, toC, Matrix.of_apply, foldr_add_eq_sum, map_sum, map_mul,
+      Matrix.mul_apply, Matrix.conjTranspose_apply, toCv, PhaseRing.toComplex_conj]
+  have hD : toC (coeffF cs) = Matrix.diagonal (fun k => (((cs.get k).1 : ℝ) : ℂ)) := by
     ext a b
     by_cases hab : a = b
-    · subst hab; simp [toC, coeffZ8, toComplex_ofRat]
-    · simp [toC, coeffZ8, hab]
-  rw [gramT, tab_eq, mulZ_eq, tab_eq, mulZ_eq, toC_mul, toC_mul, hG, hD]
+    · subst hab; simp [toC, coeffF, PhaseRing.toComplex_ofRat]
+    · simp [toC, coeffF, hab]
+  rw [gramT, tab_eq, mulZ_eq, tab_eq, mulZ_eq, toC_mulF, toC_mulF, hG, hD]
 
-/-- The Gram test: the expansion exists and `psdCheck` accepts `T`. -/
-def gramCheck (l : List (ℚ × Nomial n)) : Bool :=
-  match expandZ8 l with
+/-- The Gram test over `F`: the expansion exists and `psdCheck` accepts `T`. -/
+def gramCheckF (F : Type) [PhaseData F] [DecidableEq F] (l : List (ℚ × Nomial n)) : Bool :=
+  match expandF F l with
   | some cs => psdCheck cs.length (gramT cs)
   | none => false
 
-/-- **Soundness of the Gram test.** For nomials well formed on closed supports, a passing test
-    gives a positive semidefinite `∑ λᵢ ⟦Nᵢ⟧`. -/
-theorem posSemidef_of_gramCheck (l : List (ℚ × Nomial n)) (hw : ∀ p ∈ l, WFs p.2)
-    (h : gramCheck l = true) : (sumDenote (realTerms l)).PosSemidef := by
-  unfold gramCheck at h
-  rcases hE : expandZ8 l with _ | cs
+/-- **Soundness of the Gram test** over `F`. For nomials well formed on closed supports, a
+    passing test gives a positive semidefinite `∑ λᵢ ⟦Nᵢ⟧`. -/
+theorem posSemidef_of_gramCheckF [PhaseRing F] [DecidableEq F] (l : List (ℚ × Nomial n))
+    (hw : ∀ p ∈ l, WFs p.2) (h : gramCheckF F l = true) :
+    (sumDenote (realTerms l)).PosSemidef := by
+  unfold gramCheckF at h
+  rcases hE : expandF F l with _ | cs
   · simp [hE] at h
   · rw [hE] at h
     have hT : (toC (gramT cs)).PosSemidef := (psdCheck_sound _ _ h).2
@@ -716,10 +740,55 @@ theorem posSemidef_of_gramCheck (l : List (ℚ × Nomial n)) (hw : ∀ p ∈ l, 
       simp only [realTerms, List.mem_map] at hp
       obtain ⟨q, hq, rfl⟩ := hp
       exact hw q hq
-    rw [sumDenote_eq_rankSum _ hw', ← expandZ8_sound l cs hE, rankSum_map_eq,
+    rw [sumDenote_eq_rankSum _ hw', ← expandF_sound l cs hE, rankSum_map_eq,
       Matrix.posSemidef_iff_gram]
     rw [toC_gramT] at hT
     exact hT
+
+end GramF
+
+/-! ## The Gram test over Z8 -/
+
+/-- The factor of a nomial applied to a vector over `Z8`. -/
+def applyZ8 : Nomial n → (Fin (2 ^ n) → Z8) → Option (Fin (2 ^ n) → Z8) := applyF Z8
+
+/-- **Soundness of `applyZ8`**: it computes `K_N v`. -/
+theorem applyZ8_sound (N : Nomial n) (v w : Fin (2 ^ n) → Z8) (h : applyZ8 N v = some w) :
+    toCv w = factor N *ᵥ toCv v :=
+  applyF_sound N v w h
+
+/-- The columns of a nomial at a list of basis states, over `Z8`. -/
+def colsZ8 (N : Nomial n) : List (Fin (2 ^ n)) → Option (List (Fin (2 ^ n) → Z8)) := colsF Z8 N
+
+/-- **Soundness of `colsZ8`**: it computes the columns `K_N |x⟩`. -/
+theorem colsZ8_sound (N : Nomial n) (xs : List (Fin (2 ^ n))) (vs : List (Fin (2 ^ n) → Z8))
+    (h : colsZ8 N xs = some vs) : vs.map toCv = xs.map fun x r => factor N r x :=
+  colsF_sound N xs vs h
+
+/-- The rank-one expansion of a list of rational multiples of nomials, over `Z8`. -/
+def expandZ8 : List (ℚ × Nomial n) → Option (List (ℚ × (Fin (2 ^ n) → Z8))) := expandF Z8
+
+/-- **Soundness of `expandZ8`**: it computes the expansion. -/
+theorem expandZ8_sound (l : List (ℚ × Nomial n)) (cs : List (ℚ × (Fin (2 ^ n) → Z8)))
+    (h : expandZ8 l = some cs) :
+    cs.map (fun p => ((p.1 : ℝ), toCv p.2)) = expand (realTerms l) :=
+  expandF_sound l cs h
+
+/-- The Gram matrix `JᴴJ` of the columns of an expansion over `Z8`. -/
+def gramZ8 (cs : List (ℚ × (Fin (2 ^ n) → Z8))) : Matrix (Fin cs.length) (Fin cs.length) Z8 :=
+  gramF cs
+
+/-- The coefficients of an expansion as a diagonal matrix over `Z8`. -/
+def coeffZ8 (cs : List (ℚ × (Fin (2 ^ n) → Z8))) : Matrix (Fin cs.length) (Fin cs.length) Z8 :=
+  coeffF cs
+
+/-- The Gram test over `Z8`. -/
+def gramCheck (l : List (ℚ × Nomial n)) : Bool := gramCheckF Z8 l
+
+/-- **Soundness of the Gram test** over `Z8`. -/
+theorem posSemidef_of_gramCheck (l : List (ℚ × Nomial n)) (hw : ∀ p ∈ l, WFs p.2)
+    (h : gramCheck l = true) : (sumDenote (realTerms l)).PosSemidef :=
+  posSemidef_of_gramCheckF l hw h
 
 /-! ## Three qubits: a GHZ projector -/
 
