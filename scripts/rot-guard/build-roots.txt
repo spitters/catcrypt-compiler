@@ -1079,7 +1079,7 @@ CatCrypt.Quantum.DynCircuitLoopOpt
 CatCrypt.Quantum.DynCircuitRelLoopLeft
 CatCrypt.Quantum.DynCircuitRelRight
 CatCrypt.Quantum.DynCircuitReset
-CatCrypt.Quantum.DynCircuitVar
+CatCrypt.Quantum.DynCircuitTraceTest
 CatCrypt.Quantum.DynKernelReplace
 CatCrypt.Quantum.EffectWP
 CatCrypt.Quantum.GottesmanKnillDecide
