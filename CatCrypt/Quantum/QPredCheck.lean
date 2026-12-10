@@ -6,36 +6,45 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.QPredSat
+public import CatCrypt.Quantum.PhaseTower
 public import CatCrypt.Quantum.QPL
 
 /-!
 # Deciding entailment of quantum predicate formulas
 
-The exact matrix of a Clifford+T quantum predicate formula over the cyclotomic field
-`Z8 = Q(ζ)`, ζ = e^{iπ/4}, and the entailment check obtained by running the exact positivity
-test `psdCheck` on the difference of two such matrices.
+The exact matrix of a quantum predicate formula over an exact phase ring `F` (a ring with a
+primitive `2^lvl`-th root of unity `zeta` and an injective embedding into ℂ, `PhaseRing`), and
+the entailment check obtained by running the exact positivity test `psdCheck` on the difference
+of two such matrices. The base instance is the cyclotomic field `Z8 = Q(ζ)`, ζ = e^{iπ/4}; the
+names ending in `Z8` and the unsuffixed checker names are the applications of the generic
+definitions at `Z8`.
 
 Scalars of `QPred` are real numbers, so a formula is evaluated only when its scalars are
 rational: `QPredQ n` is the sublanguage of `QPred n` with rational scalars, embedded by
-`QPredQ.toQPred`. The gates `Rz` and `RzQ` have no entry in `Z8` and evaluate to `none`.
+`QPredQ.toQPred`. The gate `RzQ i ⟨0, b⟩`, the rotation `diag(1, e^{iπb})`, evaluates when
+`b` is a multiple of `1/2^(lvl-1)` (`phaseOf`); the gate `Rz` and the other `RzQ` evaluate
+to `none`.
 
 ## Main definitions
 
 * `QPredQ n`, `QPredQ.toQPred` — formulas with rational scalars and their embedding into `QPred`.
-* `embed1Z8`, `embed2Z8`, `gateZ8` — the matrices of one- and two-qubit gates over `Z8`,
-  built by the index formulas of `embedGate1` and `embedGate2`.
-* `evalZ8` — the exact matrix of a formula, `none` when a gate is `Rz` or `RzQ`.
+* `embed1F`, `embed2F` — one- and two-qubit matrices on the register, built by the index
+  formulas of `embedGate1` and `embedGate2`.
+* `phaseOf` — the phase `e^{iπb}` as a power of `zeta`, when it lies in `F`.
+* `gateF`, `evalF` — the matrix of a gate and of a formula over `F`.
 * `tab`, `mulZ`, `psdElimT` — tabulated matrices, the product that skips zero factors, and
   the elimination of `psdCheck` with tabulated Schur complements; each equals the plain operation.
-* `checkEntails` — the Hermitian test and `psdElimT` on the matrix of the difference, that is
-  `psdCheck` of it.
+* `checkEntailsF` — the Hermitian test and `psdElimT` on the matrix of the difference, that is
+  `psdCheck` of it; `checkEntails` is its application at `Z8`.
 * `wpQ` — the syntactic weakest precondition of a `QPL` program, a `QPred`.
 
 ## Main results
 
 * `toQPred_injective` — the embedding of `QPredQ` into `QPred`.
-* `evalZ8_sound` — `evalZ8 A = some M` gives `toC M = denote A.toQPred`.
-* `entails_of_checkEntails` — `checkEntails A B = true` gives `Entails A.toQPred B.toQPred`.
+* `phaseOf_sound` — `phaseOf F b = some z` gives `toComplex z = e^{iπb}`.
+* `evalF_sound` — `evalF F A = some M` gives `toC M = denote A.toQPred`; `evalZ8_sound` at `Z8`.
+* `entails_of_checkEntailsF` — `checkEntailsF F A B = true` gives
+  `Entails A.toQPred B.toQPred`; `entails_of_checkEntails` at `Z8`.
 * `equiv_bell_sum_two`, `entails_bellPlus_parity_two`, `entails_parity_Iq_two` — Example 4.1
   of the paper on two qubits, by `decide +kernel`.
 * `entails_grover_two` — one Grover iteration on two qubits.
@@ -43,6 +52,7 @@ rational: `QPredQ n` is the sublanguage of `QPred n` with rational scalars, embe
   `wpQPL` on matrices.
 * `entails_prepareBell_parity` — the Bell parity predicate is implied by `|00⟩⟨00|` before
   `prepareBell`.
+* `entails_rzQ_pi_div_eight` — a rotation by `π/8` fixes `|0⟩⟨0|`, checked over `Z16`.
 -/
 
 @[expose] public section
@@ -56,71 +66,159 @@ open CatCrypt.Quantum.Programs.Qubit CatCrypt.Quantum.QPL
 
 namespace CatCrypt.Quantum.QPredCheck
 
-variable {n : ℕ}
+open PhaseData
 
-/-! ## Matrices over Z8 -/
+variable {n : ℕ} {F : Type}
+
+/-! ## Roots of unity of the phase ring -/
+
+/-- `rootC (m + j)` raised to `2^j` is `rootC m`. -/
+theorem rootC_pow_two_pow (m j : ℕ) : rootC (m + j) ^ 2 ^ j = rootC m := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    rw [pow_succ', pow_mul, ← Nat.add_assoc, rootC_succ_sq, ih]
+
+/-- The primitive eighth root of unity `zeta ^ 2^(lvl-3)` of a phase ring. -/
+def zeta8F (F : Type) [PhaseData F] : F := zeta ^ 2 ^ (lvl F - 3)
+
+/-- The imaginary unit `ζ₈²` of a phase ring. -/
+def iF (F : Type) [PhaseData F] : F := zeta8F F ^ 2
+
+/-- `1/√2 = (ζ₈ - ζ₈³) / 2`, the entry of the Hadamard gate up to sign. -/
+def invSqrt2F (F : Type) [PhaseData F] : F := ofRat (1 / 2) * (zeta8F F - zeta8F F ^ 3)
+
+/-- The image of `zeta8F F` is `zetaC = exp(iπ/4)`. -/
+theorem toComplex_zeta8F [PhaseRing F] : PhaseRing.toComplex (F := F) (zeta8F F) = zetaC := by
+  have hl : lvl F = 3 + (lvl F - 3) := by have := PhaseRing.three_le (F := F); omega
+  rw [zeta8F, map_pow, PhaseRing.toComplex_zeta, zetaC_eq_rootC, hl, Nat.add_sub_cancel_left,
+    rootC_pow_two_pow]
+
+/-- The image of `iF F` is `Complex.I`. -/
+theorem toComplex_iF [PhaseRing F] : PhaseRing.toComplex (F := F) (iF F) = Complex.I := by
+  rw [iF, map_pow, toComplex_zeta8F, zetaC_sq]
+
+/-- The image of `invSqrt2F F` is `1/√2`. -/
+theorem toComplex_invSqrt2F [PhaseRing F] :
+    PhaseRing.toComplex (F := F) (invSqrt2F F) = ((1 / Real.sqrt 2 : ℝ) : ℂ) := by
+  rw [invSqrt2F, map_mul, map_sub, map_pow, PhaseRing.toComplex_ofRat, toComplex_zeta8F,
+    pow_succ, zetaC_sq]
+  apply Complex.ext
+  · simp [zetaC]
+    field_simp
+  · simp [zetaC]
+
+/-- The image of the conjugate of `zeta8F F` is `exp(-iπ/4)`. -/
+theorem toComplex_conj_zeta8F [PhaseRing F] :
+    PhaseRing.toComplex (F := F) (conj (zeta8F F)) = Complex.exp (-Complex.I * ↑(Real.pi / 4)) := by
+  rw [PhaseRing.toComplex_conj, toComplex_zeta8F, zetaC_eq_exp, Complex.star_def,
+    ← Complex.exp_conj]
+  congr 1
+  simp [map_ofNat]
+  ring
+
+/-! ## Matrices over a phase ring -/
+
+/-- Matrices on the full register of `n` qubits with entries in `F`. -/
+abbrev MatF (F : Type) (n : ℕ) := Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) F
 
 /-- Matrices on the full register of `n` qubits with entries in `Z8`. -/
-abbrev MatZ (n : ℕ) := Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) Z8
+abbrev MatZ (n : ℕ) := MatF Z8 n
 
 /-- Unfolding lemma of `toC`: the entrywise image under `Z8.toComplex`. -/
 theorem toC_eq_mapMatrix {k : ℕ} (T : Matrix (Fin k) (Fin k) Z8) :
     toC T = Z8.toComplex.mapMatrix T := rfl
 
+/-- `toC` preserves sums, over any phase ring. -/
+theorem toC_addF [PhaseRing F] {k : ℕ} (S T : Matrix (Fin k) (Fin k) F) :
+    toC (S + T) = toC S + toC T := by
+  ext i j
+  simp [toC]
+
+/-- `toC` preserves products, over any phase ring. -/
+theorem toC_mulF [PhaseRing F] {k : ℕ} (S T : Matrix (Fin k) (Fin k) F) :
+    toC (S * T) = toC S * toC T := by
+  ext i j
+  simp [toC, Matrix.mul_apply]
+
 /-- `toC` preserves sums. -/
-theorem toC_add {k : ℕ} (S T : Matrix (Fin k) (Fin k) Z8) : toC (S + T) = toC S + toC T := by
-  simp only [toC_eq_mapMatrix, map_add]
+theorem toC_add {k : ℕ} (S T : Matrix (Fin k) (Fin k) Z8) : toC (S + T) = toC S + toC T :=
+  toC_addF S T
 
 /-- `toC` preserves products. -/
-theorem toC_mul {k : ℕ} (S T : Matrix (Fin k) (Fin k) Z8) : toC (S * T) = toC S * toC T := by
-  simp only [toC_eq_mapMatrix, map_mul]
+theorem toC_mul {k : ℕ} (S T : Matrix (Fin k) (Fin k) Z8) : toC (S * T) = toC S * toC T :=
+  toC_mulF S T
+
+/-- `toC` preserves the identity matrix, over any phase ring. -/
+theorem toC_oneF [PhaseRing F] {k : ℕ} : toC (1 : Matrix (Fin k) (Fin k) F) = 1 := by
+  ext i j
+  by_cases h : i = j <;> simp [toC, Matrix.one_apply, h]
 
 /-- `toC` preserves the identity matrix. -/
-theorem toC_one {k : ℕ} : toC (1 : Matrix (Fin k) (Fin k) Z8) = 1 := by
-  simp only [toC_eq_mapMatrix, map_one]
+theorem toC_one {k : ℕ} : toC (1 : Matrix (Fin k) (Fin k) Z8) = 1 := toC_oneF
 
 /-- Scaling every entry by a rational constant. -/
+def scaleF [PhaseData F] {k : ℕ} (c : ℚ) (M : Matrix (Fin k) (Fin k) F) :
+    Matrix (Fin k) (Fin k) F :=
+  M.map fun x => ofRat c * x
+
+/-- Scaling every entry of a matrix over `Z8` by a rational constant. -/
 def scaleZ8 {k : ℕ} (c : ℚ) (M : Matrix (Fin k) (Fin k) Z8) : Matrix (Fin k) (Fin k) Z8 :=
-  M.map fun x => Z8.ofRat c * x
+  scaleF c M
 
 /-- The image of a rational constant of `Z8` is the corresponding complex number. -/
 theorem toComplex_ofRat (c : ℚ) : Z8.toComplex (Z8.ofRat c) = ((c : ℝ) : ℂ) := by
-  simp [Z8.toComplex_apply, Z8.toComplexFun, Z8.ofRat]
+  rw [toComplex_ofRat_Z8, Complex.ofReal_ratCast]
 
 /-- `toC` of a scaled matrix. -/
-theorem toC_scaleZ8 {k : ℕ} (c : ℚ) (M : Matrix (Fin k) (Fin k) Z8) :
-    toC (scaleZ8 c M) = ((c : ℝ) : ℂ) • toC M := by
+theorem toC_scaleF [PhaseRing F] {k : ℕ} (c : ℚ) (M : Matrix (Fin k) (Fin k) F) :
+    toC (scaleF c M) = ((c : ℝ) : ℂ) • toC M := by
   ext i j
-  simp [toC, scaleZ8, toComplex_ofRat]
+  simp [toC, scaleF, PhaseRing.toComplex_ofRat]
+
+/-- `toC` of a scaled matrix over `Z8`. -/
+theorem toC_scaleZ8 {k : ℕ} (c : ℚ) (M : Matrix (Fin k) (Fin k) Z8) :
+    toC (scaleZ8 c M) = ((c : ℝ) : ℂ) • toC M :=
+  toC_scaleF c M
+
+/-- The conjugate transpose of a matrix over a phase ring. -/
+def adjF [PhaseData F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F) : Matrix (Fin k) (Fin k) F :=
+  Matrix.of fun i j => conj (M j i)
 
 /-- The conjugate transpose of a matrix over `Z8`. -/
-def adjZ8 {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) : Matrix (Fin k) (Fin k) Z8 :=
-  Matrix.of fun i j => Z8.conj (M j i)
+def adjZ8 {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) : Matrix (Fin k) (Fin k) Z8 := adjF M
 
 /-- `toC` of the conjugate transpose is the conjugate transpose of `toC`. -/
-theorem toC_adjZ8 {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) : toC (adjZ8 M) = (toC M)ᴴ := by
+theorem toC_adjF [PhaseRing F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F) :
+    toC (adjF M) = (toC M)ᴴ := by
   ext i j
-  simp [toC, adjZ8, Z8.toComplex_conj]
+  simp [toC, adjF, PhaseRing.toComplex_conj]
+
+/-- `toC` of the conjugate transpose over `Z8` is the conjugate transpose of `toC`. -/
+theorem toC_adjZ8 {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) : toC (adjZ8 M) = (toC M)ᴴ :=
+  toC_adjF M
 
 /-- Tabulation of a matrix: each entry is computed once and stored in a list of lists, so that
     later products read stored entries instead of recomputing the expression that defines them. -/
-def tab {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) : Matrix (Fin k) (Fin k) Z8 :=
-  let l : List (List Z8) := (List.finRange k).map fun i => (List.finRange k).map fun j => M i j
+def tab [Zero F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F) : Matrix (Fin k) (Fin k) F :=
+  let l : List (List F) := (List.finRange k).map fun i => (List.finRange k).map fun j => M i j
   Matrix.of fun i j => (l.getD i.val []).getD j.val 0
 
 /-- Tabulation does not change the matrix. -/
-theorem tab_eq {k : ℕ} (M : Matrix (Fin k) (Fin k) Z8) : tab M = M := by
+theorem tab_eq [Zero F] {k : ℕ} (M : Matrix (Fin k) (Fin k) F) : tab M = M := by
   refine Matrix.ext fun i j => ?_
   simp [tab]
 
 /-- The matrix product, with the sum over the inner index taken along `List.finRange` and the
     products with a zero left factor skipped. -/
-def mulZ {k : ℕ} (A B : Matrix (Fin k) (Fin k) Z8) : Matrix (Fin k) (Fin k) Z8 :=
+def mulZ [CommRing F] [DecidableEq F] {k : ℕ} (A B : Matrix (Fin k) (Fin k) F) :
+    Matrix (Fin k) (Fin k) F :=
   Matrix.of fun i j =>
     (List.finRange k).foldr (fun l acc => if A i l = 0 then acc else A i l * B l j + acc) 0
 
 /-- `mulZ` is the matrix product. -/
-theorem mulZ_eq {k : ℕ} (A B : Matrix (Fin k) (Fin k) Z8) : mulZ A B = A * B := by
+theorem mulZ_eq [CommRing F] [DecidableEq F] {k : ℕ} (A B : Matrix (Fin k) (Fin k) F) :
+    mulZ A B = A * B := by
   refine Matrix.ext fun i j => ?_
   simp only [mulZ, Matrix.of_apply, Matrix.mul_apply, Fin.sum_univ_def]
   generalize List.finRange k = l
@@ -133,17 +231,19 @@ theorem mulZ_eq {k : ℕ} (A B : Matrix (Fin k) (Fin k) Z8) : mulZ A B = A * B :
     · rw [ih]
 
 /-- The conjugation `L * M * R`, tabulated after each product. -/
-def conj3 {k : ℕ} (L M R : Matrix (Fin k) (Fin k) Z8) : Matrix (Fin k) (Fin k) Z8 :=
+def conj3 [CommRing F] [DecidableEq F] {k : ℕ} (L M R : Matrix (Fin k) (Fin k) F) :
+    Matrix (Fin k) (Fin k) F :=
   tab (mulZ (tab (mulZ L M)) R)
 
 /-- Tabulation and `mulZ` do not change the conjugation. -/
-theorem conj3_eq {k : ℕ} (L M R : Matrix (Fin k) (Fin k) Z8) : conj3 L M R = L * M * R := by
+theorem conj3_eq [CommRing F] [DecidableEq F] {k : ℕ} (L M R : Matrix (Fin k) (Fin k) F) :
+    conj3 L M R = L * M * R := by
   simp only [conj3, tab_eq, mulZ_eq]
 
 /-! ## Embedding of gates -/
 
 /-- A one-qubit matrix `G` on qubit `i` of `n`, by the index formula of `embedGate1`. -/
-def embed1Z8 (n : ℕ) (i : Fin n) (G : Matrix (Fin 2) (Fin 2) Z8) : MatZ n :=
+def embed1F [Zero F] (n : ℕ) (i : Fin n) (G : Matrix (Fin 2) (Fin 2) F) : MatF F n :=
   Matrix.of fun r c =>
     if r.val / 2 ^ (n - 1 - i.val + 1) = c.val / 2 ^ (n - 1 - i.val + 1) ∧
         r.val % 2 ^ (n - 1 - i.val) = c.val % 2 ^ (n - 1 - i.val) then
@@ -151,15 +251,23 @@ def embed1Z8 (n : ℕ) (i : Fin n) (G : Matrix (Fin 2) (Fin 2) Z8) : MatZ n :=
         ⟨c.val / 2 ^ (n - 1 - i.val) % 2, Nat.mod_lt _ (by omega)⟩
     else 0
 
-/-- The index formula of `embed1Z8` is that of `embedGate1`: entrywise equality of the images. -/
-theorem toC_embed1Z8 (i : Fin n) (G : Matrix (Fin 2) (Fin 2) Z8) :
-    toC (embed1Z8 n i G) = embedGate1 n i (G.map Z8.toComplex) := by
+/-- A one-qubit matrix over `Z8` on qubit `i` of `n`. -/
+def embed1Z8 (n : ℕ) (i : Fin n) (G : Matrix (Fin 2) (Fin 2) Z8) : MatZ n := embed1F n i G
+
+/-- The index formula of `embed1F` is that of `embedGate1`: entrywise equality of the images. -/
+theorem toC_embed1F [PhaseRing F] (i : Fin n) (G : Matrix (Fin 2) (Fin 2) F) :
+    toC (embed1F n i G) = embedGate1 n i (G.map (PhaseRing.toComplex (F := F))) := by
   ext r c
-  simp only [toC, embed1Z8, embedGate1, Matrix.of_apply, Matrix.map_apply]
+  simp only [toC, embed1F, embedGate1, Matrix.of_apply, Matrix.map_apply]
   split_ifs <;> simp
 
+/-- The index formula of `embed1Z8` is that of `embedGate1`. -/
+theorem toC_embed1Z8 (i : Fin n) (G : Matrix (Fin 2) (Fin 2) Z8) :
+    toC (embed1Z8 n i G) = embedGate1 n i (G.map Z8.toComplex) :=
+  toC_embed1F i G
+
 /-- A two-qubit matrix `G` on qubits `i` and `j`, by the index formula of `embedGate2`. -/
-def embed2Z8 (n : ℕ) (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) Z8) : MatZ n :=
+def embed2F [Zero F] (n : ℕ) (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) F) : MatF F n :=
   Matrix.of fun r c =>
     let r_val := r.val
     let c_val := c.val
@@ -175,160 +283,342 @@ def embed2Z8 (n : ℕ) (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) Z8) : MatZ n :=
     let c_2q : Fin 4 := ⟨c_i.val * 2 + c_j.val, by omega⟩
     if other_bits_match then G r_2q c_2q else 0
 
-/-- The index formula of `embed2Z8` is that of `embedGate2`: entrywise equality of the images. -/
-theorem toC_embed2Z8 (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) Z8) (h : i ≠ j) :
-    toC (embed2Z8 n i j G) = embedGate2 n i j (G.map Z8.toComplex) h := by
+/-- A two-qubit matrix over `Z8` on qubits `i` and `j`. -/
+def embed2Z8 (n : ℕ) (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) Z8) : MatZ n := embed2F n i j G
+
+/-- The index formula of `embed2F` is that of `embedGate2`: entrywise equality of the images. -/
+theorem toC_embed2F [PhaseRing F] (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) F) (h : i ≠ j) :
+    toC (embed2F n i j G) = embedGate2 n i j (G.map (PhaseRing.toComplex (F := F))) h := by
   ext r c
-  simp only [toC, embed2Z8, embedGate2, Matrix.of_apply, Matrix.map_apply]
+  simp only [toC, embed2F, embedGate2, Matrix.of_apply, Matrix.map_apply]
   split_ifs <;> simp
 
-/-! ## Gate matrices over Z8 -/
+/-- The index formula of `embed2Z8` is that of `embedGate2`. -/
+theorem toC_embed2Z8 (i j : Fin n) (G : Matrix (Fin 4) (Fin 4) Z8) (h : i ≠ j) :
+    toC (embed2Z8 n i j G) = embedGate2 n i j (G.map Z8.toComplex) h :=
+  toC_embed2F i j G h
+
+/-! ## Gate matrices over a phase ring -/
 
 /-- A one-qubit matrix from its four entries. -/
-def mat2 (a b c d : Z8) : Matrix (Fin 2) (Fin 2) Z8 := Matrix.of ![![a, b], ![c, d]]
+def mat2 (a b c d : F) : Matrix (Fin 2) (Fin 2) F := Matrix.of ![![a, b], ![c, d]]
 
-/-- `1/√2 = (ζ - ζ³) / 2`, the entry of the Hadamard gate up to sign. -/
-def invSqrt2 : Z8 := ⟨0, 1 / 2, 0, -1 / 2⟩
+/-- The Hadamard gate over `F`. -/
+def hadamardF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F :=
+  mat2 (invSqrt2F F) (invSqrt2F F) (invSqrt2F F) (-invSqrt2F F)
 
-/-- The Hadamard gate over `Z8`. -/
-def hadamardZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 invSqrt2 invSqrt2 invSqrt2 (-invSqrt2)
+/-- The Pauli X gate over `F`. -/
+def pauliXF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 0 1 1 0
 
-/-- The Pauli X gate over `Z8`. -/
-def pauliXZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 0 1 1 0
+/-- The Pauli Y gate over `F`, with `i = ζ₈²`. -/
+def pauliYF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 0 (-iF F) (iF F) 0
 
-/-- The Pauli Y gate over `Z8`, with `i = ζ²`. -/
-def pauliYZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 0 (-⟨0, 0, 1, 0⟩) ⟨0, 0, 1, 0⟩ 0
+/-- The Pauli Z gate over `F`. -/
+def pauliZF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 1 0 0 (-1)
 
-/-- The Pauli Z gate over `Z8`. -/
-def pauliZZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 1 0 0 (-1)
+/-- The phase gate S over `F`: `diag(1, ζ₈²)`. -/
+def phaseSF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 1 0 0 (iF F)
 
-/-- The phase gate S over `Z8`: `diag(1, ζ²)`. -/
-def phaseSZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 1 0 0 ⟨0, 0, 1, 0⟩
+/-- The T gate over `F`: `diag(1, ζ₈)`. -/
+def tGateF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 1 0 0 (zeta8F F)
 
-/-- The T gate over `Z8`: `diag(1, ζ)`. -/
-def tGateZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 1 0 0 Z8.zeta
+/-- The T-dagger gate over `F`: `diag(1, ζ₈⁻¹)`. -/
+def tDaggerF (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 1 0 0 (conj (zeta8F F))
 
-/-- The T-dagger gate over `Z8`: `diag(1, ζ⁻¹)`. -/
-def tDaggerZ : Matrix (Fin 2) (Fin 2) Z8 := mat2 1 0 0 (Z8.conj Z8.zeta)
+/-- The rotation `diag(1, z)` over `F`. -/
+def phaseGateF [PhaseData F] (z : F) : Matrix (Fin 2) (Fin 2) F := mat2 1 0 0 z
 
-/-- The CNOT gate over `Z8`. -/
-def cnotZ : Matrix (Fin 4) (Fin 4) Z8 :=
+/-- The CNOT gate over `F`. -/
+def cnotF (F : Type) [PhaseData F] : Matrix (Fin 4) (Fin 4) F :=
   Matrix.of ![![1, 0, 0, 0], ![0, 1, 0, 0], ![0, 0, 0, 1], ![0, 0, 1, 0]]
 
-/-- The controlled-Z gate over `Z8`. -/
-def czZ : Matrix (Fin 4) (Fin 4) Z8 :=
+/-- The controlled-Z gate over `F`. -/
+def czF (F : Type) [PhaseData F] : Matrix (Fin 4) (Fin 4) F :=
   Matrix.of ![![1, 0, 0, 0], ![0, 1, 0, 0], ![0, 0, 1, 0], ![0, 0, 0, -1]]
 
+/-- The projector `|0⟩⟨0|` over `F`; reducible, so that `simp` reads its entries through
+`mat2`. -/
+@[reducible] def proj0F (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 1 0 0 0
+
+/-- The projector `|1⟩⟨1|` over `F`; reducible, so that `simp` reads its entries through
+`mat2`. -/
+@[reducible] def proj1F (F : Type) [PhaseData F] : Matrix (Fin 2) (Fin 2) F := mat2 0 0 0 1
+
+/-- The outcome projector of a measurement over `F`. -/
+@[reducible] def projBF (F : Type) [PhaseData F] (m : Bool) : Matrix (Fin 2) (Fin 2) F :=
+  if m then proj1F F else proj0F F
+
+/-- The matrix unit `|i⟩⟨j|` over `F`. -/
+def ketF (F : Type) [PhaseData F] (i j : Bool) : Matrix (Fin 2) (Fin 2) F :=
+  Matrix.of fun a b => if a = (if i then 1 else 0) ∧ b = (if j then 1 else 0) then 1 else 0
+
+/-- `1/√2` in `Z8`. -/
+def invSqrt2 : Z8 := invSqrt2F Z8
+
+/-- The Hadamard gate over `Z8`. -/
+def hadamardZ : Matrix (Fin 2) (Fin 2) Z8 := hadamardF Z8
+
+/-- The Pauli X gate over `Z8`. -/
+def pauliXZ : Matrix (Fin 2) (Fin 2) Z8 := pauliXF Z8
+
+/-- The Pauli Y gate over `Z8`. -/
+def pauliYZ : Matrix (Fin 2) (Fin 2) Z8 := pauliYF Z8
+
+/-- The Pauli Z gate over `Z8`. -/
+def pauliZZ : Matrix (Fin 2) (Fin 2) Z8 := pauliZF Z8
+
+/-- The phase gate S over `Z8`. -/
+def phaseSZ : Matrix (Fin 2) (Fin 2) Z8 := phaseSF Z8
+
+/-- The T gate over `Z8`. -/
+def tGateZ : Matrix (Fin 2) (Fin 2) Z8 := tGateF Z8
+
+/-- The T-dagger gate over `Z8`. -/
+def tDaggerZ : Matrix (Fin 2) (Fin 2) Z8 := tDaggerF Z8
+
+/-- The CNOT gate over `Z8`. -/
+def cnotZ : Matrix (Fin 4) (Fin 4) Z8 := cnotF Z8
+
+/-- The controlled-Z gate over `Z8`. -/
+def czZ : Matrix (Fin 4) (Fin 4) Z8 := czF Z8
+
 /-- The projector `|0⟩⟨0|` over `Z8`. -/
-def proj0Z : Matrix (Fin 2) (Fin 2) Z8 := mat2 1 0 0 0
+def proj0Z : Matrix (Fin 2) (Fin 2) Z8 := proj0F Z8
 
 /-- The projector `|1⟩⟨1|` over `Z8`. -/
-def proj1Z : Matrix (Fin 2) (Fin 2) Z8 := mat2 0 0 0 1
+def proj1Z : Matrix (Fin 2) (Fin 2) Z8 := proj1F Z8
 
 /-- The outcome projector of a measurement over `Z8`. -/
 def projBZ (m : Bool) : Matrix (Fin 2) (Fin 2) Z8 := if m then proj1Z else proj0Z
 
 /-- The matrix unit `|i⟩⟨j|` over `Z8`. -/
-def ketZ (i j : Bool) : Matrix (Fin 2) (Fin 2) Z8 :=
-  Matrix.of fun a b => if a = (if i then 1 else 0) ∧ b = (if j then 1 else 0) then 1 else 0
+def ketZ (i j : Bool) : Matrix (Fin 2) (Fin 2) Z8 := ketF Z8 i j
 
+/-- The image of `ζ` is `zetaC`. -/
 lemma toComplex_zeta : Z8.toComplex Z8.zeta = zetaC := by
   simp [Z8.toComplex_apply, Z8.toComplexFun, Z8.zeta]
 
+/-- The image of `ζ²` is `Complex.I`. -/
 lemma toComplex_I : Z8.toComplex ⟨0, 0, 1, 0⟩ = Complex.I := by
   simp [Z8.toComplex_apply, Z8.toComplexFun, zetaC_sq]
 
-lemma toComplex_invSqrt2 : Z8.toComplex invSqrt2 = ((1 / Real.sqrt 2 : ℝ) : ℂ) := by
-  have h := sqrt_two_mul_self
-  have hs : 0 < Real.sqrt 2 := by positivity
-  apply Complex.ext
-  · simp only [Z8.toComplex_re, invSqrt2, Complex.ofReal_re]
-    push_cast
-    field_simp
-    nlinarith [h]
-  · simp only [Z8.toComplex_im, invSqrt2, Complex.ofReal_im]
-    push_cast
-    ring
+/-- The image of `invSqrt2` is `1/√2`. -/
+lemma toComplex_invSqrt2 : Z8.toComplex invSqrt2 = ((1 / Real.sqrt 2 : ℝ) : ℂ) :=
+  toComplex_invSqrt2F (F := Z8)
 
+/-- The image of the conjugate of `ζ` is `exp(-iπ/4)`. -/
 lemma toComplex_conj_zeta :
     Z8.toComplex (Z8.conj Z8.zeta) = Complex.exp (-Complex.I * ↑(Real.pi / 4)) := by
-  rw [Z8.toComplex_conj, toComplex_zeta, zetaC_eq_exp]
-  rw [Complex.star_def, ← Complex.exp_conj]
+  rw [Z8.toComplex_conj, toComplex_zeta, zetaC_eq_exp, Complex.star_def, ← Complex.exp_conj]
   congr 1
   simp [map_ofNat]
   ring
 
-lemma hadamardZ_map : hadamardZ.map Z8.toComplex = hadamard := by
+/-- The image of `hadamardF F` is `hadamard`. -/
+lemma hadamardF_map [PhaseRing F] :
+    (hadamardF F).map (PhaseRing.toComplex (F := F)) = hadamard := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [hadamardZ, mat2, hadamard, toComplex_invSqrt2]
+  fin_cases a <;> fin_cases b <;> simp [hadamardF, mat2, hadamard, toComplex_invSqrt2F]
 
-lemma pauliXZ_map : pauliXZ.map Z8.toComplex = pauliX := by
+/-- The image of `pauliXF F` is `pauliX`. -/
+lemma pauliXF_map [PhaseRing F] : (pauliXF F).map (PhaseRing.toComplex (F := F)) = pauliX := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [pauliXZ, mat2, pauliX]
+  fin_cases a <;> fin_cases b <;> simp [pauliXF, mat2, pauliX]
 
-lemma pauliYZ_map : pauliYZ.map Z8.toComplex = pauliY := by
+/-- The image of `pauliYF F` is `pauliY`. -/
+lemma pauliYF_map [PhaseRing F] : (pauliYF F).map (PhaseRing.toComplex (F := F)) = pauliY := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [pauliYZ, mat2, pauliY, toComplex_I]
+  fin_cases a <;> fin_cases b <;> simp [pauliYF, mat2, pauliY, toComplex_iF]
 
-lemma pauliZZ_map : pauliZZ.map Z8.toComplex = pauliZ := by
+/-- The image of `pauliZF F` is `pauliZ`. -/
+lemma pauliZF_map [PhaseRing F] : (pauliZF F).map (PhaseRing.toComplex (F := F)) = pauliZ := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [pauliZZ, mat2, pauliZ]
+  fin_cases a <;> fin_cases b <;> simp [pauliZF, mat2, pauliZ]
 
-lemma phaseSZ_map : phaseSZ.map Z8.toComplex = phaseS := by
+/-- The image of `phaseSF F` is `phaseS`. -/
+lemma phaseSF_map [PhaseRing F] : (phaseSF F).map (PhaseRing.toComplex (F := F)) = phaseS := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [phaseSZ, mat2, phaseS, toComplex_I]
+  fin_cases a <;> fin_cases b <;> simp [phaseSF, mat2, phaseS, toComplex_iF]
 
-lemma tGateZ_map : tGateZ.map Z8.toComplex = tGate := by
+/-- The image of `tGateF F` is `tGate`. -/
+lemma tGateF_map [PhaseRing F] : (tGateF F).map (PhaseRing.toComplex (F := F)) = tGate := by
   ext a b
   fin_cases a <;> fin_cases b <;>
-    simp [tGateZ, mat2, tGate, toComplex_zeta, zetaC_eq_exp, mul_comm]
+    simp [tGateF, mat2, tGate, toComplex_zeta8F, zetaC_eq_exp, mul_comm]
 
-lemma tDaggerZ_map : tDaggerZ.map Z8.toComplex = tDaggerGate := by
+/-- The image of `tDaggerF F` is `tDaggerGate`. -/
+lemma tDaggerF_map [PhaseRing F] :
+    (tDaggerF F).map (PhaseRing.toComplex (F := F)) = tDaggerGate := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [tDaggerZ, mat2, tDaggerGate, toComplex_conj_zeta]
+  fin_cases a <;> fin_cases b <;> simp [tDaggerF, mat2, tDaggerGate, toComplex_conj_zeta8F]
 
-lemma cnotZ_map : cnotZ.map Z8.toComplex = cnot := by
+/-- The image of `cnotF F` is `cnot`. -/
+lemma cnotF_map [PhaseRing F] : (cnotF F).map (PhaseRing.toComplex (F := F)) = cnot := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [cnotZ, cnot]
+  fin_cases a <;> fin_cases b <;> simp [cnotF, cnot]
 
-lemma czZ_map : czZ.map Z8.toComplex = czGate := by
+/-- The image of `czF F` is `czGate`. -/
+lemma czF_map [PhaseRing F] : (czF F).map (PhaseRing.toComplex (F := F)) = czGate := by
   ext a b
-  fin_cases a <;> fin_cases b <;> simp [czZ, czGate]
+  fin_cases a <;> fin_cases b <;> simp [czF, czGate]
 
-lemma projBZ_map (m : Bool) : (projBZ m).map Z8.toComplex = QPred.projB m := by
+/-- The image of `projBF F m` is `QPred.projB m`. -/
+lemma projBF_map [PhaseRing F] (m : Bool) :
+    (projBF F m).map (PhaseRing.toComplex (F := F)) = QPred.projB m := by
   cases m <;> ext a b <;> fin_cases a <;> fin_cases b <;>
-    simp [projBZ, proj0Z, proj1Z, mat2, QPred.projB, proj0, proj1]
+    simp [projBF, proj0F, proj1F, mat2, QPred.projB, proj0, proj1]
 
-lemma ketZ_map (i j : Bool) : (ketZ i j).map Z8.toComplex = QPred.ket i j := by
+/-- The image of `ketF F i j` is `QPred.ket i j`. -/
+lemma ketF_map [PhaseRing F] (i j : Bool) :
+    (ketF F i j).map (PhaseRing.toComplex (F := F)) = QPred.ket i j := by
   cases i <;> cases j <;> ext a b <;> fin_cases a <;> fin_cases b <;>
-    simp [ketZ, QPred.ket]
+    simp [ketF, QPred.ket]
 
-/-- The matrix of a gate over `Z8`; `none` for the rotations `Rz` and `RzQ`. -/
-def gateZ8 : Gate n → Option (MatZ n)
-  | .H i => some (embed1Z8 n i hadamardZ)
-  | .X i => some (embed1Z8 n i pauliXZ)
-  | .Y i => some (embed1Z8 n i pauliYZ)
-  | .Z i => some (embed1Z8 n i pauliZZ)
-  | .T i => some (embed1Z8 n i tGateZ)
-  | .Tdg i => some (embed1Z8 n i tDaggerZ)
-  | .S i => some (embed1Z8 n i phaseSZ)
-  | .CNOT i j => some (if i = j then 1 else embed2Z8 n i j cnotZ)
-  | .CZ i j => some (if i = j then 1 else embed2Z8 n i j czZ)
+/-- The image of `phaseGateF z` is `rzGate θ` when `z` maps to `exp(iθ)`. -/
+lemma phaseGateF_map [PhaseRing F] (z : F) (θ : ℝ)
+    (hz : PhaseRing.toComplex (F := F) z = Complex.exp (Complex.I * θ)) :
+    (phaseGateF z).map (PhaseRing.toComplex (F := F)) = rzGate θ := by
+  ext a b
+  fin_cases a <;> fin_cases b <;> simp [phaseGateF, mat2, rzGate, hz]
+
+/-- The image of `hadamardZ` is `hadamard`. -/
+lemma hadamardZ_map : hadamardZ.map Z8.toComplex = hadamard := hadamardF_map (F := Z8)
+
+/-- The image of `pauliXZ` is `pauliX`. -/
+lemma pauliXZ_map : pauliXZ.map Z8.toComplex = pauliX := pauliXF_map (F := Z8)
+
+/-- The image of `pauliYZ` is `pauliY`. -/
+lemma pauliYZ_map : pauliYZ.map Z8.toComplex = pauliY := pauliYF_map (F := Z8)
+
+/-- The image of `pauliZZ` is `pauliZ`. -/
+lemma pauliZZ_map : pauliZZ.map Z8.toComplex = pauliZ := pauliZF_map (F := Z8)
+
+/-- The image of `phaseSZ` is `phaseS`. -/
+lemma phaseSZ_map : phaseSZ.map Z8.toComplex = phaseS := phaseSF_map (F := Z8)
+
+/-- The image of `tGateZ` is `tGate`. -/
+lemma tGateZ_map : tGateZ.map Z8.toComplex = tGate := tGateF_map (F := Z8)
+
+/-- The image of `tDaggerZ` is `tDaggerGate`. -/
+lemma tDaggerZ_map : tDaggerZ.map Z8.toComplex = tDaggerGate := tDaggerF_map (F := Z8)
+
+/-- The image of `cnotZ` is `cnot`. -/
+lemma cnotZ_map : cnotZ.map Z8.toComplex = cnot := cnotF_map (F := Z8)
+
+/-- The image of `czZ` is `czGate`. -/
+lemma czZ_map : czZ.map Z8.toComplex = czGate := czF_map (F := Z8)
+
+/-- The image of `projBZ m` is `QPred.projB m`. -/
+lemma projBZ_map (m : Bool) : (projBZ m).map Z8.toComplex = QPred.projB m := by
+  cases m
+  · exact projBF_map (F := Z8) false
+  · exact projBF_map (F := Z8) true
+
+/-- The image of `ketZ i j` is `QPred.ket i j`. -/
+lemma ketZ_map (i j : Bool) : (ketZ i j).map Z8.toComplex = QPred.ket i j :=
+  ketF_map (F := Z8) i j
+
+/-! ## Phases -/
+
+/-- The phase `exp(iπb)` as a power of `zeta`, when `b` is a multiple of `1/2^(lvl-1)`;
+`none` otherwise. -/
+def phaseOf (F : Type) [PhaseData F] (b : ℚ) : Option F :=
+  let m := b * 2 ^ (lvl F - 1)
+  if m.den = 1 then some (zeta ^ (m.num % 2 ^ lvl F).toNat) else none
+
+/-- **Soundness of `phaseOf`**: its value maps to `exp(iπb)`. -/
+theorem phaseOf_sound [PhaseRing F] (b : ℚ) (z : F) (h : phaseOf F b = some z) :
+    PhaseRing.toComplex (F := F) z = Complex.exp (Complex.I * (((b : ℝ) * Real.pi : ℝ) : ℂ)) := by
+  simp only [phaseOf] at h
+  split_ifs at h with hd
+  cases h
+  have hL : 1 ≤ lvl F := by have := PhaseRing.three_le (F := F); omega
+  obtain ⟨L, hL'⟩ : ∃ L, lvl F = L + 1 := ⟨lvl F - 1, by omega⟩
+  rw [hL'] at hd ⊢
+  simp only [Nat.add_sub_cancel] at hd ⊢
+  set m := b * 2 ^ L with hm
+  have hnum : (m.num : ℚ) = m := Rat.intCast_num_of_den_eq_one hd
+  have hpos : (0 : ℤ) < 2 ^ (L + 1) := by positivity
+  set k := (m.num % 2 ^ (L + 1)).toNat with hkdef
+  have hk : (k : ℤ) = m.num % 2 ^ (L + 1) := Int.toNat_of_nonneg (Int.emod_nonneg _ hpos.ne')
+  set q := m.num / 2 ^ (L + 1) with hq
+  have hdiv : m.num = k + 2 ^ (L + 1) * q := by
+    rw [hk]
+    exact (Int.emod_add_mul_ediv _ _).symm
+  have hbq : b = ((k : ℚ) + 2 ^ (L + 1) * q) / 2 ^ L := by
+    have h2 : (2 : ℚ) ^ L ≠ 0 := by positivity
+    rw [eq_div_iff h2, ← hm, ← hnum, hdiv]
+    push_cast
+    ring
+  have hbC : (b : ℂ) = ((k : ℂ) + 2 ^ (L + 1) * q) / 2 ^ L := by
+    rw [hbq]
+    push_cast
+    ring
+  have key : Complex.I * (((b : ℝ) * Real.pi : ℝ) : ℂ) =
+      (k : ℂ) * (2 * Real.pi * Complex.I / ((2 ^ (L + 1) : ℕ) : ℂ)) +
+        (q : ℂ) * (2 * Real.pi * Complex.I) := by
+    push_cast
+    rw [hbC]
+    field_simp
+    ring
+  rw [map_pow, PhaseRing.toComplex_zeta, hL', rootC, ← Complex.exp_nat_mul, key, Complex.exp_add,
+    Complex.exp_int_mul_two_pi_mul_I, mul_one]
+
+/-- The matrix of a gate over `F`: `RzQ i ⟨0, b⟩` is `diag(1, e^{iπb})` when `phaseOf`
+gives the phase; `none` for `Rz` and for the other `RzQ`. -/
+def gateF (F : Type) [PhaseData F] : Gate n → Option (MatF F n)
+  | .H i => some (embed1F n i (hadamardF F))
+  | .X i => some (embed1F n i (pauliXF F))
+  | .Y i => some (embed1F n i (pauliYF F))
+  | .Z i => some (embed1F n i (pauliZF F))
+  | .T i => some (embed1F n i (tGateF F))
+  | .Tdg i => some (embed1F n i (tDaggerF F))
+  | .S i => some (embed1F n i (phaseSF F))
+  | .CNOT i j => some (if i = j then 1 else embed2F n i j (cnotF F))
+  | .CZ i j => some (if i = j then 1 else embed2F n i j (czF F))
   | .Rz _ _ => none
-  | .RzQ _ _ => none
+  | .RzQ i a => if a.a = 0 then (phaseOf F a.b).map fun z => embed1F n i (phaseGateF z) else none
+
+/-- A gate with a matrix over `F` has the matrix `gateEmbedding`. -/
+theorem gateF_sound [PhaseRing F] (g : Gate n) (G : MatF F n) (h : gateF F g = some G) :
+    toC G = gateEmbedding g := by
+  cases g with
+  | RzQ i a =>
+    simp only [gateF] at h
+    split_ifs at h with ha
+    rcases hp : phaseOf F a.b with _ | z <;> rw [hp] at h <;>
+      simp only [Option.map_none, Option.map_some, reduceCtorEq, Option.some.injEq] at h
+    subst h
+    have hr : PiLin.toReal a = (a.b : ℝ) * Real.pi := by simp [PiLin.toReal, ha]
+    rw [toC_embed1F, phaseGateF_map z _ (phaseOf_sound a.b z hp), gateEmbedding, hr]
+  | Rz i θ => simp [gateF] at h
+  | CNOT i j =>
+    simp only [gateF, Option.some.injEq] at h
+    subst h
+    simp only [gateEmbedding]
+    split_ifs with hij
+    · exact toC_oneF
+    · simp [toC_embed2F _ _ _ hij, cnotF_map]
+  | CZ i j =>
+    simp only [gateF, Option.some.injEq] at h
+    subst h
+    simp only [gateEmbedding]
+    split_ifs with hij
+    · exact toC_oneF
+    · simp [toC_embed2F _ _ _ hij, czF_map]
+  | _ =>
+    simp only [gateF, Option.some.injEq] at h
+    subst h
+    simp only [gateEmbedding, toC_embed1F, hadamardF_map, pauliXF_map, pauliYF_map,
+      pauliZF_map, phaseSF_map, tGateF_map, tDaggerF_map]
+
+/-- The matrix of a gate over `Z8`. -/
+def gateZ8 : Gate n → Option (MatZ n) := gateF Z8
 
 /-- A gate with a matrix over `Z8` has the matrix `gateEmbedding`. -/
 theorem gateZ8_sound (g : Gate n) (G : MatZ n) (h : gateZ8 g = some G) :
-    toC G = gateEmbedding g := by
-  cases g <;> simp only [gateZ8, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
-    simp only [gateEmbedding, toC_embed1Z8, hadamardZ_map, pauliXZ_map, pauliYZ_map,
-      pauliZZ_map, phaseSZ_map, tGateZ_map, tDaggerZ_map]
-  · split_ifs with hij
-    · simp [toC_one]
-    · simp [toC_embed2Z8 _ _ _ hij, cnotZ_map]
-  · split_ifs with hij
-    · simp [toC_one]
-    · simp [toC_embed2Z8 _ _ _ hij, czZ_map]
+    toC G = gateEmbedding g :=
+  gateF_sound g G h
 
 /-! ## Formulas with rational scalars -/
 
@@ -400,87 +690,95 @@ end QPredQ
 
 /-! ## Exact evaluation -/
 
-/-- The exact matrix of a formula over `Z8`, `none` when a gate is `Rz` or `RzQ`. -/
-def evalZ8 : QPredQ n → Option (MatZ n)
-  | .zero q => some (embed1Z8 n q proj0Z)
-  | .one q => some (embed1Z8 n q proj1Z)
-  | .smul c A => (evalZ8 A).map fun M => tab (scaleZ8 c M)
-  | .add A B => (evalZ8 A).bind fun M => (evalZ8 B).map fun N => tab (M + N)
-  | .tensor A B => (evalZ8 A).bind fun M => (evalZ8 B).map fun N => tab (mulZ M N)
+/-- The exact matrix of a formula over `F`, `none` when a gate has no matrix over `F`. -/
+def evalF (F : Type) [PhaseData F] [DecidableEq F] : QPredQ n → Option (MatF F n)
+  | .zero q => some (embed1F n q (proj0F F))
+  | .one q => some (embed1F n q (proj1F F))
+  | .smul c A => (evalF F A).map fun M => tab (scaleF c M)
+  | .add A B => (evalF F A).bind fun M => (evalF F B).map fun N => tab (M + N)
+  | .tensor A B => (evalF F A).bind fun M => (evalF F B).map fun N => tab (mulZ M N)
   | .shift i j q A =>
-    (evalZ8 A).map fun M => conj3 (embed1Z8 n q (ketZ i j)) M (embed1Z8 n q (ketZ j i))
-  | .gate g A => (gateZ8 g).bind fun G => (evalZ8 A).map fun M => conj3 (adjZ8 G) M G
+    (evalF F A).map fun M => conj3 (embed1F n q (ketF F i j)) M (embed1F n q (ketF F j i))
+  | .gate g A => (gateF F g).bind fun G => (evalF F A).map fun M => conj3 (adjF G) M G
   | .meas m q A =>
-    (evalZ8 A).map fun M => conj3 (embed1Z8 n q (projBZ m)) M (embed1Z8 n q (projBZ m))
+    (evalF F A).map fun M => conj3 (embed1F n q (projBF F m)) M (embed1F n q (projBF F m))
 
-/-- **Soundness of the exact evaluation**: the complex matrix of `evalZ8 A` is the denotation
+/-- **Soundness of the exact evaluation**: the complex matrix of `evalF F A` is the denotation
     of `A`. -/
-theorem evalZ8_sound : ∀ (A : QPredQ n) (M : MatZ n),
-    evalZ8 A = some M → toC M = QPred.denote A.toQPred
+theorem evalF_sound [PhaseRing F] [DecidableEq F] : ∀ (A : QPredQ n) (M : MatF F n),
+    evalF F A = some M → toC M = QPred.denote A.toQPred
   | .zero q, M, h => by
-    simp only [evalZ8, Option.some.injEq] at h
+    simp only [evalF, Option.some.injEq] at h
     subst h
-    rw [toC_embed1Z8, show proj0Z.map Z8.toComplex = QPred.projB false by
-      simpa [projBZ] using projBZ_map false]
+    rw [toC_embed1F, show (proj0F F).map (PhaseRing.toComplex (F := F)) = QPred.projB false from
+      projBF_map false]
     simp [QPredQ.toQPred, QPred.denote, QPred.projB_false]
   | .one q, M, h => by
-    simp only [evalZ8, Option.some.injEq] at h
+    simp only [evalF, Option.some.injEq] at h
     subst h
-    rw [toC_embed1Z8, show proj1Z.map Z8.toComplex = QPred.projB true by
-      simpa [projBZ] using projBZ_map true]
+    rw [toC_embed1F, show (proj1F F).map (PhaseRing.toComplex (F := F)) = QPred.projB true from
+      projBF_map true]
     simp [QPredQ.toQPred, QPred.denote, QPred.projB_true]
   | .smul c A, M, h => by
-    rcases hA : evalZ8 A with _ | M'
-    · simp [evalZ8, hA] at h
-    · simp only [evalZ8, hA, Option.map_some, Option.some.injEq] at h
+    rcases hA : evalF F A with _ | M'
+    · simp [evalF, hA] at h
+    · simp only [evalF, hA, Option.map_some, Option.some.injEq] at h
       subst h
-      rw [tab_eq, toC_scaleZ8, evalZ8_sound A M' hA]
+      rw [tab_eq, toC_scaleF, evalF_sound A M' hA]
       rfl
   | .add A B, M, h => by
-    rcases hA : evalZ8 A with _ | MA <;> rcases hB : evalZ8 B with _ | MB <;>
-      simp only [evalZ8, hA, hB, Option.bind_none, Option.bind_some, Option.map_none,
+    rcases hA : evalF F A with _ | MA <;> rcases hB : evalF F B with _ | MB <;>
+      simp only [evalF, hA, hB, Option.bind_none, Option.bind_some, Option.map_none,
         Option.map_some, reduceCtorEq, Option.some.injEq] at h
     subst h
-    rw [tab_eq, toC_add, evalZ8_sound A MA hA, evalZ8_sound B MB hB]
+    rw [tab_eq, toC_addF, evalF_sound A MA hA, evalF_sound B MB hB]
     rfl
   | .tensor A B, M, h => by
-    rcases hA : evalZ8 A with _ | MA <;> rcases hB : evalZ8 B with _ | MB <;>
-      simp only [evalZ8, hA, hB, Option.bind_none, Option.bind_some, Option.map_none,
+    rcases hA : evalF F A with _ | MA <;> rcases hB : evalF F B with _ | MB <;>
+      simp only [evalF, hA, hB, Option.bind_none, Option.bind_some, Option.map_none,
         Option.map_some, reduceCtorEq, Option.some.injEq] at h
     subst h
-    rw [tab_eq, mulZ_eq, toC_mul, evalZ8_sound A MA hA, evalZ8_sound B MB hB]
+    rw [tab_eq, mulZ_eq, toC_mulF, evalF_sound A MA hA, evalF_sound B MB hB]
     rfl
   | .shift i j q A, M, h => by
-    rcases hA : evalZ8 A with _ | M' <;>
-      simp only [evalZ8, hA, Option.map_none, Option.map_some, reduceCtorEq,
+    rcases hA : evalF F A with _ | M' <;>
+      simp only [evalF, hA, Option.map_none, Option.map_some, reduceCtorEq,
         Option.some.injEq] at h
     subst h
-    rw [conj3_eq, toC_mul, toC_mul, toC_embed1Z8, toC_embed1Z8, ketZ_map, ketZ_map,
-      evalZ8_sound A M' hA]
+    rw [conj3_eq, toC_mulF, toC_mulF, toC_embed1F, toC_embed1F, ketF_map, ketF_map,
+      evalF_sound A M' hA]
     rfl
   | .gate g A, M, h => by
-    rcases hG : gateZ8 g with _ | G <;> rcases hA : evalZ8 A with _ | M' <;>
-      simp only [evalZ8, hG, hA, Option.bind_none, Option.bind_some, Option.map_none,
+    rcases hG : gateF F g with _ | G <;> rcases hA : evalF F A with _ | M' <;>
+      simp only [evalF, hG, hA, Option.bind_none, Option.bind_some, Option.map_none,
         Option.map_some, reduceCtorEq, Option.some.injEq] at h
     subst h
-    rw [conj3_eq, toC_mul, toC_mul, toC_adjZ8, gateZ8_sound g G hG, evalZ8_sound A M' hA]
+    rw [conj3_eq, toC_mulF, toC_mulF, toC_adjF, gateF_sound g G hG, evalF_sound A M' hA]
     rfl
   | .meas m q A, M, h => by
-    rcases hA : evalZ8 A with _ | M' <;>
-      simp only [evalZ8, hA, Option.map_none, Option.map_some, reduceCtorEq,
+    rcases hA : evalF F A with _ | M' <;>
+      simp only [evalF, hA, Option.map_none, Option.map_some, reduceCtorEq,
         Option.some.injEq] at h
     subst h
-    rw [conj3_eq, toC_mul, toC_mul, toC_embed1Z8, projBZ_map, evalZ8_sound A M' hA]
+    rw [conj3_eq, toC_mulF, toC_mulF, toC_embed1F, projBF_map, evalF_sound A M' hA]
     rfl
+
+/-- The exact matrix of a formula over `Z8`. -/
+def evalZ8 : QPredQ n → Option (MatZ n) := evalF Z8
+
+/-- **Soundness of the exact evaluation** over `Z8`. -/
+theorem evalZ8_sound (A : QPredQ n) (M : MatZ n) (h : evalZ8 A = some M) :
+    toC M = QPred.denote A.toQPred :=
+  evalF_sound A M h
 
 /-! ## The entailment check -/
 
 /-- Exact LDL elimination with the Schur complement tabulated at each step; it computes
     `psdElim`. -/
-def psdElimT : (k : ℕ) → (Fin k → Fin k → Z8) → Bool
+def psdElimT [PhaseData F] [DecidableEq F] : (k : ℕ) → (Fin k → Fin k → F) → Bool
   | 0, _ => true
   | k + 1, T =>
-    match Z8.signZ8 (T 0 0) with
+    match sign (T 0 0) with
     | .pos =>
       psdElimT k (tab (Matrix.of fun i j => T 0 0 * T i.succ j.succ - T i.succ 0 * T 0 j.succ))
     | .zero =>
@@ -489,39 +787,48 @@ def psdElimT : (k : ℕ) → (Fin k → Fin k → Z8) → Bool
     | .neg => false
 
 /-- The tabulated elimination agrees with `psdElim`. -/
-theorem psdElimT_eq : ∀ (k : ℕ) (T : Fin k → Fin k → Z8), psdElimT k T = psdElim k T
+theorem psdElimT_eq [PhaseData F] [DecidableEq F] :
+    ∀ (k : ℕ) (T : Fin k → Fin k → F), psdElimT k T = psdElim k T
   | 0, _ => rfl
   | k + 1, T => by
     unfold psdElimT
     rw [psdElim.eq_def]
-    cases hs : Z8.signZ8 (T 0 0)
-    · simp only [sign_Z8, hs, tab_eq]; congr 1; exact psdElimT_eq k _
-    · simp only [sign_Z8, hs]
-    · simp only [sign_Z8, hs, tab_eq]; exact psdElimT_eq k _
+    cases hs : sign (T 0 0)
+    · simp only [hs, tab_eq]; congr 1; exact psdElimT_eq k _
+    · simp only [hs]
+    · simp only [hs, tab_eq]; exact psdElimT_eq k _
 
-/-- The check of `A ⇒ B`: the exact matrix of `B - A` is Hermitian and passes the
+/-- The check of `A ⇒ B` over `F`: the exact matrix of `B - A` is Hermitian and passes the
     elimination, which is `psdCheck` with tabulated Schur complements. -/
-def checkEntails (A B : QPredQ n) : Bool :=
-  match evalZ8 (QPredQ.sub B A) with
+def checkEntailsF (F : Type) [PhaseData F] [DecidableEq F] (A B : QPredQ n) : Bool :=
+  match evalF F (QPredQ.sub B A) with
   | some M => hermCheck M && psdElimT (2 ^ n) M
   | none => false
 
 /-- **Soundness of the check**: a passing check gives `A ⇒ B` in the Löwner order, with no
     well-formedness hypothesis. -/
-theorem entails_of_checkEntails {A B : QPredQ n} (h : checkEntails A B = true) :
-    QPred.Entails A.toQPred B.toQPred := by
-  unfold checkEntails at h
-  rcases hE : evalZ8 (QPredQ.sub B A) with _ | M
+theorem entails_of_checkEntailsF [PhaseRing F] [DecidableEq F] {A B : QPredQ n}
+    (h : checkEntailsF F A B = true) : QPred.Entails A.toQPred B.toQPred := by
+  unfold checkEntailsF at h
+  rcases hE : evalF F (QPredQ.sub B A) with _ | M
   · simp [hE] at h
   · rw [hE] at h
     have hc : psdCheck (2 ^ n) M = true :=
       (congrArg (fun b => hermCheck M && b) (psdElimT_eq (2 ^ n) M).symm).trans h
     have hs := (psdCheck_sound _ M hc).2
-    have he := evalZ8_sound _ M hE
+    have he := evalF_sound _ M hE
     rw [QPredQ.toQPred_sub] at he
     unfold QPred.Entails QPred.Positive
     rw [← he]
     exact hs
+
+/-- The check of `A ⇒ B` over `Z8`. -/
+def checkEntails (A B : QPredQ n) : Bool := checkEntailsF Z8 A B
+
+/-- **Soundness of the check** over `Z8`. -/
+theorem entails_of_checkEntails {A B : QPredQ n} (h : checkEntails A B = true) :
+    QPred.Entails A.toQPred B.toQPred :=
+  entails_of_checkEntailsF h
 
 /-! ## Example 4.1 of the paper on two qubits -/
 
@@ -677,6 +984,17 @@ theorem checkEntails_grover_two_converse :
       (wpQQ grover2 fun _ => .tensor (.one 0) (.one 1)) = false := by
   decide +kernel
 
+/-! ## Phases beyond the eighth roots of unity -/
 
+example : phaseOf Z8 (1 / 4) = some (zeta ^ 1) := by decide +kernel
+example : phaseOf Z8 (1 / 8) = none := by decide +kernel
+example : phaseOf Z16 (1 / 8) = some (zeta ^ 1) := by decide +kernel
+example : phaseOf Z32 (-1 / 16) = some (zeta ^ 31) := by decide +kernel
+
+/-- A rotation by `π/8` fixes `|0⟩⟨0|`, checked over `Z16`. -/
+theorem entails_rzQ_pi_div_eight :
+    QPred.Entails (QPred.zero (0 : Fin 1)) (.gate (.RzQ 0 ⟨0, 1 / 8⟩) (.zero 0)) :=
+  entails_of_checkEntailsF (F := Z16) (A := .zero 0) (B := .gate (.RzQ 0 ⟨0, 1 / 8⟩) (.zero 0))
+    (by decide +kernel)
 
 end CatCrypt.Quantum.QPredCheck

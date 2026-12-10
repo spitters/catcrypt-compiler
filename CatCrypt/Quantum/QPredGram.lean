@@ -548,7 +548,8 @@ theorem toCv_basisZ {k : ℕ} (x : Fin k) : toCv (basisZ x) = Pi.single x 1 := b
   · subst hr; simp [toCv, basisZ, Z8.toComplex_apply, Z8.toComplexFun]
   · simp [toCv, basisZ, hr]
 
-/-- The factor of a nomial applied to a vector over `Z8`, `none` when a gate is `Rz` or `RzQ`. -/
+/-- The factor of a nomial applied to a vector over `Z8`, `none` when a gate has no matrix over
+`Z8` (`gateZ8`). -/
 def applyZ8 : Nomial n → (Fin (2 ^ n) → Z8) → Option (Fin (2 ^ n) → Z8)
   | .zero q, v => some (tabV (mulVecZ (embed1Z8 n q proj0Z) v))
   | .one q, v => some (tabV (mulVecZ (embed1Z8 n q proj1Z) v))
