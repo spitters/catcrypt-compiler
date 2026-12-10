@@ -99,13 +99,13 @@ inductive ComMulti (d : Dialect) [TyDenote d.Ty] [DialectSignature d]
       (v : Var Γ (PairDialect.pairTy t₁ t₂))
       (body : ComMulti d (t₂ :: t₁ :: Γ) s) : ComMulti d Γ s
 
-/-! ## 3. `Com.toMulti` — trivial structural embedding -/
+/-! ## 3. `Com.toMultiPair` — trivial structural embedding -/
 
 /-- Lift a `Com` to `ComMulti`. No `letProj` cases are produced. -/
-def Com.toMulti {d : Dialect} [TyDenote d.Ty] [DialectSignature d] [PairDialect d] :
+def Com.toMultiPair {d : Dialect} [TyDenote d.Ty] [DialectSignature d] [PairDialect d] :
     {Γ : Ctxt d} → {t : d.Ty} → Com d Γ t → ComMulti d Γ t
   | _, _, .ret v        => .ret v
-  | _, _, .var e body   => .var e body.toMulti
+  | _, _, .var e body   => .var e body.toMultiPair
 
 /-! ## 4. Pure denotation -/
 
@@ -142,35 +142,35 @@ def denoteM {d : Dialect} {M : Type → Type} [Monad M] [TyDenote d.Ty]
 
 end ComMulti
 
-/-! ## 6. Bridge: pure denotation preserved by `toMulti` -/
+/-! ## 6. Bridge: pure denotation preserved by `toMultiPair` -/
 
-/-- `Com.toMulti` preserves the pure denotation. -/
-theorem Com.denote_toMulti {d : Dialect} [TyDenote d.Ty] [DialectSignature d]
+/-- `Com.toMultiPair` preserves the pure denotation. -/
+theorem Com.denote_toMultiPair {d : Dialect} [TyDenote d.Ty] [DialectSignature d]
     [DialectDenote d] [PairDialect d] :
     ∀ {Γ : Ctxt d} {t : d.Ty} (c : Com d Γ t) (V : Ctxt.Valuation Γ),
-      c.toMulti.denote V = c.denote V
+      c.toMultiPair.denote V = c.denote V
   | _, _, .ret _, _   => rfl
   | _, _, .var e body, V => by
-      show body.toMulti.denote (V.extend (e.denote V)) =
+      show body.toMultiPair.denote (V.extend (e.denote V)) =
            body.denote (V.extend (e.denote V))
-      exact Com.denote_toMulti body (V.extend (e.denote V))
+      exact Com.denote_toMultiPair body (V.extend (e.denote V))
 
-/-- `Com.toMulti` preserves the monadic denotation. -/
-theorem Com.denoteM_toMulti {d : Dialect} {M : Type → Type} [Monad M]
+/-- `Com.toMultiPair` preserves the monadic denotation. -/
+theorem Com.denoteM_toMultiPair {d : Dialect} {M : Type → Type} [Monad M]
     [TyDenote d.Ty] [DialectSignature d] [DialectDenoteM d M] [PairDialect d] :
     ∀ {Γ : Ctxt d} {t : d.Ty} (c : Com d Γ t) (V : Ctxt.Valuation Γ),
-      c.toMulti.denoteM (M := M) V = c.denoteM (M := M) V
+      c.toMultiPair.denoteM (M := M) V = c.denoteM (M := M) V
   | _, _, .ret _, _ => rfl
   | _, _, .var e body, V => by
-      show e.denoteM V >>= (fun val => body.toMulti.denoteM (V.extend val)) =
+      show e.denoteM V >>= (fun val => body.toMultiPair.denoteM (V.extend val)) =
            e.denoteM V >>= (fun val => body.denoteM (V.extend val))
       apply congrArg (e.denoteM V >>= ·)
       funext val
-      exact Com.denoteM_toMulti body (V.extend val)
+      exact Com.denoteM_toMultiPair body (V.extend val)
 
 /-! ## 7. Smoke test -/
 
-namespace SmokeTest
+namespace PairSmokeTest
 
 /-- A trivial dialect with one type (`bit`) and one binary constructor
     (`pair`), plus a "make pair" op. Self-contained so the smoke test
@@ -249,6 +249,6 @@ theorem prog₂_denote (x y : Bool) :
           (.cons x (.cons y .nil))).2 = y
   rfl
 
-end SmokeTest
+end PairSmokeTest
 
 end CatCrypt.Crypto.SecureCompilation.VIR

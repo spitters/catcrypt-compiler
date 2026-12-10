@@ -247,7 +247,7 @@ example {accTy : JasminTy} (v : Ctxt.Var (d := jasminDialect) [accTy] accTy) :
 
 /-- A `regArith` binary `Expr` over `reg 64`, local helper for the sanity
     tests below. (Mirrors the DeadCodeElim local helper.) -/
-def binExprR64 {Γ : Ctxt jasminDialect} (op : JasminBinOp)
+def licmBinExprR64 {Γ : Ctxt jasminDialect} (op : JasminBinOp)
     (a b : Ctxt.Var Γ (.reg 64)) : Expr jasminDialect Γ (.reg 64) :=
   { op := .regArith op 64, retTy_eq := rfl, args := .cons a (.cons b .nil) }
 
@@ -277,12 +277,12 @@ def constExprRw {Γ : Ctxt jasminDialect} (w : Nat) (k : Nat) :
 def licmFireBody :
     Com jasminDialect [JasminTy.reg 64] (JasminTy.reg 64) :=
   -- Position 0: v0 = acc + acc. Context after: [v0, acc].
-  .var (binExprR64 .add .here .here)
+  .var (licmBinExprR64 .add .here .here)
     -- Position 1: v1 = const 42. Nullary. Context after: [v1, v0, acc].
     (.var (constExprRw 64 42)
       -- Position 2: v2 = acc + acc. acc is at depth 2 here.
       -- Use `.there .there .here` to refer to acc.
-      (.var (binExprR64 .add (.there (.there .here)) (.there (.there .here)))
+      (.var (licmBinExprR64 .add (.there (.there .here)) (.there (.there .here)))
         -- ret v2: `.here` is v2.
         (.ret .here)))
 
@@ -310,8 +310,8 @@ example : Com.numBinders licmFireBody = 3 := rfl
     body shape. -/
 def licmNoneBody :
     Com jasminDialect [JasminTy.reg 64] (JasminTy.reg 64) :=
-  .var (binExprR64 .add .here .here)
-    (.var (binExprR64 .add (.there .here) (.there .here))
+  .var (licmBinExprR64 .add .here .here)
+    (.var (licmBinExprR64 .add (.there .here) (.there .here))
       (.ret .here))
 
 -- Sanity test: `analyzeLicm` flags nothing on `licmNoneBody`.

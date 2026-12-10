@@ -50,24 +50,24 @@ word slot carrying the abstract value (`srwordBV_valEnv`).
 
 For the kernel, the map `vmSubAll` sends `b` to the second slot and every other
 name to the first. The front's output for it coincides with its output at the map
-`vmAB`, which tracks only `a` and `b` (`comSubAll_eq`, by `rfl`), so the capstone is
-stated at `vmAB`.
+`vmFeSub`, which tracks only `a` and `b` (`comSubAll_eq`, by `rfl`), so the capstone is
+stated at `vmFeSub`.
 
 ## Main definitions
 
 * `valEnv` — the scalar environment a valuation induces through an entry map
 * `feSubSymC` — the kernel `r := a - b` over two input names
-* `vmAB`, `valAB` — the entry map and valuation holding `a`, `b`
+* `vmFeSub`, `valFeSub` — the entry map and valuation holding `a`, `b`
 * `feSubSymCom`, `feSubSymJcom` — the front's `Com catCryptDialect` and
-  `Com jasminDialect` programs for `feSubSymC` at `vmAB`, returning `r`
+  `Com jasminDialect` programs for `feSubSymC` at `vmFeSub`, returning `r`
 
 ## Main results
 
 * `corresScalar_jasminDenote` — `corresScalar_frontDenote` lowered through
   `cryptoDialectToJasminCom`, with the entry environment `valEnv vm V`
-* `feSub_symbolic_frontDenote` — `feSubSymCom.denote (valAB a b) = a - b`
+* `feSub_symbolic_frontDenote` — `feSubSymCom.denote (valFeSub a b) = a - b`
 * `feSub_symbolic_source_to_jasmin` —
-  `feSubSymJcom.denote (ctMapValD (valAB a b)) = ctTransTy (a - b)`, for all `a`, `b`
+  `feSubSymJcom.denote (ctMapValD (valFeSub a b)) = ctTransTy (a - b)`, for all `a`, `b`
 -/
 
 @[expose] public section
@@ -161,7 +161,7 @@ theorem feSubSymC_covered : IsCoveredSCtl feSubSymC :=
 abbrev ctxAB : Ctx := [.sword 64, .sword 64]
 
 /-- The entry map tracking `a` at the first slot and `b` at the second. -/
-def vmAB : VarMap ctxAB :=
+def vmFeSub : VarMap ctxAB :=
   ⟨fun s => if s = "a" then some ⟨.sword 64, .here⟩
     else if s = "b" then some ⟨.sword 64, .there .here⟩ else none⟩
 
@@ -170,20 +170,20 @@ def vmSubAll : VarMap ctxAB :=
   ⟨fun s => if s = "b" then some ⟨.sword 64, .there .here⟩ else some ⟨.sword 64, .here⟩⟩
 
 /-- The entry valuation holding `a` at the first slot and `b` at the second. -/
-def valAB (a b : BitVec 64) : Ctxt.Valuation (d := catCryptDialect) ctxAB :=
+def valFeSub (a b : BitVec 64) : Ctxt.Valuation (d := catCryptDialect) ctxAB :=
   .cons a (.cons b .nil)
 
 /-- The transported jasmin valuation holds the transported inputs at the same slots. -/
 theorem ctMapValD_valAB (a b : BitVec 64) :
-    ctMapValD (valAB a b) = .cons (ctTransTy a) (.cons (ctTransTy b) .nil) := rfl
+    ctMapValD (valFeSub a b) = .cons (ctTransTy a) (.cons (ctTransTy b) .nil) := rfl
 
-theorem feSubSymTransSome : (translateDialectControl vmAB feSubSymC).isSome := by rfl
+theorem feSubSymTransSome : (translateDialectControl vmFeSub feSubSymC).isSome := by rfl
 
 theorem feSubSymAllTransSome : (translateDialectControl vmSubAll feSubSymC).isSome := by rfl
 
-/-- The front's translation output of `feSubSymC` at `vmAB`. -/
+/-- The front's translation output of `feSubSymC` at `vmFeSub`. -/
 noncomputable def feSubSymO : DTransOut ctxAB :=
-  (translateDialectControl vmAB feSubSymC).get feSubSymTransSome
+  (translateDialectControl vmFeSub feSubSymC).get feSubSymTransSome
 
 /-- The front's translation output of `feSubSymC` at `vmSubAll`. -/
 noncomputable def feSubSymAllO : DTransOut ctxAB :=
@@ -200,7 +200,7 @@ theorem feSubSymAllNameTy :
     ((feSubSymAllO.vm.lookup "r").get feSubSymAllNameSome).1 = .sword 64 := by
   decide
 
-/-- The slot of `r` in the translation output at `vmAB`. -/
+/-- The slot of `r` in the translation output at `vmFeSub`. -/
 noncomputable def feSubSymW : CVar feSubSymO.Γ' (.sword 64) :=
   cast (congrArg (CVar feSubSymO.Γ') feSubSymNameTy)
     ((feSubSymO.vm.lookup "r").get feSubSymNameSome).2
@@ -220,7 +220,7 @@ theorem feSubSymRetSome : (feSubSymO.cont (Com.ret (toVIRVar feSubSymW))).isSome
 theorem feSubSymAllRetSome :
     (feSubSymAllO.cont (Com.ret (toVIRVar feSubSymAllW))).isSome := by rfl
 
-/-- The front's `Com catCryptDialect` program for `feSubSymC` at `vmAB`, returning `r`. -/
+/-- The front's `Com catCryptDialect` program for `feSubSymC` at `vmFeSub`, returning `r`. -/
 noncomputable def feSubSymCom : Com catCryptDialect ctxAB (.sword 64) :=
   (feSubSymO.cont (Com.ret (toVIRVar feSubSymW))).get feSubSymRetSome
 
@@ -229,7 +229,7 @@ noncomputable def feSubSymCom : Com catCryptDialect ctxAB (.sword 64) :=
 noncomputable def feSubSymAllCom : Com catCryptDialect ctxAB (.sword 64) :=
   (feSubSymAllO.cont (Com.ret (toVIRVar feSubSymAllW))).get feSubSymAllRetSome
 
-/-- The front produces the same program at `vmSubAll` as at `vmAB`. -/
+/-- The front produces the same program at `vmSubAll` as at `vmFeSub`. -/
 theorem comSubAll_eq : feSubSymAllCom = feSubSymCom := by rfl
 
 theorem feSubSymComSome : (cryptoDialectToJasminCom feSubSymCom).isSome := by rfl
@@ -252,12 +252,12 @@ theorem feSubSym_corres :
   unfold feSubSymC
   corres_solve_scalar
 
-/-- `vmSubAll` resolves every name to a word slot whose value in `valAB a b` is `b`
+/-- `vmSubAll` resolves every name to a word slot whose value in `valFeSub a b` is `b`
     at the name `b` and `a` elsewhere. -/
 theorem vmSubAll_resolves (a b : BitVec 64) :
     ∀ x, ¬ isTmpName x → ∃ w : CVar ctxAB (.sword 64),
       vmSubAll.lookup x = some ⟨.sword 64, w⟩ ∧
-        (toVIRVar w).lookup (valAB a b) = (fun s => if s = "b" then b else a) x := by
+        (toVIRVar w).lookup (valFeSub a b) = (fun s => if s = "b" then b else a) x := by
   intro x _
   by_cases hx : x = "b"
   · subst hx
@@ -266,12 +266,12 @@ theorem vmSubAll_resolves (a b : BitVec 64) :
 
 /-- **The kernel at the `Com jasminDialect` level, for all inputs.** The jasmin
     program the front and `cryptoDialectToJasminCom` produce for `r := a - b` at the
-    entry map `vmAB` denotes, at the transported valuation holding `a` and `b`, the
+    entry map `vmFeSub` denotes, at the transported valuation holding `a` and `b`, the
     transport of the wrapping difference `a - b`. -/
 theorem feSub_symbolic_source_to_jasmin (a b : BitVec 64) :
-    feSubSymJcom.denote (ctMapValD (valAB a b)) = ctTransTy (a - b) := by
+    feSubSymJcom.denote (ctMapValD (valFeSub a b)) = ctTransTy (a - b) := by
   have h := corresScalar_jasminDenote feSubSymC_covered feSubSym_corres vmSubAll
-    (valAB a b) _ (vmSubAll_resolves a b) feSubSymAllO
+    (valFeSub a b) _ (vmSubAll_resolves a b) feSubSymAllO
     (Option.some_get feSubSymAllTransSome).symm "r" (notTmp_of_short "r" (by decide))
     feSubSymAllW feSubSymAllHName feSubSymCom
     (comSubAll_eq ▸ (Option.some_get feSubSymAllRetSome).symm) feSubSymJcom feSubSymHCom
@@ -279,13 +279,13 @@ theorem feSub_symbolic_source_to_jasmin (a b : BitVec 64) :
   simp [SExpr.evalBV]
 
 /-- **The kernel at the `Com catCryptDialect` level, for all inputs.** The front's
-    program for `r := a - b` at `vmAB` denotes `a - b` at the valuation holding `a`
+    program for `r := a - b` at `vmFeSub` denotes `a - b` at the valuation holding `a`
     and `b`. -/
 theorem feSub_symbolic_frontDenote (a b : BitVec 64) :
-    feSubSymCom.denote (valAB a b) = a - b := by
+    feSubSymCom.denote (valFeSub a b) = a - b := by
   rw [← comSubAll_eq,
-    corresScalar_frontDenote feSubSymC_covered feSubSym_corres vmSubAll (valAB a b)
-      (valEnv vmSubAll (valAB a b)) _ (consistentS_valEnv _ _)
+    corresScalar_frontDenote feSubSymC_covered feSubSym_corres vmSubAll (valFeSub a b)
+      (valEnv vmSubAll (valFeSub a b)) _ (consistentS_valEnv _ _)
       (srwordBV_valEnv _ _ _ (vmSubAll_resolves a b)) feSubSymAllO
       (Option.some_get feSubSymAllTransSome).symm "r" (notTmp_of_short "r" (by decide))
       feSubSymAllW feSubSymAllHName feSubSymAllCom (Option.some_get feSubSymAllRetSome).symm]
