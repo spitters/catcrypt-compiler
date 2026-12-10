@@ -107,6 +107,8 @@ def _op_json(op, ids, ctx) -> dict[str, Any]:
     if n == "jasp.measure":
         return {"op": "measure", "out": res[0], "so": res[1], "x": opd[0], "si": opd[1]}
     if n == "jasp.parity":
+        if op.attributes["expectation"].value.data != 0:
+            raise ValueError("parity with expectation 1 is outside the supported fragment")
         return {"op": "parity", "out": res[0], "args": opd}
     raise ValueError(f"operation outside the supported fragment: {n}")
 
