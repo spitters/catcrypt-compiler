@@ -3606,6 +3606,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.AngleQ,
     Lake.Glob.one `CatCrypt.Quantum.AngleSnap,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QASMBenchReal,
+    Lake.Glob.one `CatCrypt.Quantum.Benchmark.QFT4Exact,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrispProgramsExport,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompile,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchExportMain,
@@ -3673,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ControlCommute,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.DisjointCommute,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.DynRefinesWP,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphRuleSound,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphRuleSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.Embed2Commute,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.FullOptimizer,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseReduce,
     Lake.Glob.one `CatCrypt.Quantum.ZXTCount,
     Lake.Glob.one `CatCrypt.Quantum.ZXTCountPass,
-    Lake.Glob.one `CatCrypt.Quantum.ZXToQSys,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.ZXToQSys,
     Lake.Glob.one `CatCrypt.Quantum.ZXUncross,
     Lake.Glob.one `CatCrypt.Quantum.ZXUnfuse,
     Lake.Glob.one `CatCrypt.Quantum.ZXWires,

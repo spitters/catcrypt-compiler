@@ -1068,6 +1068,7 @@ CatCrypt.Hax.TypedToRawCode
 CatCrypt.Hax.VacuityAudit
 CatCrypt.Quantum.AffAngle
 CatCrypt.Quantum.Benchmark.NamBench
+CatCrypt.Quantum.Benchmark.QFT4Exact
 CatCrypt.Quantum.Benchmark.QrispProgramsExport
 CatCrypt.Quantum.Benchmark.QrunchCompile
 CatCrypt.Quantum.Benchmark.QrunchExportMain
@@ -1104,7 +1105,6 @@ CatCrypt.Quantum.QPLLoopInv
 CatCrypt.Quantum.QPLTotal
 CatCrypt.Quantum.QPLWPReset
 CatCrypt.Quantum.QPredAuto
-CatCrypt.Quantum.QPredGram
 CatCrypt.Quantum.QPredSatMathlib
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
