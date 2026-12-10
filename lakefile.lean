@@ -4056,10 +4056,9 @@ def exampleModules1 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Ascent.RustMSquareDemo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CompilerHelloDemo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.DeriveBoundsTest,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.MLIR.VectorDialect.AutoVectorize.Demo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.MLIR.VectorDialect.ConsumerDemo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.MLIR.VectorDialect.LoweringAVX512Demo,
@@ -4163,6 +4162,11 @@ require CompPoly from git
 -- hax-lean: the typed haxpipeT front (`Hax.TExpr`).
 require «hax-lean» from git
   "https://github.com/spitters/hax-lean.git" @ "338550113b1cf801eb42b2ba323d5bf8ae26a1ac"
+
+-- refinement-wp, pinned here above the revision the core pin carries: `RelationalWRP` uses
+-- `RefinementWP.Refines.of_wp_le`.
+require «refinement-wp» from git
+  "https://github.com/spitters/refinement-wp" @ "e9daab7b08ec37f7674eb71642f197fbed3a5130"
 
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"

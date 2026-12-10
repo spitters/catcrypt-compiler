@@ -8,7 +8,7 @@ them.
 
 | Area | Theorem |
 |---|---|
-| The hax compiler | [`haxc_correct_auto`, `haxc_ct_proved_all`, `haxc_rc_proved_all`](#the-hax-compiler) |
+| The hax compiler | [`haxc_correct_auto`, `r3FA_compileA`, `haxc_ct_proved_all`, `haxc_rc_proved_all`](#the-hax-compiler) |
 | Dialect lowering | [`cryptoDialectToJasminCom_denote_eq'`](#dialect-lowering), [`fieldToJasminWord_denote`](#dialect-lowering) |
 | LowCT front | [`transU_denote`](#lowct-front), [`translateDialectControlV_denote`](#lowct-front), [`fullScalarmultCovered_denote`](#lowct-front) (control skeleton; leaves opaque) |
 | LowCT to the Jasmin dialect | [`rustToJasminCom_endToEnd_unconditional`](#lowct-to-the-jasmin-dialect), [`rustToJasminCom_endToEnd_rustexec_adeq_topLevel`](#lowct-to-the-jasmin-dialect), [`transU_to_jasminCom_endToEnd`](#lowct-to-the-jasmin-dialect) |
@@ -33,6 +33,20 @@ the run goes through the call to the decoded callee. The statement is partial
 correctness: it concerns source runs that reach a value. Hypotheses: the linked
 functions have distinct names and are linked kernels (`LinkedKernel`); both hold
 without linked functions.
+
+`Haxc.NFCallTreeR3Universal.r3FA_compileA` (`Haxc/NFCallTreeR3Universal.lean`). The
+interaction-tree statement at every result of `compileA`: the bytes decode, and from every
+entry state satisfying `σ.Regions` and every source environment that `σ` reads off it, the
+call tree of the source entry, at every fuel, is related to the trees of the decoded program
+on `aMachine` by the relation `RuttFA` (`R3UNarrow.R3Concl`). A source call is paired with a
+target call under the call contracts of the linked functions, or is made by the source alone
+and continued at every well-typed answer; a source value is read back by `σ` from the state
+at which the target returns. A source run that ends in a failure or in a control-flow value
+puts no condition on the target.
+Hypotheses: the linked functions have distinct names and are linked kernels
+(`LinkedKernel`), and the Boolean check `goodBodiesB` holds of the functions of the module.
+`Haxc.R3ULinkedInstance.sha256Module_r3Concl` (`Haxc/R3ULinkedInstance.lean`, examples
+library) meets the hypotheses at an entry that calls the linked SHA-256 compression kernel.
 
 `Haxc.haxc_ct_proved_all` (`Haxc/ComposeCTStraight.lean`). For a result of `compileA`,
 every decoding of the bytes is constant time (`ConstantTimeRel`, termination-insensitive)

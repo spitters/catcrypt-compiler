@@ -44,7 +44,7 @@ EXAMPLE_RE='^CatCrypt\.Crypto\.SecureCompilation\.Ascent\.Demos\.|^CatCrypt\.Cry
 # Modules that import core modules no published core commit holds yet (HFreeRelITree,
 # RelLiftStateT) and the two modules above them (RelationalWRPCalls, RelationalWRPMachine); they
 # move to the library when core publishes those two modules.
-EXAMPLE_EXTRA='CatCrypt.Hax.ReifyImpEndToEnd CatCrypt.Hax.ReifyImpDecodeEndToEnd CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree CatCrypt.Crypto.SecureCompilation.RelationalWRPCalls CatCrypt.Crypto.SecureCompilation.RelationalWRPMachine'
+EXAMPLE_EXTRA='CatCrypt.Hax.ReifyImpEndToEnd CatCrypt.Hax.ReifyImpDecodeEndToEnd CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRutt CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance CatCrypt.Crypto.SecureCompilation.RelationalWRPCalls CatCrypt.Crypto.SecureCompilation.RelationalWRPMachine'
 VEIR_RE='^CatCrypt\.Crypto\.SecureCompilation\.(VIR\.(ComToVeir[A-Za-z0-9_]*|MlirScfDialect)|MLIRBackend\.ComToVeir)$'
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
