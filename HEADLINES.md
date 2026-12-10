@@ -37,9 +37,12 @@ without linked functions.
 `Haxc.NFCallTreeR3Universal.r3FA_compileA` (`Haxc/NFCallTreeR3Universal.lean`). The
 interaction-tree statement at every result of `compileA`: the bytes decode, and from every
 entry state satisfying `σ.Regions` and every source environment that `σ` reads off it, the
-call tree of the source entry is related to the trees of the decoded program on `aMachine`
-by the relation `RuttFA`, which pairs the calls of the two sides under the call contracts of
-the linked functions and relates the results as `σ` reads them (`R3UNarrow.R3Concl`).
+call tree of the source entry, at every fuel, is related to the trees of the decoded program
+on `aMachine` by the relation `RuttFA` (`R3UNarrow.R3Concl`). A source call is paired with a
+target call under the call contracts of the linked functions, or is made by the source alone
+and continued at every well-typed answer; a source value is read back by `σ` from the state
+at which the target returns. A source run that ends in a failure or in a control-flow value
+puts no condition on the target.
 Hypotheses: the linked functions have distinct names and are linked kernels
 (`LinkedKernel`), and the Boolean check `goodBodiesB` holds of the functions of the module.
 `Haxc.R3ULinkedInstance.sha256Module_r3Concl` (`Haxc/R3ULinkedInstance.lean`, examples
