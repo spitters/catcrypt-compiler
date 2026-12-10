@@ -1091,6 +1091,7 @@ CatCrypt.Quantum.Optimization.CZBasis
 CatCrypt.Quantum.Optimization.QASMRefinesWP
 CatCrypt.Quantum.Optimization.QSSARefinesWP
 CatCrypt.Quantum.Optimization.ZXRefinesWP
+CatCrypt.Quantum.PhaseRingMathlib
 CatCrypt.Quantum.Programs.BellCHSH
 CatCrypt.Quantum.Programs.EntanglementDistillation
 CatCrypt.Quantum.Programs.GroverN

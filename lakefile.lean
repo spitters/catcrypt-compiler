@@ -3722,6 +3722,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.PauliPoly,
     Lake.Glob.one `CatCrypt.Quantum.PhaseRing,
+    Lake.Glob.one `CatCrypt.Quantum.PhaseRingMathlib,
     Lake.Glob.one `CatCrypt.Quantum.PhaseTower,
     Lake.Glob.one `CatCrypt.Quantum.PiLin,
     Lake.Glob.one `CatCrypt.Quantum.Programs.AmplitudeAmplification,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXTCount,
     Lake.Glob.one `CatCrypt.Quantum.ZXTCountPass,
     Lake.Glob.one `CatCrypt.Quantum.ZXToQSys,
-    Lake.Glob.one `CatCrypt.Quantum.ZXUncross,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.ZXUncross,
     Lake.Glob.one `CatCrypt.Quantum.ZXUnfuse,
     Lake.Glob.one `CatCrypt.Quantum.ZXWires,
     Lake.Glob.one `CatCrypt.Relational.Approx,
