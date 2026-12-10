@@ -18,7 +18,8 @@ A dynamic circuit interleaves unitary gates with measurements, resets, condition
 `DCircuit.optimizeGates` collects each maximal run of unitary gates, across nested sequencing,
 into a `QCircuit.Circuit n`, optimises it with the unitary circuit compiler
 `Compiler.compileGates`, and puts the result back as a gate segment. Measurements, resets,
-conditionals and loops end a run; the bodies of conditionals and loops are optimised in turn.
+conditionals, loops and classical assignments end a run; the bodies of conditionals and loops
+are optimised in turn.
 
 A gate segment `DCircuit.ofCircuit c` denotes the completely positive form `cpUnitaryDenote c`
 of the circuit's unitary denotation, followed by the unchanged register. Since
@@ -122,8 +123,8 @@ theorem denoteCP_close (r : DCircuit n m × Circuit n) (s : CReg m) :
 
 /-- The gate-segment optimisation with the accumulator `acc` of pending gates: the result is an
 emitted circuit and the gates pending after it. A gate joins the accumulator; a measurement, a
-reset, a conditional or a loop flushes it, and the bodies of conditionals and loops are
-optimised from an empty accumulator. -/
+reset, a conditional, a loop or a classical assignment flushes it, and the bodies of
+conditionals and loops are optimised from an empty accumulator. -/
 def optAux : DCircuit n m → Circuit n → DCircuit n m × Circuit n
   | .skip, acc => (.skip, acc)
   | .gate g, acc => (.skip, .seq acc (.single g))
@@ -137,6 +138,7 @@ def optAux : DCircuit n m → Circuit n → DCircuit n m × Circuit n
     (.seq (flush acc) (.ifBit b (close (optAux c₁ .empty)) (close (optAux c₂ .empty))), .empty)
   | .whileBit b body, acc =>
     (.seq (flush acc) (.whileBit b (close (optAux body .empty))), .empty)
+  | .assign f, acc => (.seq (flush acc) (.assign f), .empty)
 
 /-- The gate-segment optimisation of a dynamic circuit: each maximal run of unitary gates is
 optimised by `Compiler.compileGates`. -/
@@ -186,6 +188,8 @@ theorem denoteCP_optAux (c : DCircuit n m) (acc : Circuit n) (s : CReg m) :
     rw [denoteCP_close]
     simp only [denoteCP, h, denoteCP_flush, cpUnitaryDenote_empty, CPComp.qbind_assoc,
       CPComp.qpure_qbind, CPComp.qbind_qpure]
+  | assign f => simp [optAux, denoteCP, cpUnitaryDenote_empty, CPComp.qbind_assoc,
+      CPComp.qpure_qbind]
 
 /-- The gate-segment optimisation preserves the completely positive denotation. -/
 theorem denoteCP_optimizeGates (c : DCircuit n m) : (optimizeGates c).denoteCP = c.denoteCP := by

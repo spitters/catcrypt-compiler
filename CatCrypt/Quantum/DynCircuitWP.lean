@@ -140,6 +140,7 @@ def wp : DCircuit n m → (CReg m → Effect (2 ^ n)) → CReg m → Effect (2 ^
     wpQComp (QPL.QPL.measQubit i) fun r => Q (Function.update s b r)
   | .reset i, Q => fun s => wpQComp (cpReset i).toQComp fun _ => Q s
   | .ifBit b c₁ c₂, Q => fun s => if s b then wp c₁ Q s else wp c₂ Q s
+  | .assign f, Q => fun s => Q (f s)
   | .whileBit b body, Q => fun s => wpQComp (whileLfp b body.denoteCP s).toQComp Q
 
 /-- **Soundness**: the weakest precondition at register `s` is the Heisenberg dual of the
@@ -165,6 +166,12 @@ theorem wp_eq_wpQComp_denoteCP (c : DCircuit n m) (Q : CReg m → Effect (2 ^ n)
   | ifBit b c₁ c₂ ih₁ ih₂ =>
     by_cases h : s b <;> simp [wp, denoteCP, h, ih₁, ih₂]
   | whileBit b body _ => rfl
+  | assign f => simp [wp, denoteCP, CPComp.toQComp_qpure, wpQComp_qpure]
+
+/-- The weakest precondition of an assignment substitutes in the postcondition. -/
+@[simp, grind =]
+theorem wp_assign (f : CReg m → CReg m) (Q : CReg m → Effect (2 ^ n)) (s : CReg m) :
+    wp (.assign f : DCircuit n m) Q s = Q (f s) := rfl
 
 /-- Discarding the outcome after an instrument does not change the weakest precondition of a
 postcondition that ignores it. -/

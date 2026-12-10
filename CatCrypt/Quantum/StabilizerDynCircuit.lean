@@ -69,6 +69,7 @@ def IsClifford : DCircuit n m → Prop
   | .reset _ => True
   | .ifBit _ c₁ c₂ => c₁.IsClifford ∧ c₂.IsClifford
   | .whileBit _ _ => False
+  | .assign _ => True
 
 /-- **The stabilizer simulator** of a dynamic circuit. -/
 def simulate {M : Type → Type} [CoinMonad M] :
@@ -91,6 +92,7 @@ def simulate {M : Type → Type} [CoinMonad M] :
     else pure (t', s)
   | .ifBit b c₁ c₂, (t, s) => if s b then c₁.simulate (t, s) else c₂.simulate (t, s)
   | .whileBit _ _, ts => pure ts
+  | .assign f, (t, s) => pure (t, f s)
 
 end DCircuit
 
@@ -223,6 +225,10 @@ theorem simulate_valid : ∀ (c : DCircuit n m), c.IsClifford → ∀ (t : Table
     · exact simulate_valid c₁ hc.1 t s ht r hr
     · exact simulate_valid c₂ hc.2 t s ht r hr
   | .whileBit _ _, hc, _, _, _, _, _ => hc.elim
+  | .assign f, _, t, s, ht, r, hr => by
+    rw [simulate, WList.runs_pure, List.mem_singleton] at hr
+    subst hr
+    exact ht
 
 /-- **Gottesman–Knill for dynamic circuits.** On the state of a valid tableau, the branch of the
     denotation of a Clifford dynamic circuit at the final register `s'` is the weighted sum of
@@ -289,6 +295,9 @@ theorem denoteCP_branch_state_eq_simulate : ∀ (c : DCircuit n m), c.IsClifford
     · simpa only [denoteCP, simulate, hsb, ↓reduceIte] using
         denoteCP_branch_state_eq_simulate c₁ hc.1 t ht s s'
   | .whileBit _ _, hc, _, _, _, _ => hc.elim
+  | .assign f, _, t, _, s, s' => by
+    rw [simulate, WList.mix_pure, denoteCP, CPComp.toQComp_qpure, qpure_branch]
+    simp only [eq_comm]
 
 
 theorem trace_mix {α : Type} (m : WList α) (f : α → Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) ℂ) :

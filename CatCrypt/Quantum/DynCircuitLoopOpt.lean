@@ -173,12 +173,13 @@ theorem postC_whileLfp (b : Fin m) (B : CReg m → CPComp (2 ^ n) (CReg m)) (J :
 
 /-! ## The syntactic side conditions -/
 
-/-- The circuit contains no measurement into bit `b`. -/
+/-- The circuit contains no measurement into bit `b` and no assignment of the register. -/
 def noWrite (b : Fin m) : DCircuit n m → Bool
   | .measure _ b' => b' != b
   | .seq c₁ c₂ => noWrite b c₁ && noWrite b c₂
   | .ifBit _ c₁ c₂ => noWrite b c₁ && noWrite b c₂
   | .whileBit _ body => noWrite b body
+  | .assign _ => false
   | _ => true
 
 /-- Every run of the circuit ends with bit `b` clear: it ends with a loop on bit `b`, possibly
@@ -196,6 +197,7 @@ theorem postC_of_noWrite (b : Fin m) (c : DCircuit n m) (h : noWrite b c = true)
     (s : CReg m) (v : Bool) (hv : s b = v) :
     PostC (fun u => u b == v) (c.denoteCP s) := by
   induction c generalizing s with
+  | assign f => simp [noWrite] at h
   | skip => exact postC_qpure (by simp [hv])
   | gate g => exact (postC_true _).qbind fun _ _ => postC_qpure (by simp [hv])
   | seq c₁ c₂ ih₁ ih₂ =>
@@ -224,6 +226,7 @@ clear. -/
 theorem postC_of_exitsFalse (b : Fin m) (c : DCircuit n m) (h : exitsFalse b c = true)
     (s : CReg m) : PostC (fun u => !u b) (c.denoteCP s) := by
   induction c generalizing s with
+  | assign f => simp [exitsFalse] at h
   | skip => simp [exitsFalse] at h
   | gate g => simp [exitsFalse] at h
   | measure i b' => simp [exitsFalse] at h
@@ -268,6 +271,7 @@ theorem denoteCP_bottomUp (f : DCircuit n m → DCircuit n m)
   | gate g => exact hf _
   | measure i b => exact hf _
   | reset i => exact hf _
+  | assign f => exact hf _
   | seq c₁ c₂ ih₁ ih₂ =>
     rw [bottomUp, hf]
     funext s

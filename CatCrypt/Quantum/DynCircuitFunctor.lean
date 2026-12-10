@@ -48,6 +48,7 @@ trace, so compiler correctness for composite programs follows from the generator
 
 * `DCircuit.toQRSys_seq`, `DCircuit.toHom_seq`: sequencing is the cascade, composition.
 * `DCircuit.toHom_ifBit`: the conditional is the copairing into `⊕`.
+* `DCircuit.toHom_assign`: the classical assignment is the morphism of its function.
 * `DCircuit.loopbackω_loopSys`, `DCircuit.toHom_whileBit`: the loop is the `⊕`-trace.
 * `DCircuit.toQRSys_frame`, `DCircuit.toHom_lift`: placement on a larger register is the
   framing tensor `QRSys.frameR` followed by the relabelling along `finPow2Equiv`, the index
@@ -142,6 +143,16 @@ theorem toHom_ifBit (b : Fin m) (c₁ c₂ : DCircuit n m) :
         (toHom c₁ ⊗ₘ toHom c₂) ≫
         QSysCat.homOfFun (X := CRegObj n m ⊗ CRegObj n m) (Y := CRegObj n m) (Sum.elim id id) :=
   (Quotient.sound (stepMap_ifBit b c₁ c₂).stepEq).symm
+
+/-! ## The classical assignment -/
+
+/-- The system of `assign f` is the stateless system of `f`. -/
+theorem toHom_assign (f : CReg m → CReg m) :
+    toHom (.assign f : DCircuit n m) =
+      QSysCat.homOfFun (X := CRegObj n m) (Y := CRegObj n m) f :=
+  congrArg (fun S => (⟦⟨Unit, S⟩⟧ : CRegObj n m ⟶ CRegObj n m)) <|
+    QRSys.ext_step rfl fun t s => by
+      simp [toQRSys_step, denoteCP, CPComp.qpure]
 
 /-! ## The loop -/
 
@@ -332,6 +343,7 @@ def lift (k : ℕ) : DCircuit n m → DCircuit (n + k) m
   | .reset i => .reset (QPL.liftFin k i)
   | .ifBit b c₁ c₂ => .ifBit b (lift k c₁) (lift k c₂)
   | .whileBit b body => .whileBit b (lift k body)
+  | .assign f => .assign f
 
 /-- The iterates of the one-step unfolding of a placed loop are the placed iterates. -/
 theorem iterate_loopStep_liftCP (b : Fin m) (B : CReg m → CPComp (2 ^ n) (CReg m))
@@ -382,6 +394,7 @@ theorem denoteCP_lift (c : DCircuit n m) (s : CReg m) :
     change (loopStep b (body.lift k).denoteCP)^[j] (fun _ => CPComp.qfail) s =
       liftCP k ((loopStep b body.denoteCP)^[j] (fun _ => CPComp.qfail) s)
     rw [hB, iterate_loopStep_liftCP]
+  | assign f => exact (liftCP_qpure _).symm
 
 /-- **Placement is the framing tensor.** The system of a circuit placed on the first `n` of
 `n + k` qubits is the system of the circuit framed by the identity on the last `k` qubits and

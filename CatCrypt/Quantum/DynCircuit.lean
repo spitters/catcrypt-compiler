@@ -16,9 +16,9 @@ public import CatCryptCore.Quantum.SubInstrumentOrder
 
 A dynamic circuit `DCircuit n m` acts on `n` qubits and a classical register of `m` bits. Its
 constructors are a unitary gate, sequencing, mid-circuit measurement of a qubit into a classical
-bit, reset of a qubit, the conditional `ifBit b c₁ c₂` on a classical bit, and the loop
+bit, reset of a qubit, the conditional `ifBit b c₁ c₂` on a classical bit, the loop
 `whileBit b body`, which runs `body` while bit `b` is set (the OpenQASM 3 `while`, Cross et al.,
-ACM TQC 2022).
+ACM TQC 2022), and the classical assignment `assign f`, which replaces the register `s` by `f s`.
 
 The classical register is carried as the outcome of the instrument: a circuit denotes a Kleisli
 arrow `CReg m → CPComp (2 ^ n) (CReg m)` from the register before the circuit to a completely
@@ -85,6 +85,8 @@ inductive DCircuit (n m : ℕ) : Type where
   | ifBit (b : Fin m) (c₁ c₂ : DCircuit n m)
   /-- Run `body` while bit `b` is set. -/
   | whileBit (b : Fin m) (body : DCircuit n m)
+  /-- Replace the classical register by `f` of it. -/
+  | assign (f : CReg m → CReg m)
 
 namespace CPComp
 
@@ -205,6 +207,7 @@ def denoteCP : DCircuit n m → CReg m → CPComp (2 ^ n) (CReg m)
   | .reset i => fun s => (cpReset i).qbind fun _ => CPComp.qpure s
   | .ifBit b c₁ c₂ => fun s => if s b then c₁.denoteCP s else c₂.denoteCP s
   | .whileBit b body => whileLfp b body.denoteCP
+  | .assign f => fun s => CPComp.qpure (f s)
 
 /-- The loop is a fixed point of its one-step unfolding. -/
 theorem denoteCP_whileBit_unfold (b : Fin m) (body : DCircuit n m) :
