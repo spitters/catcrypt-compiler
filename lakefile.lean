@@ -2418,6 +2418,7 @@ def pkgModules12 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgDCELive,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgJasmin,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMap,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapAt,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapM,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapMulti,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapRel,
@@ -2461,9 +2462,9 @@ def pkgModules12 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.OperandReadCorr,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.OwnedX86RobustInstance,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.PackedRunOutputReadback,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.PackedStateEmit,
   ]
 def pkgModules13 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.PackedStateEmit,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.PackedStateRender,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.PairElimPass,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.ParamDescent,
@@ -2663,9 +2664,9 @@ def pkgModules13 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecEmbed,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecExec,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecMem,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecMemExec,
   ]
 def pkgModules14 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecMemExec,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecMulRules,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.X86VecPeephole,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.XMSSEmit,
@@ -2865,9 +2866,9 @@ def pkgModules14 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519OpsKernel,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519ReduceRunBlock,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519ScalarmultCovered,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519TierA,
   ]
 def pkgModules15 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519TierA,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519UnifyingFront,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttLoopEmit,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.FieldAddSubTierA,
@@ -3067,9 +3068,9 @@ def pkgModules15 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU2LinkedCorrect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU2Shipped,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FBytesValue,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FLinkedCorrect,
   ]
 def pkgModules16 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FLinkedCorrect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddU4FShipped,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulSubmul1CarrySelectEmit,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnAddmulSubmul1FrontDenote,
@@ -3269,9 +3270,9 @@ def pkgModules16 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgLoadOrder,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgOpt,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgPass,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgPrint,
   ]
 def pkgModules17 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgPrint,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSched,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSem,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc,
@@ -3471,9 +3472,9 @@ def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.Symbolic.TimedLabel,
     Lake.Glob.one `CatCrypt.Crypto.Symbolic.Trace,
     Lake.Glob.one `CatCrypt.Crypto.Symbolic.TracefulEmbed,
-    Lake.Glob.one `CatCrypt.Crypto.Symbolic.TracefulSpec,
   ]
 def pkgModules18 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.Symbolic.TracefulSpec,
     Lake.Glob.one `CatCrypt.Crypto.UC,
     Lake.Glob.one `CatCrypt.Crypto.UCDSL,
     Lake.Glob.one `CatCrypt.Crypto.UCMonad,
@@ -3673,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.CommuteSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ControlCommute,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.DisjointCommute,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.DynRefinesWP,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.DynRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphRuleSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.EGraphSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.Embed2Commute,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseGadget,
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseReduce,
     Lake.Glob.one `CatCrypt.Quantum.ZXTCount,
-    Lake.Glob.one `CatCrypt.Quantum.ZXTCountPass,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.ZXTCountPass,
     Lake.Glob.one `CatCrypt.Quantum.ZXToQSys,
     Lake.Glob.one `CatCrypt.Quantum.ZXUncross,
     Lake.Glob.one `CatCrypt.Quantum.ZXUnfuse,

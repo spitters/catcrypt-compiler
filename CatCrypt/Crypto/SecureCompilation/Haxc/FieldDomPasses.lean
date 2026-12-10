@@ -916,7 +916,7 @@ theorem comFree_wideOpBlock? {Γ : Ctxt jasminDialect} (op : JasminOp)
       (wideTy (DialectSignature.ret (d := jasminDialect) op))}
     (hop : jMemFree op = true) (h : wideOpBlock? op args = some blk) : ComFree blk := by
   cases op <;> simp only [jMemFree, Bool.false_eq_true] at hop <;>
-    simp only [wideOpBlock?, reduceCtorEq] at h <;> cases h
+    simp only [wideOpBlock?, wideOpBlockAt, reduceCtorEq] at h <;> cases h
   · unfold arithBlock
     split
     · split

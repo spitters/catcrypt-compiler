@@ -6,8 +6,9 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.VIR.NarrowWordSquares
-public import CatCrypt.Crypto.SecureCompilation.VIR.NFProgMap
 public import CatCrypt.Crypto.SecureCompilation.VIR.NFProgJasmin
+public import CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapAt
+import Mathlib.Tactic.Linter.Style
 
 /-!
 # Widening the narrow words of a structured Jasmin program
@@ -58,11 +59,14 @@ and the transport of the results is the identity, up to the cast of their types
 * `narrowB`, `wideW`, `wideTy`, `transTy`, `mapVar`, `mapVal`.
 * `mapVarL`, `mapVarFast` — the widened variable over a given widened context, whose `there`
   nodes store the tails of that context.
-* `withMask`, `countThen`, `wideOpBlock?` — the blocks.
+* `withMask`, `countThen`, `wideOpBlockAt`, `wideOpBlock?` — the blocks.
 * `widenP`, `widenJ` — the lowering and the pass.
+* `widenJFast` — `widenJ` over a carried widened context.
 
 ## Main results
 
+* `widenJ_eq_widenJFast` — `widenJ` is `widenJFast` (`@[csimp]`): the compiled code builds the
+  widened context of a program once.
 * `mapVar_eq_mapVarFast` — `mapVar` is `mapVarFast` (`@[csimp]`): the compiled code widens
   the context once per variable, not once per `there` node.
 * `opBlock?_denote` — the block of an operation denotes, on the widened valuation, the
@@ -681,55 +685,64 @@ theorem stackSet_wide (W w n : Nat) (arr : Fin n → BitVec w) (i : Nat) (v : Bi
 
 end Values
 
-/-- **The block of an operation.** The 64-bit implementation of an operation at a narrow
-    width, the operation itself at the widened width otherwise; `none` for an external call,
-    a multi-result call and a vector operation. -/
-def wideOpBlock? {Γ : Ctxt jasminDialect} : (op : JasminOp) →
+/-- `wideOpBlock?` over a context `Δ`, with the operands carried into `Δ` by `m`. -/
+def wideOpBlockAt {Γ Δ : Ctxt jasminDialect}
+    (m : ∀ {t : JasminTy}, Var Γ t → Var (d := jasminDialect) Δ (wideTy t)) :
+    (op : JasminOp) →
     HVector (fun t => Var Γ t) (DialectSignature.sig (d := jasminDialect) op) →
-    Option (Com jasminDialect (Γ.map wideTy)
-      (wideTy (DialectSignature.ret (d := jasminDialect) op)))
+    Option (Com jasminDialect Δ (wideTy (DialectSignature.ret (d := jasminDialect) op)))
   | .regArith bop w, args =>
-      some (arithBlock (wideW w) w bop (mapVar args.head) (mapVar args.tail.head))
+      some (arithBlock (wideW w) w bop (m args.head) (m args.tail.head))
   | .stackLoad w n, args =>
       some (one ⟨.stackLoad (wideW w) n, rfl,
-        .cons (mapVar args.head) (.cons (mapVar args.tail.head) .nil)⟩)
+        .cons (m args.head) (.cons (m args.tail.head) .nil)⟩)
   | .stackStore w n, args =>
       some (one ⟨.stackStore (wideW w) n, rfl,
-        .cons (mapVar args.head)
-          (.cons (mapVar args.tail.head) (.cons (mapVar args.tail.tail.head) .nil))⟩)
-  | .castW w w', args => some (castBlock (wideW w) (wideW w') w w' (mapVar args.head))
+        .cons (m args.head) (.cons (m args.tail.head) (.cons (m args.tail.tail.head) .nil))⟩)
+  | .castW w w', args => some (castBlock (wideW w) (wideW w') w w' (m args.head))
   | .regConst w n, _ => some (one ⟨.regConst (wideW w) (wideConst w n), rfl, .nil⟩)
-  | .mulhi w, args => some (mulhiBlock (wideW w) w (mapVar args.head) (mapVar args.tail.head))
+  | .mulhi w, args => some (mulhiBlock (wideW w) w (m args.head) (m args.tail.head))
   | .addCarryLo w, args =>
-      some (addLoBlock (wideW w) w (mapVar args.head) (mapVar args.tail.head)
-        (mapVar args.tail.tail.head))
+      some (addLoBlock (wideW w) w (m args.head) (m args.tail.head) (m args.tail.tail.head))
   | .addCarryHi w, args =>
-      some (addHiBlock (wideW w) w (mapVar args.head) (mapVar args.tail.head)
-        (mapVar args.tail.tail.head))
-  | .rorImm w k, args => some (wideRorBlock (wideW w) w k (mapVar args.head))
+      some (addHiBlock (wideW w) w (m args.head) (m args.tail.head) (m args.tail.tail.head))
+  | .rorImm w k, args => some (wideRorBlock (wideW w) w k (m args.head))
   | .shrImm w k, args => some (one ⟨.shrImm (wideW w) (wideCount w k), rfl,
-      .cons (mapVar args.head) .nil⟩)
-  | .sarImm w k, args => some (sarBlock (wideW w) w k (mapVar args.head))
-  | .shlImm w k, args => some (wideShlBlock (wideW w) w k (mapVar args.head))
+      .cons (m args.head) .nil⟩)
+  | .sarImm w k, args => some (sarBlock (wideW w) w k (m args.head))
+  | .shlImm w k, args => some (wideShlBlock (wideW w) w k (m args.head))
   | .select w, args =>
       some (one ⟨.select (wideW w), rfl,
-        .cons (mapVar args.head)
-          (.cons (mapVar args.tail.head) (.cons (mapVar args.tail.tail.head) .nil))⟩)
+        .cons (m args.head) (.cons (m args.tail.head) (.cons (m args.tail.tail.head) .nil))⟩)
   | .cmp c w, args =>
-      some (one ⟨.cmp c (wideW w), rfl,
-        .cons (mapVar args.head) (.cons (mapVar args.tail.head) .nil)⟩)
+      some (one ⟨.cmp c (wideW w), rfl, .cons (m args.head) (.cons (m args.tail.head) .nil)⟩)
   | .cmpImm c w n, args =>
-      some (one ⟨.cmpImm c (wideW w) (wideConst w n), rfl, .cons (mapVar args.head) .nil⟩)
+      some (one ⟨.cmpImm c (wideW w) (wideConst w n), rfl, .cons (m args.head) .nil⟩)
   | .stackZero w n, _ => some (one ⟨.stackZero (wideW w) n, rfl, .nil⟩)
   | .stackStoreImm w n i, args =>
       some (one ⟨.stackStoreImm (wideW w) n i, rfl,
-        .cons (mapVar args.head) (.cons (mapVar args.tail.head) .nil)⟩)
+        .cons (m args.head) (.cons (m args.tail.head) .nil)⟩)
   | _, _ => none
 
-/-- The block of an expression: `wideOpBlock?` of its operation. -/
-def exprBlock? : {Γ : Ctxt jasminDialect} → {t : JasminTy} → Expr jasminDialect Γ t →
-    Option (Com jasminDialect (Γ.map wideTy) (wideTy t))
-  | _, _, ⟨op, rfl, args⟩ => wideOpBlock? op args
+/-- **The block of an operation.** The 64-bit implementation of an operation at a narrow
+    width, the operation itself at the widened width otherwise; `none` for an external call,
+    a multi-result call and a vector operation. -/
+def wideOpBlock? {Γ : Ctxt jasminDialect} (op : JasminOp)
+    (args : HVector (fun t => Var Γ t) (DialectSignature.sig (d := jasminDialect) op)) :
+    Option (Com jasminDialect (Γ.map wideTy)
+      (wideTy (DialectSignature.ret (d := jasminDialect) op))) :=
+  wideOpBlockAt (fun v => mapVar v) op args
+
+/-- The block of an expression over a context `Δ`, with the operands carried by `m`. -/
+def exprBlockAt {Γ Δ : Ctxt jasminDialect}
+    (m : ∀ {t : JasminTy}, Var Γ t → Var (d := jasminDialect) Δ (wideTy t)) :
+    {t : JasminTy} → Expr jasminDialect Γ t → Option (Com jasminDialect Δ (wideTy t))
+  | _, ⟨op, rfl, args⟩ => wideOpBlockAt m op args
+
+/-- The block of an expression: `exprBlockAt` at `mapVar`. -/
+def exprBlock? {Γ : Ctxt jasminDialect} {t : JasminTy} (e : Expr jasminDialect Γ t) :
+    Option (Com jasminDialect (Γ.map wideTy) (wideTy t)) :=
+  exprBlockAt (fun v => mapVar v) e
 
 /-- **The widening of narrow words** as a partial block lowering of `jasminDialect` into
     itself. -/
@@ -758,7 +771,8 @@ theorem opBlock?_denote {Γ : Ctxt jasminDialect} (op : JasminOp)
     blk.denote (mapVal V) =
       transTy (Expr.denote (⟨op, rfl, args⟩ : Expr jasminDialect Γ _) V) := by
   have L := fun {t : JasminTy} (v : Var Γ t) => lookup_mapVar_mapVal_wide v V
-  cases op <;> simp only [wideOpBlock?, reduceCtorEq] at h <;> (injection h with h; subst h)
+  cases op <;> simp only [wideOpBlock?, wideOpBlockAt, reduceCtorEq] at h <;>
+    (injection h with h; subst h)
   case regArith bop w =>
     rcases args with _ | ⟨a, _ | ⟨b, _ | _⟩⟩
     exact arithBlock_denote _ _ rfl _ _ _ _ _ _ (L a) (L b)
@@ -862,6 +876,36 @@ theorem widenP_regionTransports :
 def widenJ {Γ : Ctxt jasminDialect} {ts : List JasminTy} (p : NFProg jasminDialect Γ ts) :
     Option (NFProg jasminDialect (Γ.map wideTy) (ts.map wideTy)) :=
   NFProg.map? widenP widenP_regionTypes p (fun v => v)
+
+/-- The maps of `widenP` over a given widened context `Θ`, read from `Θ` by `mapVarL`. -/
+def widenAt : widenP.At where
+  var Θ _ _ h v := mapVarL Θ h v
+  block Θ _ _ h e := exprBlockAt (fun v => mapVarL Θ h v) e
+
+/-- `widenJ` through `mapAt?` at `widenAt`: the widened context of the program is built
+    once. -/
+def widenJFast {Γ : Ctxt jasminDialect} {ts : List JasminTy} (p : NFProg jasminDialect Γ ts) :
+    Option (NFProg jasminDialect (Γ.map wideTy) (ts.map wideTy)) :=
+  NFProg.mapAt? widenP widenP_regionTypes widenAt p (Γ.map wideTy) rfl (fun v => v)
+
+/-- The block map of `widenAt` at the widened context is the block map of `widenP`. -/
+theorem widenAt_block {Γ : Ctxt jasminDialect} {t : JasminTy} (e : Expr jasminDialect Γ t) :
+    widenAt.block (widenP.mapCtx Γ) rfl e = widenP.lowerExprBlock? e := by
+  obtain ⟨op, rfl, args⟩ := e
+  have h : @Eq (∀ {t : JasminTy}, Var Γ t → Var (d := jasminDialect) (Γ.map wideTy) (wideTy t))
+      (fun v => mapVarL (Γ.map wideTy) rfl v) (fun v => mapVar v) := by
+    funext t v
+    exact mapVarL_eq v
+  exact congrArg (fun m : ∀ {t : JasminTy},
+      Var Γ t → Var (d := jasminDialect) (Γ.map wideTy) (wideTy t) =>
+    wideOpBlockAt (fun v => m v) op args) h
+
+/-- **`widenJ` is `widenJFast`**, so the compiled code of `widenJ` builds the widened
+    context once. -/
+@[csimp] theorem widenJ_eq_widenJFast : @widenJ = @widenJFast := by
+  funext Γ ts p
+  exact (NFProg.mapAt?_eq_map? widenP widenP_regionTypes widenAt (fun v => mapVarL_eq v)
+    widenAt_block p (fun v => v)).symm
 
 /-- **Preservation.** At call environments `E` and `E'` that agree along `transTy` at every
     call of `p`, a program `widenJ` returns for `p` denotes, on the widened valuation, at `E'`

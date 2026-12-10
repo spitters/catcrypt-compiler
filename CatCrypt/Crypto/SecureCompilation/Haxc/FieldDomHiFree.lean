@@ -392,7 +392,8 @@ theorem wideOpBlock?_hi {Γ : Ctxt jasminDialect} (op : JasminOp)
     {blk : Com jasminDialect (Γ.map wideTy)
       (wideTy (DialectSignature.ret (d := jasminDialect) op))}
     (h : wideOpBlock? op args = some blk) : CoveredCom exprHi blk := by
-  cases op <;> simp only [wideOpBlock?, reduceCtorEq] at h <;> (injection h with h; subst h) <;>
+  cases op <;> simp only [wideOpBlock?, wideOpBlockAt, reduceCtorEq] at h <;>
+    (injection h with h; subst h) <;>
     (try simp only [noMulhiB, Bool.false_eq_true] at hop)
   case regArith bop w =>
     unfold arithBlock
