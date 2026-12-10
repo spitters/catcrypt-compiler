@@ -3769,6 +3769,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QRegisterMeas,
     Lake.Glob.one `CatCrypt.Quantum.QSSAPeephole,
     Lake.Glob.one `CatCrypt.Quantum.QSSAToCircuit,
+    Lake.Glob.one `CatCrypt.Quantum.QSparseApply,
     Lake.Glob.one `CatCrypt.Quantum.QTree,
     Lake.Glob.one `CatCrypt.Quantum.QasmAngle,
     Lake.Glob.one `CatCrypt.Quantum.Qelib,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseFront,
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseGadget,
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseReduce,
-    Lake.Glob.one `CatCrypt.Quantum.ZXTCount,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.ZXTCount,
     Lake.Glob.one `CatCrypt.Quantum.ZXTCountPass,
     Lake.Glob.one `CatCrypt.Quantum.ZXToQSys,
     Lake.Glob.one `CatCrypt.Quantum.ZXUncross,
