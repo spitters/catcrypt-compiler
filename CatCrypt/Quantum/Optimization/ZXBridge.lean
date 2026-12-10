@@ -37,19 +37,19 @@ with `≃zx`, i.e. equality up to a nonzero scalar) reach `unitaryDenote`.
 `denote (compose d₁ d₂) = d₂.denote * d₁.denote` (definitional). So the bridge
 reduces to *per-gate* agreement, lifted by functoriality.
 
-* **Phase 1 — generators.** `(gateToZX1 g).denote ≃zx gateMatrix1' g` for every
+* **Generators.** `(gateToZX1 g).denote ≃zx gateMatrix1' g` for every
   single-qubit gate (`gateToZX1_denote_equiv`). Each is a 2×2 fact.
-* **Phase 2 — assembly.** Functoriality lifts the generators to
+* **Assembly.** Functoriality lifts the generators to
   `(circuitToZX c).denote ≃zx circuitMatrix1 c` for `c : Circuit 1`
   (`circuitToZX_denote_equiv`).
-* **Phase 3 — semantics.** `≃zx` discards a *nonzero* scalar, and a global phase
+* **Semantics.** `≃zx` discards a *nonzero* scalar, and a global phase
   is invisible to the conjugation channel (`conjugate_smul_unit`). A scalar
   relating two unitary matrices has modulus one
   (`mul_conj_eq_one_of_unitary_smul`), so a ZX-equivalence of single-qubit
   circuits upgrades to equality of `unitaryDenote`
   (`unitaryDenote_eq_of_circuitToZX_equiv_one`).
-* **Phase 4 — two-qubit.** `cnotGate` generator (`gateToZX2_CNOT01_denote`) and
-  the tensor-functoriality lift; the residual is documented inline.
+* **Two-qubit.** `cnotGate` generator (`gateToZX2_CNOT01_denote`) and
+  the tensor-functoriality lift; the remaining case is documented inline.
 * **Stage C/D — `n` qubits.** The per-gate bridge `embedGateZX_gateEmbedding` and
   its functorial assembly `circuitToZX_denote_gateEmbedding` give the circuit
   unitary `circuitUnitaryN` up to a nonzero scalar; `circuitUnitaryGroupN` places

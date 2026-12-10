@@ -67,7 +67,7 @@ phase to its representative; `expPhase_eq_of_clifford` computes the four values.
 * `exists_step_of_properClifford`, `exists_step_of_boundaryAdjacent` — the two
   steps after insulation, with no condition on the vertex's neighbourhood.
 * `exists_no_step` — the reduction run to exhaustion below a fixed index.
-* `exists_normalForm` — the residual form, positively: every marked vertex an
+* `exists_normalForm` — the remaining form, positively: every marked vertex an
   edge still touches is Pauli, and every interior neighbour of such a vertex that
   is an interior spider is proper Clifford.
 * `exists_step_of_markedSpider`, `exists_step_of_markedInterior` — a step at any
