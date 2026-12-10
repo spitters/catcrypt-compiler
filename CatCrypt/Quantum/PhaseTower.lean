@@ -16,12 +16,12 @@ square root of the root of the level below.
 
 ## Main definitions
 
-* `instPhaseDataZ8`, `instPhaseRingZ8`, `instPhaseSpanZ8`: `Z8` is a phase ring of level 3.
+* `instPhaseSpanZ8`: the image of `Z8` is `ℚ(rootC 3)`; the phase ring `Z8` itself is in
+  `CatCrypt.Quantum.QPredSat`.
 * `Z16`, `Z32`, `Z64`: the phase rings `ℚ(ζ₁₆)`, `ℚ(ζ₃₂)`, `ℚ(ζ₆₄)` of levels 4, 5, 6.
 
 ## Main results
 
-* `zetaC_eq_rootC`: the root `zetaC` of `Z8` is `rootC 3`.
 * Kernel-checked evaluations of roots, conjugation and exact signs in `Z16`, `Z32`, `Z64`.
 -/
 
@@ -32,40 +32,6 @@ set_option autoImplicit false
 namespace CatCrypt.Quantum
 
 open QPredSat IntermediateField
-
-/-- The root `zetaC = exp(iπ/4)` of `Z8` is `rootC 3`. -/
-theorem zetaC_eq_rootC : zetaC = rootC 3 := by
-  rw [zetaC_eq_exp, rootC]
-  congr 1
-  push_cast
-  ring
-
-/-- `Z8.ofRat q` maps to the rational `q`. -/
-theorem toComplex_ofRat_Z8 (q : ℚ) : Z8.toComplex (Z8.ofRat q) = (q : ℂ) := by
-  simp [Z8.toComplex_apply, Z8.toComplexFun, Z8.ofRat]
-
-/-- The computable phase data of `Z8`: level 3, root `ζ₈`. -/
-instance instPhaseDataZ8 : PhaseData Z8 where
-  __ := (inferInstance : CommRing Z8)
-  lvl := 3
-  zeta := Z8.zeta
-  conj := Z8.conj
-  sign := Z8.signZ8
-  ofRat := Z8.ofRat
-
-/-- `Z8` is a phase ring of level 3. -/
-noncomputable instance instPhaseRingZ8 : PhaseRing Z8 where
-  __ := instPhaseDataZ8
-  three_le := le_rfl
-  toComplex := Z8.toComplex
-  toComplex_zeta := by
-    change Z8.toComplex Z8.zeta = rootC 3
-    rw [← zetaC_eq_rootC]
-    simp [Z8.toComplex_apply, Z8.toComplexFun, Z8.zeta]
-  toComplex_ofRat := toComplex_ofRat_Z8
-  toComplex_injective := Z8.toComplex_injective
-  toComplex_conj := Z8.toComplex_conj
-  sign_spec := fun _ hx => Z8.signZ8_spec hx
 
 /-- The image of `Z8` in ℂ is `ℚ(rootC 3)`. -/
 instance instPhaseSpanZ8 : PhaseSpan Z8 :=

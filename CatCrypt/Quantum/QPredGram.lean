@@ -687,7 +687,7 @@ theorem toC_gramT (cs : List (ℚ × (Fin (2 ^ n) → Z8))) :
       (Matrix.of fun r k => toCv (cs.get k).2 r) := by
     ext a b
     simp only [gramZ8, tab_eq, toC, Matrix.of_apply, foldr_add_eq_sum, map_sum, map_mul,
-      Matrix.mul_apply, Matrix.conjTranspose_apply, toCv, Z8.toComplex_conj]
+      Matrix.mul_apply, Matrix.conjTranspose_apply, toCv, toComplex_Z8, Z8.toComplex_conj]
   have hD : toC (coeffZ8 cs) = Matrix.diagonal (fun k => (((cs.get k).1 : ℝ) : ℂ)) := by
     ext a b
     by_cases hab : a = b

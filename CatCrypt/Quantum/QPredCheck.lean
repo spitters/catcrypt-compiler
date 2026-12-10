@@ -495,9 +495,9 @@ theorem psdElimT_eq : ∀ (k : ℕ) (T : Fin k → Fin k → Z8), psdElimT k T =
     unfold psdElimT
     rw [psdElim.eq_def]
     cases hs : Z8.signZ8 (T 0 0)
-    · simp only [hs, tab_eq]; congr 1; exact psdElimT_eq k _
-    · simp only [hs]
-    · simp only [hs, tab_eq]; exact psdElimT_eq k _
+    · simp only [sign_Z8, hs, tab_eq]; congr 1; exact psdElimT_eq k _
+    · simp only [sign_Z8, hs]
+    · simp only [sign_Z8, hs, tab_eq]; exact psdElimT_eq k _
 
 /-- The check of `A ⇒ B`: the exact matrix of `B - A` is Hermitian and passes the
     elimination, which is `psdCheck` with tabulated Schur complements. -/

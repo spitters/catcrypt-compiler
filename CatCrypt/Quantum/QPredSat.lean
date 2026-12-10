@@ -6,9 +6,10 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.QPred
+public import CatCrypt.Quantum.PhaseRing
 
 /-!
-# Exact positivity certificates for Hermitian matrices over the cyclotomic field of order eight
+# Exact positivity certificates for Hermitian matrices over exact phase rings
 
 ## Main definitions
 
@@ -16,22 +17,26 @@ public import CatCrypt.Quantum.QPred
   ζ⁴ = -1; a commutative ring with decidable equality.
 * `Z8.toComplex`: the injective ring homomorphism into ℂ.
 * `Z8.conj`, `Z8.IsReal`, `Z8.signZ8`: conjugation, real elements a + b√2 and their exact sign.
-* `psdCheck`: exact LDL elimination (positive pivot with a scaled Schur complement, zero pivot
-  only on a zero row, negative pivot fails) preceded by a Hermitian test.
+* `instPhaseDataZ8`, `instPhaseRingZ8`: `Z8` is a phase ring of level 3.
+* `toC`, `hermCheck`, `psdElim`, `psdCheck` over a phase ring: the complex matrix, and exact
+  LDL elimination (positive pivot with a scaled Schur complement, zero pivot only on a zero row,
+  negative pivot fails) preceded by a Hermitian test.
 
 ## Main results
 
 * `Z8.toComplex_conj`, `Z8.toComplex_injective`.
 * `Z8.signZ8_spec`: the exact sign agrees with the sign of the real part.
-* `psdCheck_sound`: `psdCheck T = true` implies that `T` is Hermitian and positive
-  semidefinite over ℂ.
+* `psdCheck_sound`: over a phase ring, `psdCheck T = true` implies that `T` is Hermitian and
+  positive semidefinite over ℂ.
 -/
 
 @[expose] public section
 
 set_option autoImplicit false
 
-namespace CatCrypt.Quantum.QPredSat
+namespace CatCrypt.Quantum
+
+namespace QPredSat
 
 /-- The cyclotomic field Q(ζ) with ζ = e^{iπ/4}: coordinates over the basis 1, ζ, ζ², ζ³. -/
 @[ext] structure Z8 where
@@ -340,11 +345,65 @@ theorem signZ8_spec {x : Z8} (hx : IsReal x) :
 
 end Z8
 
-open scoped ComplexOrder
+end QPredSat
 
-/-- The complex matrix of a matrix over Q(ζ). -/
-noncomputable def toC {k : ℕ} (T : Fin k → Fin k → Z8) : Matrix (Fin k) (Fin k) ℂ :=
-  Matrix.of fun i j => Z8.toComplex (T i j)
+/-! ## `Z8` as the base phase ring -/
+
+section PhaseRingZ8
+
+open QPredSat
+
+/-- The root `zetaC = exp(iπ/4)` of `Z8` is `rootC 3`. -/
+theorem zetaC_eq_rootC : zetaC = rootC 3 := by
+  rw [zetaC_eq_exp, rootC]
+  congr 1
+  push_cast
+  ring
+
+/-- `Z8.ofRat q` maps to the rational `q`. -/
+theorem toComplex_ofRat_Z8 (q : ℚ) : Z8.toComplex (Z8.ofRat q) = (q : ℂ) := by
+  simp [Z8.toComplex_apply, Z8.toComplexFun, Z8.ofRat]
+
+/-- The computable phase data of `Z8`: level 3, root `ζ₈`. -/
+instance instPhaseDataZ8 : PhaseData Z8 where
+  __ := (inferInstance : CommRing Z8)
+  lvl := 3
+  zeta := Z8.zeta
+  conj := Z8.conj
+  sign := Z8.signZ8
+  ofRat := Z8.ofRat
+
+/-- `Z8` is a phase ring of level 3. -/
+noncomputable instance instPhaseRingZ8 : PhaseRing Z8 where
+  __ := instPhaseDataZ8
+  three_le := le_rfl
+  toComplex := Z8.toComplex
+  toComplex_zeta := by
+    change Z8.toComplex Z8.zeta = rootC 3
+    rw [← zetaC_eq_rootC]
+    simp [Z8.toComplex_apply, Z8.toComplexFun, Z8.zeta]
+  toComplex_ofRat := toComplex_ofRat_Z8
+  toComplex_injective := Z8.toComplex_injective
+  toComplex_conj := Z8.toComplex_conj
+  sign_spec := fun _ hx => Z8.signZ8_spec hx
+
+/-- Unfolding lemma of the instance `instPhaseRingZ8` (by `rfl`): its embedding is
+`Z8.toComplex`. -/
+@[simp] theorem toComplex_Z8 : (PhaseRing.toComplex : Z8 →+* ℂ) = Z8.toComplex := rfl
+
+/-- Unfolding lemma of the instance `instPhaseDataZ8` (by `rfl`): its sign is
+`Z8.signZ8`. -/
+@[simp] theorem sign_Z8 (x : Z8) : PhaseData.sign x = Z8.signZ8 x := rfl
+
+/-- Unfolding lemma of the instance `instPhaseDataZ8` (by `rfl`): its conjugation is
+`Z8.conj`. -/
+@[simp] theorem conj_Z8 (x : Z8) : PhaseData.conj x = Z8.conj x := rfl
+
+end PhaseRingZ8
+
+namespace QPredSat
+
+open scoped ComplexOrder
 
 /-- Schur step: a Hermitian matrix with positive real pivot is positive semidefinite when the
 pivot-scaled Schur complement is. -/
@@ -407,52 +466,73 @@ lemma posSemidef_of_zero_row {k : ℕ} (M : Matrix (Fin (k + 1)) (Fin (k + 1)) �
   have := hD.2 (fun i => x i.succ)
   simpa [dotProduct, Matrix.mulVec, Fin.sum_univ_succ, h00, hrow, hcol] using this
 
+section Generic
+
+open PhaseData PhaseRing
+
+/-- The complex matrix of a matrix over a phase ring. -/
+noncomputable def toC {F : Type} [PhaseRing F] {k : ℕ} (T : Fin k → Fin k → F) :
+    Matrix (Fin k) (Fin k) ℂ :=
+  Matrix.of fun i j => PhaseRing.toComplex (F := F) (T i j)
+
 /-- Exact Hermitian test: each entry is the conjugate of the transposed entry. -/
-def hermCheck {k : ℕ} (T : Fin k → Fin k → Z8) : Bool :=
-  decide (∀ i j, T i j = Z8.conj (T j i))
+def hermCheck {F : Type} [PhaseData F] [DecidableEq F] {k : ℕ} (T : Fin k → Fin k → F) :
+    Bool :=
+  decide (∀ i j, T i j = conj (T j i))
 
 /-- Exact LDL elimination for a matrix already known to be Hermitian. A positive pivot `p`
 passes to the pivot-scaled Schur complement `p • D - c bᴴ`; a zero pivot is allowed only when
 its row is zero and passes to the trailing block; a negative pivot fails. -/
-def psdElim : (k : ℕ) → (Fin k → Fin k → Z8) → Bool
+def psdElim {F : Type} [PhaseData F] [DecidableEq F] : (k : ℕ) → (Fin k → Fin k → F) → Bool
   | 0, _ => true
   | k + 1, T =>
-    match Z8.signZ8 (T 0 0) with
+    match sign (T 0 0) with
     | .pos => psdElim k fun i j => T 0 0 * T i.succ j.succ - T i.succ 0 * T 0 j.succ
     | .zero => decide (∀ j : Fin k, T 0 j.succ = 0) && psdElim k fun i j => T i.succ j.succ
     | .neg => false
 
 /-- The positivity check: Hermitian test followed by exact LDL elimination. -/
-def psdCheck (k : ℕ) (T : Fin k → Fin k → Z8) : Bool :=
+def psdCheck {F : Type} [PhaseData F] [DecidableEq F] (k : ℕ) (T : Fin k → Fin k → F) :
+    Bool :=
   hermCheck T && psdElim k T
 
-lemma toC_isHermitian_of_hermCheck {k : ℕ} {T : Fin k → Fin k → Z8} (h : hermCheck T = true) :
+variable {F : Type} [PhaseRing F]
+
+/-- An element fixed by conjugation has a real image. -/
+lemma toComplex_im_of_conj_eq {x : F} (hx : conj x = x) : (toComplex (F := F) x).im = 0 := by
+  have h := toComplex_conj (F := F) x
+  rw [hx, Complex.star_def] at h
+  exact Complex.conj_eq_iff_im.1 h.symm
+
+/-- A passing Hermitian test gives a Hermitian complex matrix. -/
+lemma toC_isHermitian_of_hermCheck [DecidableEq F] {k : ℕ} {T : Fin k → Fin k → F}
+    (h : hermCheck T = true) :
     (toC T).IsHermitian := by
   refine Matrix.IsHermitian.ext fun i j => ?_
   have hh := of_decide_eq_true h i j
-  simp only [toC, Matrix.of_apply, ← Z8.toComplex_conj]
+  simp only [toC, Matrix.of_apply, ← toComplex_conj]
   exact congrArg _ hh.symm
 
 /-- Soundness of the elimination on Hermitian input. -/
-theorem psdElim_sound : ∀ (k : ℕ) (T : Fin k → Fin k → Z8),
+theorem psdElim_sound [DecidableEq F] : ∀ (k : ℕ) (T : Fin k → Fin k → F),
     (toC T).IsHermitian → psdElim k T = true → (toC T).PosSemidef
   | 0, T, hH, _ => by
     rw [Matrix.posSemidef_iff_dotProduct_mulVec]
     exact ⟨hH, fun x => by simp⟩
   | k + 1, T, hH, hE => by
-    have hst : ∀ a b, star (Z8.toComplex (T a b)) = Z8.toComplex (T b a) := fun a b => by
-      simpa [toC] using hH.apply b a
-    have hreal : (T 0 0).IsReal := by
-      apply Z8.toComplex_injective
-      rw [Z8.toComplex_conj]; exact hst 0 0
-    have hre := Z8.signZ8_spec hreal
-    have him := Z8.toComplex_im_of_isReal hreal
+    have hst : ∀ a b, star (toComplex (F := F) (T a b)) = toComplex (F := F) (T b a) :=
+      fun a b => by simpa [toC] using hH.apply b a
+    have hreal : conj (T 0 0) = T 0 0 := by
+      apply toComplex_injective (F := F)
+      rw [toComplex_conj]; exact hst 0 0
+    have hre := sign_spec (T 0 0) hreal
+    have him := toComplex_im_of_conj_eq hreal
     unfold psdElim at hE
     split at hE
     · rename_i hs
-      have hp : 0 < (Z8.toComplex (T 0 0)).re := by
+      have hp : 0 < (toComplex (F := F) (T 0 0)).re := by
         rw [hs] at hre; exact sign_eq_one_iff.1 hre.symm
-      have hM00 : toC T 0 0 = ((Z8.toComplex (T 0 0)).re : ℂ) :=
+      have hM00 : toC T 0 0 = ((toComplex (F := F) (T 0 0)).re : ℂ) :=
         Complex.ext (by simp [toC]) (by simp [toC, him])
       have hHS : (toC fun i j : Fin k => T 0 0 * T i.succ j.succ -
           T i.succ 0 * T 0 j.succ).IsHermitian := by
@@ -465,7 +545,7 @@ theorem psdElim_sound : ∀ (k : ℕ) (T : Fin k → Fin k → Z8),
       ext i j
       simp [toC]
     · rename_i hs
-      have hre0 : (Z8.toComplex (T 0 0)).re = 0 := by
+      have hre0 : (toComplex (F := F) (T 0 0)).re = 0 := by
         rw [hs] at hre; exact sign_eq_zero_iff.1 hre.symm
       have hM00 : toC T 0 0 = 0 :=
         Complex.ext (by simpa [toC] using hre0) (by simp [toC, him])
@@ -479,12 +559,13 @@ theorem psdElim_sound : ∀ (k : ℕ) (T : Fin k → Fin k → Z8),
     · exact absurd hE (by simp)
 
 /-- A passing check certifies a Hermitian positive semidefinite complex matrix. -/
-theorem psdCheck_sound (k : ℕ) (T : Fin k → Fin k → Z8) (h : psdCheck k T = true) :
-    (Matrix.of fun i j => Z8.toComplex (T i j)).IsHermitian ∧
-      (Matrix.of fun i j => Z8.toComplex (T i j)).PosSemidef := by
+theorem psdCheck_sound [DecidableEq F] (k : ℕ) (T : Fin k → Fin k → F) (h : psdCheck k T = true) :
+    (toC T).IsHermitian ∧ (toC T).PosSemidef := by
   rw [psdCheck, Bool.and_eq_true] at h
   have hH := toC_isHermitian_of_hermCheck h.1
   exact ⟨hH, psdElim_sound k T hH h.2⟩
+
+end Generic
 
 /-- The Bell-state projector |Φ⁺⟩⟨Φ⁺| on two qubits, entries in {0, 1/2}. -/
 def bellProj : Fin 4 → Fin 4 → Z8 := fun i j =>
@@ -513,4 +594,6 @@ theorem rankOne_posSemidef :
     (Matrix.of fun i j => Z8.toComplex (rankOne i j)).PosSemidef :=
   (psdCheck_sound 3 rankOne rankOne_check).2
 
-end CatCrypt.Quantum.QPredSat
+end QPredSat
+
+end CatCrypt.Quantum
