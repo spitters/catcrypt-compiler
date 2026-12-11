@@ -11,7 +11,15 @@ Each program is one Python function, used both ways. Per program the variants ar
 Counting: each circuit is translated to {rx, ry, rz, cx, p} by Qiskit at optimisation level 0;
 an odd multiple of pi/4 is one T gate, a multiple of pi/2 none, any other angle one arbitrary
 rotation; est_t = t + 100 * rotations. Gates in the bodies of branches and loops are counted once
-each.
+each; of an if, both branches are counted, one after the other (an upper bound).
+
+T depth: the number of layers of non-Clifford gates (T gates and arbitrary rotations, one layer
+each), every gate placed as early as the qubits it touches allow; Clifford gates carry the depth
+from one qubit to another. Logical space-time volumes: vol_t = qubits x t_est and vol_depth =
+qubits x t_depth. qubits_live is the peak number of simultaneously live qubits, a qubit being live
+from its first gate (or measurement) to its last in program order; vol_t_live and vol_depth_live
+use it. Our translation does not reuse qubits, so these two volumes are a bound for a reusing
+allocator, not a measured figure. The three Qrisp and our columns carry the same fields.
 
 Checks, up to CHECK_MAX qubits: route `flatten`: the flat gate list against `to_qc` as a unitary
 up to a global phase, and the output of catq-compile against the flat list; without `to_qc`,
@@ -19,7 +27,8 @@ the sorted output probabilities from |0..0> against Qrisp's static circuit (a we
 Route `dyn`: the exact outcome distribution of the printed program against samples of Qrisp's
 simulator (`jaspify`), the output variable measured bit by bit.
 
-usage, from `bridge/`:
+usage, from `bridge/` (`--summary FILE` instead reads a result file and prints the ranking and
+the per-family ratios as markdown, without running anything):
     uv run --extra qrisp --with xdsl python -I ../bench/qrunch/qrisp_jasp_bench.py --exe-dir DIR
         [PROGRAM ...]
 A refusal of `jasp-dyn` is located by running it on prefixes of the entry function, entering
@@ -55,7 +64,8 @@ SHOTS = 1000
 TIMEOUT = 300
 QRISP_TIMEOUT = 60
 HEAD = ["program", "family", "variant", "status", "qubits", "t", "rotations", "t_est", "cx",
-        "time_ms", "check", "detail"]
+        "time_ms", "check", "detail", "t_depth", "qubits_live", "vol_t", "vol_depth", "vol_t_live",
+        "vol_depth_live"]
 
 
 # --------------------------------------------------------------------------- programs
@@ -267,24 +277,30 @@ def programs():
 
 # --------------------------------------------------------------------------- counting
 
-def counted(qc, acc):
+def events(qc, qmap=None):
+    """The gates of `qc` in program order as (kind, wires): kind is cx, t, arb (an arbitrary
+    rotation), clifford or touch (a measurement or reset); the bodies of branches and loops are
+    entered once each. `qmap` sends the qubits of `qc` to the wires of the outermost circuit."""
     from hw_metrics import angle_class
     for ins in qc.data:
         op = ins.operation
-        if op.name in ("barrier", "measure", "reset", "global_phase"):
+        if op.name in ("barrier", "global_phase"):
             continue
-        if hasattr(op, "blocks"):
+        wires = [qc.find_bit(q).index for q in ins.qubits]
+        if qmap is not None:
+            wires = [qmap[w] for w in wires]
+        if op.name in ("measure", "reset"):
+            yield ("touch", wires)
+        elif hasattr(op, "blocks"):
             for b in op.blocks:
-                counted(b, acc)
+                yield from events(b, wires)
         elif op.name == "cx":
-            acc["cx"] += 1
+            yield ("cx", wires)
         elif op.name in ("rx", "ry", "rz", "p"):
             cls = angle_class(float(op.params[0]))
-            if cls != "clifford":
-                acc["t" if cls == "t" else "arb"] += 1
+            yield ("clifford" if cls == "clifford" else "t" if cls == "t" else "arb", wires)
         else:
             raise ValueError("unexpected gate " + op.name)
-    return acc
 
 
 def lowered(qc):
@@ -294,13 +310,46 @@ def lowered(qc):
     return transpile(bare(qc), basis_gates=BASIS, optimization_level=0)
 
 
-def figures(acc, qubits):
-    return {"qubits": qubits, "t": acc["t"], "rotations": acc["arb"],
-            "t_est": acc["t"] + T_ARB * acc["arb"], "cx": acc["cx"]}
+def profile(evs, n):
+    """T depth: the layers of non-Clifford gates (T gates and arbitrary rotations), each gate
+    placed as early as the qubits it touches allow; Clifford gates carry the depth across
+    qubits, a measurement or reset touches no layer. Peak live qubits: a qubit is live from
+    its first gate (or measurement) to its last, in program order."""
+    depth, first, last = [0] * n, [None] * n, [0] * n
+    for i, (kind, ws) in enumerate(evs):
+        for w in ws:
+            if first[w] is None:
+                first[w] = i
+            last[w] = i
+        if kind == "touch":
+            continue
+        d = max(depth[w] for w in ws) + (kind in ("t", "arb"))
+        for w in ws:
+            depth[w] = d
+    delta = [0] * (len(evs) + 1)
+    for w in range(n):
+        if first[w] is not None:
+            delta[first[w]] += 1
+            delta[last[w] + 1] -= 1
+    live = cur = 0
+    for x in delta:
+        cur += x
+        live = max(live, cur)
+    return max(depth, default=0), live
+
+
+def figures(evs, qubits):
+    acc = collections.Counter(k for k, _ in evs)
+    t_est = acc["t"] + T_ARB * acc["arb"]
+    t_depth, live = profile(evs, qubits)
+    return {"qubits": qubits, "t": acc["t"], "rotations": acc["arb"], "t_est": t_est,
+            "cx": acc["cx"], "t_depth": t_depth, "qubits_live": live,
+            "vol_t": qubits * t_est, "vol_depth": qubits * t_depth,
+            "vol_t_live": live * t_est, "vol_depth_live": live * t_depth}
 
 
 def circuit_figures(qc):
-    return figures(counted(lowered(qc), collections.Counter()), qc.num_qubits)
+    return figures(list(events(lowered(qc))), qc.num_qubits)
 
 
 def qrisp_to_qiskit(qc):
@@ -357,7 +406,7 @@ def dyn_figures(text):
     stmts, end = d.parse_block(lines, 5)
     if end != len(lines):
         raise ValueError(f"unparsed line: {lines[end]}")
-    memo, acc = {}, collections.Counter()
+    memo, evs = {}, []
 
     def walk(ss):
         for st in ss:
@@ -366,16 +415,18 @@ def dyn_figures(text):
                 if key not in memo:
                     qc = QuantumCircuit(key[1])
                     qc.append(printed_gate(st[1]), range(key[1]))
-                    memo[key] = counted(lowered(qc), collections.Counter())
-                acc.update(memo[key])
-            elif st[0] == "if":
+                    memo[key] = list(events(lowered(qc)))
+                evs.extend((k, [st[2][w] for w in ws]) for k, ws in memo[key])
+            elif st[0] in ("measure", "reset"):
+                evs.append(("touch", [st[1]]))
+            elif st[0] == "if":  # both branches, one after the other: an upper bound
                 walk(st[2])
                 walk(st[3])
             elif st[0] == "while":
                 walk(st[2])
 
     walk(stmts)
-    return figures(acc, n)
+    return figures(evs, n)
 
 
 # --------------------------------------------------------------------------- checks
@@ -805,15 +856,116 @@ def one(name, exe_dir, catq):
     row("ours", check=check, **base)
 
 
+# --------------------------------------------------------------------------- summary
+
+FAMILY = {"QFT": "library", "phase estimation": "library", "QAOA": "library", "VQE": "library",
+          "Grover": "library", "Dicke": "library", "counting": "library", "order finding": "library",
+          "HHL": "library", "comparison": "arithmetic", "addition": "arithmetic",
+          "Gidney adder": "arithmetic", "multiplication": "multiplication",
+          "diff static": "differential static", "diff dynamic": "dynamic"}
+GROUPS = [("static", "qrisp"), ("to_qc", "qrisp_jasp"), ("ours", "ours")]
+
+
+def read_rows(path):
+    rows = {}
+    for ln in Path(path).read_text().splitlines():
+        if ln.startswith("TSV\t"):
+            ln = ln[4:]
+        elif ln.startswith("#"):
+            continue
+        f = ln.split("\t")
+        if f[0] == "program":
+            head = f
+            continue
+        r = dict(zip(head, f))
+        if r["status"] == "ok":
+            rows.setdefault(r["program"], {"family": r["family"]})[r["variant"]] = r
+    return rows
+
+
+def metric(r, key):
+    return int(r[key]) if r is not None and r.get(key, "-") not in ("-", "") else None
+
+
+def geomean(xs):
+    import math
+    return math.exp(sum(math.log(x) for x in xs) / len(xs))
+
+
+def order(vals):
+    """Names by ascending value, `=` between equal values; smaller is better."""
+    named = sorted((v, n) for n, v in vals.items() if v is not None)
+    out = ""
+    for i, (v, n) in enumerate(named):
+        out += n if i == 0 else (" = " if v == named[i - 1][0] else " < ") + n
+    return out
+
+
+def summarise(path):
+    rows = read_rows(path)
+    def get(p, g, key):
+        return metric(rows[p].get(dict(GROUPS)[g]), key)
+    print("### Ranking per program (smaller is better)\n")
+    print("| program | family | vol static | vol to_qc | vol ours | vol ours live | by volume | by estimated T alone |")
+    print("|---|---|---|---|---|---|---|---|")
+    for p, r in rows.items():
+        if r.get("ours") is None:
+            continue
+        v = {g: get(p, g, "vol_t") for g, _ in GROUPS}
+        tt = {g: get(p, g, "t_est") for g, _ in GROUPS}
+        live = get(p, "ours", "vol_t_live")
+        show = lambda x: "-" if x is None else x
+        print(f"| {p} | {FAMILY.get(r['family'], r['family'])} | {show(v['static'])} | {show(v['to_qc'])} | "
+              f"{show(v['ours'])} | {show(live)} | {order(v)} | {order(tt)} |")
+    fams = []
+    for r in rows.values():
+        f = FAMILY.get(r["family"], r["family"])
+        if f not in fams:
+            fams.append(f)
+    ratios = {}
+    for title, key, live in [("qubits x estimated T", "vol_t", False),
+                             ("qubits x estimated T, ours at peak live qubits", "vol_t", True),
+                             ("qubits x T depth", "vol_depth", False),
+                             ("qubits x T depth, ours at peak live qubits", "vol_depth", True),
+                             ("estimated T alone", "t_est", False)]:
+        print(f"\n### Geometric mean of ours / Qrisp per family: {title}\n")
+        print("| family | n static | ours / static | n to_qc | ours / to_qc |")
+        print("|---|---|---|---|---|")
+        for f in fams:
+            cells = [f]
+            for g in ("static", "to_qc"):
+                rs = []
+                for p, r in rows.items():
+                    if FAMILY.get(r["family"], r["family"]) != f or r.get("ours") is None:
+                        continue
+                    o = metric(r["ours"], key + "_live" if live and key != "t_est" else key)
+                    q = get(p, g, key)
+                    if o and q:
+                        rs.append((o / q, p))
+                        if key == "vol_t" and not live:
+                            ratios.setdefault(g, []).append((o / q, p))
+                cells += [str(len(rs)), f"{geomean([x for x, _ in rs]):.3g}" if rs else "-"]
+            print("| " + " | ".join(cells) + " |")
+    for g, rs in ratios.items():
+        rs.sort()
+        fmt = lambda xs: ", ".join(f"{p} {x:.3g}" for x, p in xs)
+        print(f"\nOurs / {g}, qubits x estimated T: best three {fmt(rs[:3])}; worst three {fmt(rs[-3:][::-1])}.")
+
 # --------------------------------------------------------------------------- driver
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--exe-dir", required=True, help="directory of jasp-flatten and jasp-dyn")
+    ap.add_argument("--exe-dir", help="directory of jasp-flatten and jasp-dyn")
+    ap.add_argument("--summary", help="result file to summarise instead of running")
     ap.add_argument("--one", help=argparse.SUPPRESS)
     ap.add_argument("--timeout", type=int, default=TIMEOUT)
     ap.add_argument("names", nargs="*")
     args = ap.parse_args()
+    if args.summary:
+        summarise(args.summary)
+        return
+    if not args.exe_dir:
+        ap.error("--exe-dir is required")
     inherited = int(os.environ.get("LEAN_NUM_THREADS") or LEAN_THREADS)
     os.environ["LEAN_NUM_THREADS"] = str(min(inherited, LEAN_THREADS))
     exe_dir = Path(args.exe_dir).resolve()
