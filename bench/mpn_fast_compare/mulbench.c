@@ -1,9 +1,9 @@
-/* Unrolled-kernel bench: products from the verified front kernels against the MPN-CHAIN basecase and
- * GMP 6.3.0. "rows-uK": GMP's basecase schedule rp[j+n] = addmul_1(rp + j, up, n, vp[j]) over
+/* Unrolled-kernel bench: products from the verified front kernels against the runtime-count basecase
+ * (mpn_mul_basecase_rt) and GMP 6.3.0. "rows-uK": GMP's basecase schedule rp[j+n] = addmul_1(rp + j, up, n, vp[j]) over
  * the front addmul_1 kernel of K limbs per trip (block count n/K; K | n). "kara-kC": the
  * Karatsuba recursion of MpnKaratsubaDenote.karaD (basecase for n <= max(C, 3), split m = n/2,
  * z1 - z0 - z2, recombination) in C glue over the rows basecase and the u1 add/sub kernels.
- * Method as MPN-BENCH (outputs compared with __gmpn_mul on NCHK random inputs; min over TRIALS of
+ * Method as fastbench.c (outputs compared with __gmpn_mul on NCHK random inputs; min over TRIALS of
  * a ~2 ms batch). Usage: mulbench table | mulbench cross LO HI STEP | mulbench karak N
  * | mulbench kara1p LO HI STEP */
 #include <stdint.h>

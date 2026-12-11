@@ -20,9 +20,9 @@ round count.
 | `Sha256MultiRef` | multi-block SHA-256 of `Primitives.SHA256` as the iteration of the template's compression (`sha256Multi_eq_ref`) |
 | `TemplateKernel` | region kernels and template kernels (`ProgKernelData`, `TemplateKernelData`): the linked function of the bytes of `compileRegion`, its contract (`meets`) and its linked-kernel structure (`linked`), and the check at the frame of the code (`frameCheck`) |
 | `TemplateKernelAbi` | the same kernels at the System V convention (`abiKernel`, `meets_abi`, `linked_abi`): the clobber set `abiClob` without the callee-saved registers, which the code saves and restores (`regionBack_restores`) |
-| `Sha2Linked`, `Blake2Linked`, `KeccakLinked`, `LinkedAbi` | the SHA-512, BLAKE2b and Keccak-f kernels (`sha512Kernel`, `blake2bKernel`, `keccakFKernel`) and their System V forms (`*KernelAbi`), the objects of `bench/hash_linked_compare/gen/` |
+| `Sha2Linked`, `Blake2Linked`, `KeccakLinked`, `LinkedAbi` | the SHA-512, BLAKE2b and Keccak-f kernels (`sha512Kernel`, `blake2bKernel`, `keccakFKernel`) and their System V forms (`*KernelAbi`), whose objects the `gen` target of `bench/hash_linked_compare/Makefile` builds |
 | `Sha2LinkedData`, `Blake2LinkedData`, `KeccakLinkedData`, `ChaChaLinkedData` | the layouts, store policies and clobber sets of the linked kernels, in modules that define no constant whose value runs the back half |
-| `LinkedKernelEmit`, `LinkedKernelEmitMain` | the emitter executable `linked-kernel-emit`: the SHA-512, SHA-256, BLAKE2b, Keccak-f and ChaCha20 objects of `bench/hash_linked_compare/gen/`, each written only when its check holds |
+| `LinkedKernelEmit`, `LinkedKernelEmitMain` | the emitter executable `linked-kernel-emit`: the SHA-512, SHA-256, BLAKE2b, Keccak-f and ChaCha20 objects used by `bench/hash_linked_compare/Makefile`, each written only when its check holds |
 
 The parameter tables are checked against the standards outside Lean, in the development
 checkout SSProve-lean: `bench/sha2_template_h0`, `bench/blake2_template_params`,

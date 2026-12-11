@@ -1,8 +1,8 @@
 /* Unrolled-kernel bench: the unrolled front kernels (add_n/sub_n at unroll factor u, block-count ABI:
- * the count argument is n/u) against the MPN-CHAIN kernels (crates/catcrypt-mpn/obj) and GMP 6.3.0
- * (libgmp.a of the Lean v4.36.0 release). Method as MPN-BENCH's mpnbench.c: outputs compared on
- * NCHK random inputs (fixed seed) including an all-ones carry case, then the minimum over TRIALS of
- * the per-call time of a ~2 ms batch.
+ * the count argument is n/u) against the loop kernels of crates/catcrypt-mpn (objects in
+ * crates/catcrypt-mpn/obj) and GMP 6.3.0 (libgmp.a of the Lean v4.36.0 release). Method: outputs
+ * compared with GMP's on NCHK random inputs (fixed seed) including an all-ones carry case, then the
+ * minimum over TRIALS of the per-call time of a ~2 ms batch.
  * Usage: fastbench addsub            n = 1, 2, 4, ..., 2048 (u-kernels where u | n)
  * Output TSV: op n kernel ns ratio_to_gmp mismatches */
 #include <stdint.h>
