@@ -305,7 +305,8 @@ def castOut (W : List String) (x : LinstrR) : List String :=
     an untagged immediate move (a carry constant where the gate accepts it) enter the names
     possibly holding a one-bit value; the destination of `ADCX:64`, of an indexed load and
     of a load of a frame word outside the analysis, and the names a register instruction
-    writes, leave it; the frame word of a store of a name of the analysis enters it, and the
+    writes, leave it; the frame word of a store of a name of the analysis enters it, the frame
+    word of a store of a name outside the analysis (a 64-bit word) leaves it, and the
     destination of a load of a frame word of the analysis (the reload of a spilled bit) enters
     it. -/
 def oneBitStep (frame : String → Option (BitVec 64)) (W : List String) (x : LinstrR) :
@@ -317,7 +318,7 @@ def oneBitStep (frame : String → Option (BitVec 64)) (W : List String) (x : Li
       match icase frame x with
       | .ldx d _ _ => W.filter (· != d)
       | .sload d q => if W.contains q then d :: W else W.filter (· != d)
-      | .sstore q S => if W.contains S then q :: W else W
+      | .sstore q S => if W.contains S then q :: W else W.filter (· != q)
       | .reg =>
           match movImmStruct? x with
           | some (d, _) => d :: W
@@ -2411,7 +2412,7 @@ theorem oneBitStep_noCarry {frame : String → Option (BitVec 64)} {W : List Str
     oneBitStep frame W x = match icase frame x with
       | .ldx d _ _ => W.filter (· != d)
       | .sload d q => if W.contains q then d :: W else W.filter (· != d)
-      | .sstore q S => if W.contains S then q :: W else W
+      | .sstore q S => if W.contains S then q :: W else W.filter (· != q)
       | .reg =>
           match movImmStruct? x with
           | some (d, _) => d :: W
@@ -2879,8 +2880,8 @@ theorem rel_sloadW1 {frame : String → Option (BitVec 64)}
 
 /-- **A store into a frame word keeps `ImgRelW`**, for a stored name outside the width
     analysis, or one that no cast of the body writes at a narrow width (`castDsts`): such a
-    name holds a 64-bit word, stored whole, or a bit, stored zero-extended, and the frame word
-    then enters the width analysis. -/
+    name holds a 64-bit word, stored whole, after which the frame word leaves the width
+    analysis, or a bit, stored zero-extended, after which the frame word enters it. -/
 theorem rel_sstoreW {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
     {body : Lcmd} (hsep : ImgSep frame slotArr base rsp) (hphys : physImgB slotArr body = true)
@@ -2898,11 +2899,11 @@ theorem rel_sstoreW {frame : String → Option (BitVec 64)}
     (seedAt_of_slotMov hm)
   rw [oneBitStep_noCarry hci, hc] at hW1
   simp only at hW1
-  have hWsub : ∀ r, r ∈ oneBitAt frame body sa.reg.lpc →
+  have hWsub : ∀ r, r ≠ q → r ∈ oneBitAt frame body sa.reg.lpc →
       r ∈ oneBitAt frame body (sa.reg.lpc + 1) := by
-    intro r hr
+    intro r hrq hr
     rw [hW1]
-    split <;> simp [hr]
+    split <;> simp [hr, hrq]
   rw [normA_of_slotMov hm] at hs ⊢
   rw [eval_slotMov P hm] at hs
   cases hs
@@ -2958,7 +2959,7 @@ theorem rel_sstoreW {frame : String → Option (BitVec 64)}
   · intro r hr
     have e : r ≠ q := fun e => by rw [e, ha] at hr; cases hr
     exact (hrel.regs r hr).of_eq (by simp [LstateM.setReg, LstateM.nextPc, e]) (by simp)
-      (fun h => by simpa using hWsub r h)
+      (fun h => by simpa using hWsub r e h)
   · intro q' a' ha'
     by_cases e : q' = q
     · subst e
@@ -2971,10 +2972,11 @@ theorem rel_sstoreW {frame : String → Option (BitVec 64)}
         ite_false]
       rw [frameVal_congr fun _ =>
         read64_write64_of_disjoint _ _ _ _ (hsep.frames q q' a a' ha ha' (Ne.symm e))]
-      exact (hrel.slots q' a' ha').of_eq rfl rfl fun h => by simpa using hWsub q' h
+      exact (hrel.slots q' a' ha').of_eq rfl rfl fun h => by simpa using hWsub q' e h
   · intro r hr hW
     simp only [LstateN.lpc_nextPc] at hW
-    simpa using hrel.wid r hr fun h => hW (hWsub r h)
+    have e : r ≠ q := fun e => by subst e; rw [hsep.gp r hr] at ha; cases ha
+    simpa using hrel.wid r hr fun h => hW (hWsub r e h)
   · intro q' A n hq'
     obtain ⟨arr, h1, h2⟩ := hrel.cells q' A n hq'
     refine ⟨arr, by simpa using h1, fun j hj => ?_⟩
