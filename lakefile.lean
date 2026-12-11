@@ -1310,6 +1310,7 @@ def pkgModules7 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTProved,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTSource,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTStraight,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.CompileSquares,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ComposeJazz,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ComposeTuple,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1,
