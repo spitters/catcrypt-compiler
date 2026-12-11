@@ -224,8 +224,24 @@ def if_join():
     return m, measure(qv[1])
 
 
+def reg_measure():
+    """A register measured at once, its integer compared with constants: an order comparison
+    and an equality. The qubits are measured again to observe the joint distribution."""
+    a = QuantumVariable(2)
+    b = QuantumVariable(2)
+    h(a[0])
+    h(a[1])
+    k = measure(a)
+    with control(k < 2):
+        x(b[0])
+    with control(k == 2):
+        x(b[1])
+    return measure(a[0]), measure(a[1]), measure(b[0]), measure(b[1])
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
-                "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join}
+                "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join,
+                "reg_measure": reg_measure}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
