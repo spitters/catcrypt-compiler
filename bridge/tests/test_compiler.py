@@ -29,7 +29,8 @@ sys.path.insert(0, BRIDGE)
 sys.path.insert(0, os.path.join(BRIDGE, "tests"))
 from catq import (VerifiedCompiler, append_swaps, decode_angle, encode_angle,  # noqa: E402
                   swap_network)
-from catq.compiler import ADDRESS_CAP, CATQ_COMPILE, EPS_FIELD, RunError, _Server  # noqa: E402
+from catq.compiler import (ADDRESS_CAP, CATQ_COMPILE, EPS_FIELD, LEAN_THREADS,  # noqa: E402
+                           RunError, ServerCrash, _Server, lean_threads)
 from branching import same_distribution, segments_equiv  # noqa: E402
 
 QSYNTH = sorted(glob.glob(os.path.join(os.path.dirname(BRIDGE), "bench", "qasm", "qsynth",
@@ -101,6 +102,30 @@ def test_simulate_matches_statevector():
     states = np.array([random_statevector(8, seed=s).data for s in range(3)])
     ref = np.array([Statevector(s).evolve(qc).data for s in states])
     assert np.allclose(simulate(qc, states), ref)
+
+
+@pytest.mark.parametrize("inherited,expected", [(None, LEAN_THREADS), ("14", LEAN_THREADS),
+                                                ("1", 1), ("0", LEAN_THREADS),
+                                                ("x", LEAN_THREADS)])
+def test_lean_threads_capped(inherited, expected):
+    assert lean_threads(inherited) == expected
+
+
+@pytest.mark.parametrize("answer", ["", "printf 'ok 2 1'; "], ids=["silent", "cut line"])
+def test_server_crash_raises(tmp_path, answer):
+    """A server that dies on a request makes `compile` raise instead of returning its input;
+    the next call starts a new process."""
+    exe = tmp_path / "crashing-server"
+    exe.write_text(f"#!/bin/sh\nread line; {answer}echo 'failed to create thread' >&2; exit 134\n")
+    exe.chmod(0o755)
+    qc = QuantumCircuit(2)
+    qc.h(0); qc.cx(0, 1)
+    vc = VerifiedCompiler(catq_compile=str(exe))
+    for _ in range(2):
+        with pytest.raises(ServerCrash, match="rc=134"):
+            vc.compile(qc)
+        assert not vc.last_report.optimized and "ServerCrash" in vc.last_report.reason
+        assert vc._server is None
 
 
 # ------------------------------------------------------------- tests through catq-compile
