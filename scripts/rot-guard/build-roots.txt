@@ -284,6 +284,7 @@ CatCrypt.Crypto.SecureCompilation.Ascent.IsaTextCalls
 CatCrypt.Crypto.SecureCompilation.Ascent.JStateSepLogic
 CatCrypt.Crypto.SecureCompilation.Ascent.JasminMirrorTie
 CatCrypt.Crypto.SecureCompilation.Ascent.LeakageExceptT
+CatCrypt.Crypto.SecureCompilation.Ascent.LegWeldSquares
 CatCrypt.Crypto.SecureCompilation.Ascent.LivenessTie
 CatCrypt.Crypto.SecureCompilation.Ascent.LoopSourceLeaf
 CatCrypt.Crypto.SecureCompilation.Ascent.LoweredBlockCT
@@ -1082,6 +1083,7 @@ CatCrypt.Quantum.DynCircuitRelRight
 CatCrypt.Quantum.DynCircuitReset
 CatCrypt.Quantum.DynCircuitTraceTest
 CatCrypt.Quantum.DynKernelReplace
+CatCrypt.Quantum.EffectAlgebra
 CatCrypt.Quantum.EffectWP
 CatCrypt.Quantum.GottesmanKnillDecide
 CatCrypt.Quantum.Instrument
@@ -1108,6 +1110,7 @@ CatCrypt.Quantum.QPLWPReset
 CatCrypt.Quantum.QPredAuto
 CatCrypt.Quantum.QPredSatMathlib
 CatCrypt.Quantum.QSparseApply
+CatCrypt.Quantum.QTree
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
 CatCrypt.Quantum.QrunchConnect
