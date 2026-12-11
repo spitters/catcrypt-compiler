@@ -35,9 +35,11 @@ theorem: the validator of the allocated body checks the result.
   which a move then copies to `x`.
 * `fixedNames`, `fixedOf`, `instrBases` — the names `localNames` keeps, among them every
   array base of the code.
+* `localOk`, `localOkK` — the names `localNames` renames; `localOkK keep` leaves out the names
+  of `keep`, the names read after the code.
 * `localNames` — each definition of a block-local body register gets a fresh name, except a
-  destination equal to the first source (`tiedDst?`), which keeps the name that source reads;
-  positions are kept.
+  destination equal to the first source (`tiedDst?`), which keeps the name that source reads,
+  and the names of `keep`; positions are kept.
 * `OpFix`, `InstrFix`, `TiedRen`, `LocalRen` — the renaming of one instruction by
   `localNames`: kept names, tied destinations and array bases.
 * `rematReach` — a copy of the immediate move reaching an indexed access that does not write
@@ -45,7 +47,8 @@ theorem: the validator of the allocated body checks the result.
   for the old index.
 * `ReachSegW` — the segment of `rematReach` with an index the access does not write.
 * `allocPrep`, `allocPrepPos`, `prepMap` — the three passes in the order `carrySplit`,
-  `localNames`, `rematReach`, and the position in the code of each output instruction.
+  `localNames`, `rematReach`, and the position in the code of each output instruction; each
+  takes the list `keep` of the names read after the code.
 * `segInv` — the first preimage of a position under a position map.
 
 ## Main results
@@ -65,8 +68,9 @@ theorem: the validator of the allocated body checks the result.
 * `getElem?_carrySplit`, `getElem?_localNames`, `getElem?_rematReach`,
   `length_allocPrepPos`, `lt_of_mem_allocPrepPos`, `pairwise_segPos`, `segPos_cons`,
   `mem_segPos`, `getElem?_allocPrepPos` — the position maps.
-* `forall₂_localNames_fix` — every name of `fixedNames` is mapped to itself at every
-  instruction of `localNames`, and tied destinations stay tied.
+* `localOkK_nil` — with no name to keep, `localOkK` is `localOk`.
+* `forall₂_localNames_fix` — every name of `fixedNames` and of `keep` is mapped to itself at
+  every instruction of `localNames`, and tied destinations stay tied.
 * `forall₂_localNames'`, `getElem?_localNames'`, `forall_localNames'` — `localNames` renames
   each instruction by `LocalRen`; `localRen_instrBases`, `localRen_arrIdx_head` and
   `localRen_tied` — a `LocalRen` keeps the array bases, a store destination equal to its
@@ -814,14 +818,25 @@ def localGo (ok : String → Bool) (base imms : Nat) : LocalSt → List LinstrRM
 def localOk (code : List LinstrRM) (n : String) : Bool :=
   (regIdx? n).isSome && !(fixedNames code).contains n && !(exposedNames code).contains n
 
+/-- The names `localNames keep` renames: the names of `localOk` that are no name of `keep`,
+    the names read after the code. -/
+def localOkK (keep : List String) (code : List LinstrRM) (n : String) : Bool :=
+  localOk code n && !keep.contains n
+
+/-- With no name read after the code, `localOkK` is `localOk`. -/
+@[simp] theorem localOkK_nil (code : List LinstrRM) : localOkK [] code = localOk code := by
+  funext n
+  simp [localOkK]
+
 /-- **One name for each definition of a block-local register.** A body register `r<k>` that
-    is no name of `fixedNames` and that no block reads before it writes it (`exposedNames`)
-    gets a fresh name `r<m>` at each of its writes, and the reads up to its next write in the
-    block read that name. The fresh names of the immediate moves come first
-    (`freshBase code + n`), so that `movImmTable` has them in its range; the names of the
-    other writes follow the number of immediate moves of the code. Positions are kept. -/
-def localNames (code : List LinstrRM) : List LinstrRM :=
-  localGo (localOk code) (freshBase code)
+    is no name of `fixedNames`, no name of `keep` (the names read after the code) and that no
+    block reads before it writes it (`exposedNames`) gets a fresh name `r<m>` at each of its
+    writes, and the reads up to its next write in the block read that name. The fresh names of
+    the immediate moves come first (`freshBase code + n`), so that `movImmTable` has them in its
+    range; the names of the other writes follow the number of immediate moves of the code.
+    Positions are kept. -/
+def localNames (keep : List String) (code : List LinstrRM) : List LinstrRM :=
+  localGo (localOkK keep code) (freshBase code)
     (code.filter fun i => (immMovDst? i.1).isSome).length ({}, 0, 0) code
 
 /-- A renaming of one name: the name itself, or a fresh body register name in place of a
@@ -935,32 +950,34 @@ theorem forall₂_localGo {ok : String → Bool} (hok : ∀ n, ok n → (regIdx?
     | _ => exact List.Forall₂.cons rfl (ih _ curOK_empty)
 
 /-- **`localNames` renames the code position-wise** (`InstrRen` at each position). -/
-theorem forall₂_localNames (code : List LinstrRM) :
-    List.Forall₂ InstrRen code (localNames code) :=
-  forall₂_localGo (fun n h => by simp only [localOk, Bool.and_eq_true] at h; exact h.1.1)
+theorem forall₂_localNames (keep : List String) (code : List LinstrRM) :
+    List.Forall₂ InstrRen code (localNames keep code) :=
+  forall₂_localGo
+    (fun n h => by simp only [localOkK, localOk, Bool.and_eq_true] at h; exact h.1.1.1)
     _ _ _ _ curOK_empty
 
 /-- `localNames` keeps the length of the code. -/
-@[simp] theorem length_localNames (code : List LinstrRM) :
-    (localNames code).length = code.length :=
-  (forall₂_localNames code).length_eq.symm
+@[simp] theorem length_localNames (keep : List String) (code : List LinstrRM) :
+    (localNames keep code).length = code.length :=
+  (forall₂_localNames keep code).length_eq.symm
 
 /-- The empty code is unchanged. -/
-@[simp] theorem localNames_nil : localNames [] = [] := by
+@[simp] theorem localNames_nil (keep : List String) : localNames keep [] = [] := by
   simp [localNames, localGo]
 
 /-- **The instruction of `localNames` at position `k` is a renaming of the instruction of the
     code at `k`.** -/
-theorem getElem?_localNames {code : List LinstrRM} {k : Nat} {j : LinstrRM}
-    (h : (localNames code)[k]? = some j) : ∃ i, code[k]? = some i ∧ InstrRen i j :=
-  getElem?_of_forall₂ (forall₂_localNames code) h
+theorem getElem?_localNames {keep : List String} {code : List LinstrRM} {k : Nat}
+    {j : LinstrRM} (h : (localNames keep code)[k]? = some j) :
+    ∃ i, code[k]? = some i ∧ InstrRen i j :=
+  getElem?_of_forall₂ (forall₂_localNames keep code) h
 
 /-- **`localNames` preserves an instruction-wise property stable under `InstrRen`.** -/
-theorem forall_localNames {P : LinstrRM → Prop} {code : List LinstrRM}
+theorem forall_localNames {P : LinstrRM → Prop} {keep : List String} {code : List LinstrRM}
     (h : ∀ i ∈ code, P i) (hr : ∀ i j, InstrRen i j → P i → P j) :
-    ∀ j ∈ localNames code, P j := by
+    ∀ j ∈ localNames keep code, P j := by
   intro j hj
-  obtain ⟨i, hi, hij⟩ := exists_mem_of_forall₂ (forall₂_localNames code) hj
+  obtain ⟨i, hi, hij⟩ := exists_mem_of_forall₂ (forall₂_localNames keep code) hj
   exact hr i j hij (h i hi)
 
 /-! ### Frozen names, array bases and tied destinations of `localNames` -/
@@ -1138,12 +1155,15 @@ theorem mem_fixedOf_of_fixed {i : LinstrRM} {n : String}
   · exact Or.inl (Or.inl h)
   · exact Or.inl (Or.inr h)
 
-/-- **The frozen names of `localNames`**: every name of `fixedNames code` is mapped to itself
-    at every instruction of `localNames code`, and tied destinations stay tied. -/
-theorem forall₂_localNames_fix (code : List LinstrRM) :
-    List.Forall₂ (fun i j => InstrFix (· ∈ fixedNames code) i j ∧ TiedRen i j) code
-      (localNames code) :=
-  forall₂_localGo_fix (fun n h hF => by simp_all [localOk]) _ _ _ _ (frozen_empty _)
+/-- **The frozen names of `localNames`**: every name of `fixedNames code` and every name of
+    `keep` is mapped to itself at every instruction of `localNames keep code`, and tied
+    destinations stay tied. -/
+theorem forall₂_localNames_fix (keep : List String) (code : List LinstrRM) :
+    List.Forall₂
+      (fun i j => InstrFix (fun n => n ∈ fixedNames code ∨ n ∈ keep) i j ∧ TiedRen i j) code
+      (localNames keep code) :=
+  forall₂_localGo_fix (fun n h hF => by rcases hF with hF | hF <;> simp_all [localOkK, localOk])
+    _ _ _ _ (frozen_empty _)
 
 /-- Two position-wise relations of the same lists, with the left element in the list, give a
     third one. -/
@@ -1161,24 +1181,25 @@ theorem forall₂_of_forall₂_mem {β γ : Type} {R S T : β → γ → Prop} {
           (ih h1' h2' fun a' ha' b => h a' (by simp [ha']) b)
 
 /-- **`localNames` renames the code position-wise by `LocalRen`.** -/
-theorem forall₂_localNames' (code : List LinstrRM) :
-    List.Forall₂ LocalRen code (localNames code) :=
-  forall₂_of_forall₂_mem (forall₂_localNames code) (forall₂_localNames_fix code)
+theorem forall₂_localNames' (keep : List String) (code : List LinstrRM) :
+    List.Forall₂ LocalRen code (localNames keep code) :=
+  forall₂_of_forall₂_mem (forall₂_localNames keep code) (forall₂_localNames_fix keep code)
     fun _ hi _ h1 h2 => ⟨h1, h2.2,
-      instrFix_mono (fun _ hn => mem_fixedNames hi (mem_fixedOf_of_fixed hn)) h2.1⟩
+      instrFix_mono (fun _ hn => Or.inl (mem_fixedNames hi (mem_fixedOf_of_fixed hn))) h2.1⟩
 
 /-- The instruction of `localNames` at position `k` is a `LocalRen` of the instruction of the
     code at `k`. -/
-theorem getElem?_localNames' {code : List LinstrRM} {k : Nat} {j : LinstrRM}
-    (h : (localNames code)[k]? = some j) : ∃ i, code[k]? = some i ∧ LocalRen i j :=
-  getElem?_of_forall₂ (forall₂_localNames' code) h
+theorem getElem?_localNames' {keep : List String} {code : List LinstrRM} {k : Nat}
+    {j : LinstrRM} (h : (localNames keep code)[k]? = some j) :
+    ∃ i, code[k]? = some i ∧ LocalRen i j :=
+  getElem?_of_forall₂ (forall₂_localNames' keep code) h
 
 /-- **`localNames` preserves an instruction-wise property stable under `LocalRen`.** -/
-theorem forall_localNames' {P : LinstrRM → Prop} {code : List LinstrRM}
+theorem forall_localNames' {P : LinstrRM → Prop} {keep : List String} {code : List LinstrRM}
     (h : ∀ i ∈ code, P i) (hr : ∀ i j, LocalRen i j → P i → P j) :
-    ∀ j ∈ localNames code, P j := by
+    ∀ j ∈ localNames keep code, P j := by
   intro j hj
-  obtain ⟨i, hi, hij⟩ := exists_mem_of_forall₂ (forall₂_localNames' code) hj
+  obtain ⟨i, hi, hij⟩ := exists_mem_of_forall₂ (forall₂_localNames' keep code) hj
   exact hr i j hij (h i hi)
 
 /-- Operand lists related by `OpFix G` have the same array bases when `G` holds of every array
@@ -1850,23 +1871,24 @@ theorem length_rematReach_le (code : List LinstrRM) :
 
 /-! ## The composite -/
 
-/-- **The allocation input passes**: `carrySplit`, then `localNames`, then `rematReach`. -/
-def allocPrep (code : List LinstrRM) : List LinstrRM :=
-  rematReach (localNames (carrySplit code))
+/-- **The allocation input passes**: `carrySplit`, then `localNames keep`, then `rematReach`;
+    `keep` lists the names read after the code, which `localNames` does not rename. -/
+def allocPrep (keep : List String) (code : List LinstrRM) : List LinstrRM :=
+  rematReach (localNames keep (carrySplit code))
 
 /-- The position map of `allocPrep`: the position in the code of each output instruction
     (`localNames` keeps positions). -/
-def allocPrepPos (code : List LinstrRM) : List Nat :=
-  (rematReachPos (localNames (carrySplit code))).map fun k => (carrySplitPos code).getD k 0
+def allocPrepPos (keep : List String) (code : List LinstrRM) : List Nat :=
+  (rematReachPos (localNames keep (carrySplit code))).map fun k => (carrySplitPos code).getD k 0
 
 /-- The position map of `allocPrep` has one entry per output instruction. -/
-@[simp] theorem length_allocPrepPos (code : List LinstrRM) :
-    (allocPrepPos code).length = (allocPrep code).length := by
+@[simp] theorem length_allocPrepPos (keep : List String) (code : List LinstrRM) :
+    (allocPrepPos keep code).length = (allocPrep keep code).length := by
   simp [allocPrepPos, allocPrep]
 
 /-- The positions of `allocPrepPos` are positions of the code. -/
-theorem lt_of_mem_allocPrepPos {code : List LinstrRM} {k : Nat}
-    (h : k ∈ allocPrepPos code) : k < code.length := by
+theorem lt_of_mem_allocPrepPos {keep : List String} {code : List LinstrRM} {k : Nat}
+    (h : k ∈ allocPrepPos keep code) : k < code.length := by
   obtain ⟨j, hj, rfl⟩ := List.mem_map.mp h
   have hj' : j < (carrySplitPos code).length := by
     simpa using lt_of_mem_rematReachPos hj
@@ -1877,21 +1899,21 @@ theorem lt_of_mem_allocPrepPos {code : List LinstrRM} {k : Nat}
 
 /-- **`allocPrep` preserves an instruction-wise property** stable under the rewrites of its
     three passes. -/
-theorem forall_allocPrep {P : LinstrRM → Prop} {code : List LinstrRM}
+theorem forall_allocPrep {P : LinstrRM → Prop} {keep : List String} {code : List LinstrRM}
     (h : ∀ i ∈ code, P i)
     (hc : ∀ x ss t m, P (.Lopn [.reg x] "ADCXHI:64" ss, t) →
       P (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss, t) ∧ P (carryMov x (bodyName m)))
     (hr : ∀ i j, InstrRen i j → P i → P j)
     (hd : ∀ d m, P d → (immMovDst? d.1).isSome → P (renameDst (bodyName m) d))
     (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
-    (hp : ∀ x, P (idxPin x)) : ∀ i ∈ allocPrep code, P i :=
+    (hp : ∀ x, P (idxPin x)) : ∀ i ∈ allocPrep keep code, P i :=
   forall_rematReach (forall_localNames (forall_carrySplit 16 h hc) hr) hd ha hp
 
 /-- **`allocPrep` preserves an instruction-wise property** stable under the rewrites of its
     three passes, with the renaming of `localNames` as a `LocalRen` (tied destinations and
     array bases kept), and the liveness instruction of an index related to the access it
     follows, which does not write that index. -/
-theorem forall_allocPrep' {P : LinstrRM → Prop} {code : List LinstrRM}
+theorem forall_allocPrep' {P : LinstrRM → Prop} {keep : List String} {code : List LinstrRM}
     (h : ∀ i ∈ code, P i)
     (hc : ∀ x ss t m, P (.Lopn [.reg x] "ADCXHI:64" ss, t) →
       P (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss, t) ∧ P (carryMov x (bodyName m)))
@@ -1899,19 +1921,20 @@ theorem forall_allocPrep' {P : LinstrRM → Prop} {code : List LinstrRM}
     (hd : ∀ d m, P d → (immMovDst? d.1).isSome → P (renameDst (bodyName m) d))
     (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
     (hp : ∀ j x, P j → idxReg? j.1 = some x → x ∉ regWrites j.1 → P (idxPin x)) :
-    ∀ i ∈ allocPrep code, P i :=
+    ∀ i ∈ allocPrep keep code, P i :=
   forall_rematReach' (forall_localNames' (forall_carrySplit 16 h hc) hr) hd ha hp
 
 /-- The position map of `allocPrep` as a function: the position in the code of each output
     position, and the end of the code at the end. -/
-def prepMap (A : List LinstrRM) (x : Nat) : Nat :=
-  (carrySplitPos A).getD ((rematReachPos (localNames (carrySplit A))).getD
-    x (localNames (carrySplit A)).length) A.length
+def prepMap (keep : List String) (A : List LinstrRM) (x : Nat) : Nat :=
+  (carrySplitPos A).getD ((rematReachPos (localNames keep (carrySplit A))).getD
+    x (localNames keep (carrySplit A)).length) A.length
 
 /-- `prepMap` agrees with `allocPrepPos` on the positions of `allocPrep`. -/
-theorem getElem?_allocPrepPos {A : List LinstrRM} {x : Nat} (hx : x < (allocPrep A).length) :
-    (allocPrepPos A)[x]? = some (prepMap A x) := by
-  set L := localNames (carrySplit A)
+theorem getElem?_allocPrepPos {keep : List String} {A : List LinstrRM} {x : Nat}
+    (hx : x < (allocPrep keep A).length) :
+    (allocPrepPos keep A)[x]? = some (prepMap keep A x) := by
+  set L := localNames keep (carrySplit A)
   have hx' : x < (rematReachPos L).length := by
     rw [← length_allocPrepPos] at hx
     simpa [allocPrepPos] using hx
