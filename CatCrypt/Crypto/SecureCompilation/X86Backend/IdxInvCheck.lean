@@ -1551,7 +1551,7 @@ theorem arrOk_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C 
     ∀ a : SArr, arrOk F b a = true → ArrLe (a.ev V A C O) b
   | .cell r, h => arrIn_sound hF h
   | .zero w n, _ => fun _ => by
-      show wval ⟨w, 0⟩ ≤ b
+      change wval ⟨w, 0⟩ ≤ b
       simp only [wval, castW]
       split <;> rename_i h <;> [subst h; skip] <;> simp
   | .aset a w n i v, h => by
@@ -1593,9 +1593,9 @@ theorem entails_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {
       have h1 := lbOf_le F t hF
       have h2 := hiNe_sound hF t
       rcases h with (h | h) | h
-      · show wval (t.ev V A C O) ≠ c
+      · change wval (t.ev V A C O) ≠ c
         omega
-      · show wval (t.ev V A C O) ≠ c
+      · change wval (t.ev V A C O) ≠ c
         omega
       · exact hF _ h
   | .ale a b, h => arrOk_sound hF a h
@@ -1794,6 +1794,442 @@ theorem entails_le_thr (F : List SFact) (ts : List STerm) (b : Nat) :
   congr 2
   exact decide_eq_decide.mpr Int.ofNat_le.symm
 
+/-! ### Compiled code with the bounds gathered once
+
+The readers below take the lower-bound facts `Fg` of `F` (`geOnly`) in place of `F` where
+`lbOf` reads them, and an upper bound `hi` in place of `hiOf F F`; at `Fg = geOnly F` and
+`hi = hiOf F F` they are the readers above. The `@[csimp]` theorems make them the compiled
+code of `entails`, `leMix`, `affLe`, `entLeThr`, `thrTab` and `oblsOk`. -/
+
+/-- A lower-bound fact, the only kind `lbOf` reads. -/
+def isGe : SFact → Bool
+  | .ge _ _ => true
+  | _ => false
+
+/-- The lower-bound facts of `F` (`isGe`). -/
+def geOnly (F : List SFact) : List SFact := F.filter isGe
+
+theorem lbOf_geOnly (F : List SFact) : lbOf (geOnly F) = lbOf F := by
+  funext t
+  induction F with
+  | nil => rfl
+  | cons f F ih => cases f <;> grind [geOnly, isGe, lbOf]
+
+theorem lbSum_geOnly (F : List SFact) : lbSum (geOnly F) = lbSum F := by
+  funext ts
+  simp only [lbSum, lbOf_geOnly]
+
+theorem linAlts_geOnly (F : List SFact) : linAlts (geOnly F) = linAlts F := by
+  funext t
+  fun_induction linAlts F t <;> simp_all [linAlts, lbOf_geOnly]
+  grind
+
+theorem sumAlts_geOnly (F : List SFact) : sumAlts (geOnly F) = sumAlts F := by
+  funext ts
+  induction ts with
+  | nil => rfl
+  | cons t ts ih => simp only [sumAlts, linAlts_geOnly, ih]
+
+theorem leBy_geOnly (F : List SFact) : leBy (geOnly F) = leBy F := by
+  funext as K b' f
+  cases f <;> simp only [leBy, lbSum_geOnly]
+
+theorem leByThr_geOnly (F : List SFact) : leByThr (geOnly F) = leByThr F := by
+  funext as K f
+  cases f <;> simp only [leByThr, lbSum_geOnly]
+
+theorem hiOf_geOnly (F : List SFact) : hiOf (geOnly F) = hiOf F := by
+  funext G t
+  induction G with
+  | nil => rfl
+  | cons f G ih => cases f <;> simp only [hiOf, lbSum_geOnly, ih]
+
+/-- A fact other than an upper bound on a sum. -/
+def isNotLe : SFact → Bool
+  | .le _ _ => false
+  | _ => true
+
+/-- The facts of `F` other than upper bounds on sums (`isNotLe`). -/
+def nonLe (F : List SFact) : List SFact := F.filter isNotLe
+
+/-- The terms of the upper-bound facts of `F`, without repetition. -/
+def leTerms (F : List SFact) : List STerm :=
+  (F.flatMap fun
+    | .le ts _ => ts
+    | _ => []).eraseDups
+
+/-- The bounds `hiOf` of the terms `leTerms` of the upper-bound facts of `F`. -/
+def hiTab (F : List SFact) : List (STerm × Nat) :=
+  (leTerms F).map fun t => (t, hiOf (geOnly F) F t)
+
+/-- The bound `hiOf` read from the table `H`, and from the facts `Fa` other than upper bounds
+    on sums for a term outside the table. -/
+def hiOfT (H : List (STerm × Nat)) (Fg Fa : List SFact) (t : STerm) : Nat :=
+  match H.lookup t with
+  | some h => h
+  | none => hiOf Fg Fa t
+
+theorem hiOf_filter_isNotLe (F : List SFact) (t : STerm) :
+    ∀ G : List SFact, (∀ ts b, SFact.le ts b ∈ G → t ∉ ts) →
+      hiOf F G t = hiOf F (G.filter isNotLe) t
+  | [], _ => rfl
+  | f :: G, h => by
+      have ih := hiOf_filter_isNotLe F t G fun ts b hm => h ts b (List.mem_cons_of_mem _ hm)
+      cases f <;> grind [hiOf, isNotLe]
+
+theorem lookup_map_pair (g : STerm → Nat) (t : STerm) :
+    ∀ l : List STerm, (l.map fun x => (x, g x)).lookup t = if t ∈ l then some (g t) else none
+  | [] => rfl
+  | x :: l => by
+      have ih := lookup_map_pair g t l
+      grind
+
+theorem mem_leTerms {F : List SFact} {t : STerm} :
+    t ∈ leTerms F ↔ ∃ ts b, SFact.le ts b ∈ F ∧ t ∈ ts := by
+  simp only [leTerms, List.mem_eraseDups, List.mem_flatMap]
+  constructor
+  · rintro ⟨f, hf, ht⟩
+    cases f <;> grind
+  · grind
+
+theorem hiOfT_hiTab (F : List SFact) : hiOfT (hiTab F) (geOnly F) (nonLe F) = hiOf F F := by
+  funext t
+  by_cases hm : t ∈ leTerms F
+  · simp [hiOfT, hiTab, lookup_map_pair, hm, hiOf_geOnly]
+  · have hn : ∀ ts b, SFact.le ts b ∈ F → t ∉ ts := fun ts b hf ht =>
+      hm (mem_leTerms.mpr ⟨ts, b, hf, ht⟩)
+    simp [hiOfT, hiTab, lookup_map_pair, hm, hiOf_geOnly, nonLe, ← hiOf_filter_isNotLe F t F hn]
+
+/-- `leForm` with the bounds `lbOf` read from `Fg`. -/
+def leFormX (Fg F : List SFact) (b' : Nat) (p : List STerm × Int) : Bool :=
+  (decide (p.1 = []) && decide (p.2 ≤ b')) || F.any (leBy Fg p.1 p.2 b')
+
+/-- `leLin` with the bounds `lbOf` read from `Fg`. -/
+def leLinX (Fg F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  (sumAlts Fg ts).any (leFormX Fg F b')
+
+/-- `mulForm` with the bounds `lbOf` read from `Fg`. -/
+def mulFormX (Fg F : List SFact) (b' : Nat) (p : List STerm × Int) : Bool :=
+  match p.1 with
+  | [a] =>
+      match mulParts F a with
+      | some (c, x) => decide (p.2 ≤ b') && leLinX Fg F [x] (((b' : Int) - p.2).toNat / c)
+      | none => false
+  | _ => false
+
+/-- `mulLe` with the bounds `lbOf` read from `Fg`. -/
+def mulLeX (Fg F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  (sumAlts Fg ts).any (mulFormX Fg F b')
+
+/-- `formHi` with the upper bound `hi` in place of `hiOf`. -/
+def formHiX (hi : STerm → Nat) (p : List STerm × Int) : Nat :=
+  (((p.1.map hi).sum : Int) + p.2).toNat
+
+/-- `termHi` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def termHiX (Fg : List SFact) (hi : STerm → Nat) (t : STerm) : Nat :=
+  (linAlts Fg t).foldr (fun p u => min (formHiX hi p) u) (hi t)
+
+/-- `hiNe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`, computing the
+    bound `termHi` once. -/
+def hiNeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (t : STerm) : Nat :=
+  let u := termHiX Fg hi t
+  if SFact.ne t u ∈ F then u - 1 else u
+
+/-- `lbNe` with the bounds `lbOf` read from `Fg`, computing `lbOf` once. -/
+def lbNeX (Fg F : List SFact) (t : STerm) : Nat :=
+  let l := lbOf Fg t
+  if SFact.ne t l ∈ F then l + 1 else l
+
+/-- `hiLe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def hiLeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (ts : List STerm)
+    (b' : Nat) : Bool :=
+  decide ((ts.map (hiNeX Fg hi F)).sum ≤ b')
+
+/-- `arrOk` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def arrOkX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (b : Nat) : SArr → Bool
+  | .cell r => arrIn F (.cell r) b
+  | .zero _ _ => true
+  | .aset a w n i v =>
+      arrIn F (.aset a w n i v) b || (arrOkX Fg hi F b a && decide (hiNeX Fg hi F v ≤ b))
+
+/-- `entails` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def entailsX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) : SFact → Bool
+  | .le ts b' => leLinX Fg F ts b' || mulLeX Fg F ts b' || hiLeX Fg hi F ts b'
+  | .ge t k => decide (k ≤ lbNeX Fg F t)
+  | .w64 t => widOk F t
+  | .ne t c =>
+      decide (c < lbOf Fg t) || decide (hiNeX Fg hi F t < c) || decide (SFact.ne t c ∈ F)
+  | .ale a b => arrOkX Fg hi F b a
+
+theorem leFormX_geOnly (F : List SFact) : leFormX (geOnly F) F = leForm F := by
+  funext b' p
+  simp only [leFormX, leForm, leBy_geOnly]
+
+theorem leLinX_geOnly (F : List SFact) : leLinX (geOnly F) F = leLin F := by
+  funext ts b'
+  simp only [leLinX, leLin, sumAlts_geOnly, leFormX_geOnly]
+
+theorem mulFormX_geOnly (F : List SFact) : mulFormX (geOnly F) F = mulForm F := by
+  funext b' p
+  obtain ⟨ts, K⟩ := p
+  rcases ts with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp only [mulFormX, mulForm]
+  cases mulParts F a <;> simp only [leLinX_geOnly]
+
+theorem mulLeX_geOnly (F : List SFact) : mulLeX (geOnly F) F = mulLe F := by
+  funext ts b'
+  simp only [mulLeX, mulLe, sumAlts_geOnly, mulFormX_geOnly]
+
+theorem termHiX_geOnly (F : List SFact) : termHiX (geOnly F) (hiOf F F) = termHi F := by
+  funext t
+  simp only [termHiX, termHi, formHiX, formHi, linAlts_geOnly]
+
+theorem hiNeX_geOnly (F : List SFact) : hiNeX (geOnly F) (hiOf F F) F = hiNe F := by
+  funext t
+  simp only [hiNeX, hiNe, termHiX_geOnly]
+
+theorem lbNeX_geOnly (F : List SFact) : lbNeX (geOnly F) F = lbNe F := by
+  funext t
+  simp only [lbNeX, lbNe, lbOf_geOnly]
+
+theorem hiLeX_geOnly (F : List SFact) : hiLeX (geOnly F) (hiOf F F) F = hiLe F := by
+  funext ts b'
+  simp only [hiLeX, hiLe, hiNeX_geOnly]
+
+theorem arrOkX_geOnly_apply (F : List SFact) (b : Nat) :
+    ∀ a : SArr, arrOkX (geOnly F) (hiOf F F) F b a = arrOk F b a
+  | .cell _ => rfl
+  | .zero _ _ => rfl
+  | .aset a w n i v => by
+      simp only [arrOkX, arrOk, arrOkX_geOnly_apply F b a, hiNeX_geOnly]
+
+theorem arrOkX_geOnly (F : List SFact) : arrOkX (geOnly F) (hiOf F F) F = arrOk F := by
+  funext b a
+  exact arrOkX_geOnly_apply F b a
+
+theorem entailsX_geOnly (F : List SFact) : entailsX (geOnly F) (hiOf F F) F = entails F := by
+  funext g
+  cases g <;> simp only [entailsX, entails, leLinX_geOnly, mulLeX_geOnly, hiLeX_geOnly,
+    lbNeX_geOnly, lbOf_geOnly, hiNeX_geOnly, arrOkX_geOnly]
+
+/-- `entails` with the lower-bound facts gathered once (`geOnly`). -/
+def entailsQ (F : List SFact) (g : SFact) : Bool :=
+  entailsX (geOnly F) (hiOf (geOnly F) F) F g
+
+/-- The compiled code of `entails` is `entailsQ`. -/
+@[csimp] theorem entails_eq_entailsQ : @entails = @entailsQ := by
+  funext F g
+  rw [entailsQ, hiOf_geOnly, entailsX_geOnly]
+
+/-- `splitAlts` with the bounds `lbOf` read from `Fg`. -/
+def splitAltsX (Fg F : List SFact) : STerm → List (List STerm × Int)
+  | .bin m x y =>
+      if m = "ADD" ∧ widOk F y then ([.bin m x y], 0) :: altsAdd (linAlts Fg x) (linAlts Fg y)
+      else [([.bin m x y], 0)]
+  | t => [([t], 0)]
+
+/-- `splitsAlts` with the bounds `lbOf` read from `Fg`. -/
+def splitsAltsX (Fg F : List SFact) : List STerm → List (List STerm × Int)
+  | [] => [([], 0)]
+  | t :: ts => altsAdd (splitAltsX Fg F t) (splitsAltsX Fg F ts)
+
+/-- `leMixBy` with the bounds `lbOf` read from `Fg`. -/
+def leMixByX (Fg F : List SFact) (as : List STerm) (K : Int) (b' : Nat) : SFact → Bool
+  | .le ts b =>
+      match ubSum F (peel ts as).2 with
+      | some u => decide ((b : Int) - (lbSum Fg (peel ts as).1 : Int) + u + K ≤ b')
+      | none => false
+  | .ge _ _ => false
+  | .w64 _ => false
+  | .ne _ _ => false
+  | .ale _ _ => false
+
+/-- `leMix` with the bounds `lbOf` read from `Fg`. -/
+def leMixX (Fg F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  (sumAlts Fg ts).any fun p =>
+    (splitsAltsX Fg F p.1).any fun q => F.any (leMixByX Fg F q.1 (p.2 + q.2) b')
+
+theorem leMixByX_geOnly (F : List SFact) : leMixByX (geOnly F) F = leMixBy F := by
+  funext as K b' f
+  cases f with
+  | le ts b =>
+      simp only [leMixByX, leMixBy, lbSum_geOnly]
+  | _ => rfl
+
+theorem splitAltsX_geOnly (F : List SFact) : splitAltsX (geOnly F) F = splitAlts F := by
+  funext t
+  cases t <;> simp only [splitAltsX, splitAlts, linAlts_geOnly]
+
+theorem splitsAltsX_geOnly (F : List SFact) : splitsAltsX (geOnly F) F = splitsAlts F := by
+  funext ts
+  induction ts with
+  | nil => rfl
+  | cons t ts ih => simp only [splitsAltsX, splitsAlts, splitAltsX_geOnly, ih]
+
+theorem leMixX_geOnly (F : List SFact) : leMixX (geOnly F) F = leMix F := by
+  funext ts b'
+  simp only [leMixX, leMix, sumAlts_geOnly, splitsAltsX_geOnly, leMixByX_geOnly]
+
+/-- `leMix` with the lower-bound facts gathered once (`geOnly`). -/
+def leMixQ (F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  leMixX (geOnly F) F ts b'
+
+/-- The compiled code of `leMix` is `leMixQ`. -/
+@[csimp] theorem leMix_eq_leMixQ : @leMix = @leMixQ := by
+  funext F ts b'
+  rw [leMixQ, leMixX_geOnly]
+
+/-- `affHi` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affHiX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
+  | [] => 0
+  | p :: L =>
+      (if 0 ≤ p.2 then p.2 * (hi p.1 : Int) else p.2 * (lbOf Fg p.1 : Int)) + affHiX Fg hi L
+
+/-- `affLo` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affLoX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
+  | [] => 0
+  | p :: L =>
+      (if 0 ≤ p.2 then p.2 * (lbOf Fg p.1 : Int) else p.2 * (hi p.1 : Int)) + affLoX Fg hi L
+
+/-- `affComb` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affCombX (Fg : List SFact) (hi : STerm → Nat) (m : String)
+    (L M : List (STerm × Int) × Int) : Option (List (STerm × Int) × Int) :=
+  if m = "ADD" then
+    if affHiX Fg hi L.1 + L.2 + (affHiX Fg hi M.1 + M.2) < 2 ^ 64 then
+      some (affAdd L.1 M.1, L.2 + M.2)
+    else none
+  else if m = "SUB" then
+    if 0 ≤ affLoX Fg hi (affAdd L.1 (affScale (-1) M.1)) + (L.2 - M.2) then
+      some (affAdd L.1 (affScale (-1) M.1), L.2 - M.2)
+    else none
+  else if m = "MUL" then
+    if max 0 (affHiX Fg hi L.1 + L.2) * max 0 (affHiX Fg hi M.1 + M.2) < 2 ^ 64 then
+      if M.1 = [] then some (affScale M.2 L.1, L.2 * M.2)
+      else if L.1 = [] then some (affScale L.2 M.1, L.2 * M.2)
+      else none
+    else none
+  else none
+
+/-- `affAlts` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affAltsX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) :
+    STerm → List (List (STerm × Int) × Int)
+  | .immW w n => if w = 64 then [([], ((n % 2 ^ 64 : Nat) : Int))] else [([(.immW w n, 1)], 0)]
+  | .bin m x y =>
+      if widOk F x ∧ widOk F y then
+        ([(.bin m x y, 1)], 0) ::
+          (affAltsX Fg hi F x).flatMap fun L =>
+            (affAltsX Fg hi F y).filterMap (affCombX Fg hi m L)
+      else [([(.bin m x y, 1)], 0)]
+  | t => [([(t, 1)], 0)]
+
+/-- `affLe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affLeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (t : STerm) (b' : Nat) :
+    Bool :=
+  (affAltsX Fg hi F t).any fun p => decide (affHiX Fg hi p.1 + p.2 ≤ b')
+
+theorem affHiX_geOnly (F : List SFact) : affHiX (geOnly F) (hiOf F F) = affHi F := by
+  funext L
+  induction L with
+  | nil => rfl
+  | cons p L ih => simp only [affHiX, affHi, lbOf_geOnly, ih]
+
+theorem affLoX_geOnly (F : List SFact) : affLoX (geOnly F) (hiOf F F) = affLo F := by
+  funext L
+  induction L with
+  | nil => rfl
+  | cons p L ih => simp only [affLoX, affLo, lbOf_geOnly, ih]
+
+theorem affCombX_geOnly (F : List SFact) : affCombX (geOnly F) (hiOf F F) = affComb F := by
+  funext m L M
+  simp only [affCombX, affComb, affHiX_geOnly, affLoX_geOnly]
+
+theorem affAltsX_geOnly_apply (F : List SFact) :
+    ∀ t : STerm, affAltsX (geOnly F) (hiOf F F) F t = affAlts F t
+  | .bin m x y => by
+      simp only [affAltsX, affAlts, affAltsX_geOnly_apply F x, affAltsX_geOnly_apply F y,
+        affCombX_geOnly]
+  | .reg _ | .immW _ _ | .immAt _ _ | .un _ _ | .shImm _ _ _ | .aget _ _ _ _ | .cin _
+  | .aluF _ _ _ _ _ | .carryW _ _ _ _ | .carryF _ _ _ _ _ | .mulx _ _ _ | .cout _ _ _ _
+  | .sel _ _ _ | .setcc _ _ _ | .ref _ => rfl
+
+theorem affLeX_geOnly (F : List SFact) : affLeX (geOnly F) (hiOf F F) F = affLe F := by
+  funext t b'
+  simp only [affLeX, affLe, affAltsX_geOnly_apply, affHiX_geOnly]
+
+/-- `affLe` with the lower-bound facts gathered once (`geOnly`). -/
+def affLeQ (F : List SFact) (t : STerm) (b' : Nat) : Bool :=
+  affLeX (geOnly F) (hiOf (geOnly F) F) F t b'
+
+/-- The compiled code of `affLe` is `affLeQ`. -/
+@[csimp] theorem affLe_eq_affLeQ : @affLe = @affLeQ := by
+  funext F t b'
+  rw [affLeQ, hiOf_geOnly, affLeX_geOnly]
+
+/-- `leFormThr` with the bounds `lbOf` read from `Fg`. -/
+def leFormThrX (Fg F : List SFact) (p : List STerm × Int) : Option Int :=
+  thrMin (if p.1 = [] then some p.2 else none) (thrAny (leByThr Fg p.1 p.2) F)
+
+/-- `leLinThr` with the bounds `lbOf` read from `Fg`. -/
+def leLinThrX (Fg F : List SFact) (ts : List STerm) : Option Int :=
+  thrAny (leFormThrX Fg F) (sumAlts Fg ts)
+
+/-- `mulFormThr` with the bounds `lbOf` read from `Fg`. -/
+def mulFormThrX (Fg F : List SFact) (p : List STerm × Int) : Option Int :=
+  match p.1 with
+  | [a] =>
+      match mulParts F a with
+      | some (c, x) =>
+          match leLinThrX Fg F [x] with
+          | some v =>
+              if c = 0 then (if v ≤ 0 then some p.2 else none)
+              else some (p.2 + ((v.toNat * c : Nat) : Int))
+          | none => none
+      | none => none
+  | _ => none
+
+/-- `mulLeThr` with the bounds `lbOf` read from `Fg`. -/
+def mulLeThrX (Fg F : List SFact) (ts : List STerm) : Option Int :=
+  thrAny (mulFormThrX Fg F) (sumAlts Fg ts)
+
+/-- `entLeThr` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def entLeThrX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (ts : List STerm) :
+    Option Int :=
+  thrMin (leLinThrX Fg F ts)
+    (thrMin (mulLeThrX Fg F ts) (some ((ts.map (hiNeX Fg hi F)).sum : Int)))
+
+theorem leFormThrX_geOnly (F : List SFact) : leFormThrX (geOnly F) F = leFormThr F := by
+  funext p
+  simp only [leFormThrX, leFormThr, leByThr_geOnly]
+
+theorem leLinThrX_geOnly (F : List SFact) : leLinThrX (geOnly F) F = leLinThr F := by
+  funext ts
+  simp only [leLinThrX, leLinThr, sumAlts_geOnly, leFormThrX_geOnly]
+
+theorem mulFormThrX_geOnly (F : List SFact) : mulFormThrX (geOnly F) F = mulFormThr F := by
+  funext p
+  obtain ⟨ts, K⟩ := p
+  rcases ts with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp only [mulFormThrX, mulFormThr]
+  rcases mulParts F a with _ | ⟨c, x⟩
+  · rfl
+  · simp only [leLinThrX_geOnly]
+
+theorem mulLeThrX_geOnly (F : List SFact) : mulLeThrX (geOnly F) F = mulLeThr F := by
+  funext ts
+  simp only [mulLeThrX, mulLeThr, sumAlts_geOnly, mulFormThrX_geOnly]
+
+theorem entLeThrX_geOnly (F : List SFact) :
+    entLeThrX (geOnly F) (hiOf F F) F = entLeThr F := by
+  funext ts
+  simp only [entLeThrX, entLeThr, leLinThrX_geOnly, mulLeThrX_geOnly, hiNeX_geOnly]
+
+/-- `entLeThr` with the lower-bound facts gathered once (`geOnly`). -/
+def entLeThrQ (F : List SFact) (ts : List STerm) : Option Int :=
+  entLeThrX (geOnly F) (hiOf (geOnly F) F) F ts
+
+/-- The compiled code of `entLeThr` is `entLeThrQ`. -/
+@[csimp] theorem entLeThr_eq_entLeThrQ : @entLeThr = @entLeThrQ := by
+  funext F ts
+  rw [entLeThrQ, hiOf_geOnly, entLeThrX_geOnly]
+
 /-- The register lists of the upper-bound facts of `fs`, without repetition. -/
 def leKeys (fs : List IdxFact) : List (List String) :=
   (fs.filterMap fun
@@ -1840,6 +2276,19 @@ theorem entailsT_thrTab (F : List SFact) (R : String → STerm) (Ar : String →
         rw [lookup_thrTab ho, IdxFact.toS, entails_le_thr]
       · rfl
   | _ => rfl
+
+/-- `thrTab` with the lower-bound facts and the bounds `hiOf` of the terms of the upper-bound
+    facts gathered once for all register lists (`geOnly`, `hiTab`). -/
+def thrTabQ (F : List SFact) (R : String → STerm) (ks : List (List String)) :
+    List (List String × Option Int) :=
+  let Fg := geOnly F
+  let hi := hiOfT (hiTab F) Fg (nonLe F)
+  ks.map fun rs => (rs, entLeThrX Fg hi F (rs.map R))
+
+/-- The compiled code of `thrTab` is `thrTabQ`. -/
+@[csimp] theorem thrTab_eq_thrTabQ : @thrTab = @thrTabQ := by
+  funext F R ks
+  simp only [thrTab, thrTabQ, hiOfT_hiTab, entLeThrX_geOnly]
 
 /-- **The facts of `fs` that follow from `F`** read through `R` and `Ar`: `fs` filtered by
     `entailsT` at the thresholds of the register lists of its upper bounds, computed once. -/
@@ -2022,6 +2471,20 @@ theorem oblsOk_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C
     List.sum_nil, add_zero] at this
   unfold wval at this
   omega
+
+/-- `oblsOk` with the lower-bound facts and the bounds `hiOf` of the terms of the upper-bound
+    facts gathered once for all obligations (`geOnly`, `hiTab`). -/
+def oblsOkQ (F : List SFact) (os : List SObl) : Bool :=
+  let Fg := geOnly F
+  let hi := hiOfT (hiTab F) Fg (nonLe F)
+  os.all fun o => decide (0 < o.2) &&
+    (entailsX Fg hi F (.le [o.1] (o.2 - 1)) || leMixX Fg F [o.1] (o.2 - 1) ||
+      affLeX Fg hi F o.1 (o.2 - 1))
+
+/-- The compiled code of `oblsOk` is `oblsOkQ`. -/
+@[csimp] theorem oblsOk_eq_oblsOkQ : @oblsOk = @oblsOkQ := by
+  funext F os
+  simp only [oblsOk, oblsOkQ, hiOfT_hiTab, entailsX_geOnly, leMixX_geOnly, affLeX_geOnly]
 
 /-- The successor facts of a block with terminator `T`, last instruction `z` and final
     symbolic state `ss` follow from the facts `F` of the block, the condition of a branch
