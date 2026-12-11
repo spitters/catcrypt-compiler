@@ -1,16 +1,19 @@
 """Jasp programs as JSON for the Lean side (`CatCrypt.Quantum.JaspDialect`).
 
-`prog_json(module, name="main")` takes the xDSL module that `Jaspr.to_mlir()` returns and
-writes the entry function as the JSON of `Jasp.Prog`: `{"args": [ids], "ops": [{"op": ...}],
-"results": [ids]}`. SSA values are numbered in order of appearance; the constructor name of an
-operation is lower camel case and its fields are named as in the Lean constructor. An operation
-that the fragment does not have raises `ValueError`.
+`module_json(module, name="main")` takes the xDSL module that `Jaspr.to_mlir()` returns and
+writes the entry function and the functions it reaches as the JSON of `Jasp.Module`:
+`{"funcs": [{"name": f, "args": [ids], "ops": [{"op": ...}], "results": [ids]}], "entry": name}`,
+each function after the functions it calls. A `func.call` is the operation
+`{"op": "call", "outs": [ids], "callee": f, "args": [ids]}`. The SSA values of each function are
+numbered in order of appearance; the constructor name of an operation is lower camel case and its
+fields are named as in the Lean constructor. An operation that the fragment does not have, a call
+of a function without a body and a recursive call raise `ValueError`.
 """
 from __future__ import annotations
 
 import json
 from fractions import Fraction
-from typing import Any
+from typing import Any, Callable
 
 from xdsl.dialects import builtin
 
@@ -96,7 +99,10 @@ def _cmp_f(op) -> dict[str, Any]:
 def _op_json(op, ids, ctx) -> dict[str, Any]:
     n = op.attributes["op_name__"].data if op.name == "builtin.unregistered" else op.name
     if n == "func.call":
-        raise ValueError("a call is inlined by the block converter")
+        callee = op.callee.string_value()
+        ctx.export(callee)
+        return {"op": "call", "outs": [ids(r) for r in op.results], "callee": callee,
+                "args": [ids(o) for o in op.operands]}
     if n == "scf.while":
         inits = [ids(o) for o in op.operands]
         before, after = op.before_region.blocks.first, op.after_region.blocks.first
@@ -176,21 +182,15 @@ def _op_json(op, ids, ctx) -> dict[str, Any]:
 
 
 class _Ctx:
-    """Converts blocks; a call of a private function is inlined with fresh identifiers."""
+    """The identifiers of one function and the converter of its blocks. `export` adds the
+    function of a given name to the module."""
 
-    def __init__(self, module):
-        self.funcs = {f.sym_name.data: f for f in module.ops if f.name == "func.func"}
-        self.counter = 0
-        self.scopes: list[dict[Any, int]] = [{}]
+    def __init__(self, export: Callable[[str], None]):
+        self.export = export
+        self.table: dict[Any, int] = {}
 
     def ids(self, v) -> int:
-        for t in reversed(self.scopes):
-            if v in t:
-                return t[v]
-        t = self.scopes[-1]
-        self.counter += 1
-        t[v] = self.counter - 1
-        return t[v]
+        return self.table.setdefault(v, len(self.table))
 
     def block(self, block) -> tuple[list[dict[str, Any]], list[int]]:
         """The operations of a block and the identifiers of its terminator operands."""
@@ -199,33 +199,38 @@ class _Ctx:
         for op in block.ops:
             if op.name in ("func.return", "scf.yield", "scf.condition"):
                 term = [self.ids(o) for o in op.operands]
-            elif op.name == "func.call":
-                self.inline(op, ops)
             else:
                 ops.append(_op_json(op, self.ids, self))
         return ops, term
 
-    def inline(self, op, out: list[dict[str, Any]]) -> None:
-        fn = self.funcs[op.callee.string_value()]
-        body = fn.body.blocks.first
-        local: dict[Any, int] = {a: self.ids(o) for a, o in zip(body.args, op.operands)}
-        self.scopes.append(local)
-        ops, term = self.block(body)
-        out.extend(ops)
-        self.scopes.pop()
-        # results of the call are the callee's returned identifiers
-        for r, t in zip(op.results, term):
-            self.scopes[-1][r] = t
 
+def module_json(module, name: str = "main") -> dict[str, Any]:
+    """The module with entry function `name`: the functions it reaches, callees first."""
+    defs = {f.sym_name.data: f for f in module.ops if f.name == "func.func"}
+    funcs: list[dict[str, Any]] = []
+    active: set[str] = set()
+    done: set[str] = set()
 
-def prog_json(module, name: str = "main") -> dict[str, Any]:
-    ctx = _Ctx(module)
-    fn = ctx.funcs[name]
-    block = fn.body.blocks.first
-    args = [ctx.ids(a) for a in block.args]
-    ops, results = ctx.block(block)
-    return {"args": args, "ops": ops, "results": results}
+    def export(fname: str) -> None:
+        if fname in done:
+            return
+        if fname in active:
+            raise ValueError(f"recursive call of the function {fname}")
+        fn = defs.get(fname)
+        block = None if fn is None else fn.body.blocks.first
+        if block is None:
+            raise ValueError(f"function without a body: {fname}")
+        active.add(fname)
+        ctx = _Ctx(export)
+        args = [ctx.ids(a) for a in block.args]
+        ops, results = ctx.block(block)
+        active.remove(fname)
+        done.add(fname)
+        funcs.append({"name": fname, "args": args, "ops": ops, "results": results})
+
+    export(name)
+    return {"funcs": funcs, "entry": name}
 
 
 def dumps(module, name: str = "main") -> str:
-    return json.dumps(prog_json(module, name))
+    return json.dumps(module_json(module, name))

@@ -1,7 +1,7 @@
 """Differential test of the Jasp route: Jaspr, `to_mlir`, JSON, `jasp-flatten`, gate list.
 
-For each program the module of `Jaspr.to_mlir()` is written as JSON (`catq.jasp_export`), flattened by
-the Lean executable `jasp-flatten` (`CatCrypt.Quantum.JaspDialect.flatten`), and the gate list is
+For each program the module of `Jaspr.to_mlir()` is written as JSON (`catq.jasp_export`), linked and
+flattened by the Lean executable `jasp-flatten` (`CatCrypt.Quantum.Jasp.Module.flatten`), and the gate list is
 compared, as a unitary up to a global phase, with the circuit that Qrisp builds from the same Jaspr
 (`Jaspr.to_qc`). Run from `bridge/` through `heavy-run.sh`:
 
@@ -34,9 +34,9 @@ from qiskit.quantum_info import Operator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
 from catq.compiler import VerifiedCompiler  # noqa: E402
-from catq.jasp_export import prog_json  # noqa: E402
+from catq.jasp_export import module_json  # noqa: E402
 
-from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
+from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, qache, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
 from qrisp.jasp import jaspify, jrange, make_jaspr, parity, q_cond, q_switch, q_while_loop  # noqa: E402
 
 
@@ -108,8 +108,20 @@ def index_arith():
         rz(0.125, qv[(i * i) % 5])
 
 
+def call_twice():
+    """A qached function called twice on different qubits: one function, two calls."""
+    @qache
+    def entangle(a, b):
+        h(a)
+        cx(a, b)
+
+    qv = QuantumVariable(3)
+    entangle(qv[0], qv[1])
+    entangle(qv[1], qv[2])
+
+
 PROGRAMS = {"bell": bell, "mixed": mixed, "loop_h": loop_h, "hall": hall, "ghz_loop": ghz_loop,
-            "switch_static": switch_static, "index_arith": index_arith}
+            "switch_static": switch_static, "index_arith": index_arith, "call_twice": call_twice}
 
 _SINGLE = {"h": "h", "x": "x", "y": "y", "z": "z", "s": "s", "t": "t", "sdg": "sdg", "tdg": "tdg"}
 
@@ -451,7 +463,7 @@ def run_exe(exe: str, js: dict) -> subprocess.CompletedProcess:
 def main_dyn(exe: str, shots: int, mutate: bool) -> int:
     rc = 0
     for name, f in DYN_PROGRAMS.items():
-        out = run_exe(exe, prog_json(make_jaspr(f)().to_mlir()))
+        out = run_exe(exe, module_json(make_jaspr(f)().to_mlir()))
         if out.returncode != 0:
             print(f"{name}\trefused\t{out.stdout.strip()}")
             rc = 1
@@ -485,7 +497,7 @@ def main() -> int:
     rc = 0
     for name, f in PROGRAMS.items():
         jaspr = make_jaspr(f)()
-        js = prog_json(jaspr.to_mlir())
+        js = module_json(jaspr.to_mlir())
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
             json.dump(js, fh)
         out = subprocess.run([args.exe, fh.name], capture_output=True, text=True)
