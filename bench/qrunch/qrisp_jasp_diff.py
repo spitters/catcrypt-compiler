@@ -122,8 +122,22 @@ def call_twice():
     entangle(qv[1], qv[2])
 
 
+
+
+def round_floor_ceil():
+    """Qubit indices and an angle from `floor`, `ceil` and `round` of a loop counter scaled by a
+    float."""
+    import jax.numpy as jnp
+    qv = QuantumVariable(4)
+    for i in jrange(3):
+        h(qv[jnp.floor(i * 0.5).astype(int)])
+        x(qv[jnp.ceil(i * 0.5).astype(int) + 1])
+        rz(jnp.round(i * 0.75) * 0.25, qv[3])
+
+
 PROGRAMS = {"bell": bell, "mixed": mixed, "loop_h": loop_h, "hall": hall, "ghz_loop": ghz_loop,
-            "switch_static": switch_static, "index_arith": index_arith, "call_twice": call_twice}
+            "switch_static": switch_static, "index_arith": index_arith, "call_twice": call_twice,
+            "round_floor_ceil": round_floor_ceil}
 
 _SINGLE = {"h": "h", "x": "x", "y": "y", "z": "z", "s": "s", "t": "t", "sdg": "sdg", "tdg": "tdg"}
 
@@ -288,9 +302,20 @@ def gate_runs():
     return m, measure(a[1])
 
 
+def eq_const4():
+    """Comparison of a 4-qubit QuantumFloat with the constant 5, measured: `round_nearest_even`
+    and `broadcast_in_dim` of rank 0 in the classical part, and the measurement-based
+    uncomputation of Gidney's Toffoli in the comparison."""
+    from qrisp import QuantumFloat
+    a = QuantumFloat(4)
+    h(a)
+    return measure(a == 5)
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
                 "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join,
-                "reg_measure": reg_measure, "parity_check": parity_check, "gate_runs": gate_runs}
+                "reg_measure": reg_measure, "parity_check": parity_check, "gate_runs": gate_runs,
+                "eq_const4": eq_const4}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),

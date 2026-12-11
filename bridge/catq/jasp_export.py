@@ -47,7 +47,8 @@ _CMPI = {0: ("signed", "eq"), 1: ("signed", "ne"), 2: ("signed", "lt"), 3: ("sig
          8: ("unsigned", "gt"), 9: ("unsigned", "ge")}
 _CMP_KINDS = {"SIGNED": "signed", "UNSIGNED": "unsigned", "FLOAT": "float"}
 _UNARY = {"stablehlo.negate": "neg", "stablehlo.sign": "sign", "stablehlo.abs": "abs",
-          "stablehlo.not": "not"}
+          "stablehlo.not": "not", "stablehlo.round_nearest_even": "round",
+          "stablehlo.floor": "floor", "stablehlo.ceil": "ceil"}
 _BINARY = {"stablehlo.add": "add", "arith.addi": "add", "stablehlo.subtract": "sub",
            "arith.subi": "sub", "stablehlo.multiply": "mul", "arith.muli": "mul",
            "stablehlo.divide": "div", "arith.divsi": "div", "stablehlo.remainder": "rem",
@@ -67,6 +68,20 @@ def _elem_type(v) -> str:
     if name in ("i1", "i32", "i64", "f64"):
         return name
     raise ValueError(f"element type outside the supported fragment: {name}")
+
+
+def _rank0(v) -> bool:
+    """Whether an SSA value is a scalar or a tensor of rank 0."""
+    get_shape = getattr(v.type, "get_shape", None)
+    return get_shape is None or len(get_shape()) == 0
+
+
+def _broadcast_scalar(op) -> bool:
+    """Whether a `stablehlo.broadcast_in_dim` maps a rank-0 tensor to a rank-0 tensor with empty
+    `broadcast_dimensions`, which is the identity."""
+    dims = op.properties.get("broadcast_dimensions") or op.attributes.get("broadcast_dimensions")
+    empty = dims is None or len(dims.get_values()) == 0
+    return empty and len(op.operands) == 1 and _rank0(op.operands[0]) and _rank0(op.results[0])
 
 
 def _scalar(out: int, f: dict[str, Any], args: list[int]) -> dict[str, Any]:
@@ -149,6 +164,10 @@ def _op_json(op, ids, ctx) -> dict[str, Any]:
     if n in ("tensor.extract", "arith.index_cast"):
         if len(opd) != 1:
             raise ValueError(f"{n} with indices is outside the supported fragment")
+        return _scalar(res[0], {"kind": "extract"}, opd)
+    if n == "stablehlo.broadcast_in_dim":
+        if not _broadcast_scalar(op):
+            raise ValueError("broadcast_in_dim to a tensor of positive rank is outside the supported fragment")
         return _scalar(res[0], {"kind": "extract"}, opd)
     if n == "jasp.create_quantum_kernel":
         return {"op": "createKernel", "st": res[0]}
