@@ -37,7 +37,7 @@ from catq.compiler import VerifiedCompiler  # noqa: E402
 from catq.jasp_export import prog_json  # noqa: E402
 
 from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
-from qrisp.jasp import jaspify, jrange, make_jaspr, q_cond, q_switch, q_while_loop  # noqa: E402
+from qrisp.jasp import jaspify, jrange, make_jaspr, parity, q_cond, q_switch, q_while_loop  # noqa: E402
 
 
 def bell():
@@ -239,9 +239,29 @@ def reg_measure():
     return measure(a[0]), measure(a[1]), measure(b[0]), measure(b[1])
 
 
+def parity_check():
+    """Parities of measured bits: of three random bits, and of two fixed bits with expectation 1
+    (Qrisp's value is the parity plus the expectation, modulo 2)."""
+    a = QuantumVariable(3)
+    b = QuantumVariable(2)
+    h(a[0])
+    h(a[1])
+    x(a[2])
+    m0 = measure(a[0])
+    m1 = measure(a[1])
+    m2 = measure(a[2])
+    # observable=True: otherwise Qrisp's simulator raises when the parity differs from the
+    # expectation, which a random parity does on some shots
+    with control(parity(m0, m1, m2, observable=True)):
+        x(b[0])
+    with control(parity(m2, expectation=1)):
+        x(b[1])
+    return m0, m1, m2, measure(b[0]), measure(b[1])
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
                 "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join,
-                "reg_measure": reg_measure}
+                "reg_measure": reg_measure, "parity_check": parity_check}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
