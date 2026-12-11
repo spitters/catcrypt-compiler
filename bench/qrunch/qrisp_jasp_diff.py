@@ -11,7 +11,8 @@ With `--dyn` the programs measure and branch on the outcomes. The JSON, after
 `catq.jasp_export.positive_guards`, goes to the executable `jasp-dyn`, which evaluates it into a
 dynamic circuit and prints it as OpenQASM 3. The exact outcome distribution of that program
 (simulated here) is compared in total variation with the frequencies of Qrisp's simulator
-(`jaspify`). `--mutate` is the negative control: it exchanges the branches of every `if`.
+(`jaspify`). `--mutate` is the negative control: it exchanges the branches of every `if` and
+drops every top-level `reset`.
 
     uv run --with xdsl python -I ../bench/qrunch/qrisp_jasp_diff.py --dyn --exe <path of jasp-dyn>
 """
@@ -35,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
 from catq.compiler import VerifiedCompiler  # noqa: E402
 from catq.jasp_export import positive_guards, prog_json  # noqa: E402
 
-from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, s, swap, t, x, y, z  # noqa: E402
+from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
 from qrisp.jasp import jaspify, jrange, make_jaspr, q_while_loop  # noqa: E402
 
 
@@ -162,7 +163,19 @@ def while_measured():
     return m
 
 
-DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure,
+def reset_array():
+    """Reset of one qubit and of a register after both were set: every outcome is 0."""
+    qv, w = QuantumVariable(1), QuantumVariable(2)
+    h(qv[0])
+    x(w[0])
+    x(w[1])
+    reset(qv[0])
+    a = measure(qv[0])
+    reset(w)
+    return a, measure(w[0]), measure(w[1])
+
+
+DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
                 "while_measured": while_measured}
 
 _ONE = {
@@ -208,6 +221,8 @@ def parse_block(lines: list[str], i: int) -> tuple[list, int]:
             for copy in ln.rstrip(";").split("; "):
                 dst, src = copy.split(" = ")
                 out.append(("copy", int(dst[2:-1]), int(src[2:-1])))
+        elif ln.startswith("reset q["):
+            out.append(("reset", int(ln[len("reset q["):ln.index("]")])))
         else:
             name, _, operands = ln.rstrip(";").partition(" ")
             wires = [int(w.strip()[2:-1]) for w in operands.split(",")]
@@ -253,6 +268,19 @@ def run_block(stmts: list, branches: list) -> list:
                     if np.vdot(w, w).real > 1e-12:
                         new.append((w, c[:st[2]] + (b,) + c[st[2] + 1:]))
             branches = new
+        elif st[0] == "reset":
+            new = []
+            for v, c in branches:
+                idx: list = [slice(None)] * v.ndim
+                for b in (0, 1):
+                    idx[st[1]] = b
+                    part = v[tuple(idx)]
+                    if np.vdot(part, part).real > 1e-12:
+                        w = np.zeros_like(v)
+                        idx[st[1]] = 0
+                        w[tuple(idx)] = part
+                        new.append((w, c))
+            branches = new
         elif st[0] == "copy":
             branches = [(v, c[:st[1]] + (c[st[2]],) + c[st[1] + 1:]) for v, c in branches]
         elif st[0] == "if":
@@ -292,7 +320,7 @@ def distribution(text: str, mutate: bool) -> dict[tuple[int, ...], float]:
     if end != len(lines):
         raise ValueError(f"unparsed line: {lines[end]}")
     if mutate:
-        stmts = swap_branches(stmts)
+        stmts = [st for st in swap_branches(stmts) if st[0] != "reset"]
     state = np.zeros((2,) * n, dtype=complex)
     state[(0,) * n] = 1
     dist: dict[tuple[int, ...], float] = {}
