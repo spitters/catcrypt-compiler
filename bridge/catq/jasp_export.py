@@ -30,6 +30,8 @@ def _const(op, ids):
         raise ValueError(f"constant of a shape that is not a scalar: {attr}")
     v = data[0]
     out = ids(op.results[0])
+    if _elem_type(op.results[0]) == "i1":
+        return _scalar(out, {"kind": "const", "ty": "i1", "v": int(v != 0)}, [])
     if isinstance(v, float):
         f = Fraction(v)
         return {"op": "constReal", "out": out, "num": f.numerator, "den": f.denominator}
@@ -38,15 +40,58 @@ def _const(op, ids):
 
 _GATE_NAMES = {"t_dg": "tdg", "s_dg": "sdg"}
 _CMP = {"EQ": "eq", "NE": "ne", "LT": "lt", "LE": "le", "GT": "gt", "GE": "ge"}
-_CMPI = {0: "eq", 1: "ne", 2: "lt", 3: "le", 4: "gt", 5: "ge"}
+_CMPI = {0: ("signed", "eq"), 1: ("signed", "ne"), 2: ("signed", "lt"), 3: ("signed", "le"),
+         4: ("signed", "gt"), 5: ("signed", "ge"), 6: ("unsigned", "lt"), 7: ("unsigned", "le"),
+         8: ("unsigned", "gt"), 9: ("unsigned", "ge")}
+_CMP_KINDS = {"SIGNED": "signed", "UNSIGNED": "unsigned", "FLOAT": "float"}
+_UNARY = {"stablehlo.negate": "neg", "stablehlo.sign": "sign", "stablehlo.abs": "abs",
+          "stablehlo.not": "not"}
+_BINARY = {"stablehlo.add": "add", "arith.addi": "add", "stablehlo.subtract": "sub",
+           "arith.subi": "sub", "stablehlo.multiply": "mul", "arith.muli": "mul",
+           "stablehlo.divide": "div", "arith.divsi": "div", "stablehlo.remainder": "rem",
+           "arith.remsi": "rem", "stablehlo.minimum": "min", "stablehlo.maximum": "max",
+           "stablehlo.power": "pow", "stablehlo.shift_left": "shl",
+           "stablehlo.shift_right_arithmetic": "shrA", "stablehlo.shift_right_logical": "shrL",
+           "stablehlo.and": "and", "arith.andi": "and", "stablehlo.or": "or", "arith.ori": "or",
+           "stablehlo.xor": "xor", "arith.xori": "xor"}
 
 
-def _cmp_dir(op) -> str:
+def _elem_type(v) -> str:
+    """The element type of an SSA value, as the tag of `Jasp.ElemTy`."""
+    t = getattr(v.type, "element_type", v.type)
+    if isinstance(t, builtin.IndexType):
+        return "int"
+    name = str(t)
+    if name in ("i1", "i32", "i64", "f64"):
+        return name
+    raise ValueError(f"element type outside the supported fragment: {name}")
+
+
+def _scalar(out: int, f: dict[str, Any], args: list[int]) -> dict[str, Any]:
+    return {"op": "scalar", "out": out, "f": f, "args": args}
+
+
+def _enum_name(a) -> str:
+    """The case name of a StableHLO enum attribute as it prints."""
+    return str(a).rsplit(" ", 1)[-1].rstrip(">").upper()
+
+
+def _cmp_f(op) -> dict[str, Any]:
+    """The `ScalarOp` of a comparison: operand type, kind and direction."""
+    ty = _elem_type(op.operands[0])
     d = op.properties.get("comparison_direction") or op.attributes.get("comparison_direction")
-    if d is not None:
-        return _CMP[str(d).rsplit(" ", 1)[-1].rstrip(">").upper()]
-    p = op.properties["predicate"]
-    return _CMPI[p.value.data]
+    if d is None:
+        kind, direction = _CMPI[op.properties["predicate"].value.data]
+    else:
+        direction = _CMP[_enum_name(d)]
+        k = op.properties.get("compare_type") or op.attributes.get("compare_type")
+        if k is None:
+            kind = "float" if ty == "f64" else "signed"
+        else:
+            kind = _CMP_KINDS.get(_enum_name(k))
+            if kind is None:
+                raise ValueError(f"comparison kind outside the supported fragment: {k}")
+    return {"kind": "cmp", "ty": ty, "cmp": kind, "dir": direction}
 
 
 def _op_json(op, ids, ctx) -> dict[str, Any]:
@@ -69,20 +114,37 @@ def _op_json(op, ids, ctx) -> dict[str, Any]:
         eops, eyield = ctx.block(op.false_region.blocks.first)
         return {"op": "if", "cond": cond, "outs": [ids(r) for r in op.results],
                 "then": {"ops": tops, "yield": tyield}, "else": {"ops": eops, "yield": eyield}}
+    if n == "scf.index_switch":
+        sel = ids(op.operands[0])
+        outs = [ids(r) for r in op.results]
+        cases = []
+        for v, region in zip(op.cases.get_values(), op.case_regions):
+            cops, cyield = ctx.block(region.blocks.first)
+            cases.append({"value": int(v), "ops": cops, "yield": cyield})
+        dops, dyield = ctx.block(op.default_region.blocks.first)
+        return {"op": "switch", "sel": sel, "outs": outs, "cases": cases,
+                "default": {"ops": dops, "yield": dyield}}
     res = [ids(r) for r in op.results]
     opd = [ids(o) for o in op.operands]
     if n in ("stablehlo.constant", "arith.constant"):
         return _const(op, ids)
-    if n in ("stablehlo.add", "arith.addi"):
-        return {"op": "add", "out": res[0], "a": opd[0], "b": opd[1]}
-    if n in ("stablehlo.subtract", "arith.subi"):
-        return {"op": "subtract", "out": res[0], "a": opd[0], "b": opd[1]}
+    if n in _BINARY:
+        return _scalar(res[0], {"kind": "bin", "ty": _elem_type(op.results[0]), "fn": _BINARY[n]}, opd)
+    if n in _UNARY:
+        return _scalar(res[0], {"kind": "un", "ty": _elem_type(op.results[0]), "fn": _UNARY[n]}, opd)
     if n in ("stablehlo.compare", "arith.cmpi"):
-        return {"op": "cmp", "out": res[0], "dir": _cmp_dir(op), "a": opd[0], "b": opd[1]}
-    if n == "tensor.extract":
-        return {"op": "extract", "out": res[0], "a": opd[0]}
+        return _scalar(res[0], _cmp_f(op), opd)
+    if n == "stablehlo.select":
+        return _scalar(res[0], {"kind": "select", "ty": _elem_type(op.results[0])}, opd)
+    if n == "stablehlo.clamp":
+        return _scalar(res[0], {"kind": "clamp", "ty": _elem_type(op.results[0])}, opd)
     if n == "stablehlo.convert":
-        return {"op": "convert", "out": res[0], "a": opd[0]}
+        return _scalar(res[0], {"kind": "convert", "from": _elem_type(op.operands[0]),
+                                "to": _elem_type(op.results[0])}, opd)
+    if n in ("tensor.extract", "arith.index_cast"):
+        if len(opd) != 1:
+            raise ValueError(f"{n} with indices is outside the supported fragment")
+        return _scalar(res[0], {"kind": "extract"}, opd)
     if n == "jasp.create_quantum_kernel":
         return {"op": "createKernel", "st": res[0]}
     if n == "jasp.consume_quantum_kernel":
@@ -160,7 +222,7 @@ class _Ctx:
 
 def _regions(op: dict[str, Any]) -> list[dict[str, Any]]:
     """The regions of an operation in JSON form."""
-    return [op[k] for k in ("before", "after", "then", "else") if k in op]
+    return [op[k] for k in ("before", "after", "then", "else", "default") if k in op] + op.get("cases", [])
 
 
 def _all_ops(ops: list[dict[str, Any]]):
@@ -175,17 +237,18 @@ def positive_guards(prog: dict[str, Any]) -> dict[str, Any]:
     """Rewrites each `scf.if` on the negation of a measured bit into the `if` on that bit.
 
     The lowering of a conditional on a measured bit `m` is `c = (m converted to i32) == 0`, then
-    `if c {false branch} else {true branch}`. The result has `if m {true branch} else {false branch}`
-    and no comparison. The rewrite applies when `m` is the result of a measurement of one qubit and
-    `c` has no other use; every other operation is unchanged. The input is not modified.
+    `if c {false branch} else {true branch}`. The result has `if m {true branch} else {false branch}`,
+    without the comparison and without a conversion that only fed it. The rewrite applies when `m`
+    is the result of a measurement of one qubit and `c` has no other use; every other operation is
+    unchanged. The input is not modified.
     """
     prog = json.loads(json.dumps(prog))
     defs: dict[int, dict[str, Any]] = {}
     uses: dict[int, int] = {}
     for op in _all_ops(prog["ops"]):
-        if op["op"] in ("constInt", "getQubit", "measure", "extract", "convert", "cmp"):
+        if "out" in op:
             defs[op["out"]] = op
-        refs = [op[k] for k in ("a", "b", "cond", "x") if k in op]
+        refs = [op[k] for k in ("a", "b", "cond", "x", "sel", "n", "pos", "s", "e", "arr") if k in op]
         refs += op.get("args", []) + op.get("inits", [])
         for r in _regions(op):
             refs += r.get("yield", []) + r.get("forward", []) + ([r["cond"]] if "cond" in r else [])
@@ -194,10 +257,17 @@ def positive_guards(prog: dict[str, Any]) -> dict[str, Any]:
     for v in prog["results"]:
         uses[v] = uses.get(v, 0) + 1
 
+    def kind(d: dict[str, Any] | None) -> str | None:
+        return d["f"]["kind"] if d is not None and d["op"] == "scalar" else None
+
+    def source(v: int) -> int:
+        """The value that `v` is an extraction or conversion of."""
+        while kind(defs.get(v)) in ("extract", "convert"):
+            v = defs[v]["args"][0]
+        return v
+
     def measured_bit(v: int) -> bool:
         d = defs.get(v)
-        while d is not None and d["op"] in ("extract", "convert"):
-            d = defs.get(d["a"])
         return d is not None and d["op"] == "measure" and defs.get(d["x"], {}).get("op") == "getQubit"
 
     dead: set[int] = set()
@@ -205,17 +275,22 @@ def positive_guards(prog: dict[str, Any]) -> dict[str, Any]:
         if op["op"] != "if":
             continue
         c = defs.get(op["cond"])
-        if c is None or c["op"] != "cmp" or c["dir"] != "eq" or uses.get(op["cond"]) != 1:
+        if kind(c) != "cmp" or c["f"]["dir"] != "eq" or uses.get(op["cond"]) != 1:
             continue
-        zero = defs.get(c["b"], {})
-        if zero.get("op") != "constInt" or zero.get("v") != 0 or not measured_bit(c["a"]):
+        a, b = c["args"]
+        zero = defs.get(b, {})
+        if zero.get("op") != "constInt" or zero.get("v") != 0 or not measured_bit(source(a)):
             continue
         dead.add(op["cond"])
-        op["cond"] = c["a"]
+        op["cond"] = source(a)
         op["then"], op["else"] = op["else"], op["then"]
+        # the conversions between the bit and the comparison have no other use
+        while kind(defs.get(a)) in ("extract", "convert") and uses.get(a) == 1:
+            dead.add(a)
+            a = defs[a]["args"][0]
 
     def prune(ops: list[dict[str, Any]]) -> None:
-        ops[:] = [op for op in ops if not (op["op"] == "cmp" and op["out"] in dead)]
+        ops[:] = [op for op in ops if not (op["op"] == "scalar" and op["out"] in dead)]
         for op in ops:
             for r in _regions(op):
                 prune(r["ops"])

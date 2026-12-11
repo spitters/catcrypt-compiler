@@ -37,7 +37,7 @@ from catq.compiler import VerifiedCompiler  # noqa: E402
 from catq.jasp_export import positive_guards, prog_json  # noqa: E402
 
 from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
-from qrisp.jasp import jaspify, jrange, make_jaspr, q_while_loop  # noqa: E402
+from qrisp.jasp import jaspify, jrange, make_jaspr, q_switch, q_while_loop  # noqa: E402
 
 
 def bell():
@@ -84,7 +84,32 @@ def ghz_loop():
         cx(qv[i], qv[i + 1])
 
 
-PROGRAMS = {"bell": bell, "mixed": mixed, "loop_h": loop_h, "hall": hall, "ghz_loop": ghz_loop}
+def switch_static():
+    """A switch on a known index, the second of two cases: x. (Qrisp's circuit extraction, the
+    reference here, takes at most two branches.)"""
+    qv = QuantumVariable(1)
+
+    def first(q):
+        h(q)
+        return q
+
+    def second(q):
+        x(q)
+        return q
+
+    q_switch(1, [first, second], qv[0])
+
+
+def index_arith():
+    """Qubit indices computed in the loop: product and remainder of the counter."""
+    qv = QuantumVariable(5)
+    for i in jrange(5):
+        h(qv[(2 * i) % 5])
+        rz(0.125, qv[(i * i) % 5])
+
+
+PROGRAMS = {"bell": bell, "mixed": mixed, "loop_h": loop_h, "hall": hall, "ghz_loop": ghz_loop,
+            "switch_static": switch_static, "index_arith": index_arith}
 
 _SINGLE = {"h": "h", "x": "x", "y": "y", "z": "z", "s": "s", "t": "t", "sdg": "sdg", "tdg": "tdg"}
 
