@@ -1,6 +1,6 @@
 /* Basecase bench: run 1's unrolled kernels exported with adcOfFused ("adc") against the same front
  * programs exported without it ("adcx", objects of MpnFusedUnrollFront, symbols renamed with a _F
- * suffix), against GMP 6.3.0. Method as MPN-BENCH (outputs compared with GMP on NCHK inputs,
+ * suffix), against GMP 6.3.0. Method as fastbench.c (outputs compared with GMP on NCHK inputs,
  * random and all ones; min over TRIALS of a ~2 ms batch). Output TSV: op n u variant ns ratio mism */
 #include <stdint.h>
 #include <stdio.h>

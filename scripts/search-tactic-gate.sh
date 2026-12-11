@@ -3,7 +3,7 @@
 # search. `grind? +suggestions` prints `grind only [...]`, `try?`, `exact?`, `apply?`,
 # `rw?`, `simp?` and `aesop?` print the tactic they found, and `catcrypt_auto?` prints the
 # script of the arm that closed the goal; that printed text goes into the source. Left in a
-# proof, the search runs again at every elaboration: on 327 goals (HAMMER-1, 2026-11-07)
+# proof, the search runs again at every elaboration: on a sample of 327 goals
 # `grind? +suggestions` took a median of 606 ms against 18 ms for `grind`, with 53
 # heartbeat timeouts of 21-177 s, and a bare `catcrypt_auto` runs the dispatcher's
 # `grind +suggestions` arms. On 2026-11-07 no committed proof in CatCrypt, CatCrypt-core or

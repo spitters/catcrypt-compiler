@@ -20,6 +20,12 @@ of the linked functions (`answerOut`, at `FrontRE`, `FrontRA`, `FrontRR`) is the
 the target trees at the compositions of the three relations (`ruttF_front_compileRegion`), when
 every event the chain relates to a target event is a call of a linked function.
 
+In the names of this module and of related modules, R3 is the interaction-tree correctness
+statement of `compileA`: the call tree of the source entry is related to the call tree of the
+decoded program (`TargetCallTree.R3Statement`). `NFCallTreeR3Universal.r3FA_compileA` proves the
+form `R3UNarrow.R3Concl`, at the relation `RuttFA`, when the Boolean check `goodBodiesB` holds of
+the functions of the module.
+
 ## Main definitions
 
 * `keepL`: the calls of the linked functions of a module.

@@ -1,4 +1,4 @@
-# One row id per line; scripts/run-exe-rows.sh passes each as `--only <row>`.
+# One row id per line; run each as `lake exe spec-kat --only <row>`.
 shake128
 shake256
 sha3_256
