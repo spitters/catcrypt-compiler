@@ -19,9 +19,11 @@ drops every top-level `reset`.
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import io
 import json
+import operator
 import subprocess
 import sys
 import tempfile
@@ -36,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
 from catq.compiler import VerifiedCompiler  # noqa: E402
 from catq.jasp_export import module_json  # noqa: E402
 
-from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, qache, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
+from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, qache, rx, ry, rz, reset, s, swap, t, t_dg, x, y, z  # noqa: E402
 from qrisp.jasp import jaspify, jrange, make_jaspr, parity, q_cond, q_switch, q_while_loop  # noqa: E402
 
 
@@ -271,9 +273,24 @@ def parity_check():
     return m0, m1, m2, measure(b[0]), measure(b[1])
 
 
+def gate_runs():
+    """Runs of gates that the optimiser shortens: two `t_dg` become one rotation, two `x` cancel."""
+    a = QuantumVariable(2)
+    h(a[0])
+    t_dg(a[0])
+    t_dg(a[0])
+    h(a[0])
+    x(a[1])
+    x(a[1])
+    m = measure(a[0])
+    with control(m):
+        x(a[1])
+    return m, measure(a[1])
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
                 "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join,
-                "reg_measure": reg_measure, "parity_check": parity_check}
+                "reg_measure": reg_measure, "parity_check": parity_check, "gate_runs": gate_runs}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
@@ -348,16 +365,49 @@ def parse_block(lines: list[str], i: int) -> tuple[list, int]:
         elif ln.startswith("reset q["):
             out.append(("reset", int(ln[len("reset q["):ln.index("]")])))
         else:
-            name, _, operands = ln.rstrip(";").partition(" ")
+            # an angle may contain spaces, so the operands start at the first `q[`
+            head, _, tail = ln.rstrip(";").partition("q[")
+            name, operands = head.strip(), "q[" + tail
             wires = [int(w.strip()[2:-1]) for w in operands.split(",")]
             out.append(("gate", name, wires))
     return out, i
 
 
+def angle(src: str) -> float:
+    """The value of an angle expression of numbers, `pi` and the four arithmetic operations."""
+    ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+           ast.Div: operator.truediv}
+
+    def value(node):
+        if isinstance(node, ast.Constant):
+            return float(node.value)
+        if isinstance(node, ast.Name) and node.id == "pi":
+            return np.pi
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -value(node.operand)
+        if isinstance(node, ast.BinOp):
+            return ops[type(node.op)](value(node.left), value(node.right))
+        raise ValueError(f"unknown angle: {src}")
+
+    return value(ast.parse(src, mode="eval").body)
+
+
+def rotation(name: str) -> np.ndarray:
+    """The matrix of `rz(a)` or `p(a)`."""
+    gate, _, rest = name.partition("(")
+    a = angle(rest[:-1])
+    if gate == "rz":
+        return np.diag([np.exp(-0.5j * a), np.exp(0.5j * a)])
+    if gate == "p":
+        return np.diag([1, np.exp(1j * a)])
+    raise ValueError(f"gate without a matrix here: {name}")
+
+
 def apply_gate(state: np.ndarray, name: str, wires: list[int]) -> np.ndarray:
     """The gate on a state tensor with one axis per qubit."""
-    if name in _ONE:
-        return np.moveaxis(np.tensordot(_ONE[name], state, axes=([1], [wires[0]])), 0, wires[0])
+    if name in _ONE or "(" in name:
+        gate = _ONE[name] if name in _ONE else rotation(name)
+        return np.moveaxis(np.tensordot(gate, state, axes=([1], [wires[0]])), 0, wires[0])
     if name in ("cx", "cz"):
         out = state.copy()
         idx: list = [slice(None)] * state.ndim
