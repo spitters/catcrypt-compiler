@@ -993,7 +993,7 @@ def gateAtWWhy (frame : String → Option (BitVec 64)) (slotArr : String → Opt
                 | none =>
                     match bitStore? body k x with
                     | some (d, _) =>
-                        s!"stored carry constant into {d}: sImmB false, dst {kd d}"
+                        s!"stored bit constant into {d}: neither sImmB nor a register, dst {kd d}"
                     | none =>
                         s!"register instruction: sImmB {sImmB frame slotArr x}, sCmovB \
                           {sCmovB frame slotArr x}, regOkB {regOkB frame (normA x)}, regGateBW \

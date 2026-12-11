@@ -563,18 +563,32 @@ theorem gate_movImm64 {frame : String → Option (BitVec 64)}
     {d : String} {v : Nat} (hd : gpOk d = true) (hfd : frame d = none) :
     gateAtW frame slotArr body k W (.Lopn [.reg d] "MOV:64" [.imm v]) = true := by
   have := cellParts?_of_gpOk hd
-  have hgn : gpNameB d = true := hd
-  apply gateAtW_reg
-  · img_reads
-  · rfl
-  · img_icase
-  · exact movImmStruct?_ne (by decide +kernel)
-  · simp [bitStore?, hgn]
-  · img_sym
-    simp only [width_64 "MOV:64" (by decide +kernel)]
-    img_fin
-  · rfl
-  · img_names
+  cases hb : bitStore? body k (.Lopn [.reg d] "MOV:64" [.imm v]) with
+  | none =>
+    apply gateAtW_reg
+    · img_reads
+    · rfl
+    · img_icase
+    · exact movImmStruct?_ne (by decide +kernel)
+    · exact hb
+    · img_sym
+      simp only [width_64 "MOV:64" (by decide +kernel)]
+      img_fin
+    · rfl
+    · img_names
+  | some p =>
+    obtain ⟨d', n⟩ := p
+    have e : d' = d := by
+      have h := (bitStore?_spec hb).1
+      simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq, and_true] at h
+      exact h.1.symm
+    have hi : icase frame (.Lopn [.reg d] "MOV:64" [.imm v]) = .reg := by img_icase
+    have hr := readOkB_of_forall (frame := frame) (x := .Lopn [.reg d] "MOV:64" [.imm v])
+      (W := W) (by img_reads)
+    simp only [gateAtW, faNamesB, faLoad?, Option.isSome_none, Bool.false_or, carryI?, hi, hr,
+      movImmStruct?_ne isMovImmMnem_mov64, hb, e, hd, hfd, Option.isNone_none, Bool.and_self,
+      Bool.or_true, Bool.true_or]
+    img_names
 
 /-- **A 64-bit move of an immediate into a frame slot holding no array pointer passes the
     gate.** -/

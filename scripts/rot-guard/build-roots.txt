@@ -435,6 +435,7 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
 CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree
+CatCrypt.Crypto.SecureCompilation.Haxc.CompileSquares
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTDeclass
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeJazz
 CatCrypt.Crypto.SecureCompilation.Haxc.DecompilePropose
@@ -517,7 +518,6 @@ CatCrypt.Crypto.SecureCompilation.RISCVBackend.RvAsmSim
 CatCrypt.Crypto.SecureCompilation.RISCVBackend.SailRiscv32Refinement
 CatCrypt.Crypto.SecureCompilation.RISCVBackend.SailRiscvBranchRefinement
 CatCrypt.Crypto.SecureCompilation.RISCVBackend.SailRvvDecoder
-CatCrypt.Crypto.SecureCompilation.RefinementSquares
 CatCrypt.Crypto.SecureCompilation.RelationalFrontBN254EC
 CatCrypt.Crypto.SecureCompilation.RelationalFrontBN254Emit
 CatCrypt.Crypto.SecureCompilation.RelationalFrontBls377ECInv

@@ -31,7 +31,8 @@ array slot, following copies between general-purpose names back to their reload,
 frame-array name `q` that is the slot of an array (`faLoad?`) is a reload of `q` into `b`,
 and its image is the cast of the reload of a base. Every other instruction is kept, at the
 tag of the address machine (`tagAt`: the one-bit tag for a carry constant, the register tag
-otherwise), with the widening multiply read at its width (`normA`). The image has the
+otherwise; a 64-bit immediate move of `0` or `1` whose next use reads one bit, `bitStore?`, is
+the one-bit move), with the widening multiply read at its width (`normA`). The image has the
 length and the program counters of the body without its final return.
 
 ## The class
@@ -45,6 +46,9 @@ by moves (`slotMov?`) none of which writes `R`, so `R` still holds its entry val
 
 * `slotOfReg`, `reloadOf`, `accArr`, `imgInstr`, `virtImg`: the array of an access and the
   image.
+* `bitStore?`, `bitStoreUseB`, `condInNext`, `copyBitNext`, `bitStore?_of_cond`,
+  `bitStore?_of_copy`, `imgInstr_bitStore`: the stored bit constant, a 64-bit immediate move
+  of `0` or `1` whose next use reads one bit, and its image, the one-bit move.
 * `faLoad?`, `reloadOf_succ_faLoad`, `accArr_faLoad`, `imgInstr_faLoad`: the pointer load of
   a frame array as a reload, and its image.
 * `keepsB`, `idxKeepB`, `lastDefBelow`, `cidxStart`, `idxKeepRunB`: the load of the index
@@ -334,36 +338,107 @@ theorem accArr_faLoad {slotArr : String → Option (String × Nat)} {body : Lcmd
     accArr slotArr body (k + 1) d = slotArr q := by
   simp [accArr, reloadOf_succ_faLoad hb hl]
 
-/-- The instruction at position `k` of `body` is a stored carry constant: a 64-bit immediate
-    move `MOV:64 d, #n` with `n < 2` into a name `d` that is neither a cell name nor a
-    general-purpose name, whose next use is a carry-in (`carryInNext`); as `(d, n)`. The
-    machine stores the word `n`, whose low bit, the bit a carry-in reads of a frame word
-    (`JasminLsemAddrMem.bitA`), is `n`. -/
+/-- The instruction is a 64-bit copy `MOV:64 R, d` of `d` into a name `R ≠ d` such that the
+    first instruction of `js` that names `R` reads it only as a one-bit value (`bitUseB`). -/
+def bitCopyB (d : String) (js : List Linstr) : LinstrR → Bool
+  | .Lopn [.reg R] o [.reg s] => o == "MOV:64" && s == d && R != d && useFirst bitUseB R js
+  | _ => false
+
+/-- The first instruction of a list that names `d` is a copy of `d` whose destination is next
+    read only as a one-bit value (`bitCopyB`, with the rest of the list after the copy). -/
+def copyBitFirst (d : String) : List Linstr → Bool
+  | [] => false
+  | j :: js => bitCopyB d js j.li_i || (!namesB d j.li_i && copyBitFirst d js)
+
+/-- The first instruction after position `k` of `body` that names `d` is a copy `MOV:64 R, d`
+    whose destination `R` is next read only as a one-bit value. -/
+def copyBitNext (body : Lcmd) (k : Nat) (d : String) : Bool :=
+  copyBitFirst d (body.drop (k + 1))
+
+/-- The first instruction after position `k` of `body` that names `d` reads it only as the
+    condition of a select (`condUseB`). -/
+def condInNext (body : Lcmd) (k : Nat) (d : String) : Bool :=
+  useFirst condUseB d (body.drop (k + 1))
+
+/-- The next use of the destination `d` of a move at position `k` of `body` reads only one bit
+    of it: for a general-purpose name, the condition of a select (`condInNext`); for any other
+    name, a carry-in (`carryInNext`) or a copy whose destination is next read only as a one-bit
+    value (`copyBitNext`). -/
+def bitStoreUseB (body : Lcmd) (k : Nat) (d : String) : Bool :=
+  if gpNameB d then condInNext body k d else carryInNext body k d || copyBitNext body k d
+
+/-- The instruction at position `k` of `body` is a stored bit constant: a 64-bit immediate
+    move `MOV:64 d, #n` with `n < 2` into a name `d` that is no cell name, whose next use reads
+    only one bit of `d` (`bitStoreUseB`); as `(d, n)`. The machine writes the word `n`, whose
+    low bit, the bit a carry-in reads of a frame word (`JasminLsemAddrMem.bitA`) and the bit
+    the condition of a select reads, is `n`. -/
 def bitStore? (body : Lcmd) (k : Nat) : LinstrR → Option (String × Nat)
   | .Lopn [.reg d] o [.imm n] =>
-      if o = "MOV:64" ∧ n < 2 ∧ hasPrefix d "mem." = false ∧ gpNameB d = false
-          ∧ carryInNext body k d = true then some (d, n)
+      if o = "MOV:64" ∧ n < 2 ∧ hasPrefix d "mem." = false ∧ bitStoreUseB body k d = true
+      then some (d, n)
       else none
   | _ => none
 
-/-- The instruction at position `k` of `body` is a stored carry constant (`bitStore?`). -/
+/-- The instruction at position `k` of `body` is a stored bit constant (`bitStore?`). -/
 def bitStoreB (body : Lcmd) (k : Nat) (i : LinstrR) : Bool := (bitStore? body k i).isSome
 
-/-- A stored carry constant is the move `MOV:64 d, #n` of `0` or `1` into a name that is
-    neither a cell name nor a general-purpose name, whose next use is a carry-in. -/
+/-- A stored bit constant is the move `MOV:64 d, #n` of `0` or `1` into a name that is no cell
+    name: a general-purpose name next read as the condition of a select, or another name next
+    read as a carry-in or copied into a name next read only as a one-bit value. -/
 theorem bitStore?_spec {body : Lcmd} {k : Nat} {i : LinstrR} {d : String} {n : Nat}
     (h : bitStore? body k i = some (d, n)) :
     i = .Lopn [.reg d] "MOV:64" [.imm n] ∧ n < 2 ∧ hasPrefix d "mem." = false
-      ∧ gpNameB d = false ∧ carryInNext body k d = true := by
+      ∧ (gpNameB d = true ∧ condInNext body k d = true
+        ∨ gpNameB d = false ∧ (carryInNext body k d = true ∨ copyBitNext body k d = true)) := by
   unfold bitStore? at h
   split at h
   · split_ifs at h with hc
     cases h
-    obtain ⟨rfl, h1, h2, h3, h4⟩ := hc
-    exact ⟨rfl, h1, h2, h3, h4⟩
+    obtain ⟨rfl, h1, h2, h3⟩ := hc
+    refine ⟨rfl, h1, h2, ?_⟩
+    unfold bitStoreUseB at h3
+    cases hg : gpNameB d <;> simp_all
   · cases h
 
-/-- An instruction other than a 64-bit immediate move is no stored carry constant. -/
+/-- `useFirst u d` holds after position `k` when the instruction at `k + 1` has the use
+    `u d`. -/
+theorem useFirst_of_next (u : String → LinstrR → Bool) {body : Lcmd} {k : Nat} {d : String}
+    {l : Linstr} (hl : body[k + 1]? = some l) (hu : u d l.li_i = true) :
+    useFirst u d (body.drop (k + 1)) = true := by
+  have hlt : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hl).1
+  have e : body[k + 1] = l := (List.getElem?_eq_some_iff.mp hl).2
+  simp [List.drop_eq_getElem_cons hlt, e, useFirst, hu]
+
+/-- A 64-bit immediate move of `0` or `1` into a general-purpose name that is no cell name,
+    followed by a select reading the name only as its condition, is a stored bit constant. -/
+theorem bitStore?_of_cond {body : Lcmd} {k : Nat} {d : String} {n : Nat} {l : Linstr}
+    (hn : n < 2) (hd : hasPrefix d "mem." = false) (hg : gpNameB d = true)
+    (hl : body[k + 1]? = some l) (hc : condUseB d l.li_i = true) :
+    bitStore? body k (.Lopn [.reg d] "MOV:64" [.imm n]) = some (d, n) := by
+  simp [bitStore?, hn, hd, bitStoreUseB, hg, condInNext, useFirst_of_next condUseB hl hc]
+
+/-- A copy `MOV:64 R, d` at `k + 1` into `R ≠ d`, with `R` next read only as a one-bit value,
+    gives `copyBitNext` at `k`. -/
+theorem copyBitNext_of_next {body : Lcmd} {k : Nat} {d R : String} {l : Linstr}
+    (hl : body[k + 1]? = some l) (hli : l.li_i = .Lopn [.reg R] "MOV:64" [.reg d])
+    (hR : R ≠ d) (hu : useFirst bitUseB R (body.drop (k + 2)) = true) :
+    copyBitNext body k d = true := by
+  have hlt : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hl).1
+  have e : body[k + 1] = l := (List.getElem?_eq_some_iff.mp hl).2
+  simp [copyBitNext, List.drop_eq_getElem_cons hlt, e, copyBitFirst, bitCopyB, hli, hR, hu]
+
+/-- A 64-bit immediate move of `0` or `1` into a name that is neither a cell name nor a
+    general-purpose name, followed by its copy `MOV:64 R, d` into `R ≠ d` and then an
+    instruction reading `R` only as a one-bit value, is a stored bit constant. -/
+theorem bitStore?_of_copy {body : Lcmd} {k : Nat} {d R : String} {n : Nat} {l l2 : Linstr}
+    (hn : n < 2) (hd : hasPrefix d "mem." = false) (hg : gpNameB d = false)
+    (hl : body[k + 1]? = some l) (hli : l.li_i = .Lopn [.reg R] "MOV:64" [.reg d])
+    (hR : R ≠ d) (hl2 : body[k + 2]? = some l2) (hu : bitUseB R l2.li_i = true) :
+    bitStore? body k (.Lopn [.reg d] "MOV:64" [.imm n]) = some (d, n) := by
+  simp [bitStore?, hn, hd, bitStoreUseB, hg,
+    copyBitNext_of_next hl hli hR (useFirst_of_next bitUseB hl2 hu)]
+
+/-- An instruction other than a 64-bit immediate move is no stored bit constant. -/
 theorem bitStore?_of_ne {body : Lcmd} {k : Nat} {i : LinstrR}
     (h : ∀ d n, i ≠ .Lopn [.reg d] "MOV:64" [.imm n]) : bitStore? body k i = none := by
   cases hb : bitStore? body k i with
@@ -443,7 +518,7 @@ def idxKeepRunB (X : String) (idx : String ⊕ Nat) (body : Lcmd) (a b : Nat) : 
     length `n` (`accArr` at the address), whose instruction in between is the load of the value
     (`cellOpMov?`) into a name other than `D`, and whose index register `X` is loaded at
     `cidxStart body k`, the last earlier instruction that writes `X`, from a frame slot or a
-    literal `idx` (`cellOpMov?`, `cellIdxOkB`) by a move that is no stored carry constant
+    literal `idx` (`cellOpMov?`, `cellIdxOkB`) by a move that is no stored bit constant
     (`bitStore?`), with every instruction between the load and the address computation an
     `Lopn` that writes neither `X` nor a frame-slot index (`idxKeepRunB`); as `(A, n, idx, v)`.
     The store writes `v` at the word `8 · idx` of `A`. -/
@@ -484,7 +559,7 @@ theorem cellIdxStore?_of_ne (slotArr : String → Option (String × Nat)) {body 
 /-- **The indexed store through a cell** (`cellIdxStore?`): the store `MOV:64 c, v` with `c`
     the cell `mem.D.0`, the address `LEA:64 D, (B, X, 8)` at `k - 2` with `B` the pointer of
     `A`, the load of `X` from `q` at `cidxStart body k`, at most `k - 3`, which is no stored
-    carry constant, the load of the value into `d1` at `k - 1`, and between the load of `X` and
+    bit constant, the load of the value into `d1` at `k - 1`, and between the load of `X` and
     the address computation only instructions that keep `X` and `q` (`idxKeepB`). -/
 theorem cellIdxStore?_spec {slotArr : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
     {i : LinstrR} {A v : String} {q : String ⊕ Nat} {n : Nat}
@@ -652,7 +727,7 @@ theorem baseReload?_of_slot_none (slotArr : String → Option (String × Nat)) (
 
 /-- The image of instruction `k` of `body`: an indexed load or store at scale `8` through a
     register that holds the pointer of the array `A` of length `n` is the name-keyed load or
-    store on `A` at the shape `(64, n)`; a stored carry constant `MOV:64 d, #n` (`bitStore?`)
+    store on `A` at the shape `(64, n)`; a stored bit constant `MOV:64 d, #n` (`bitStore?`)
     is the untagged move `MOV d, #n` at the one-bit tag `.reg (some 1)`, the write of the bit
     `n`; an indexed store through a cell (`cellIdxStore?`) of `v` at the index `q` of the
     array `A` of length `n` is `cellStoreImg`, the name-keyed store at the shape `(64, n)`
@@ -714,7 +789,7 @@ theorem imgInstr_faLoad {slotArr : String → Option (String × Nat)} {i : Linst
   · rw [hx]
     exact arrImmImg_of_ne_of_caret_free slotArr body k (by decide) (by decide)
 
-/-- The image of a stored carry constant `MOV:64 d, #n` is the one-bit move `MOV d, #n`. -/
+/-- The image of a stored bit constant `MOV:64 d, #n` is the one-bit move `MOV d, #n`. -/
 theorem imgInstr_bitStore (slotArr : String → Option (String × Nat)) {body : Lcmd} {k : Nat}
     {i : LinstrR} {d : String} {n : Nat} (h : bitStore? body k i = some (d, n)) :
     imgInstr slotArr body k i = (.Lopn [.reg d] "MOV" [.imm n], .reg (some 1)) := by
