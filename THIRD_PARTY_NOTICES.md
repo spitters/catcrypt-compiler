@@ -495,7 +495,7 @@ the package repository's `LICENSE` file.
 | Package | Repository | Licence |
 |---|---|---|
 | `catcryptCore` | <https://github.com/spitters/CatCrypt-core> | MIT, "Copyright (c) 2026 CatCrypt Contributors" |
-| `Veir` | <https://github.com/spitters/veir-catcrypt> (a public fork of <https://github.com/opencompl/veir> at commit `ae4fa0a1` with five CatCrypt dialect folders and toolchain updates) | Apache-2.0 with LLVM Exceptions (`LICENSE` of the fork and of upstream Veir) |
+| `Veir` | <https://github.com/spitters/veir-catcrypt> (a public fork of <https://github.com/opencompl/veir> at commit `a714c9ef` with five CatCrypt dialect folders, dialects of prime-ir's types and operations, and toolchain updates) | Apache-2.0 with LLVM Exceptions (`LICENSE` of the fork and of upstream Veir) |
 | `paramTransfer` | <https://github.com/spitters/ParamTransfer> | LGPL-3.0 (`LICENSE`; the GPL-3.0 text it incorporates is in `COPYING`) |
 | `CompPoly` | <https://github.com/Verified-zkEVM/CompPoly> | Apache-2.0 |
 | `hax-lean` | <https://github.com/spitters/hax-lean> | MIT, "Copyright (c) 2026 CatCrypt Contributors" |

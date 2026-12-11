@@ -211,12 +211,9 @@ No emit driver calls the three searches, and no shipped kernel is a search outpu
 The scheduler on the emit path is the deterministic `LprogScheduler.scheduleLprog`
 inside `optimizeLprog` and `renderOwned`; it swaps only adjacent independent
 instructions (`bubble_only_indep_swaps`) and preserves `lsemStraight`
-(`scheduleBody_lsemStraight`). The development repository's
-`bench/cryptopt_search/search_variants.lean` runs the joint search on the printed body
-of the P-256 template multiply and on the linked kernel `fe25519_mul_x86_from_lean`
-and writes the searched variants as assembly for timing.
+(`scheduleBody_lsemStraight`).
 
-The measurements, recorded in the development repository, show no speed gain. On
+Measurements of the joint search show no speed gain. On
 the safegcd accumulate the search winner is 1.03 to 1.05 times slower than the input
 schedule with two products and 1.21 to 1.30 times slower with three
 (`bench/cryptopt_safegcd/README.md`, lines 45-55 and 93-101). The same two-product

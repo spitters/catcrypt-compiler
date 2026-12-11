@@ -12,9 +12,11 @@ library), `Veir` (below), [`paramTransfer`](https://github.com/spitters/ParamTra
 
 `lakefile.lean` requires `Veir` from the public repository
 [spitters/veir-catcrypt](https://github.com/spitters/veir-catcrypt) at tag
-`v4.35.0-catcrypt.1`. That repository is a fork of
-[VeIR](https://github.com/opencompl/veir): upstream VeIR at commit `ae4fa0a1` with five
-CatCrypt dialect folders (`Veir/Dialects/{Catcrypt,Memref,Polynomial,Vector,X86vector}`)
+`v4.36.0-catcrypt.1`. That repository is a fork of
+[VeIR](https://github.com/opencompl/veir): upstream VeIR at commit `a714c9ef` with five
+CatCrypt dialect folders (`Veir/Dialects/{Catcrypt,Memref,Polynomial,Vector,X86vector}`),
+dialects of prime-ir's types and operations
+(`Veir/Dialects/{EllipticCurve,Field,Poly,Ring,TensorExt}`)
 and the toolchain updates to the Lean version this package uses, under VeIR's
 Apache-2.0 licence. Lake clones it over https together with the other dependencies,
 and no credentials are needed.
