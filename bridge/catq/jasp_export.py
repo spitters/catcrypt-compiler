@@ -7,7 +7,8 @@ each function after the functions it calls. A `func.call` is the operation
 `{"op": "call", "outs": [ids], "callee": f, "args": [ids]}`. The SSA values of each function are
 numbered in order of appearance; the constructor name of an operation is lower camel case and its
 fields are named as in the Lean constructor. An operation that the fragment does not have, a call
-of a function without a body and a recursive call raise `ValueError`.
+of a function without a body and a recursive call raise `ValueError`. The gates `sx` and `sx_dg`
+are exported only when the installed Qrisp gives them distinct names (`sx_names_distinct`).
 """
 from __future__ import annotations
 
@@ -41,6 +42,38 @@ def _const(op, ids):
 
 
 _GATE_NAMES = {"t_dg": "tdg", "s_dg": "sdg"}
+_SX_DISTINCT: bool | None = None
+
+
+def _sx_gate_names() -> tuple[str, str]:
+    """The `gate_type` attributes that `Jaspr.to_mlir()` of the installed Qrisp gives to one-gate
+    programs applying `sx` and `sx_dg`."""
+    from qrisp import QuantumVariable, make_jaspr, sx, sx_dg
+
+    def name(gate) -> str:
+        def prog():
+            gate(QuantumVariable(1)[0])
+        ops = [op for op in make_jaspr(prog)().to_mlir().walk() if op.name == "jasp.quantum_gate"]
+        names = {op.attributes["gate_type"].data for op in ops}
+        if len(names) != 1:
+            raise ValueError(f"one-gate program with the gate names {sorted(names)}")
+        return names.pop()
+
+    return name(sx), name(sx_dg)
+
+
+def sx_names_distinct() -> bool:
+    """Whether the installed Qrisp lowers `sx` and `sx_dg` to the gate names `sx` and `sx_dg`.
+    Releases with the defect eclipse-qrisp/Qrisp#1093 lower both to `sx`. The answer is computed
+    once; a failure of the probe counts as the defect."""
+    global _SX_DISTINCT
+    if _SX_DISTINCT is None:
+        try:
+            _SX_DISTINCT = _sx_gate_names() == ("sx", "sx_dg")
+        except Exception:
+            _SX_DISTINCT = False
+    return _SX_DISTINCT
+
 _CMP = {"EQ": "eq", "NE": "ne", "LT": "lt", "LE": "le", "GT": "gt", "GE": "ge"}
 _CMPI = {0: ("signed", "eq"), 1: ("signed", "ne"), 2: ("signed", "lt"), 3: ("signed", "le"),
          4: ("signed", "gt"), 5: ("signed", "ge"), 6: ("unsigned", "lt"), 7: ("unsigned", "le"),
@@ -187,7 +220,7 @@ def _op_json(op, ids, ctx) -> dict[str, Any]:
         return {"op": "fuse", "out": res[0], "a": opd[0], "b": opd[1]}
     if n == "jasp.quantum_gate":
         name = op.attributes["gate_type"]
-        if name.data == "sx":
+        if name.data in ("sx", "sx_dg") and not sx_names_distinct():
             raise ValueError("gate sx: Qrisp lowers sx_dg to the same name, so the gate is ambiguous")
         return {"op": "gate", "so": res[0], "name": _GATE_NAMES.get(name.data, name.data), "args": opd[:-1], "si": opd[-1]}
     if n == "jasp.reset":

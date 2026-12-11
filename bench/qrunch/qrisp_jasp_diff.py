@@ -36,9 +36,9 @@ from qiskit.quantum_info import Operator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
 from catq.compiler import VerifiedCompiler  # noqa: E402
-from catq.jasp_export import module_json  # noqa: E402
+from catq.jasp_export import module_json, sx_names_distinct  # noqa: E402
 
-from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, qache, rx, ry, rz, reset, s, swap, t, t_dg, x, y, z  # noqa: E402
+from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, qache, rx, ry, rz, reset, s, swap, sx, sx_dg, t, t_dg, x, y, z  # noqa: E402
 from qrisp.jasp import jaspify, jrange, make_jaspr, parity, q_cond, q_switch, q_while_loop  # noqa: E402
 
 
@@ -135,11 +135,38 @@ def round_floor_ceil():
         rz(jnp.round(i * 0.75) * 0.25, qv[3])
 
 
+def sx_pair():
+    """`sx` and `sx_dg` on two qubits, with a `t` and a `cx` between them, so that exchanging the
+    two gates changes the unitary."""
+    qv = QuantumVariable(2)
+    h(qv[0])
+    sx(qv[0])
+    sx_dg(qv[1])
+    t(qv[1])
+    sx(qv[1])
+    cx(qv[0], qv[1])
+    sx_dg(qv[0])
+
+
 PROGRAMS = {"bell": bell, "mixed": mixed, "loop_h": loop_h, "hall": hall, "ghz_loop": ghz_loop,
             "switch_static": switch_static, "index_arith": index_arith, "call_twice": call_twice,
-            "round_floor_ceil": round_floor_ceil}
+            "round_floor_ceil": round_floor_ceil, "sx_pair": sx_pair}
 
-_SINGLE = {"h": "h", "x": "x", "y": "y", "z": "z", "s": "s", "t": "t", "sdg": "sdg", "tdg": "tdg"}
+_SINGLE = {"h": "h", "x": "x", "y": "y", "z": "z", "s": "s", "t": "t", "sdg": "sdg", "tdg": "tdg",
+           "sx": "sx", "sx_dg": "sxdg"}
+
+# Programs with `sx` or `sx_dg`: skipped when the installed Qrisp lowers `sx_dg` to the gate
+# name `sx` (eclipse-qrisp/Qrisp#1093), which the exporter refuses.
+SX_PROGRAMS = {"sx_pair", "sx_measure"}
+
+
+def skip_sx(name: str) -> bool:
+    """Whether the program `name` is skipped because the installed Qrisp has the defect; prints a
+    note when it is."""
+    if name in SX_PROGRAMS and not sx_names_distinct():
+        print(f"{name}	skipped	the installed Qrisp lowers sx_dg to the gate name sx (Qrisp#1093)")
+        return True
+    return False
 
 
 def circuit_of_flat(text: str) -> QuantumCircuit:
@@ -312,10 +339,23 @@ def eq_const4():
     return measure(a == 5)
 
 
+def sx_measure():
+    """`sx` then `s` and `h` measures 0 with certainty; `sx_dg` then `s` and `h` measures 1, so
+    exchanging the two gates changes the outcome."""
+    a = QuantumVariable(2)
+    sx(a[0])
+    s(a[0])
+    h(a[0])
+    sx_dg(a[1])
+    s(a[1])
+    h(a[1])
+    return measure(a[0]), measure(a[1])
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
                 "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join,
                 "reg_measure": reg_measure, "parity_check": parity_check, "gate_runs": gate_runs,
-                "eq_const4": eq_const4}
+                "eq_const4": eq_const4, "sx_measure": sx_measure}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
@@ -538,6 +578,8 @@ def run_exe(exe: str, js: dict) -> subprocess.CompletedProcess:
 def main_dyn(exe: str, shots: int, mutate: bool) -> int:
     rc = 0
     for name, f in DYN_PROGRAMS.items():
+        if skip_sx(name):
+            continue
         out = run_exe(exe, module_json(make_jaspr(f)().to_mlir()))
         if out.returncode != 0:
             print(f"{name}\trefused\t{out.stdout.strip()}")
@@ -571,6 +613,8 @@ def main() -> int:
         return main_dyn(args.exe, args.shots, args.mutate)
     rc = 0
     for name, f in PROGRAMS.items():
+        if skip_sx(name):
+            continue
         jaspr = make_jaspr(f)()
         js = module_json(jaspr.to_mlir())
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
