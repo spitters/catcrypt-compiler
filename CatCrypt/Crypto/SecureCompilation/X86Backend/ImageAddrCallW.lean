@@ -2252,6 +2252,41 @@ theorem oneBitTab_getD (frame : String → Option (BitVec 64)) (body : Lcmd) {k 
   simp only [oneBitTab, oneBitAt, oneBitSt, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
     List.getElem?_map, Option.map_some, List.getElem?_scanl, List.length_zipIdx, hk, ite_true, hz, Option.getD_some]
 
+/-- `gateAtW` with the width analysis at the target of a conditional branch read off the table
+    `tab`, once for all names of `W`. -/
+def gateAtWT (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
+    (body : Lcmd) (tab : Array (List String)) (k : Nat) (W : List String) (x : LinstrR) :
+    Bool :=
+  match carryI? x, icase frame x with
+  | none, .cond cc l =>
+      faNamesB slotArr x
+        && (readOkB (gateReadSet frame W x) x || castReadB body k x || copyInB frame body W x)
+        && ((JasminLsemAddrRun.condPol cc).isSome &&
+          (JasminLsemAddrRun.labelAt body l).any fun p =>
+              W.isEmpty ||
+                let V := if p + 1 ≤ body.length then tab.getD (p + 1) []
+                  else oneBitAt frame body (p + 1)
+                W.all fun r => V.contains r)
+  | _, _ => gateAtW frame slotArr body k W x
+
+/-- At `oneBitTab`, `gateAtWT` is `gateAtW`. -/
+theorem gateAtWT_oneBitTab (frame : String → Option (BitVec 64))
+    (slotArr : String → Option (String × Nat)) (body : Lcmd) (k : Nat) (W : List String)
+    (x : LinstrR) :
+    gateAtWT frame slotArr body (oneBitTab frame body) k W x
+      = gateAtW frame slotArr body k W x := by
+  have hV : ∀ p, (if p + 1 ≤ body.length then (oneBitTab frame body).getD (p + 1) []
+      else oneBitAt frame body (p + 1)) = oneBitAt frame body (p + 1) := fun p => by
+    split
+    · rename_i h
+      exact oneBitTab_getD frame body h
+    · rfl
+  unfold gateAtWT
+  split
+  · rename_i cc l hc hi
+    simp only [gateAtW, hc, hi, hV]
+  · rfl
+
 /-- The instruction gate of `imgGateCBW` at position `k`, read off the table `tab` of the width
     analysis. -/
 def gateAtTab (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
@@ -2259,7 +2294,7 @@ def gateAtTab (frame : String → Option (BitVec 64)) (slotArr : String → Opti
   remoteCallB x
     || (cidxArmAt frame slotArr body k (tab.getD (k - 3) []) (tab.getD k []) x
         && srcNoCellB x)
-    || gateAtW frame slotArr body k (tab.getD k []) x
+    || gateAtWT frame slotArr body tab k (tab.getD k []) x
 
 /-- At `oneBitTab`, `gateAtTab` is the instruction gate of `imgGateCBW`. -/
 theorem gateAtTab_oneBitTab (frame : String → Option (BitVec 64))
@@ -2268,7 +2303,7 @@ theorem gateAtTab_oneBitTab (frame : String → Option (BitVec 64))
     gateAtTab frame slotArr body (oneBitTab frame body) k x
       = (remoteCallB x || cidxArmCW frame slotArr body k x
           || instrGateBW frame slotArr body k x) := by
-  simp only [gateAtTab, oneBitTab_getD frame body hk,
+  simp only [gateAtTab, gateAtWT_oneBitTab, oneBitTab_getD frame body hk,
     oneBitTab_getD frame body (show k - 3 ≤ body.length by omega), cidxArmCW, cidxArmB,
     instrGateBW]
 
@@ -2306,14 +2341,14 @@ def imgGateCBWImpl (frame : String → Option (BitVec 64))
 def gateCWTab (frame : String → Option (BitVec 64)) (slotArr : String → Option (String × Nat))
     (body : Lcmd) (tab : Array (List String)) (k : Nat) (x : LinstrR) : Bool :=
   (cidxArmAt frame slotArr body k (tab.getD (k - 3) []) (tab.getD k []) x && srcNoCellB x)
-    || gateAtW frame slotArr body k (tab.getD k []) x
+    || gateAtWT frame slotArr body tab k (tab.getD k []) x
 
 /-- At `oneBitTab`, `gateCWTab` is `ImageAddrCidx.gateCW`. -/
 theorem gateCWTab_oneBitTab (frame : String → Option (BitVec 64))
     (slotArr : String → Option (String × Nat)) (body : Lcmd) {k : Nat} (hk : k ≤ body.length)
     (x : LinstrR) :
     gateCWTab frame slotArr body (oneBitTab frame body) k x = gateCW frame slotArr body k x := by
-  simp only [gateCWTab, gateCW, oneBitTab_getD frame body hk,
+  simp only [gateCWTab, gateCW, gateAtWT_oneBitTab, oneBitTab_getD frame body hk,
     oneBitTab_getD frame body (show k - 3 ≤ body.length by omega), cidxArmCW, cidxArmB,
     instrGateBW]
 
