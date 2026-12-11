@@ -37,7 +37,7 @@ from catq.compiler import VerifiedCompiler  # noqa: E402
 from catq.jasp_export import prog_json  # noqa: E402
 
 from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
-from qrisp.jasp import jaspify, jrange, make_jaspr, q_switch, q_while_loop  # noqa: E402
+from qrisp.jasp import jaspify, jrange, make_jaspr, q_cond, q_switch, q_while_loop  # noqa: E402
 
 
 def bell():
@@ -212,8 +212,20 @@ def if_xor():
     return m, n, measure(qv[2])
 
 
+def if_join():
+    """A classical value chosen by a measurement and tested afterwards: the branches of a
+    conditional return different integers."""
+    qv = QuantumVariable(2)
+    h(qv[0])
+    m = measure(qv[0])
+    k = q_cond(m, lambda: 1, lambda: 2)
+    with control(k == 1):
+        x(qv[1])
+    return m, measure(qv[1])
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
-                "while_measured": while_measured, "if_xor": if_xor}
+                "while_measured": while_measured, "if_xor": if_xor, "if_join": if_join}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
