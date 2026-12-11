@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCryptCore.Refinement.RRelWRP
+public import CatCryptCore.Refinement.RelLaxSq
 public import RefinementWP.Compose
 public import CatCrypt.Crypto.SecureCompilation.Ascent.FeSubSourceTower
 
@@ -29,17 +30,31 @@ the source square on the emit square (`jasmin_refines_source`). `legWeld'` and
 `feSub_source_to_bytes_tower'` restate `Ascent.legWeld` and `feSub_source_to_bytes_tower`
 through the two pasted squares.
 
+Each square is also a lax square of relations `LSq` (`CatCryptCore.Refinement.RelLaxSq`) between
+the graphs of its programs, equivalent to the `Refines` square by `refines_optD_iff_lsq` and
+`refines_relD_iff_lsq`. In `LSq` form the code is on top: the angelic `Refines` square says that
+the lower program simulates the upper one. The pasted lax squares are `LSq.vcomp` composites of
+the level squares, and `lsq_iff_refSq` turns them into squares of demonic transformers.
+
 ## Main definitions
 
 * `relD`: the state-keeping angelic program of an input-output relation.
 * `kernelD`, `fieldD`, `srcD`, `jasD`: the programs of the middle, top and bottom levels.
+* `relGraph`, `optGraph`, `retRel`: the graphs of `relD` and `optD` programs and the right
+  side of a level square.
 
 ## Main results
 
 * `ascent_sq`, `source_sq`, `emit_sq`: the three squares.
 * `jasmin_refines_field`, `jasmin_refines_source`: the pasted squares.
+* `refines_optD_iff_lsq`, `refines_relD_iff_lsq`: a `Refines` square of graph programs is a
+  lax square of their graphs.
+* `ascent_lsq`, `source_lsq`, `emit_lsq`: the three squares as lax squares.
+* `jasmin_field_lsq`, `jasmin_source_lsq`: the pasted lax squares; `jasmin_field_refSq`: the
+  first as a square of demonic transformers.
 * `readout_vcomp`: the forward simulation of a pasted square.
-* `legWeld'`, `feSub_source_to_bytes_tower'`: the existing statements from the pasted squares.
+* `legWeld'`, `feSub_source_to_bytes_tower'`: the existing statements from the pasted lax
+  squares.
 -/
 
 set_option autoImplicit false
@@ -258,6 +273,145 @@ theorem jasmin_refines_source {c : LowCT} {name : String} (hNT : ¬ isTmpName na
   have h := Refines.vcomp_top (@Concretization.ofStateRel_supPreserving _ _ (entryRel c)) hS hD
   exact h
 
+/-! ## The squares as lax squares of relations
+
+`LSq u f g w` says that the top relation `u` simulates the bottom relation `w`. The programs of
+this file have angelic transformers, so their `Refines` squares say that the lower program
+simulates the upper one; the `LSq` form of a square therefore has the lower program (the code)
+on top and the upper program (the specification) at the bottom. A program becomes the relation
+from its entry state to its value and final state (`relGraph`, `optGraph`), and a level square
+has the return relation and the state relation as right side (`retRel`). -/
+
+section LaxSquares
+
+open CatCrypt.Refinement.RelLaxSq
+
+/-- The graph of `relD T`: the value is related to the entry state by `T` and the state is
+    kept. -/
+def relGraph {σ α : Type} (T : σ → α → Prop) (s : σ) (q : α × σ) : Prop :=
+  T s q.1 ∧ q.2 = s
+
+/-- The graph of `optD f`: the result is the one `f` returns. -/
+def optGraph {A B : Type} (f : A → Option (B × A)) (a : A) (p : B × A) : Prop :=
+  f a = some p
+
+/-- The right side of a level square: the return relation `Rv` on values and the state
+    relation `R` on final states. -/
+def retRel {α β σ τ : Type} (Rv : α → β → Prop) (R : σ → τ → Prop) (q : α × σ) (p : β × τ) :
+    Prop :=
+  Rv q.1 p.1 ∧ R q.2 p.2
+
+/-- A `Refines` square of a `relD` program under an `optD` program is the lax square of their
+    graphs with the code on top. Library: `refines_optD_iff`. -/
+theorem refines_optD_iff_lsq {σ A B α : Type} {SR : σ → A → Prop} {Rv : α → B → Prop}
+    {T : σ → α → Prop} {f : A → Option (B × A)} :
+    RefinementWP.Refines top (Concretization.ofStateRel SR) (fun _ : Unit => (bot : Unit))
+        (relD T) (optD f) (fun v b _ => Rv v b) ↔
+      LSq (relGraph T) SR (retRel Rv SR) (optGraph f) := by
+  refine (refines_optD_iff (Rv := fun b v => Rv v b) (T := fun s v s' => T s v ∧ s' = s)
+    (relD T) (fun Q s => wp_relD T Q _ s)).trans ?_
+  rw [lsq_iff]
+  constructor
+  · rintro h s a p hs hf
+    obtain ⟨v, s', ⟨hT, rfl⟩, hR, hs'⟩ := h s a p hs hf
+    exact ⟨(v, s'), ⟨hT, rfl⟩, hR, hs'⟩
+  · rintro h s a p hs hf
+    obtain ⟨⟨v, s'⟩, ⟨hT, rfl⟩, hR, hs'⟩ := h s a p hs hf
+    exact ⟨v, s', ⟨hT, rfl⟩, hR, hs'⟩
+
+/-- A `Refines` square of a `relD` program under a `relD` program is the lax square of their
+    graphs with the code on top. Library: `refines_top_iff`, `Concretization.post_apply`. -/
+theorem refines_relD_iff_lsq {σ τ α β : Type} {R : σ → τ → Prop} {Rv : α → β → Prop}
+    {T : σ → α → Prop} {T' : τ → β → Prop} :
+    RefinementWP.Refines top (Concretization.ofStateRel R) (fun _ : Unit => (bot : Unit))
+        (relD T) (relD T') (fun v w _ => Rv v w) ↔
+      LSq (relGraph T) R (retRel Rv R) (relGraph T') := by
+  rw [refines_top_iff, lsq_iff]
+  constructor
+  · rintro h s t ⟨w, t'⟩ hR ⟨hT', rfl⟩
+    have h1 := h (fun b t'' => b = w ∧ t'' = t') () s ⟨t', hR, w, hT', rfl, rfl⟩
+    obtain ⟨v, s', ⟨hT, rfl⟩, hpost⟩ := (wp_relD T _ _ s).1 h1
+    obtain ⟨b, hRv, t'', hR', rfl, rfl⟩ := (Concretization.post_apply ..).1 hpost
+    exact ⟨(v, s'), ⟨hT, rfl⟩, hRv, hR'⟩
+  · rintro h Qa Ea s ⟨t, hR, w, hT', hQ⟩
+    obtain ⟨⟨v, s'⟩, ⟨hT, rfl⟩, hRv, hR'⟩ := h s t (w, t) hR ⟨hT', rfl⟩
+    exact ⟨v, hT, (Concretization.post_apply ..).2 ⟨w, hRv, t, hR', hQ⟩⟩
+
+open Classical in
+/-- **Ascent square** as a lax square: from an entry environment related by `SRwordNT` to a
+    guarded field state, the kernel steps to a word whose encoding is the field value. -/
+theorem ascent_lsq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
+    {fa : (String → ZMod (2 ^ 64)) → (String → ZMod (2 ^ 64))}
+    {P : (String → ZMod (2 ^ 64)) → Prop} (h : Corres SRwordNT P fa c) :
+    LSq (relGraph (kernelRel c name)) SRwordNT (retRel (fun w z => wEnc w = z) SRwordNT)
+      (optGraph fun a => if P a then some (fa a name, a) else none) :=
+  refines_optD_iff_lsq.1 (ascent_sq hNT h)
+
+/-- **Source square** as a lax square: from an entry environment reflecting a source state,
+    the kernel steps to the word of the source step. -/
+theorem source_lsq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
+    {spec : (String → Nat) → (String → Nat)} (hRef : RRefines spec c) :
+    LSq (relGraph (kernelRel c name)) (srcRel c) (retRel (fun w w' => w = w') (srcRel c))
+      (optGraph fun σ => some (BitVec.ofNat 64 (spec σ name), σ)) :=
+  refines_optD_iff_lsq.1 (source_sq hNT hRef)
+
+/-- **Emit square** as a lax square: every kernel word from a reflected entry environment is,
+    under `ctTransTy`, the value of the emitted Jasmin-dialect program. -/
+theorem emit_lsq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
+    (hReads : readsOK (fun _ => False) c) (hOut : afterB (fun _ => False) c name)
+    (F : FrontOut c name) :
+    LSq (relGraph fun (_ : Unit) v =>
+        v = F.jcom.denote (ctMapValD (.nil : Ctxt.Valuation (d := catCryptDialect) ([] : Ctx))))
+      (entryRel c) (retRel (fun v w => v = ctTransTy (t := .sword 64) w) (entryRel c))
+      (relGraph (kernelRel c name)) :=
+  refines_relD_iff_lsq.1 (emit_sq hNT hReads hOut F)
+
+open Classical in
+/-- **The pasted lax square.** The emitted program simulates the field specification: the
+    vertical composite of the emit square with the ascent square. -/
+theorem jasmin_field_lsq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
+    (hReads : readsOK (fun _ => False) c) (hOut : afterB (fun _ => False) c name)
+    (F : FrontOut c name) {fa : (String → ZMod (2 ^ 64)) → (String → ZMod (2 ^ 64))}
+    {P : (String → ZMod (2 ^ 64)) → Prop} (hCorres : Corres SRwordNT P fa c) :
+    LSq (relGraph fun (_ : Unit) v =>
+        v = F.jcom.denote (ctMapValD (.nil : Ctxt.Valuation (d := catCryptDialect) ([] : Ctx))))
+      (Relation.Comp (entryRel c) SRwordNT)
+      (Relation.Comp (retRel (fun v w => v = ctTransTy (t := .sword 64) w) (entryRel c))
+        (retRel (fun w z => wEnc w = z) SRwordNT))
+      (optGraph fun a => if P a then some (fa a name, a) else none) :=
+  (emit_lsq hNT hReads hOut F).vcomp (ascent_lsq hNT hCorres)
+
+/-- The emitted program simulates the source step: the vertical composite of the emit square
+    with the source square. -/
+theorem jasmin_source_lsq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
+    (hReads : readsOK (fun _ => False) c) (hOut : afterB (fun _ => False) c name)
+    (F : FrontOut c name) {spec : (String → Nat) → (String → Nat)} (hRef : RRefines spec c) :
+    LSq (relGraph fun (_ : Unit) v =>
+        v = F.jcom.denote (ctMapValD (.nil : Ctxt.Valuation (d := catCryptDialect) ([] : Ctx))))
+      (Relation.Comp (entryRel c) (srcRel c))
+      (Relation.Comp (retRel (fun v w => v = ctTransTy (t := .sword 64) w) (entryRel c))
+        (retRel (fun w w' => w = w') (srcRel c)))
+      (optGraph fun σ => some (BitVec.ofNat 64 (spec σ name), σ)) :=
+  (emit_lsq hNT hReads hOut F).vcomp (source_lsq hNT hRef)
+
+open Classical CatCrypt.Refinement.WRPRelSemantics in
+/-- The pasted lax square `jasmin_field_lsq` as a square of the demonic transformers of the
+    graphs of the emitted program and of the field specification. Library: `lsq_iff_refSq`. -/
+theorem jasmin_field_refSq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
+    (hReads : readsOK (fun _ => False) c) (hOut : afterB (fun _ => False) c name)
+    (F : FrontOut c name) {fa : (String → ZMod (2 ^ 64)) → (String → ZMod (2 ^ 64))}
+    {P : (String → ZMod (2 ^ 64)) → Prop} (hCorres : Corres SRwordNT P fa c) :
+    CatCrypt.Refinement.WRPTransformers.Sq
+      (.mk (boxTrans (relGraph fun (_ : Unit) v =>
+        v = F.jcom.denote (ctMapValD (.nil : Ctxt.Valuation (d := catCryptDialect) ([] : Ctx))))))
+      (relVHom (Relation.Comp (entryRel c) SRwordNT))
+      (relVHom (Relation.Comp (retRel (fun v w => v = ctTransTy (t := .sword 64) w) (entryRel c))
+        (retRel (fun w z => wEnc w = z) SRwordNT)))
+      (.mk (boxTrans (optGraph fun a => if P a then some (fa a name, a) else none))) :=
+  (lsq_iff_refSq _ _ _ _).1 (jasmin_field_lsq hNT hReads hOut F hCorres)
+
+end LaxSquares
+
 /-! ## Reading a pasted square -/
 
 /-- The forward simulation of a square pasted from two squares along state relations, with
@@ -280,8 +434,8 @@ theorem readout_vcomp {σ τ A α β B : Type} {R₂ : σ → τ → Prop} {R₁
 
 /-! ## The existing statements, from the pasted squares -/
 
-/-- The statement of `Ascent.legWeld`, read off `jasmin_refines_source` and
-    `jasmin_refines_field`. -/
+/-- The statement of `Ascent.legWeld`, read off the pasted lax squares `jasmin_source_lsq`
+    and `jasmin_field_lsq`. -/
 theorem legWeld'
     (c : LowCT) (spec : (String → Nat) → (String → Nat))
     (hRef : RRefines spec c)
@@ -297,15 +451,20 @@ theorem legWeld'
       ∧ wEnc (BitVec.ofNat 64 (spec rs.rsScalar name)) = fa (derivedAbs rs) name := by
   obtain ⟨rs₁, hexec, -⟩ := hRef 0 canonicalLeafSpec rs
   have hR : Runs c rs := ⟨hRun, hIR, rs₁, hexec⟩
-  have hDS := readout_vcomp (jasmin_refines_source hNT hReads hOut F hRef)
-    () (derivedEnv rs) rs.rsScalar _ ⟨rs, rfl, hR⟩ ⟨rs, rfl, rfl, hR⟩ rfl
-  have hDA := readout_vcomp (jasmin_refines_field hNT hReads hOut F hCorres)
-    () (derivedEnv rs) (derivedAbs rs) (fa (derivedAbs rs) name, derivedAbs rs)
-    ⟨rs, rfl, hR⟩ (srwordNT_derivedEnv rs) (by simp [hP])
-  obtain ⟨v, rfl, w, hvw, rfl⟩ := hDS
-  obtain ⟨v', hv', w', hvw', hw'⟩ := hDA
-  obtain rfl : w' = BitVec.ofNat 64 (spec rs.rsScalar name) := (hv' ▸ hvw').symm.trans hvw
-  exact ⟨hvw, hw'⟩
+  obtain ⟨x, ⟨hx, -⟩, m, ⟨hxm, -⟩, hm, -⟩ :=
+    (CatCrypt.Refinement.RelLaxSq.lsq_iff _ _ _ _).1 (jasmin_source_lsq hNT hReads hOut F hRef)
+      () rs.rsScalar
+      (BitVec.ofNat 64 (spec rs.rsScalar name), rs.rsScalar)
+      ⟨derivedEnv rs, ⟨rs, rfl, hR⟩, rs, rfl, rfl, hR⟩ rfl
+  have hden : F.jcom.denote (ctMapValD (.nil : Ctxt.Valuation (d := catCryptDialect) ([] : Ctx)))
+      = ctTransTy (BitVec.ofNat 64 (spec rs.rsScalar name)) :=
+    hx.symm.trans (hxm.trans (congrArg _ hm))
+  obtain ⟨x', ⟨hx', -⟩, m', ⟨hxm', -⟩, hm', -⟩ :=
+    (CatCrypt.Refinement.RelLaxSq.lsq_iff _ _ _ _).1 (jasmin_field_lsq hNT hReads hOut F hCorres) ()
+      (derivedAbs rs) (fa (derivedAbs rs) name, derivedAbs rs)
+      ⟨derivedEnv rs, ⟨rs, rfl, hR⟩, srwordNT_derivedEnv rs⟩ (by simp [optGraph, hP])
+  have hw : m'.1 = BitVec.ofNat 64 (spec rs.rsScalar name) := (hxm'.symm.trans hx').trans hden
+  exact ⟨hden, hw ▸ hm'⟩
 
 /-- The statement of `Ascent.feSub_source_to_bytes_tower`, through `legWeld'`. -/
 theorem feSub_source_to_bytes_tower' :
