@@ -1852,11 +1852,58 @@ def isNotLe : SFact → Bool
 /-- The facts of `F` other than upper bounds on sums (`isNotLe`). -/
 def nonLe (F : List SFact) : List SFact := F.filter isNotLe
 
+/-- The elements of `l` not in the hash set `s`, each at its first occurrence, after the
+    elements of `acc` in reverse: `List.eraseDups` with a hash set of the elements seen. -/
+def eraseDupsHashGo {α : Type} [BEq α] [Hashable α] :
+    Std.HashSet α → List α → List α → List α
+  | _, acc, [] => acc.reverse
+  | s, acc, a :: l =>
+      if s.contains a then eraseDupsHashGo s acc l else eraseDupsHashGo (s.insert a) (a :: acc) l
+
+/-- The elements of `l`, each at its first occurrence, found with a hash set of the elements
+    seen. -/
+def eraseDupsHash {α : Type} [BEq α] [Hashable α] (l : List α) : List α :=
+  eraseDupsHashGo ∅ [] l
+
+theorem eraseDupsHashGo_eq {α : Type} [BEq α] [LawfulBEq α] [Hashable α] :
+    ∀ (s : Std.HashSet α) (acc l : List α),
+      eraseDupsHashGo s acc l = acc.reverse ++ (l.filter fun x => !s.contains x).eraseDups
+  | s, acc, [] => by simp [eraseDupsHashGo]
+  | s, acc, a :: l => by
+      have ih1 := eraseDupsHashGo_eq s acc l
+      have ih2 := eraseDupsHashGo_eq (s.insert a) (a :: acc) l
+      by_cases h : s.contains a
+      · simp [eraseDupsHashGo, h, ih1]
+      · simp only [eraseDupsHashGo, h, ih2]
+        simp only [Bool.false_eq_true, ↓reduceIte, List.reverse_cons,
+          Std.HashSet.contains_insert, Bool.not_or, List.append_assoc, List.cons_append,
+          List.nil_append, h, Bool.not_false, List.filter_cons_of_pos, List.eraseDups_cons,
+          List.filter_filter, List.append_cancel_left_eq, List.cons.injEq, true_and]
+        congr 1
+        exact List.filter_congr fun x _ => by grind
+
+theorem eraseDupsHash_eq {α : Type} [BEq α] [LawfulBEq α] [Hashable α] (l : List α) :
+    eraseDupsHash l = l.eraseDups := by
+  rw [eraseDupsHash, eraseDupsHashGo_eq]
+  simp only [List.reverse_nil, List.nil_append, Std.HashSet.contains_empty, Bool.not_false]
+  rw [List.filter_eq_self.2 (fun _ _ => rfl)]
+
 /-- The terms of the upper-bound facts of `F`, without repetition. -/
 def leTerms (F : List SFact) : List STerm :=
   (F.flatMap fun
     | .le ts _ => ts
     | _ => []).eraseDups
+
+/-- `leTerms` with the repetitions removed by `eraseDupsHash`. -/
+def leTermsH (F : List SFact) : List STerm :=
+  eraseDupsHash (F.flatMap fun
+    | .le ts _ => ts
+    | _ => [])
+
+/-- The compiled code of `leTerms` is `leTermsH`. -/
+@[csimp] theorem leTerms_eq_leTermsH : @leTerms = @leTermsH := by
+  funext F
+  rw [leTerms, leTermsH, eraseDupsHash_eq]
 
 /-- The bounds `hiOf` of the terms `leTerms` of the upper-bound facts of `F`. -/
 def hiTab (F : List SFact) : List (STerm × Nat) :=
@@ -2236,6 +2283,21 @@ def leKeys (fs : List IdxFact) : List (List String) :=
     | .le rs _ => some rs
     | _ => none).eraseDups
 
+/-- The register lists of the upper-bound facts of `fs`, with repetition. -/
+def leKeysAll (fs : List IdxFact) : List (List String) :=
+  fs.filterMap fun
+    | .le rs _ => some rs
+    | _ => none
+
+/-- `leKeys` with the repetitions removed by `eraseDupsHash`. -/
+def leKeysH (fs : List IdxFact) : List (List String) :=
+  eraseDupsHash (leKeysAll fs)
+
+/-- The compiled code of `leKeys` is `leKeysH`. -/
+@[csimp] theorem leKeys_eq_leKeysH : @leKeys = @leKeysH := by
+  funext fs
+  rw [leKeys, leKeysH, leKeysAll, eraseDupsHash_eq]
+
 /-- The thresholds `entLeThr` of the register lists `ks` read through `R`, under `F`. -/
 def thrTab (F : List SFact) (R : String → STerm) (ks : List (List String)) :
     List (List String × Option Int) :=
@@ -2313,6 +2375,99 @@ theorem allEnt_eq (F : List SFact) (R : String → STerm) (Ar : String → SArr)
   congr 1
   funext f
   exact entailsT_thrTab F R Ar _ f
+
+/-- The thresholds `thr` of the register lists `ks` in the hash map `m`, a register list
+    already in `m` kept with its entry. -/
+def thrMapGo (thr : List String → Option Int) :
+    Std.HashMap (List String) (Option Int) → List (List String) →
+      Std.HashMap (List String) (Option Int)
+  | m, [] => m
+  | m, rs :: ks => thrMapGo thr (if m.contains rs then m else m.insert rs (thr rs)) ks
+
+/-- The thresholds `thr` of the register lists `ks` in a hash map, each computed once. -/
+def thrMap (thr : List String → Option Int) (ks : List (List String)) :
+    Std.HashMap (List String) (Option Int) :=
+  thrMapGo thr ∅ ks
+
+theorem thrMapGo_getElem? (thr : List String → Option Int) {rs : List String} {o : Option Int} :
+    ∀ (m : Std.HashMap (List String) (Option Int)) (ks : List (List String)),
+      (∀ k v, m[k]? = some v → v = thr k) → (thrMapGo thr m ks)[rs]? = some o → o = thr rs
+  | m, [], hm, h => hm rs o h
+  | m, k :: ks, hm, h => by
+      refine thrMapGo_getElem? thr _ ks ?_ h
+      intro k' v hv
+      split at hv
+      · exact hm k' v hv
+      · rw [Std.HashMap.getElem?_insert] at hv
+        grind
+
+theorem thrMap_getElem? {thr : List String → Option Int} {ks : List (List String)}
+    {rs : List String} {o : Option Int} (h : (thrMap thr ks)[rs]? = some o) : o = thr rs :=
+  thrMapGo_getElem? thr ∅ ks (fun k v hv => by simp at hv) h
+
+/-- The entailment of the fact `f` read through `R` and `Ar` from `F`, an upper bound
+    decided by its threshold in the hash map `m` when the map has its register list. -/
+def entailsM (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (m : Std.HashMap (List String) (Option Int)) (f : IdxFact) : Bool :=
+  match f with
+  | .le rs b =>
+      match m[rs]? with
+      | some o => thrOk o b
+      | none => entails F (f.toS R Ar)
+  | _ => entails F (f.toS R Ar)
+
+theorem entailsM_eq (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (m : Std.HashMap (List String) (Option Int))
+    (hm : ∀ (rs : List String) (o : Option Int), m[rs]? = some o → o = entLeThr F (rs.map R))
+    (f : IdxFact) :
+    entailsM F R Ar m f = entails F (f.toS R Ar) := by
+  cases f with
+  | le rs b =>
+      simp only [entailsM]
+      split
+      · rename_i o ho
+        rw [hm rs o ho, IdxFact.toS, entails_le_thr]
+      · rfl
+  | _ => rfl
+
+/-- The thresholds `entLeThr` under `F` of the register lists of the upper-bound facts of
+    `fs` read through `R`, in a hash map, with the lower-bound facts and the bounds `hiOf`
+    gathered once (`geOnly`, `hiTab`). -/
+def thrMapQ (F : List SFact) (R : String → STerm) (fs : List IdxFact) :
+    Std.HashMap (List String) (Option Int) :=
+  let Fg := geOnly F
+  let hi := hiOfT (hiTab F) Fg (nonLe F)
+  thrMap (fun rs => entLeThrX Fg hi F (rs.map R)) (leKeysAll fs)
+
+theorem thrMapQ_getElem? {F : List SFact} {R : String → STerm} {fs : List IdxFact}
+    {rs : List String} {o : Option Int} (h : (thrMapQ F R fs)[rs]? = some o) :
+    o = entLeThr F (rs.map R) := by
+  rw [thrMap_getElem? h, hiOfT_hiTab, entLeThrX_geOnly]
+
+/-- `filterEnt` with the thresholds in the hash map `thrMapQ`. -/
+def filterEntQ (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (fs : List IdxFact) : List IdxFact :=
+  fs.filter (entailsM F R Ar (thrMapQ F R fs))
+
+/-- The compiled code of `filterEnt` is `filterEntQ`. -/
+@[csimp] theorem filterEnt_eq_filterEntQ : @filterEnt = @filterEntQ := by
+  funext F R Ar fs
+  rw [filterEnt_eq, filterEntQ]
+  exact List.filter_congr fun f _ =>
+    (entailsM_eq F R Ar _ (fun _ _ h => thrMapQ_getElem? h) f).symm
+
+/-- `allEnt` with the thresholds in the hash map `thrMapQ`. -/
+def allEntQ (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (fs : List IdxFact) : Bool :=
+  fs.all (entailsM F R Ar (thrMapQ F R fs))
+
+/-- The compiled code of `allEnt` is `allEntQ`. -/
+@[csimp] theorem allEnt_eq_allEntQ : @allEnt = @allEntQ := by
+  funext F R Ar fs
+  rw [allEnt_eq, allEntQ]
+  congr 1
+  funext f
+  exact (entailsM_eq F R Ar _ (fun _ _ h => thrMapQ_getElem? h) f).symm
 
 /-! ## 3. Edge facts -/
 
