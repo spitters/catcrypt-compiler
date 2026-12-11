@@ -4,8 +4,7 @@
 writes the entry function as the JSON of `Jasp.Prog`: `{"args": [ids], "ops": [{"op": ...}],
 "results": [ids]}`. SSA values are numbered in order of appearance; the constructor name of an
 operation is lower camel case and its fields are named as in the Lean constructor. An operation
-that the fragment does not have raises `ValueError`. `positive_guards` is a separate rewrite of
-that JSON for conditionals on measured bits.
+that the fragment does not have raises `ValueError`.
 """
 from __future__ import annotations
 
@@ -218,85 +217,6 @@ class _Ctx:
         # results of the call are the callee's returned identifiers
         for r, t in zip(op.results, term):
             self.scopes[-1][r] = t
-
-
-def _regions(op: dict[str, Any]) -> list[dict[str, Any]]:
-    """The regions of an operation in JSON form."""
-    return [op[k] for k in ("before", "after", "then", "else", "default") if k in op] + op.get("cases", [])
-
-
-def _all_ops(ops: list[dict[str, Any]]):
-    """The operations of a list and of the regions nested in them."""
-    for op in ops:
-        yield op
-        for r in _regions(op):
-            yield from _all_ops(r["ops"])
-
-
-def positive_guards(prog: dict[str, Any]) -> dict[str, Any]:
-    """Rewrites each `scf.if` on the negation of a measured bit into the `if` on that bit.
-
-    The lowering of a conditional on a measured bit `m` is `c = (m converted to i32) == 0`, then
-    `if c {false branch} else {true branch}`. The result has `if m {true branch} else {false branch}`,
-    without the comparison and without a conversion that only fed it. The rewrite applies when `m`
-    is the result of a measurement of one qubit and `c` has no other use; every other operation is
-    unchanged. The input is not modified.
-    """
-    prog = json.loads(json.dumps(prog))
-    defs: dict[int, dict[str, Any]] = {}
-    uses: dict[int, int] = {}
-    for op in _all_ops(prog["ops"]):
-        if "out" in op:
-            defs[op["out"]] = op
-        refs = [op[k] for k in ("a", "b", "cond", "x", "sel", "n", "pos", "s", "e", "arr") if k in op]
-        refs += op.get("args", []) + op.get("inits", [])
-        for r in _regions(op):
-            refs += r.get("yield", []) + r.get("forward", []) + ([r["cond"]] if "cond" in r else [])
-        for v in refs:
-            uses[v] = uses.get(v, 0) + 1
-    for v in prog["results"]:
-        uses[v] = uses.get(v, 0) + 1
-
-    def kind(d: dict[str, Any] | None) -> str | None:
-        return d["f"]["kind"] if d is not None and d["op"] == "scalar" else None
-
-    def source(v: int) -> int:
-        """The value that `v` is an extraction or conversion of."""
-        while kind(defs.get(v)) in ("extract", "convert"):
-            v = defs[v]["args"][0]
-        return v
-
-    def measured_bit(v: int) -> bool:
-        d = defs.get(v)
-        return d is not None and d["op"] == "measure" and defs.get(d["x"], {}).get("op") == "getQubit"
-
-    dead: set[int] = set()
-    for op in _all_ops(prog["ops"]):
-        if op["op"] != "if":
-            continue
-        c = defs.get(op["cond"])
-        if kind(c) != "cmp" or c["f"]["dir"] != "eq" or uses.get(op["cond"]) != 1:
-            continue
-        a, b = c["args"]
-        zero = defs.get(b, {})
-        if zero.get("op") != "constInt" or zero.get("v") != 0 or not measured_bit(source(a)):
-            continue
-        dead.add(op["cond"])
-        op["cond"] = source(a)
-        op["then"], op["else"] = op["else"], op["then"]
-        # the conversions between the bit and the comparison have no other use
-        while kind(defs.get(a)) in ("extract", "convert") and uses.get(a) == 1:
-            dead.add(a)
-            a = defs[a]["args"][0]
-
-    def prune(ops: list[dict[str, Any]]) -> None:
-        ops[:] = [op for op in ops if not (op["op"] == "scalar" and op["out"] in dead)]
-        for op in ops:
-            for r in _regions(op):
-                prune(r["ops"])
-
-    prune(prog["ops"])
-    return prog
 
 
 def prog_json(module, name: str = "main") -> dict[str, Any]:

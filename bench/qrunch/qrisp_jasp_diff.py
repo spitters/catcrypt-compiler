@@ -7,8 +7,8 @@ compared, as a unitary up to a global phase, with the circuit that Qrisp builds 
 
     uv run --with xdsl python -I ../bench/qrunch/qrisp_jasp_diff.py --exe <path of jasp-flatten>
 
-With `--dyn` the programs measure and branch on the outcomes. The JSON, after
-`catq.jasp_export.positive_guards`, goes to the executable `jasp-dyn`, which evaluates it into a
+With `--dyn` the programs measure and branch on the outcomes. The JSON goes to the executable
+`jasp-dyn`, which evaluates it into a
 dynamic circuit and prints it as OpenQASM 3. The exact outcome distribution of that program
 (simulated here) is compared in total variation with the frequencies of Qrisp's simulator
 (`jaspify`). `--mutate` is the negative control: it exchanges the branches of every `if` and
@@ -34,7 +34,7 @@ from qiskit.quantum_info import Operator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
 from catq.compiler import VerifiedCompiler  # noqa: E402
-from catq.jasp_export import positive_guards, prog_json  # noqa: E402
+from catq.jasp_export import prog_json  # noqa: E402
 
 from qrisp import QuantumVariable, control, cp, cx, cz, h, measure, p, rx, ry, rz, reset, s, swap, t, x, y, z  # noqa: E402
 from qrisp.jasp import jaspify, jrange, make_jaspr, q_switch, q_while_loop  # noqa: E402
@@ -200,8 +200,20 @@ def reset_array():
     return a, measure(w[0]), measure(w[1])
 
 
+def if_xor():
+    """x on the third qubit when two measurements disagree: a condition computed from two bits."""
+    qv = QuantumVariable(3)
+    h(qv[0])
+    h(qv[1])
+    m = measure(qv[0])
+    n = measure(qv[1])
+    with control(m ^ n):
+        x(qv[2])
+    return m, n, measure(qv[2])
+
+
 DYN_PROGRAMS = {"if_x": if_x, "if_h": if_h, "for_measure": for_measure, "reset_array": reset_array,
-                "while_measured": while_measured}
+                "while_measured": while_measured, "if_xor": if_xor}
 
 _ONE = {
     "h": np.array([[1, 1], [1, -1]]) / np.sqrt(2),
@@ -212,6 +224,30 @@ _ONE = {
     "t": np.diag([1, np.exp(1j * np.pi / 4)]),
     "tdg": np.diag([1, np.exp(-1j * np.pi / 4)]),
 }
+
+
+def parse_bexp(s: str, i: int):
+    """The bit expression of the printed circuit at position `i`, as a function of the bits,
+    and the position after it. Forms: `true`, `false`, `c[j]`, `!e`, `(a && b)`, `(a || b)`,
+    `(a ^ b)`."""
+    for word, value in (("true", 1), ("false", 0)):
+        if s.startswith(word, i):
+            return (lambda c, v=value: v), i + len(word)
+    if s.startswith("c[", i):
+        end = s.index("]", i)
+        return (lambda c, j=int(s[i + 2:end]): c[j]), end + 1
+    if s.startswith("!", i):
+        e, j = parse_bexp(s, i + 1)
+        return (lambda c: 1 - e(c)), j
+    if s.startswith("(", i):
+        a, j = parse_bexp(s, i + 1)
+        for token, f in ((" && ", int.__and__), (" || ", int.__or__), (" ^ ", int.__xor__)):
+            if s.startswith(token, j):
+                b, k = parse_bexp(s, j + len(token))
+                if not s.startswith(")", k):
+                    break
+                return (lambda c, a=a, b=b, f=f: f(a(c), b(c))), k + 1
+    raise ValueError(f"unparsed expression: {s[i:]}")
 
 
 def parse_block(lines: list[str], i: int) -> tuple[list, int]:
@@ -243,9 +279,12 @@ def parse_block(lines: list[str], i: int) -> tuple[list, int]:
             bit = int(ln[2:ln.index("]")])
             out.append(("measure", int(ln[ln.rindex("[") + 1:ln.rindex("]")]), bit))
         elif ln.startswith("c["):
-            for copy in ln.rstrip(";").split("; "):
-                dst, src = copy.split(" = ")
-                out.append(("copy", int(dst[2:-1]), int(src[2:-1])))
+            for assignment in ln.rstrip(";").split("; "):
+                dst, src = assignment.split(" = ")
+                expr, rest = parse_bexp(src, 0)
+                if rest != len(src):
+                    raise ValueError(f"unparsed expression: {src}")
+                out.append(("set", int(dst[2:-1]), expr))
         elif ln.startswith("reset q["):
             out.append(("reset", int(ln[len("reset q["):ln.index("]")])))
         else:
@@ -306,8 +345,8 @@ def run_block(stmts: list, branches: list) -> list:
                         w[tuple(idx)] = part
                         new.append((w, c))
             branches = new
-        elif st[0] == "copy":
-            branches = [(v, c[:st[1]] + (c[st[2]],) + c[st[1] + 1:]) for v, c in branches]
+        elif st[0] == "set":
+            branches = [(v, c[:st[1]] + (st[2](c),) + c[st[1] + 1:]) for v, c in branches]
         elif st[0] == "if":
             branches = run_block(st[2], [br for br in branches if br[1][st[1]]]) + run_block(
                 st[3], [br for br in branches if not br[1][st[1]]])
@@ -364,7 +403,7 @@ def run_exe(exe: str, js: dict) -> subprocess.CompletedProcess:
 def main_dyn(exe: str, shots: int, mutate: bool) -> int:
     rc = 0
     for name, f in DYN_PROGRAMS.items():
-        out = run_exe(exe, positive_guards(prog_json(make_jaspr(f)().to_mlir())))
+        out = run_exe(exe, prog_json(make_jaspr(f)().to_mlir()))
         if out.returncode != 0:
             print(f"{name}\trefused\t{out.stdout.strip()}")
             rc = 1
