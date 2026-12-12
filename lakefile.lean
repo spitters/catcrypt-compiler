@@ -3789,6 +3789,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchFuse,
     Lake.Glob.one `CatCrypt.Quantum.QrunchPhaseFold,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRaise,
+    Lake.Glob.one `CatCrypt.Quantum.CompilerBlocks,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRefinesUpTo,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRound,
     Lake.Glob.one `CatCrypt.Quantum.QrunchShort,

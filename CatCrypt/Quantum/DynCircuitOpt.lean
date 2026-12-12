@@ -8,6 +8,7 @@ module
 public import CatCrypt.Quantum.DynCircuit
 public import CatCrypt.Quantum.QPLWToDyn
 public import CatCrypt.Quantum.Compiler
+public import CatCrypt.Quantum.CompilerBlocks
 public import CatCrypt.Quantum.QPLCP
 public import CatCrypt.Quantum.CPInstrument
 
@@ -16,15 +17,17 @@ public import CatCrypt.Quantum.CPInstrument
 
 A dynamic circuit interleaves unitary gates with measurements, resets, conditionals and loops.
 `DCircuit.optimizeGates` collects each maximal run of unitary gates, across nested sequencing,
-into a `QCircuit.Circuit n`, optimises it with the unitary circuit compiler
-`Compiler.compileGates`, and puts the result back as a gate segment. Measurements, resets,
-conditionals, loops and classical assignments end a run; the bodies of conditionals and loops
-are optimised in turn.
+into a `QCircuit.Circuit n`, optimises it with the unitary circuit compiler with the block route
+`CompilerBlocks.compileB` at a cost function, and puts the result back as a gate segment.
+Measurements, resets, conditionals, loops and classical assignments end a run; the bodies of
+conditionals and loops are optimised in turn. The cost function is an argument of the pass, the
+gate count by default.
 
 A gate segment `DCircuit.ofCircuit c` denotes the completely positive form `cpUnitaryDenote c`
 of the circuit's unitary denotation, followed by the unchanged register. Since
-`Compiler.compileGates` preserves `unitaryDenote` (`Compiler.compile_denote_eq`), it preserves
-the completely positive denotation of every segment, and hence of the whole dynamic circuit.
+`CompilerBlocks.compileB` preserves `unitaryDenote` at every cost function
+(`CompilerBlocks.compileB_denote_eq`), it preserves the completely positive denotation of every
+segment, and hence of the whole dynamic circuit.
 
 ## Main definitions
 
@@ -35,7 +38,10 @@ the completely positive denotation of every segment, and hence of the whole dyna
 ## Main results
 
 * `DCircuit.denoteCP_ofCircuit`: a gate segment denotes `cpUnitaryDenote c`, then the register
-* `DCircuit.denoteCP_optimizeGates`: the optimisation preserves the denotation
+* `cpUnitaryDenote_compileB`: the compiler with the block route preserves the completely
+  positive denotation
+* `DCircuit.denoteCP_optimizeGates`: the optimisation preserves the denotation, at every cost
+  function
 * `DCircuit.denoteCP_ofQPLW_optimized`: compiling a `QPLW` program to a dynamic circuit and
   optimising its gate segments preserves the program's completely positive denotation
 -/
@@ -74,6 +80,12 @@ theorem cpUnitaryDenote_compileGates (c : Circuit n) :
     cpUnitaryDenote (Compiler.compileGates c) = cpUnitaryDenote c :=
   CPComp.ext (by simp [Compiler.compileGates, Compiler.compile_denote_eq])
 
+/-- The compiler with the block route preserves the completely positive denotation at every cost
+function. -/
+theorem cpUnitaryDenote_compileB (cost : Circuit n → ℕ) (c : Circuit n) :
+    cpUnitaryDenote (CompilerBlocks.compileB cost c) = cpUnitaryDenote c :=
+  CPComp.ext (by simp)
+
 namespace DCircuit
 
 variable {m : ℕ}
@@ -98,57 +110,67 @@ theorem denoteCP_ofCircuit (c : Circuit n) (s : CReg m) :
     simp only [ofCircuit, denoteCP, cpUnitaryDenote_seq, CPComp.qbind_assoc,
       CPComp.qpure_qbind, ih₁, ih₂]
 
-/-- The optimised gate segment of the pending gates `acc`. -/
-def flush (acc : Circuit n) : DCircuit n m :=
-  ofCircuit (Compiler.compileGates acc)
+/-- The optimised gate segment of the pending gates `acc`: the circuit `CompilerBlocks.compileB`
+gives at the cost function `cost`, the gate count by default. -/
+def flush (acc : Circuit n) (cost : Circuit n → ℕ := Circuit.gateCount) : DCircuit n m :=
+  ofCircuit (CompilerBlocks.compileB cost acc)
 
-/-- The optimised gate segment denotes the pending gates. -/
+/-- The optimised gate segment denotes the pending gates, at every cost function. -/
 @[simp]
-theorem denoteCP_flush (acc : Circuit n) (s : CReg m) :
-    (flush acc : DCircuit n m).denoteCP s =
+theorem denoteCP_flush (acc : Circuit n) (cost : Circuit n → ℕ) (s : CReg m) :
+    (flush acc cost : DCircuit n m).denoteCP s =
       (cpUnitaryDenote acc).qbind fun _ => CPComp.qpure s := by
-  rw [flush, denoteCP_ofCircuit, cpUnitaryDenote_compileGates]
+  rw [flush, denoteCP_ofCircuit, cpUnitaryDenote_compileB]
 
 /-- An emitted circuit followed by the optimised segment of the gates still pending. -/
-def close (r : DCircuit n m × Circuit n) : DCircuit n m :=
-  .seq r.1 (flush r.2)
+def close (r : DCircuit n m × Circuit n) (cost : Circuit n → ℕ := Circuit.gateCount) :
+    DCircuit n m :=
+  .seq r.1 (flush r.2 cost)
 
-/-- The denotation of `close r`. -/
+/-- The denotation of `close r cost`. -/
 @[simp]
-theorem denoteCP_close (r : DCircuit n m × Circuit n) (s : CReg m) :
-    (close r).denoteCP s =
+theorem denoteCP_close (r : DCircuit n m × Circuit n) (cost : Circuit n → ℕ) (s : CReg m) :
+    (close r cost).denoteCP s =
       (r.1.denoteCP s).qbind fun t => (cpUnitaryDenote r.2).qbind fun _ => CPComp.qpure t := by
   simp only [close, denoteCP]
-  exact congrArg (CPComp.qbind _) (funext (denoteCP_flush r.2))
+  exact congrArg (CPComp.qbind _) (funext (denoteCP_flush r.2 cost))
 
 /-- The gate-segment optimisation with the accumulator `acc` of pending gates: the result is an
 emitted circuit and the gates pending after it. A gate joins the accumulator; a measurement, a
 reset, a conditional, a loop or a classical assignment flushes it, and the bodies of
-conditionals and loops are optimised from an empty accumulator. -/
-def optAux : DCircuit n m → Circuit n → DCircuit n m × Circuit n
-  | .skip, acc => (.skip, acc)
-  | .gate g, acc => (.skip, .seq acc (.single g))
-  | .seq c₁ c₂, acc =>
-    let r₁ := optAux c₁ acc
-    let r₂ := optAux c₂ r₁.2
+conditionals and loops are optimised from an empty accumulator. Every segment is optimised at
+the cost function `cost`, the gate count by default. -/
+def optAux : DCircuit n m → Circuit n → (cost : Circuit n → ℕ := Circuit.gateCount) →
+    DCircuit n m × Circuit n
+  | .skip, acc, _ => (.skip, acc)
+  | .gate g, acc, _ => (.skip, .seq acc (.single g))
+  | .seq c₁ c₂, acc, cost =>
+    let r₁ := optAux c₁ acc cost
+    let r₂ := optAux c₂ r₁.2 cost
     (.seq r₁.1 r₂.1, r₂.2)
-  | .measure i b, acc => (.seq (flush acc) (.measure i b), .empty)
-  | .reset i, acc => (.seq (flush acc) (.reset i), .empty)
-  | .ifBit b c₁ c₂, acc =>
-    (.seq (flush acc) (.ifBit b (close (optAux c₁ .empty)) (close (optAux c₂ .empty))), .empty)
-  | .whileBit b body, acc =>
-    (.seq (flush acc) (.whileBit b (close (optAux body .empty))), .empty)
-  | .assign f, acc => (.seq (flush acc) (.assign f), .empty)
+  | .measure i b, acc, cost => (.seq (flush acc cost) (.measure i b), .empty)
+  | .reset i, acc, cost => (.seq (flush acc cost) (.reset i), .empty)
+  | .ifBit b c₁ c₂, acc, cost =>
+    (.seq (flush acc cost)
+      (.ifBit b (close (optAux c₁ .empty cost) cost) (close (optAux c₂ .empty cost) cost)),
+      .empty)
+  | .whileBit b body, acc, cost =>
+    (.seq (flush acc cost) (.whileBit b (close (optAux body .empty cost) cost)), .empty)
+  | .assign f, acc, cost => (.seq (flush acc cost) (.assign f), .empty)
 
 /-- The gate-segment optimisation of a dynamic circuit: each maximal run of unitary gates is
-optimised by `Compiler.compileGates`. -/
-def optimizeGates (c : DCircuit n m) : DCircuit n m :=
-  close (optAux c .empty)
+optimised by `CompilerBlocks.compileB` at the cost function `cost`, the gate count by
+default. -/
+def optimizeGates (c : DCircuit n m) (cost : Circuit n → ℕ := Circuit.gateCount) :
+    DCircuit n m :=
+  close (optAux c .empty cost) cost
 
-/-- The invariant of the pass: the pending gates `acc` followed by `c` denote the emitted
-circuit followed by the gates pending after it. -/
-theorem denoteCP_optAux (c : DCircuit n m) (acc : Circuit n) (s : CReg m) :
-    (cpUnitaryDenote acc).qbind (fun _ => c.denoteCP s) = (close (optAux c acc)).denoteCP s := by
+/-- The invariant of the pass at a cost function: the pending gates `acc` followed by `c`
+denote the emitted circuit followed by the gates pending after it. -/
+theorem denoteCP_optAux (c : DCircuit n m) (acc : Circuit n) (cost : Circuit n → ℕ)
+    (s : CReg m) :
+    (cpUnitaryDenote acc).qbind (fun _ => c.denoteCP s) =
+      (close (optAux c acc cost) cost).denoteCP s := by
   induction c generalizing acc s with
   | skip => simp [optAux, denoteCP, CPComp.qpure_qbind]
   | gate g =>
@@ -167,11 +189,11 @@ theorem denoteCP_optAux (c : DCircuit n m) (acc : Circuit n) (s : CReg m) :
   | reset i => simp [optAux, denoteCP, cpUnitaryDenote_empty, CPComp.qbind_assoc,
       CPComp.qpure_qbind]
   | ifBit b c₁ c₂ ih₁ ih₂ =>
-    have h₁ : (close (optAux c₁ .empty)).denoteCP = c₁.denoteCP := by
+    have h₁ : (close (optAux c₁ .empty cost) cost).denoteCP = c₁.denoteCP := by
       funext t
       rw [← ih₁]
       simp [cpUnitaryDenote_empty, CPComp.qpure_qbind]
-    have h₂ : (close (optAux c₂ .empty)).denoteCP = c₂.denoteCP := by
+    have h₂ : (close (optAux c₂ .empty cost) cost).denoteCP = c₂.denoteCP := by
       funext t
       rw [← ih₂]
       simp [cpUnitaryDenote_empty, CPComp.qpure_qbind]
@@ -180,7 +202,7 @@ theorem denoteCP_optAux (c : DCircuit n m) (acc : Circuit n) (s : CReg m) :
     simp only [denoteCP, h₁, h₂, denoteCP_flush, cpUnitaryDenote_empty, CPComp.qbind_assoc,
       CPComp.qpure_qbind, CPComp.qbind_qpure]
   | whileBit b body ih =>
-    have h : (close (optAux body .empty)).denoteCP = body.denoteCP := by
+    have h : (close (optAux body .empty cost) cost).denoteCP = body.denoteCP := by
       funext t
       rw [← ih]
       simp [cpUnitaryDenote_empty, CPComp.qpure_qbind]
@@ -191,19 +213,22 @@ theorem denoteCP_optAux (c : DCircuit n m) (acc : Circuit n) (s : CReg m) :
   | assign f => simp [optAux, denoteCP, cpUnitaryDenote_empty, CPComp.qbind_assoc,
       CPComp.qpure_qbind]
 
-/-- The gate-segment optimisation preserves the completely positive denotation. -/
-theorem denoteCP_optimizeGates (c : DCircuit n m) : (optimizeGates c).denoteCP = c.denoteCP := by
+/-- The gate-segment optimisation preserves the completely positive denotation, at every cost
+function, the gate count by default. -/
+theorem denoteCP_optimizeGates (c : DCircuit n m) (cost : Circuit n → ℕ := Circuit.gateCount) :
+    (optimizeGates c cost).denoteCP = c.denoteCP := by
   funext s
   rw [optimizeGates, ← denoteCP_optAux]
   simp [cpUnitaryDenote_empty, CPComp.qpure_qbind]
 
 /-- Compiling a `Unit`-valued `QPLW` program without `fail` to a dynamic circuit and optimising
 its gate segments gives, with the classical register discarded, the program's completely
-positive denotation, from every initial register. -/
+positive denotation, from every initial register and at every cost function. -/
 theorem denoteCP_ofQPLW_optimized (b : Fin m) (p : QPLLoop.QPLW n Unit) (hp : p.noFail)
-    (s : CReg m) :
-    ((optimizeGates (ofQPLW b p)).denoteCP s).qbind (fun _ => CPComp.qpure ()) = p.denoteCP := by
-  rw [denoteCP_optimizeGates]
+    (s : CReg m) (cost : Circuit n → ℕ := Circuit.gateCount) :
+    ((optimizeGates (ofQPLW b p) cost).denoteCP s).qbind (fun _ => CPComp.qpure ()) =
+      p.denoteCP := by
+  rw [denoteCP_optimizeGates _ cost]
   exact denoteCP_ofQPLW b p hp s
 
 end DCircuit
