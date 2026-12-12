@@ -1113,7 +1113,6 @@ CatCrypt.Quantum.QSparseApply
 CatCrypt.Quantum.QTree
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
-CatCrypt.Quantum.QrunchConnect
 CatCrypt.Quantum.RelationalOutcomeTensor
 CatCrypt.Quantum.RelationalRules
 CatCrypt.Quantum.RelationalWP

@@ -9,6 +9,7 @@ public import CatCrypt.Quantum.OpenQASMBytes
 public import CatCrypt.Quantum.Optimization.ResynthLevel
 public import CatCrypt.Quantum.Qelib
 public import CatCrypt.Quantum.QrunchBasis
+public import CatCrypt.Quantum.QrunchBlock
 public import CatCrypt.Quantum.QrunchFuse
 public import CatCrypt.Quantum.QrunchCommute
 public import CatCrypt.Quantum.QrunchRound
@@ -18,7 +19,8 @@ public import CatCrypt.Quantum.QrunchPhaseFold
 # The compiler executable of the Qrunch bridge
 
 `lake exe catq-compile` reads an OpenQASM 2 file as qelib1 statements
-(`OpenQASMBytes.importQB`), elides its `swap` statements into an output permutation
+(`OpenQASMBytes.importQB`), cancels its Toffoli and controlled-phase statements as blocks
+(`QrunchBlock.blockCancelQ`), elides its `swap` statements into an output permutation
 (`SwapElide.elideQ`), snaps its angles (`AngleSnap.snapQ`) and iterates the round
 `QrunchRound.round` of the pipeline to a fixed point (`QrunchRound.compileQGates`). A round
 lowers the statements
@@ -161,6 +163,49 @@ theorem stageBound_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
     QrunchRound.StageBound (n := n) (levelStage .l2 check tSafe) :=
   QrunchPhaseFold.stageBound_foldStage stageBound_level2Stage
 
+section Connectivity
+
+open CatCrypt.Quantum.QCircuit
+open CatCrypt.Quantum.QrunchConnect (StagePairs gPairs gPairs_cons gatePairs stagePairs_resynthAt
+  gPairs_level2Gates_subset circuitToList_ofList)
+open CatCrypt.Quantum.QrunchPhaseFold (foldStage notRot filter_notRot_phasePolyQPass)
+open CatCrypt.Quantum.Optimization.PhasePolyQ (phasePolyQPass rotWire)
+
+/-- The qubit pairs of a gate list are those of its gates that are not diagonal rotations. -/
+theorem gPairs_filter_notRot {n : ℕ} (l : List (Gate n)) :
+    gPairs (l.filter notRot) = gPairs l := by
+  induction l with
+  | nil => rfl
+  | cons g l ih => cases g <;> simp [List.filter_cons, notRot, rotWire, gatePairs, ih]
+
+/-- A stage that keeps connectivity keeps it behind the phase-folding pass
+(`QrunchPhaseFold.filter_notRot_phasePolyQPass`). -/
+theorem stagePairs_foldStage {n : ℕ} {stage : Circuit n → Resynth n} (hS : StagePairs stage) :
+    StagePairs (foldStage stage) := by
+  intro c
+  have e : gPairs (circuitToList (phasePolyQPass c)) = gPairs (circuitToList c) := by
+    rw [phasePolyQPass, circuitToList_ofList, ← gPairs_filter_notRot,
+      filter_notRot_phasePolyQPass, gPairs_filter_notRot]
+  exact fun p hp => e ▸ hS _ hp
+
+/-- The stage of Level 2 without phase folding keeps connectivity. -/
+theorem stagePairs_level2Stage {n : ℕ} : StagePairs (level2Stage (n := n)) :=
+  fun c => gPairs_level2Gates_subset c
+
+/-- The stage of level `2` keeps connectivity, so `QrunchBlock.routed_compileQGates_blockCancelQ`
+applies to it. -/
+theorem stagePairs_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
+    StagePairs (n := n) (levelStage .l2 check tSafe) :=
+  stagePairs_foldStage stagePairs_level2Stage
+
+/-- The stage of level `2r` keeps connectivity at every pair of fits, so
+`QrunchBlock.routed_compileQGates_blockCancelQ` applies to it. -/
+theorem stagePairs_levelStage_l2r {n : ℕ} (check tSafe : Bool) :
+    StagePairs (n := n) (levelStage .l2r check tSafe) :=
+  stagePairs_foldStage (stagePairs_resynthAt _ _)
+
+end Connectivity
+
 /-- The number of rounds of a request and its other arguments: `--rounds k` gives `k`, else
 `8`. -/
 def roundsArg : List String → Option (ℕ × List String)
@@ -174,7 +219,8 @@ def roundsArg : List String → Option (ℕ × List String)
     pure (r, a :: l)
 
 /-- Compile the OpenQASM 2 file `inp` at `level` into the OpenQASM 2 file `outp` over the
-    Qrunch basis `{rx, ry, cx, p}` by swap elision (when `elide`), angle snapping (when
+    Qrunch basis `{rx, ry, cx, p}` by the cancellation of Toffoli and controlled-phase
+    statements as blocks (`QrunchBlock.blockCancelQ`), swap elision (when `elide`), angle snapping (when
     `snap`) and at most `rounds` rounds (`QrunchRound.compileQGates` at the stage
     `levelStage level check (cost = t)`, `printQelib`), and return the answer line
     `ok <qubits> <cx_in> <cx_l2> <cx_out> <gates_out> <us> <us_import> <us_rounds> <us_kak>
@@ -191,7 +237,8 @@ def roundsArg : List String → Option (ℕ × List String)
     floating point, reduced to `[-π, π]` and printed as the rational `roundQ` gives.
 
     With `check`, or at `1` and `2`, `<eps>` is the snap bound plus `QrunchRound.sumEps`
-    (`epsString`): by `QrunchRound.norm_compileQGates_sub_le` the qelib1 matrix of the input is
+    (`epsString`): by `QrunchBlock.norm_compileQGates_blockCancelQ_sub_le` the qelib1 matrix of the
+    input is
     within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the `ℓ²` operator
     norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
 def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := false)
@@ -204,8 +251,8 @@ def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := fal
   let some qs := qs? | pure "error a line the importer does not recognise"
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
   let (o, tR) ← timed fun _ =>
-    QrunchRound.compileQGates (levelStage level check (decide (cost = .t))) rounds elide snap qs
-      cost
+    QrunchRound.compileQGates (levelStage level check (decide (cost = .t))) rounds elide snap
+      (QrunchBlock.blockCancelQ qs) cost
   let rs := o.rounds
   let some o₁ := rs.head? |
     pure "error a statement with repeated operands or a real-valued Rz in the output"
