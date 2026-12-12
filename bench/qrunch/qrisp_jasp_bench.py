@@ -402,6 +402,10 @@ def dyn_figures(text):
     from qiskit import QuantumCircuit
     import qrisp_jasp_diff as d
     lines = text.strip().splitlines()
+    used = None
+    if lines and lines[0].startswith("qubits "):
+        used = int(lines[0].split()[1])
+        lines = lines[1:]
     n = int(lines[3][len("qubit["):lines[3].index("]")])
     stmts, end = d.parse_block(lines, 5)
     if end != len(lines):
@@ -426,7 +430,7 @@ def dyn_figures(text):
                 walk(st[2])
 
     walk(stmts)
-    return figures(evs, n)
+    return figures(evs, n if used is None else used)
 
 
 # --------------------------------------------------------------------------- checks
@@ -675,7 +679,7 @@ def dyn_check(exe_dir, f, measuring):
     out, _ = run_exe(str(exe_dir / "jasp-dyn"), module_json(make_jaspr(g)().to_mlir()))
     if out.returncode != 0:
         return "unchecked: measured variant refused " + exe_error(out)
-    n = int(out.stdout.splitlines()[3].split("[")[1].split("]")[0])
+    n = int(next(l for l in out.stdout.splitlines() if l.startswith("qubit[")).split("[")[1].split("]")[0])
     if n > CHECK_MAX:
         return f"unchecked ({n} qubits)"
     d.apply_gate = apply_printed

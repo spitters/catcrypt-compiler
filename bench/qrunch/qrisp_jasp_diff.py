@@ -552,6 +552,8 @@ def swap_branches(stmts: list) -> list:
 def distribution(text: str, mutate: bool) -> dict[tuple[int, ...], float]:
     """The distribution of the result bits of an output of `jasp-dyn`."""
     lines = text.strip().splitlines()
+    if lines and lines[0].startswith("qubits "):
+        lines = lines[1:]
     slots = [int(w) for w in lines[0].split()[1:]]
     n = int(lines[3][len("qubit["):lines[3].index("]")])
     m = int(lines[4][len("bit["):lines[4].index("]")])
