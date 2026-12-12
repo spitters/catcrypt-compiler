@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.QrunchBlock
+public import CatCrypt.Quantum.QrunchExport
 
 /-!
 # Raising expanded Toffoli and controlled-phase statements
@@ -17,17 +18,21 @@ statements, finds nothing. `raiseQ` reads the list from left to right and replac
 contiguous expansion by its statement. It recognises three orders of the seven-`T` Toffoli
 (`ccxQelib`, the definition of `qelib1.inc`; `ccxImport`, the list `OpenQASMImport.ccxGates`;
 `ccxJasp`, the list Qrisp's Jasp emits) and three orders of the controlled phase (`cpQelib`,
-`cpImport`, `cpJasp`). A candidate is raised only when its operands are distinct and the
+`cpImport`, `cpJasp`), and the export of `OpenQASMImport.ccxGates` and `cczGates` over `p`, `ry`,
+`cx` (`ccxExport`, `cczExport`). A candidate is raised only when its operands are distinct and the
 candidate list is a prefix of the remaining statements.
 
 ## Main definitions
 
-* `ccxQelib`, `ccxImport`, `ccxJasp`, `cpQelib`, `cpImport`, `cpJasp` — the expansions.
+* `ccxQelib`, `ccxImport`, `ccxJasp`, `ccxExport`, `cczExport`, `cpQelib`, `cpImport`,
+  `cpJasp` — the expansions.
 * `raiseAt` — the statement that an expansion at the head of a list is raised to.
 * `raiseQ` — the pass.
 
 ## Main results
 
+* `qelibListMatrix_ccxExport`, `qelibListMatrix_cczExport` — the exports have the matrix of
+  `ccx` and `ccz`.
 * `qelibListMatrix_ccxJasp`, `qelibListMatrix_ccxQelib`, `qelibListMatrix_cpJasp`,
   `qelibListMatrix_cpQelib` — the expansions have the matrix of their statement.
 * `qelibListMatrix_raiseQ` — the pass keeps the qelib1 matrix.
@@ -95,13 +100,29 @@ def cpImport (c t : Fin n) (x : PiLin) : List (QGate n) :=
 def cpJasp (c t : Fin n) (x : PiLin) : List (QGate n) :=
   [.p t x, .p c x, .cx c t, .p t (-x), .cx c t]
 
+/-- The statements of `QrunchExport.exportQ (ccxGates a b t)`: the Toffoli over `p`, `ry`,
+`cx`, each Hadamard as `p π` then `ry (π / 2)`. -/
+def ccxExport (a b t : Fin n) : List (QGate n) :=
+  [.p t 1, .ry t (1 / 2), .cx b t, .p t (-(1 / 4)), .cx a t, .p t (1 / 4), .cx b t,
+    .p t (-(1 / 4)), .cx a t, .p b (1 / 4), .p t (1 / 4), .cx a b, .p t 1, .ry t (1 / 2),
+    .p a (1 / 4), .p b (-(1 / 4)), .cx a b]
+
+/-- The statements of `QrunchExport.exportQ (cczGates a b t)`: the Toffoli export between two
+Hadamard exports. -/
+def cczExport (a b t : Fin n) : List (QGate n) :=
+  [.p t 1, .ry t (1 / 2)] ++ ccxExport a b t ++ [.p t 1, .ry t (1 / 2)]
+
 /-! ## The pass -/
 
-/-- The Toffoli statements that the head of a list may expand, each with its expansion. -/
+/-- The Toffoli and `ccz` statements that the head of a list may expand, each with its
+expansion. -/
 def ccxCands : List (QGate n) → List (QGate n × List (QGate n))
   | .h t :: .cx b _ :: _ :: .cx a _ :: _ =>
     [(.ccx a b t, ccxQelib a b t), (.ccx a b t, ccxImport a b t)]
   | .h t :: .tdg a :: .tdg b :: _ => [(.ccx a b t, ccxJasp a b t)]
+  | .p t _ :: .ry _ _ :: .cx b _ :: _ :: .cx a _ :: _ => [(.ccx a b t, ccxExport a b t)]
+  | .p t _ :: .ry _ _ :: .p _ _ :: .ry _ _ :: .cx b _ :: _ :: .cx a _ :: _ =>
+    [(.ccz a b t, cczExport a b t)]
   | _ => []
 
 /-- The controlled-phase statements that the head of a list may expand, each with its
@@ -311,6 +332,45 @@ theorem qelibListMatrix_cpJasp {c t : Fin n} (hct : c ≠ t) (x : PiLin) :
       ((hBD.mul_left hAD).eq).symm
     _ = _ := by rw [hAB'.eq.symm]; simp only [mul_assoc]
 
+/-- The export of the seven-`T` Toffoli list is `ccxExport`. -/
+theorem exportQ_ccxGates (a b t : Fin n) :
+    QrunchExport.exportQ (ccxGates a b t) = ccxExport a b t := by
+  simp [QrunchExport.exportQ, ccxGates, QrunchBasis.toQelib, QrunchBasis.gateQ, ccxExport]
+
+/-- The export of the seven-`T` Toffoli list has the phase `0`. -/
+theorem exportPhase_ccxGates (a b t : Fin n) :
+    QrunchExport.exportPhase (ccxGates a b t) = 0 := by
+  simp [QrunchExport.exportPhase, ccxGates, QrunchBasis.toQelib, QrunchBasis.gateQ,
+    PiLin.ext_iff]
+
+/-- The export of the `ccz` list is `cczExport`. -/
+theorem exportQ_cczGates (a b t : Fin n) :
+    QrunchExport.exportQ (cczGates a b t) = cczExport a b t := by
+  simp [QrunchExport.exportQ, cczGates, ccxGates, QrunchBasis.toQelib, QrunchBasis.gateQ,
+    cczExport, ccxExport]
+
+/-- The export of the `ccz` list has the phase `0`. -/
+theorem exportPhase_cczGates (a b t : Fin n) :
+    QrunchExport.exportPhase (cczGates a b t) = 0 := by
+  simp [QrunchExport.exportPhase, cczGates, ccxGates, QrunchBasis.toQelib, QrunchBasis.gateQ,
+    PiLin.ext_iff]
+
+/-- `ccxExport a b t` has the matrix of `ccx a b t`. -/
+theorem qelibListMatrix_ccxExport {a b t : Fin n} (hab : a ≠ b) (hat : a ≠ t) (hbt : b ≠ t) :
+    qelibListMatrix (ccxExport a b t) = ccxMatrix a b t := by
+  have h := QrunchExport.qelibListMatrix_exportQ (ccxGates a b t)
+    (by simp [ccxGates, QrunchBasis.NoRz])
+  rw [exportQ_ccxGates, exportPhase_ccxGates, listMatrix_ccxGates hab hat hbt] at h
+  simpa [PiLin.toReal_zero, ccxMatrix, hbt] using h
+
+/-- `cczExport a b t` has the matrix of `ccz a b t`. -/
+theorem qelibListMatrix_cczExport {a b t : Fin n} (hab : a ≠ b) (hat : a ≠ t) (hbt : b ≠ t) :
+    qelibListMatrix (cczExport a b t) = cczMatrix a b t := by
+  have h := QrunchExport.qelibListMatrix_exportQ (cczGates a b t)
+    (by simp [cczGates, ccxGates, QrunchBasis.NoRz])
+  rw [exportQ_cczGates, exportPhase_cczGates, listMatrix_cczGates hab hat hbt] at h
+  simpa [PiLin.toReal_zero, cczMatrix, hbt] using h
+
 /-! ## The candidates are sound -/
 
 /-- A Toffoli expansion with all three `cx` pairs is a sound candidate for `ccx a b t`. -/
@@ -334,6 +394,14 @@ theorem sound_ccxCands (l : List (QGate n)) : ∀ p ∈ ccxCands l, Sound p := b
     subst hp
     exact sound_ccx qelibListMatrix_ccxJasp (by simp [stmtPairs, cxPairs, ccxJasp])
       (by simp [ccxJasp])
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+    subst hp
+    exact sound_ccx qelibListMatrix_ccxExport (by simp [stmtPairs, cxPairs, ccxExport])
+      (by simp [ccxExport])
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+    subst hp
+    exact fun hd => ⟨qelibListMatrix_cczExport hd.1 hd.2.1 hd.2.2,
+      by simp [stmtPairs, cxPairs, cczExport, ccxExport], rfl, by simp [cczExport]⟩
   · simp at hp
 
 /-- A controlled-phase expansion with the `cx` pair is a sound candidate for `cp c t θ`. -/
@@ -486,6 +554,18 @@ theorem cxCount_raiseQ_le (l : List (QGate n)) : cxCount (raiseQ l) ≤ cxCount 
 theorem angleTCost_neg (θ : PiLin) : angleTCost (-θ) = angleTCost θ := by
   simp [angleTCost, Int.neg_emod_two]
 
+/-- A rotation by `π` is Clifford. -/
+theorem angleTCost_one : angleTCost 1 = 0 := by
+  simp [angleTCost]
+
+/-- A rotation by `π / 2` is Clifford. -/
+theorem angleTCost_half : angleTCost (1 / 2) = 0 := by
+  decide +kernel
+
+/-- A rotation by `π / 4` costs one T gate. -/
+theorem angleTCost_quarter : angleTCost (1 / 4) = 1 := by
+  simp [angleTCost]
+
 /-- The T-cost of a controlled phase by `x + x`: three rotations by `x`. -/
 theorem stmtTCost_cp_add_self (c t : Fin n) (x : PiLin) :
     stmtTCost (.cp c t (x + x)) = 3 * angleTCost x := by
@@ -503,6 +583,15 @@ theorem stmtTCost_raiseAt {l : List (QGate n)} {p : QGate n × List (QGate n)}
     · rcases hm with rfl | rfl <;> simp [stmtTCost, ccxQelib, ccxImport]
     · subst hm
       simp [stmtTCost, ccxJasp]
+    · subst hm
+      simp only [stmtTCost, ccxExport, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+        angleTCost_neg, angleTCost_one, angleTCost_half, angleTCost_quarter]
+      grind
+    · subst hm
+      simp only [stmtTCost, cczExport, ccxExport, List.map_cons, List.map_nil, List.sum_cons,
+        List.sum_nil, List.map_append, List.sum_append, angleTCost_neg, angleTCost_one,
+        angleTCost_half, angleTCost_quarter]
+      grind
   · unfold cpCands at hm
     split at hm <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hm <;> subst hm <;>
       simp only [stmtTCost_cp_add_self] <;>
@@ -572,6 +661,15 @@ example : raiseQ [QGate.h (1 : Fin 3), .tdg 0, .tdg 2, .cx 1 0, .cx 2 1, .t 0, .
     .cx 2 1, .tdg 0, .cx 1 0, .t 0, .tdg 1, .cx 2 0, .h 1] = [.ccx 0 2 1] := by decide +kernel
 
 example : raiseQ (ccxQelib (0 : Fin 3) 1 2) = [.ccx 0 1 2] := by decide +kernel
+
+example : raiseQ (QrunchExport.exportQ (ccxGates (0 : Fin 3) 1 2)) = [.ccx 0 1 2] := by
+  decide +kernel
+
+example : raiseQ (QrunchExport.exportQ (cczGates (0 : Fin 3) 1 2)) = [.ccz 0 1 2] := by
+  decide +kernel
+
+example : blockCancelQ (raiseQ (QrunchExport.exportQ (ccxGates (0 : Fin 3) 1 2 ++
+    ccxGates 0 1 2))) = [] := by decide +kernel
 
 example : raiseQ (cpJasp (1 : Fin 2) 0 (1 / 7)) = [.cp 1 0 (1 / 7 + 1 / 7)] := by decide +kernel
 
