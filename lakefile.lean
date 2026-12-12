@@ -3791,6 +3791,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchRaise,
     Lake.Glob.one `CatCrypt.Quantum.CompilerBlocks,
     Lake.Glob.one `CatCrypt.Quantum.Cost.Objective,
+    Lake.Glob.one `CatCrypt.Quantum.Cost.Depth,
     Lake.Glob.one `CatCrypt.Quantum.Dialect.Region,
     Lake.Glob.one `CatCrypt.Quantum.Dialect.QuantumOps,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRefinesUpTo,
