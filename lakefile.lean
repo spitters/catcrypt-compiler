@@ -3786,6 +3786,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchConnect,
     Lake.Glob.one `CatCrypt.Quantum.QrunchExport,
     Lake.Glob.one `CatCrypt.Quantum.QrunchFuse,
+    Lake.Glob.one `CatCrypt.Quantum.QrunchPhaseFold,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRefinesUpTo,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRound,
     Lake.Glob.one `CatCrypt.Quantum.QrunchShort,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXRewrite,
     Lake.Glob.one `CatCrypt.Quantum.ZXRowAdd,
     Lake.Glob.one `CatCrypt.Quantum.ZXSearch,
-    Lake.Glob.one `CatCrypt.Quantum.ZXSparseBatch,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.ZXSparseBatch,
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseFront,
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseGadget,
     Lake.Glob.one `CatCrypt.Quantum.ZXSparseReduce,
