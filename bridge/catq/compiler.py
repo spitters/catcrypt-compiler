@@ -266,7 +266,7 @@ class VerifiedCompiler:
     every fit passes the checker, and the report's `eps` is `unchecked`.
 
     Before the rounds Lean elides `swap` statements into an output permutation
-    (`SwapElide.elideQ`, off with `elide=False`) and snaps angles near multiples of `π/16`
+    (`SwapElide.elideQ`, off with `elide=False`) and snaps angles near multiples of `π/1024`
     (`AngleSnap.snapQ`, off with `snap=False`; its bound is part of `eps`); the compile
     theorem is `QrunchRound.norm_compileQGates_sub_le`. The permutation is carried across
     segments: every later operation and boundary instruction is relabelled to the wire that

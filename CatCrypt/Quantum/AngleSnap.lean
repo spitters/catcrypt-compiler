@@ -13,7 +13,7 @@ public import CatCrypt.Quantum.QrunchFuse
 
 An imported angle is a `PiLin` `a + b·π` whose rational part `a` is the decimal a floating
 point printer wrote for a rational multiple of `π`. Angle snapping replaces an angle whose
-rational part lies within the tolerance `10⁻¹²` of `j·π/2^k` (`k ≤ 4`, `j` an integer) by the
+rational part lies within the tolerance `10⁻¹²` of `j·π/2^k` (`k ≤ 10`, `j` an integer) by the
 exact angle `(b + j/2^k)·π`. Whether an angle is snapped is decided on rationals, against the
 rational `piLo` of `ExpIBall`; the moved distance `|j·π/2^k − a|` is bounded from above by
 the rational `snapDist a j k`, computed from the enclosure `piLo < π < piLo + 10⁻²⁰`, so the
@@ -73,20 +73,20 @@ def snapDist (a : ℚ) (j : ℤ) (k : ℕ) : ℚ :=
   |(j : ℚ) * piLo / 2 ^ k - a| + |(j : ℚ)| / 2 ^ k / 10 ^ 20
 
 /-- The floating-point pre-test of `snapFind`: `a`, read as a `Float`, lies within
-`10⁻⁹ · (1 + |a|)` of a multiple of `π/16`, or its reading is not finite. Every `j·π/2^k` with
-`k ≤ 4` is a multiple of `π/16`. -/
+`10⁻⁹ · (1 + |a|)` of a multiple of `π/1024`, or its reading is not finite. Every `j·π/2^k` with
+`k ≤ 10` is a multiple of `π/1024`. -/
 def snapNear (a : ℚ) : Bool :=
   let aF := Float.ofInt a.num / Float.ofNat a.den
-  let u : Float := 3.141592653589793 / 16
+  let u : Float := 3.141592653589793 / 1024
   let x := aF / u
   x.isNaN || x.isInf || (x - x.round).abs * u ≤ 1e-9 * (1 + aF.abs)
 
-/-- The first `k ≤ 4` and the integer `j` nearest to `a·2^k/π` such that `a` lies within
+/-- The first `k ≤ 10` and the integer `j` nearest to `a·2^k/π` such that `a` lies within
 `snapTol` of `j·π/2^k`, with `π` read as `piLo`; `none` without the exact search when the
 pre-test `snapNear a` fails. -/
 def snapFind (a : ℚ) : Option (ℤ × ℕ) :=
   if snapNear a then
-    (List.range 5).findSome? fun k =>
+    (List.range 11).findSome? fun k =>
       let j := round (a * 2 ^ k / piLo)
       if |(j : ℚ) * piLo / 2 ^ k - a| ≤ snapTol then some (j, k) else none
   else none

@@ -46,7 +46,7 @@ the T-cost of the output is at most that of the input (`tCost_runRounds_le`).
 
 The whole run `compileQGates` prepares the input before the first round (`prepQ`): swap elision
 `SwapElide.elideQ`, which drops the `swap` statements and returns an output permutation `π`,
-then angle snapping `AngleSnap.snapQ`, which moves angles near multiples of `π/16` onto them
+then angle snapping `AngleSnap.snapQ`, which moves angles near multiples of `π/1024` onto them
 with a bound. **The compile theorem** `norm_compileQGates_sub_le`: the qelib1 matrix of the input
 is within the snap bound plus the sum of the bounds of the rounds of
 `wireMatrix π * e^{-iΦ} • M_out`; `wireMatrix π` is unitary, so the bounds of the rounds

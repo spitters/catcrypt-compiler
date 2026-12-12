@@ -35,7 +35,7 @@ count, the CX count nor the T-cost
 ([`cxPairs_blockCancelQ_subset`](CatCrypt/Quantum/QrunchBlock.lean)).
 Swap statements are removed and the statements after them relabelled; the permutation is
 returned with the phase ([`qelibListMatrix_elideQ`](CatCrypt/Quantum/SwapElide.lean)). An angle
-within 10⁻¹² of a multiple of π/16 read from a decimal is replaced by that multiple, and the
+within 10⁻¹² of a multiple of π/1024 read from a decimal is replaced by that multiple, and the
 distance moved enters the bound
 ([`norm_qelibListMatrix_snapQ_sub_le`](CatCrypt/Quantum/AngleSnap.lean)). At levels `2` and `2r`
 the level runs on the phase-folded circuit: a diagonal rotation is carried backwards as the phase

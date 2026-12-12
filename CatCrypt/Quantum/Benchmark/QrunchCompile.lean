@@ -10,6 +10,7 @@ public import CatCrypt.Quantum.Optimization.ResynthLevel
 public import CatCrypt.Quantum.Qelib
 public import CatCrypt.Quantum.QrunchBasis
 public import CatCrypt.Quantum.QrunchBlock
+public import CatCrypt.Quantum.QrunchRaise
 public import CatCrypt.Quantum.QrunchFuse
 public import CatCrypt.Quantum.QrunchCommute
 public import CatCrypt.Quantum.QrunchRound
@@ -19,7 +20,8 @@ public import CatCrypt.Quantum.QrunchPhaseFold
 # The compiler executable of the Qrunch bridge
 
 `lake exe catq-compile` reads an OpenQASM 2 file as qelib1 statements
-(`OpenQASMBytes.importQB`), cancels its Toffoli and controlled-phase statements as blocks
+(`OpenQASMBytes.importQB`), raises each expanded Toffoli and controlled phase to its statement
+(`QrunchRaise.raiseQ`), cancels its Toffoli and controlled-phase statements as blocks
 (`QrunchBlock.blockCancelQ`), elides its `swap` statements into an output permutation
 (`SwapElide.elideQ`), snaps its angles (`AngleSnap.snapQ`) and iterates the round
 `QrunchRound.round` of the pipeline to a fixed point (`QrunchRound.compileQGates`). A round
@@ -192,14 +194,14 @@ theorem stagePairs_foldStage {n : ℕ} {stage : Circuit n → Resynth n} (hS : S
 theorem stagePairs_level2Stage {n : ℕ} : StagePairs (level2Stage (n := n)) :=
   fun c => gPairs_level2Gates_subset c
 
-/-- The stage of level `2` keeps connectivity, so `QrunchBlock.routed_compileQGates_blockCancelQ`
+/-- The stage of level `2` keeps connectivity, so `QrunchRaise.routed_compileQGates_raiseQ`
 applies to it. -/
 theorem stagePairs_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2 check tSafe) :=
   stagePairs_foldStage stagePairs_level2Stage
 
 /-- The stage of level `2r` keeps connectivity at every pair of fits, so
-`QrunchBlock.routed_compileQGates_blockCancelQ` applies to it. -/
+`QrunchRaise.routed_compileQGates_raiseQ` applies to it. -/
 theorem stagePairs_levelStage_l2r {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2r check tSafe) :=
   stagePairs_foldStage (stagePairs_resynthAt _ _)
@@ -219,8 +221,9 @@ def roundsArg : List String → Option (ℕ × List String)
     pure (r, a :: l)
 
 /-- Compile the OpenQASM 2 file `inp` at `level` into the OpenQASM 2 file `outp` over the
-    Qrunch basis `{rx, ry, cx, p}` by the cancellation of Toffoli and controlled-phase
-    statements as blocks (`QrunchBlock.blockCancelQ`), swap elision (when `elide`), angle snapping (when
+    Qrunch basis `{rx, ry, cx, p}` by the raising of expanded Toffoli and controlled-phase
+    statements (`QrunchRaise.raiseQ`), their cancellation as blocks
+    (`QrunchBlock.blockCancelQ`), swap elision (when `elide`), angle snapping (when
     `snap`) and at most `rounds` rounds (`QrunchRound.compileQGates` at the stage
     `levelStage level check (cost = t)`, `printQelib`), and return the answer line
     `ok <qubits> <cx_in> <cx_l2> <cx_out> <gates_out> <us> <us_import> <us_rounds> <us_kak>
@@ -237,7 +240,7 @@ def roundsArg : List String → Option (ℕ × List String)
     floating point, reduced to `[-π, π]` and printed as the rational `roundQ` gives.
 
     With `check`, or at `1` and `2`, `<eps>` is the snap bound plus `QrunchRound.sumEps`
-    (`epsString`): by `QrunchBlock.norm_compileQGates_blockCancelQ_sub_le` the qelib1 matrix of the
+    (`epsString`): by `QrunchRaise.norm_compileQGates_raiseQ_sub_le` the qelib1 matrix of the
     input is
     within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the `ℓ²` operator
     norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
@@ -252,7 +255,7 @@ def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := fal
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
   let (o, tR) ← timed fun _ =>
     QrunchRound.compileQGates (levelStage level check (decide (cost = .t))) rounds elide snap
-      (QrunchBlock.blockCancelQ qs) cost
+      (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)) cost
   let rs := o.rounds
   let some o₁ := rs.head? |
     pure "error a statement with repeated operands or a real-valued Rz in the output"
