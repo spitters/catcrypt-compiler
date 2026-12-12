@@ -63,6 +63,9 @@ CHECK_MAX = 12
 SHOTS = 1000
 TIMEOUT = 300
 QRISP_TIMEOUT = 60
+# Extra flags for `jasp-dyn` (e.g. JASP_DYN_FLAGS=--no-reuse), read from the environment so that the
+# per-program child processes inherit them.
+DYN_FLAGS = os.environ.get("JASP_DYN_FLAGS", "").split()
 HEAD = ["program", "family", "variant", "status", "qubits", "t", "rotations", "t_est", "cx",
         "time_ms", "check", "detail", "t_depth", "qubits_live", "vol_t", "vol_depth", "vol_t_live",
         "vol_depth_live"]
@@ -653,7 +656,8 @@ def run_exe(path, js):
         json.dump(js, fh)
     try:
         t0 = time.perf_counter()
-        out = subprocess.run([path, fh.name], capture_output=True, text=True)
+        flags = DYN_FLAGS if Path(path).name == "jasp-dyn" else []
+        out = subprocess.run([path, *flags, fh.name], capture_output=True, text=True)
         return out, (time.perf_counter() - t0) * 1e3
     finally:
         os.unlink(fh.name)
@@ -828,6 +832,14 @@ def one(name, exe_dir, catq):
             row("ours", time_ms=round(front + t_catq), check=check2,
                 detail=f"route flatten; trace+export {t_trace + t_export:.0f} ms, jasp-flatten {t_exe:.0f} ms, catq {t_catq:.0f} ms",
                 **circuit_figures(res))
+            # what jasp-dyn gives on the same program (it reuses released qubits by default)
+            dout, dms = run_exe(str(exe_dir / "jasp-dyn"), js)
+            if dout.returncode == 0:
+                with contextlib.suppress(Exception):
+                    row("ours_dyn", time_ms=round(dms), detail="jasp-dyn on a program of the flatten route",
+                        **dyn_figures(dout.stdout))
+            else:
+                row("ours_dyn", "refused: executable", detail=exe_error(dout))
         finally:
             os.dup2(saved, 2)
             vc.close()
