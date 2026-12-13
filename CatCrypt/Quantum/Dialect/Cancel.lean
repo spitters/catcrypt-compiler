@@ -186,11 +186,45 @@ theorem qsel_map {α : Type} (ty : α → Ty) (f : α → ℕ) (g : α → α) (
   | nil => simp [qsel]
   | cons a l ih => by_cases h : ty a = .qubit <;> simp_all [qsel]
 
+/-- The classical names among renamed values are the renamed classical names. -/
+theorem clsOf_map (tys : List Ty) (vs : List ℕ) (f : ℕ → ℕ) :
+    clsOf tys (vs.map f) = (clsOf tys vs).map (Prod.map f id) := by
+  induction tys generalizing vs with
+  | nil => simp [clsOf]
+  | cons t tys ih =>
+    cases vs with
+    | nil => simp [clsOf]
+    | cons v vs =>
+      have := ih vs
+      by_cases ht : t = .qubit <;> simp_all [clsOf]
+
+/-- Values of qubit type only have no classical names. -/
+theorem clsOf_replicate_qubit (n : ℕ) (vs : List ℕ) :
+    clsOf (List.replicate n .qubit) vs = [] := by
+  simp only [clsOf, List.filter_eq_nil_iff]
+  intro x hx
+  simp [List.eq_of_mem_replicate (List.of_mem_zip hx).2]
+
+/-- The selected classical values commute with a renaming that keeps the types. -/
+theorem csel_map {α : Type} (ty : α → Ty) (f : α → ℕ) (g : α → α) (σ : ℕ → ℕ) (l : List α)
+    (hty : ∀ a, ty (g a) = ty a) (hf : ∀ a, f (g a) = σ (f a)) :
+    csel ty f (l.map g) = (csel ty f l).map (Prod.map σ id) := by
+  induction l with
+  | nil => simp [csel]
+  | cons a l ih => by_cases h : ty a = .qubit <;> simp_all [csel]
+
+/-- The names of the selected classical values are among the selected values. -/
+theorem csel_fst_mem {α : Type} {ty : α → Ty} {f : α → ℕ} {l : List α} {x : ℕ × Ty}
+    (h : x ∈ csel ty f l) : x.1 ∈ l.map f := by
+  obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (mem_csel h)
+  exact List.mem_map_of_mem ha
+
 /-! ### The linear-use check under a renaming -/
 
 /-- **The relation of two states of the linear-use check** along the renaming `σ`: the live
     values of `l₁` are the images of the live values of `l`, a name defined in `l` goes to a
-    name defined in `l₁`, and a name new in `l` is new in `l₁` and not renamed. -/
+    name defined in `l₁`, a name new in `l` is new in `l₁` and not renamed, and the classical
+    scope of `l₁` is the image of the scope of `l`, whose names are defined. -/
 structure LinRel (σ : ℕ → ℕ) (l l₁ : LinSt) : Prop where
   /-- The live values correspond. -/
   live : ∀ x, x ∈ l₁.live ↔ ∃ y ∈ l.live, σ y = x
@@ -204,10 +238,29 @@ structure LinRel (σ : ℕ → ℕ) (l l₁ : LinSt) : Prop where
   sub : ∀ y ∈ l.live, y ∈ l.defd
   /-- A defined name goes to a defined name of `l`. -/
   into : ∀ y ∈ l.defd, σ y ∈ l.defd
+  /-- The classical scopes correspond. -/
+  cls : l₁.cls = l.cls.map (Prod.map σ id)
+  /-- The classical names in scope are defined. -/
+  clsd : ∀ x ∈ l.cls, x.1 ∈ l.defd
+
+/-- A classical name in scope goes to a classical name in scope of the related state. -/
+theorem LinRel.cls_mem {σ : ℕ → ℕ} {l l₁ : LinSt} (r : LinRel σ l l₁) {x : ℕ × Ty}
+    (hx : x ∈ l.cls) : (σ x.1, x.2) ∈ l₁.cls := by
+  rw [r.cls]
+  exact List.mem_map_of_mem hx
+
+/-- The related states after the names `c` enter the classical scope. -/
+theorem LinRel.scope {σ : ℕ → ℕ} {l l₁ : LinSt} (r : LinRel σ l l₁) (c : List (ℕ × Ty))
+    (hc : ∀ x ∈ c, x.1 ∈ l.defd) :
+    LinRel σ ⟨l.live, l.defd, c ++ l.cls⟩ ⟨l₁.live, l₁.defd, c.map (Prod.map σ id) ++ l₁.cls⟩ :=
+  ⟨r.live, r.defd, r.new, r.inj, r.sub, r.into, by simp [r.cls], fun x hx => by
+    rcases List.mem_append.mp hx with h | h
+    exacts [hc x h, r.clsd x h]⟩
 
 /-- A state is related to itself along the identity. -/
-theorem LinRel.rfl_id {l : LinSt} (h : ∀ y ∈ l.live, y ∈ l.defd) : LinRel id l l := by
-  refine ⟨?_, ?_, ?_, ?_, h, ?_⟩ <;> grind
+theorem LinRel.rfl_id {l : LinSt} (h : ∀ y ∈ l.live, y ∈ l.defd)
+    (hc : ∀ x ∈ l.cls, x.1 ∈ l.defd) : LinRel id l l := by
+  refine ⟨?_, ?_, ?_, ?_, h, ?_, by simp, hc⟩ <;> grind
 
 /-- The related state after a use. -/
 theorem LinRel.use {σ : ℕ → ℕ} {l l₁ l₂ : LinSt} {us : List ℕ} (r : LinRel σ l l₁)
@@ -220,8 +273,8 @@ theorem LinRel.use {σ : ℕ → ℕ} {l l₁ l₂ : LinSt} {us : List ℕ} (r :
   have hn : (us.map σ).Nodup :=
     hc.1.map_on fun a ha b hb hab => r.inj a (hc.2 a ha) b (hc.2 b hb) hab
   have hm : ∀ x ∈ us, σ x ∈ l₁.live := fun x hx => (r.live _).mpr ⟨x, hc.2 x hx, rfl⟩
-  refine ⟨⟨l₁.live.filter (· ∉ us.map σ), l₁.defd⟩, by simpa [LinSt.use, hn] using hm, ?_⟩
-  refine ⟨?_, r.defd, r.new, ?_, ?_, r.into⟩
+  refine ⟨⟨l₁.live.filter (· ∉ us.map σ), l₁.defd, l₁.cls⟩, by simpa [LinSt.use, hn] using hm, ?_⟩
+  refine ⟨?_, r.defd, r.new, ?_, ?_, r.into, r.cls, r.clsd⟩
   · grind [LinRel.live, LinRel.inj]
   · grind [LinRel.inj]
   · grind [LinRel.sub]
@@ -236,8 +289,9 @@ theorem LinRel.define {σ : ℕ → ℕ} {l l₁ l₂ : LinSt} {ds qs : List ℕ
   have hqs : qs.map σ = qs := by
     simpa using List.map_congr_left (g := id) fun q hq' => hσ q (hq q hq')
   have hn1 : ∀ d ∈ ds, d ∉ l₁.defd := fun d hd => (r.new d (hnew d hd)).1
-  refine ⟨⟨qs ++ l₁.live, ds ++ l₁.defd⟩, by simpa [hds, hqs, LinSt.define, hnd] using hn1, ?_⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨qs ++ l₁.live, ds ++ l₁.defd, l₁.cls⟩,
+    by simpa [hds, hqs, LinSt.define, hnd] using hn1, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, r.cls, ?_⟩
   · intro x
     simp only [List.mem_append]
     constructor
@@ -253,11 +307,15 @@ theorem LinRel.define {σ : ℕ → ℕ} {l l₁ l₂ : LinSt} {ds qs : List ℕ
   · grind [LinRel.inj, LinRel.into, LinRel.sub]
   · grind [LinRel.sub]
   · grind [LinRel.into]
+  · exact fun x hx => List.mem_append_right _ (r.clsd x hx)
 
-/-- The live values of one related pair with the defined names of another. -/
-theorem LinRel.mix {σ : ℕ → ℕ} {a a₁ b b₁ : LinSt} (ra : LinRel σ a a₁) (rb : LinRel σ b b₁)
-    (h : ∀ x ∈ a.live, x ∈ b.defd) : LinRel σ ⟨a.live, b.defd⟩ ⟨a₁.live, b₁.defd⟩ :=
-  ⟨ra.live, rb.defd, rb.new, ra.inj, h, rb.into⟩
+/-- The live values of one related pair with the defined names of a second and the classical
+    scope of a third. -/
+theorem LinRel.mix {σ : ℕ → ℕ} {a a₁ b b₁ c c₁ : LinSt} (ra : LinRel σ a a₁)
+    (rb : LinRel σ b b₁) (rc : LinRel σ c c₁) (h : ∀ x ∈ a.live, x ∈ b.defd)
+    (hc : ∀ x ∈ c.cls, x.1 ∈ b.defd) :
+    LinRel σ ⟨a.live, b.defd, c.cls⟩ ⟨a₁.live, b₁.defd, c₁.cls⟩ :=
+  ⟨ra.live, rb.defd, rb.new, ra.inj, h, rb.into, rc.cls, hc⟩
 
 /-- An inclusion of live values carries over to related states. -/
 theorem LinRel.live_incl {σ : ℕ → ℕ} {a a₁ b b₁ : LinSt} (ra : LinRel σ a a₁)
@@ -280,13 +338,19 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
     obtain ⟨hg, b, ⟨a, hu, hd⟩, hk⟩ := h
     obtain ⟨a', hu', ra⟩ := r.use hu
     obtain ⟨b', hd', rb⟩ := ra.define hd fun x hx => (ofTy_sublist _ _ _).subset hx
-    obtain ⟨c', hk', rc⟩ := ih rb hk
+    have hcd : ∀ x ∈ clsOf (OpSig.outs o) outs, x.1 ∈ b.defd := by
+      intro x hx
+      rw [LinSt.define_defd hd]
+      exact List.mem_append_left _ (List.of_mem_zip (mem_clsOf hx)).1
+    obtain ⟨c', hk', rc⟩ := ih (rb.scope _ hcd) hk
     refine ⟨c', ?_, rc⟩
     simp only [substV, linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, ofTy_map,
-      List.length_map, ← List.map_append]
+      clsOf_map, List.length_map]
     refine ⟨⟨hg.1, hg.2.1, hg.2.2.1, ?_⟩, b', ⟨a', hu', hd'⟩, hk'⟩
-    simp only [List.all_eq_true, decide_eq_true_eq, List.mem_map] at hg ⊢
-    grind [LinRel.defd]
+    have hok := hg.2.2.2
+    simp only [clsOk, clsOf_map, List.all_map, List.all_eq_true, decide_eq_true_eq,
+      Function.comp_apply] at hok ⊢
+    exact fun x hx => r.cls_mem (hok x hx)
   | ifBit b t e js k iht ihe ihk =>
     intro l l₁ l' r h
     simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff] at h
@@ -296,14 +360,24 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
     have hsub : ∀ x ∈ l.live, x ∈ t₂.defd := by
       rw [LinSt.use_defd htu]
       exact fun x hx => linGo_defd_mono ht x (r.sub x hx)
-    obtain ⟨e₁', he', re₁⟩ := ihe (r.mix rt₂ hsub) he
+    have hcl : ∀ x ∈ l.cls, x.1 ∈ t₂.defd := by
+      rw [LinSt.use_defd htu]
+      exact fun x hx => linGo_defd_mono ht _ (r.clsd x hx)
+    obtain ⟨e₁', he', re₁⟩ := ihe (r.mix rt₂ r hsub hcl) he
     obtain ⟨e₂', heu', re₂⟩ := re₁.use heu
     have hsub2 : ∀ x ∈ t₂.live, x ∈ e₂.defd := by
       rw [LinSt.use_defd heu]
       exact fun x hx => linGo_defd_mono he x (rt₂.sub x hx)
+    have hcl2 : ∀ x ∈ l.cls, x.1 ∈ e₂.defd := by
+      rw [LinSt.use_defd heu]
+      exact fun x hx => linGo_defd_mono he _ (hcl x hx)
     obtain ⟨l₂', hd', rl₂⟩ :=
-      (rt₂.mix re₂ hsub2).define hd fun x hx => (qsel_sublist _ _ _).subset hx
-    obtain ⟨c', hk', rc⟩ := ihk rl₂ hk
+      (rt₂.mix re₂ r hsub2 hcl2).define hd fun x hx => (qsel_sublist _ _ _).subset hx
+    have hco : ∀ x ∈ csel (·.ty) (·.out) js, x.1 ∈ l₂.defd := by
+      intro x hx
+      rw [LinSt.define_defd hd]
+      exact List.mem_append_left _ (csel_fst_mem hx)
+    obtain ⟨c', hk', rc⟩ := ihk (rl₂.scope _ hco) hk
     refine ⟨c', ?_, rc⟩
     have q1 := qsel_map (fun j : Join => j.ty) (fun j => j.thn)
       (fun j => ⟨j.ty, σ j.out, σ j.thn, σ j.els⟩) σ js (fun _ => rfl) (fun _ => rfl)
@@ -311,30 +385,56 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
       (fun j => ⟨j.ty, σ j.out, σ j.thn, σ j.els⟩) σ js (fun _ => rfl) (fun _ => rfl)
     have q3 := qsel_map (fun j : Join => j.ty) (fun j => j.out)
       (fun j => ⟨j.ty, σ j.out, σ j.thn, σ j.els⟩) σ js (fun _ => rfl) (fun _ => rfl)
+    have c1 := csel_map (fun j : Join => j.ty) (fun j => j.thn)
+      (fun j => ⟨j.ty, σ j.out, σ j.thn, σ j.els⟩) σ js (fun _ => rfl) (fun _ => rfl)
+    have c2 := csel_map (fun j : Join => j.ty) (fun j => j.els)
+      (fun j => ⟨j.ty, σ j.out, σ j.thn, σ j.els⟩) σ js (fun _ => rfl) (fun _ => rfl)
+    have c3 := csel_map (fun j : Join => j.ty) (fun j => j.out)
+      (fun j => ⟨j.ty, σ j.out, σ j.thn, σ j.els⟩) σ js (fun _ => rfl) (fun _ => rfl)
     simp only [List.map_map, Function.comp_def] at hd'
     simp only [substV, linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, q1, q2, q3,
-      List.map_map, Function.comp_def]
-    refine ⟨r.defd b hb, t₂', ⟨t₁', ht', htu'⟩, e₂', ⟨e₁', he', heu'⟩, ?_, l₂', hd', hk'⟩
-    simp only [List.all_eq_true, decide_eq_true_eq] at hlive ⊢
-    exact ⟨rt₂.live_incl re₂ hlive.1, re₂.live_incl rt₂ hlive.2⟩
+      c1, c2, c3, List.map_map, Function.comp_def]
+    refine ⟨r.cls_mem hb, t₂', ⟨t₁', ht', htu'⟩, e₂', ⟨e₁', he', heu'⟩, ?_, l₂', hd', hk'⟩
+    simp only [List.all_eq_true, decide_eq_true_eq, List.mem_map] at hlive ⊢
+    refine ⟨rt₂.live_incl re₂ hlive.1, re₂.live_incl rt₂ hlive.2.1, ?_, ?_⟩
+    · rintro _ ⟨y, hy, rfl⟩
+      exact rt₂.cls_mem (hlive.2.2.1 y hy)
+    · rintro _ ⟨y, hy, rfl⟩
+      exact re₂.cls_mem (hlive.2.2.2 y hy)
   | whileBit b body cs k ihb ihk =>
     intro l l₁ l' r h
     simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff] at h
-    obtain ⟨hb, a₁, hu, b₂, ⟨b₁, ⟨a₂, hd, hbd⟩, hbu⟩, hlive, l₃, hd', hk⟩ := h
+    obtain ⟨⟨hb, hci⟩, a₁, hu, b₂, ⟨b₁, ⟨a₂, hd, hbd⟩, hbu⟩, hlive, l₃, hd', hk⟩ := h
     obtain ⟨a₁', hu', ra₁⟩ := r.use hu
     obtain ⟨a₂', hd₁', ra₂⟩ :=
       ra₁.define hd fun x hx => (qsel_sublist _ _ _).subset hx
-    obtain ⟨b₁', hbd', rb₁⟩ := ihb ra₂ hbd
+    have hcp : ∀ x ∈ csel (·.ty) (·.param) cs, x.1 ∈ a₂.defd := by
+      intro x hx
+      rw [LinSt.define_defd hd]
+      exact List.mem_append_left _ (csel_fst_mem hx)
+    obtain ⟨b₁', hbd', rb₁⟩ := ihb (ra₂.scope _ hcp) hbd
     obtain ⟨b₂', hbu', rb₂⟩ := rb₁.use hbu
     have hsub : ∀ x ∈ a₁.live, x ∈ b₂.defd := by
       rw [LinSt.use_defd hbu]
       intro x hx
       refine linGo_defd_mono hbd x ?_
+      change x ∈ a₂.defd
       rw [LinSt.define_defd hd]
       exact List.mem_append_right _ (ra₁.sub x hx)
+    have hcl : ∀ x ∈ a₁.cls, x.1 ∈ b₂.defd := by
+      rw [LinSt.use_defd hbu]
+      intro x hx
+      refine linGo_defd_mono hbd _ ?_
+      change x.1 ∈ a₂.defd
+      rw [LinSt.define_defd hd]
+      exact List.mem_append_right _ (ra₁.clsd x hx)
     obtain ⟨l₃', hd₃', rl₃⟩ :=
-      (ra₁.mix rb₂ hsub).define hd' fun x hx => (qsel_sublist _ _ _).subset hx
-    obtain ⟨c', hk', rc⟩ := ihk rl₃ hk
+      (ra₁.mix rb₂ ra₁ hsub hcl).define hd' fun x hx => (qsel_sublist _ _ _).subset hx
+    have hco : ∀ x ∈ csel (·.ty) (·.out) cs, x.1 ∈ l₃.defd := by
+      intro x hx
+      rw [LinSt.define_defd hd']
+      exact List.mem_append_left _ (csel_fst_mem hx)
+    obtain ⟨c', hk', rc⟩ := ihk (rl₃.scope _ hco) hk
     refine ⟨c', ?_, rc⟩
     have q1 := qsel_map (fun c : Carry => c.ty) (fun c => c.init)
       (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
@@ -344,21 +444,34 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
       (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
     have q4 := qsel_map (fun c : Carry => c.ty) (fun c => c.out)
       (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+    have c1 := csel_map (fun c : Carry => c.ty) (fun c => c.init)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+    have c2 := csel_map (fun c : Carry => c.ty) (fun c => c.param)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+    have c3 := csel_map (fun c : Carry => c.ty) (fun c => c.yld)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+    have c4 := csel_map (fun c : Carry => c.ty) (fun c => c.out)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
     simp only [List.map_map, Function.comp_def] at hd₁' hd₃'
     simp only [substV, linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, q1, q2, q3,
-      q4, List.map_map, Function.comp_def]
-    refine ⟨?_, a₁', hu', b₂', ⟨b₁', ⟨a₂', hd₁', hbd'⟩, hbu'⟩, ?_, l₃', hd₃', hk'⟩
+      q4, c1, c2, c3, c4, List.map_map, Function.comp_def]
+    refine ⟨⟨?_, ?_⟩, a₁', hu', b₂', ⟨b₁', ⟨a₂', hd₁', hbd'⟩, hbu'⟩, ?_, l₃', hd₃', hk'⟩
     · simp only [List.mem_map, List.mem_filter] at hb ⊢
       grind
-    · simp only [List.all_eq_true, decide_eq_true_eq] at hlive ⊢
-      exact ⟨rb₂.live_incl ra₁ hlive.1, ra₁.live_incl rb₂ hlive.2⟩
+    · simp only [List.all_eq_true, decide_eq_true_eq, List.mem_map] at hci ⊢
+      rintro _ ⟨y, hy, rfl⟩
+      exact r.cls_mem (hci y hy)
+    · simp only [List.all_eq_true, decide_eq_true_eq, List.mem_map] at hlive ⊢
+      refine ⟨rb₂.live_incl ra₁ hlive.1, ra₁.live_incl rb₂ hlive.2.1, ?_⟩
+      rintro _ ⟨y, hy, rfl⟩
+      exact rb₂.cls_mem (hlive.2.2 y hy)
 
 /-- The check of an operation followed by a program. -/
 theorem linGo_op_cont {O : Type} [OpSig O] (st : LinSt) (o : O) (ins outs : List ℕ)
     (k : Prog O) :
     linGo st (.op o ins outs k) = (linGo st (.op o ins outs .done)).bind (linGo · k) := by
   simp only [linGo]
-  split <;> simp
+  split <;> simp [Option.bind_assoc]
 
 /-- The check of a conditional followed by a program. -/
 theorem linGo_ifBit_cont {O : Type} [OpSig O] (st : LinSt) (b : ℕ) (t e : Prog O)
@@ -414,7 +527,7 @@ theorem LinRel.user {s t a b : LinSt} {vs back outs : List ℕ} (r : LinRel (ren
   have hinj : ∀ a ∈ outs, ∀ c ∈ outs, ren outs back a = ren outs back c → a = c :=
     fun a ha c hc h => ren_inj hond hbk (ho.trans hl) ha hc h
   have hnew' : ∀ y ∈ outs, y ∉ s.defd := by simpa using hnew
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x
     rw [r.live x]
     simp only [List.mem_append, List.mem_filter, decide_eq_true_eq]
@@ -433,11 +546,17 @@ theorem LinRel.user {s t a b : LinSt} {vs back outs : List ℕ} (r : LinRel (ren
   · grind [LinRel.inj, LinRel.sub]
   · grind [LinRel.sub]
   · grind [LinRel.into]
+  · rw [r.cls]
+    refine List.map_congr_left fun x hx => ?_
+    have hx1 : x.1 ∉ outs := fun h => hnew' x.1 h (r.clsd x hx)
+    simp [Prod.map, hτ, hx1]
+  · exact fun x hx => List.mem_append_right _ (r.clsd x hx)
 
 /-- The related state after the first of the two cancelled operations, along the renaming of its
     results `outs` to its operands `ins`. -/
 theorem LinRel.start {l a b : LinSt} {ins outs : List ℕ}
-    (hs : ∀ y ∈ l.live, y ∈ l.defd) (hu : l.use ins = some a) (hd : a.define outs outs = some b)
+    (hs : ∀ y ∈ l.live, y ∈ l.defd) (hcl : ∀ x ∈ l.cls, x.1 ∈ l.defd)
+    (hu : l.use ins = some a) (hd : a.define outs outs = some b)
     (hl : outs.length = ins.length) :
     LinRel (ren outs ins) b l ∧ outs.Nodup ∧ ins.Nodup ∧
       (∀ x ∈ ins, x ∈ b.defd ∧ x ∉ b.live ∧ x ∉ outs) ∧ (∀ x ∈ outs, x ∈ b.defd) := by
@@ -453,7 +572,7 @@ theorem LinRel.start {l a b : LinSt} {ins outs : List ℕ}
   have hinj : ∀ a ∈ outs, ∀ c ∈ outs, ren outs ins a = ren outs ins c → a = c :=
     fun a ha c hc' h => ren_inj hond hc.1 hl ha hc' h
   have hnew' : ∀ y ∈ outs, y ∉ l.defd := by simpa using hnew
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, hond, hc.1, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hond, hc.1, ?_, ?_⟩
   · intro x
     simp only [List.mem_append, List.mem_filter, decide_eq_true_eq]
     constructor
@@ -470,6 +589,11 @@ theorem LinRel.start {l a b : LinSt} {ins outs : List ℕ}
   · grind
   · grind
   · grind
+  · have hfix : ∀ x ∈ l.cls, Prod.map (ren outs ins) id x = x := fun x hx => by
+      simp [Prod.map, hσ x.1 fun h => hnew' x.1 h (hcl x hx)]
+    exact (by rw [List.map_congr_left hfix]; simp :
+      l.cls.map (Prod.map (ren outs ins) id) = l.cls).symm
+  · exact fun x hx => List.mem_append_right _ (hcl x hx)
   · grind
   · grind
 
@@ -497,6 +621,7 @@ theorem linGo_dropUser {O : Type} [OpSig O] [DecidableEq O] {o : O} {a : ℕ}
       have hlo : outs.length = a := by simpa [ho] using hg.2.2.1
       rw [hi, ← hla, ofTy_replicate_self] at hu
       rw [ho, ← hlo, ofTy_replicate_self] at hdf
+      rw [ho, clsOf_replicate_qubit, List.nil_append] at hk
       obtain ⟨_, h', _⟩ :=
         linGo_substV k (LinRel.user r hvs hbk hl hb hv hu hdf (hlo.trans hla.symm)) hk
       simp [h']
@@ -571,8 +696,15 @@ theorem linGo_cancel (p : VProg) :
           intro y hy
           obtain ⟨z, hz, rfl⟩ := (r.live y).mp hy
           exact r.defd z (r.sub z hz)
-        obtain ⟨rs, hond, hind, hins, houts⟩ := LinRel.start hs hu1 hd1 (hlo.trans hla.symm)
+        have hc : ∀ x ∈ l₁.cls, x.1 ∈ l₁.defd := by
+          intro x hx
+          rw [r.cls] at hx
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+          exact r.defd y.1 (r.clsd y hy)
+        obtain ⟨rs, hond, hind, hins, houts⟩ :=
+          LinRel.start hs hc hu1 hd1 (hlo.trans hla.symm)
         obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp ihk
+        rw [ho, clsOf_replicate_qubit, List.nil_append] at hm
         exact linGo_dropUser hi ho hond hind (hlo.trans hla.symm) _ hdr hm rs hins houts
     · simpa [cancel, hinv] using hnc
   | ifBit c t e js k iht ihe ihk =>
@@ -597,7 +729,7 @@ theorem linGo_cancel (p : VProg) :
 /-- Cancellation keeps linearity. -/
 theorem linear_cancel {p : VProg} (h : Linear p) : Linear (cancel selfInvOp p) := by
   obtain ⟨l', hl⟩ := Option.isSome_iff_exists.mp h
-  exact linGo_cancel p (LinRel.rfl_id (by simp)) hl
+  exact linGo_cancel p (LinRel.rfl_id (by simp) (by simp)) hl
 
 
 end CatCrypt.Quantum.Dialect

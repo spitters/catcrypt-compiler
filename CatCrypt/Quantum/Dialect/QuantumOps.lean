@@ -237,4 +237,78 @@ example : Linear (.op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <|
 example : ¬ Linear (.op (.inl (.gate 2 (.cx 0 0))) [0, 1] [2, 3] <| .done : VProg) := by
   decide +kernel
 
+/-! ### Scope probes -/
+
+namespace LinearTest
+
+/-- Two Toffolis on the same values around statements on other values. -/
+def exCancel : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <| .op (.inl .alloc) [] [2] <|
+  .op (.inl .alloc) [] [3] <| .op (.inl .alloc) [] [4] <|
+  .op (.inl (.gate 3 (.ccx 0 1 2))) [0, 1, 2] [5, 6, 7] <|
+  .op (.inl (.gate 1 (.h 0))) [3] [8] <|
+  .op (.inl (.gate 2 (.cx 0 1))) [8, 4] [9, 10] <|
+  .op (.inl (.gate 3 (.ccx 0 1 2))) [5, 6, 7] [11, 12, 13] <|
+  .op (.inl .measure) [13] [14, 15] <| .done
+
+/-- Two qubits kept, and three times a qubit allocated, used and released. -/
+def exReuse : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <|
+  .op (.inl .alloc) [] [2] <| .op (.inl (.gate 3 (.ccx 0 1 2))) [0, 1, 2] [3, 4, 5] <|
+  .op (.inl .release) [5] [] <|
+  .op (.inl .alloc) [] [6] <| .op (.inl (.gate 3 (.ccx 0 1 2))) [3, 4, 6] [7, 8, 9] <|
+  .op (.inl .release) [9] [] <|
+  .op (.inl .alloc) [] [10] <| .op (.inl (.gate 3 (.ccx 0 1 2))) [7, 8, 10] [11, 12, 13] <|
+  .op (.inl .release) [13] [] <| .done
+
+/-- Two `X` gates on a qubit, then a classical negation of the qubit result. -/
+def cex : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl (.gate 1 (.x 0))) [0] [1] <|
+  .op (.inl (.gate 1 (.x 0))) [1] [2] <| .op (.inr .not) [2] [3] <| .done
+
+/-- A bit defined inside an arm and read by a conditional gate after the conditional. -/
+def armLocal : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl .measure) [0] [1, 2] <|
+  .ifBit 2 (.op (.inr (.const true)) [] [3] .done) .done [] <|
+  .op (.inl (.cgate 1 (.x 0))) [3, 1] [4] <| .op (.inl .release) [4] [] .done
+
+/-- A bit join whose value from the first arm is never defined. -/
+def undefJoin : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl .measure) [0] [1, 2] <|
+  .ifBit 2 .done .done [⟨.bit, 5, 9, 2⟩] <| .op (.inl .release) [1] [] .done
+
+/-- A conditional on the exclusive or of two measured bits. Bits are named 0 to 2, qubits from
+    8 on. -/
+def ifXor : VProg :=
+  .op (.inl .alloc) [] [8] <| .op (.inl .alloc) [] [9] <| .op (.inl .alloc) [] [10] <|
+  .op (.inl .measure) [8] [11, 0] <| .op (.inl .measure) [9] [12, 1] <|
+  .op (.inr .xor) [0, 1] [2] <|
+  .ifBit 2 (.op (.inl (.gate 1 (.x 0))) [10] [13] .done) .done [⟨.qubit, 14, 13, 10⟩] <| .done
+
+/-- Arms that yield different bits, joined as a bit that a later conditional tests. -/
+def ifJoin : VProg :=
+  .op (.inl .alloc) [] [8] <| .op (.inl .alloc) [] [9] <| .op (.inl .measure) [8] [10, 0] <|
+  .ifBit 0 (.op (.inr (.const true)) [] [1] .done) (.op (.inr (.const false)) [] [2] .done)
+    [⟨.bit, 3, 1, 2⟩] <|
+  .ifBit 3 (.op (.inl (.gate 1 (.x 0))) [9] [11] .done) .done [⟨.qubit, 12, 11, 9⟩] <| .done
+
+/-- A loop on a measured guard: the guard block before the loop and at the end of the body, the
+    guard carried. -/
+def whileMeasured : VProg :=
+  .op (.inl .alloc) [] [8] <| .op (.inl (.gate 1 (.h 0))) [8] [9] <|
+  .op (.inl .measure) [9] [10, 0] <|
+  .whileBit 1 (.op (.inl (.gate 1 (.h 0))) [11] [12] <| .op (.inl .measure) [12] [13, 2] .done)
+    [⟨.qubit, 14, 11, 10, 13⟩, ⟨.bit, 3, 1, 0, 2⟩] <| .done
+
+/-- A classical read of a qubit result, a bit read outside the arm that defines it, and a join
+    of an undefined value are rejected. -/
+example : ¬ Linear cex ∧ ¬ Linear armLocal ∧ ¬ Linear undefJoin := by decide +kernel
+
+/-- Straight-line programs, conditionals on computed and joined bits, and a loop on a measured
+    guard are linear. -/
+example : Linear exCancel ∧ Linear exReuse ∧ Linear ifXor ∧ Linear ifJoin ∧
+    Linear whileMeasured := by decide +kernel
+
+end LinearTest
+
 end CatCrypt.Quantum.Dialect
