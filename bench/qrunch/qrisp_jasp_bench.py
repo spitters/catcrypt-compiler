@@ -15,7 +15,9 @@ each; of an if, both branches are counted, one after the other (an upper bound).
 
 T depth: the number of layers of non-Clifford gates (T gates and arbitrary rotations, one layer
 each), every gate placed as early as the qubits it touches allow; Clifford gates carry the depth
-from one qubit to another. Logical space-time volumes: vol_t = qubits x t_est and vol_depth =
+from one qubit to another. This `t_depth` is counted on Qiskit's lowering to {rx, ry, rz, cx, p},
+where a Toffoli is no longer one statement; it is not the value-level `Prog.tdepth`, which counts a
+Toffoli as one T layer. Logical space-time volumes: vol_t = qubits x t_est and vol_depth =
 qubits x t_depth. qubits_live is the peak number of simultaneously live qubits, a qubit being live
 from its first gate (or measurement) to its last in program order; vol_t_live and vol_depth_live
 use it. Our translation does not reuse qubits, so these two volumes are a bound for a reusing

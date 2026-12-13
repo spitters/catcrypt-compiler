@@ -183,7 +183,8 @@ compiles again. On IQM Garnet, IQM Aphrodite and IBM Kolkata
 ([`bench/qrunch/hw-metrics/`](bench/qrunch/hw-metrics/)) this is 1.8–2.2% above Qiskit level 3
 given the map on Q-Synth, and 8–15% below it on Qrisp's algorithms; no gate leaves the map.
 
-`--cost t` and `--cost volume` order the rounds by T-count first, never raise it
+`--cost tcost-stmts` (also `t`) and `--cost volume` order the rounds by the statement T-cost
+first, never raise it
 ([`tCost_runRounds_le`](CatCrypt/Quantum/QrunchRound.lean)), and keeps a block's KAK or ZYZ
 template only where it does not raise the block's T-cost
 ([`tCostG_resynthT_out_le`](CatCrypt/Quantum/Optimization/ResynthLevel.lean)), since the

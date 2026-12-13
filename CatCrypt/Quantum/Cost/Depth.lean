@@ -74,8 +74,9 @@ instance {O₁ O₂ : Type} [OpDepth O₁] [OpDepth O₂] : OpDepth (O₁ ⊕ O�
   step_bal o := by cases o <;> exact OpDepth.step_bal _
 
 /-- The increment of a statement: one layer, and one `T` layer when the statement has a
-    positive estimated `T` count (`T` and its adjoint, a rotation counted in `rot` as one layer
-    of its synthesis, a Toffoli as one layer). -/
+    positive estimated `T` count. A Toffoli and a non-Clifford rotation each count one `T` layer,
+    as do `t`, `tdg` and a `cp` at a non-Clifford angle; `cp (π/2)` counts none, since its
+    estimated `T` count is 0. -/
 def qgateDepth {a : ℕ} (g : QGate a) : DepthRes :=
   ⟨if (Res.ofQGate g).estT = 0 then 0 else 1, 1⟩
 
@@ -221,7 +222,7 @@ theorem tdepth_le_depth {O : Type} [OpDepth O] (p : Prog O) : p.tdepth ≤ p.dep
 
 /-- The objectives that read the depths. -/
 inductive DepthObjective where
-  /-- The CX count, a Toffoli counted six times, then the depth. -/
+  /-- The two-qubit gates (`Res.twoQ`: a Toffoli counted six times), then the depth. -/
   | nisq
   /-- Qubits times the `T` depth. -/
   | qubitsTDepth
@@ -229,7 +230,7 @@ inductive DepthObjective where
 
 /-- The value of a depth objective at the components and the depths. -/
 def DepthObjective.eval : DepthObjective → Res → DepthRes → ℕ
-  | .nisq, r, d => 1000000 * (r.cx + 6 * r.tof) + d.depth
+  | .nisq, r, d => 1000000 * r.twoQ + d.depth
   | .qubitsTDepth, r, d => r.width * d.tdepth
 
 /-- The depth objective named by a command-line argument. -/
@@ -243,7 +244,7 @@ theorem DepthObjective.eval_mono (J : DepthObjective) :
     Monotone fun x : Res × DepthRes => J.eval x.1 x.2 := by
   intro a b h
   obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, h9⟩ := h
-  cases J <;> simp only [DepthObjective.eval]
+  cases J <;> simp only [DepthObjective.eval, Res.twoQ]
   · omega
   · exact Nat.mul_le_mul h7 h8
 

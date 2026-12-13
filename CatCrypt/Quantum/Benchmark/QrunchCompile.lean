@@ -42,14 +42,16 @@ with `--check` (`stageBound_levelStage_l2r`) and `2`, with bound `0` for the rou
 (`stageBound_levelStage_l2`).
 
 `catq-compile <in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
-[--cost cx|t|volume]` compiles one file (`2r` by default); `--no-elide` and `--no-snap` turn off
-swap elision and angle snapping. `--cost t` and `--cost volume` (`Objective.tFirst`) order the
-iterates by the T-cost first
+[--cost cx-stmts|tcost-stmts|volume]` compiles one file (`2r` by default); `--no-elide` and
+`--no-snap` turn off swap elision and angle snapping. `--cost tcost-stmts` (also `t`) and
+`--cost volume` (`Objective.tFirst`) order the
+iterates by the statement T-cost (`stmtTCost`) first
 (`QrunchRound.BetterC`) and keeps the input when the first round raises its T-cost
 (`QrunchRound.tCost_runRounds_le`), and at `2r` guards the fits by the T-cost
 (`ResynthLevel.tGuardFit`, `ResynthLevel.tGuardZFit`): a block or run is replaced by its
 template only when the template does not raise its T-cost (`ResynthLevel.tCostG_resynthT_out_le`);
-`--cost cx`, the default, is the order above and runs the fits unguarded. At `2r`,
+`--cost cx-stmts` (also `cx`), the default, orders by the `cx` statements (`QrunchFuse.cxCount`),
+then the statements, and runs the fits unguarded. At `2r`,
 `--check` runs `resynthAt` at the checked fits and reports its bound;
 without it `resynthAt` runs at the unchecked fits, which replace the same blocks and runs when
 every fit passes the checker, and the bound is reported as `unchecked`. `--rounds 1` runs one
@@ -221,9 +223,12 @@ def roundsArg : List String → Option (ℕ × List String)
     `snap`) and at most `rounds` rounds (`QrunchRound.compileQGates` at the stage
     `levelStage level check cost.tFirst`, `printQelib`), and return the answer line
     `ok <qubits> <cx_in> <cx_l2> <cx_out> <gates_out> <us> <us_import> <us_rounds> <us_kak>
-    <us_zyz> <us_print> <phase> <eps> <rounds_run> <perm>` or `error <reason>`. `<cx_in>` is the CNOT count of the
-    lowered input, `<cx_l2>` that of Level 2 in the first round, `<cx_out>` and `<gates_out>`
-    the `cx` and statement counts of the output; `<us_rounds>` is the time of elision,
+    <us_zyz> <us_print> <phase> <eps> <rounds_run> <perm>` or `error <reason>`.
+    `<cx_in>` is the CNOT count (`cnotCount`, a gate-level counter) of the lowered
+    input, `<cx_l2>` that of Level 2 in the first round,
+    `<cx_out>` the number of `cx` statements of the output (`QrunchFuse.cxCount`, a
+    statement-level counter; it equals the CNOT count of the lowering on the output basis) and `<gates_out>` its
+    statement count; `<us_rounds>` is the time of elision,
     snapping and all rounds, and `<us_kak>`, `<us_zyz>` are `0`. `<perm>` is the output
     permutation `π 0,π 1,…` (`permString`): the state of input qubit `q` at the end is on
     output wire `π q`.
@@ -268,12 +273,21 @@ def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := fal
 /-- The flags of a request that are not `--rounds`: `--check`, `--no-elide`, `--no-snap`. -/
 def flagArgs : List String := ["--check", "--no-elide", "--no-snap"]
 
+/-- The objective named by a `--cost` argument at this executable: `cx-stmts` and `tcost-stmts` are
+the spellings of `cx` and `t`, which are accepted as well. -/
+def costSpelling : String → String
+  | "cx-stmts" => "cx"
+  | "tcost-stmts" => "t"
+  | c => c
+
 /-- The objective of a request and its other arguments: `--cost c` gives the objective `c`
-(`Objective.ofString?`) when it is `cx`, `t` or `volume`, else `cx`. -/
+(`Objective.ofString?` after `costSpelling`) when it is `cx-stmts`, `tcost-stmts`, `volume` or
+`cx`, `t`, else `cx`. -/
 def costArg : List String → Option (Dialect.Objective × List String)
   | [] => some (.cx, [])
   | "--cost" :: c :: rest => do
-    let v ← (Dialect.Objective.ofString? c).filter (fun J => J.tFirst || decide (J = .cx))
+    let v ← (Dialect.Objective.ofString? (costSpelling c)).filter
+      (fun J => J.tFirst || decide (J = .cx))
     let (_, l) ← costArg rest
     pure (v, l)
   | a :: rest => do
@@ -282,13 +296,13 @@ def costArg : List String → Option (Dialect.Objective × List String)
 
 /-- The answer to the arguments of one request,
     `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
-    [--cost cx|t|volume]`. -/
+    [--cost cx-stmts|tcost-stmts|volume]`. -/
 def request (args : List String) : IO String :=
   let check := args.contains "--check"
   let elide := !args.contains "--no-elide"
   let snap := !args.contains "--no-snap"
   match costArg args with
-  | none => pure "error --cost expects cx, t or volume"
+  | none => pure "error --cost expects cx-stmts, tcost-stmts or volume"
   | some (cost, args) =>
     match roundsArg (args.filter (· ∉ flagArgs)) with
     | none => pure "error --rounds expects a natural number"
@@ -298,10 +312,10 @@ def request (args : List String) : IO String :=
       | some l => compileFile inp outp l check k elide snap cost
       | none => pure "error level 1, 2 or 2r"
     | some _ => pure "error expected <in.qasm> <out.qasm> [level] [--check] [--no-elide] \
-        [--no-snap] [--rounds k] [--cost cx|t|volume]"
+        [--no-snap] [--rounds k] [--cost cx-stmts|tcost-stmts|volume]"
 
 /-- Answer the request lines `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap]
-    [--rounds k] [--cost cx|t|volume]` of standard input until it ends. -/
+    [--rounds k] [--cost cx-stmts|tcost-stmts|volume]` of standard input until it ends. -/
 partial def serve : IO Unit := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
