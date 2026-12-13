@@ -15,6 +15,10 @@ The `T` depth and the depth of a program `Prog O` are the lengths of the longest
 def-use graph, counting the `T` layers and all layers of the operations. They are not components
 of `Res`: under sequencing a depth is neither a sum nor a maximum of the depths of the parts.
 
+The depth of a loop is a one-pass bound along the path guard, body, guard: the guard region runs
+on the initial values, the body runs under the time of the test bit, and the guard region runs
+again on the yields of the body, whose end gives the exit times and the next test.
+
 ## Main definitions
 
 * `DepthRes`: the `T` depth and the depth, ordered componentwise.
@@ -103,8 +107,10 @@ def readyAt (c : DepthRes) (s : ℕ → DepthRes) (ins : List ℕ) : DepthRes :=
     maximum `m`: the ready times after the program and the running maximum. The results of an
     operation are ready at the time of its operands plus its increment; the arms of a conditional
     run under the time of the condition bit, and a joined value is ready at the later of its two
-    arm values; a loop counts one pass of its body under the time of the guard, and a carried
-    value is ready after the loop at its time at the end of the pass, and after the guard. -/
+    arm values; a loop is one pass of the path guard, body, guard: the guard region runs on the
+    initial values, the body under the time of its test bit, and the guard region again on the
+    yields of the body; a carried value is ready after the loop at the later of its exit time at
+    the end of the first and of the second run of the guard region, and after the tests of both. -/
 def depthGo {O : Type} [OpDepth O] :
     DepthRes → (ℕ → DepthRes) → DepthRes → Prog O → (ℕ → DepthRes) × DepthRes
   | _, s, m, .done => (s, m)
@@ -117,11 +123,16 @@ def depthGo {O : Type} [OpDepth O] :
       let re := depthGo c' s m e
       depthGo c (setAll s (js.map (·.out)) (js.map fun j => (rt.1 j.thn).sup (re.1 j.els)))
         (rt.2.sup re.2) k
-  | c, s, m, .whileBit b body cs k =>
+  | c, s, m, .whileBit g b body cs k =>
       let s₁ := setAll s (cs.map (·.param)) (cs.map (s ·.init))
-      let c' := c.sup (s₁ b)
-      let rb := depthGo c' s₁ m body
-      depthGo c (setAll s (cs.map (·.out)) (cs.map fun x => (rb.1 x.yld).sup c')) rb.2 k
+      let rg := depthGo c s₁ m g
+      let c' := c.sup (rg.1 b)
+      let rb := depthGo c' rg.1 rg.2 body
+      let s₂ := setAll rb.1 (cs.map (·.param)) (cs.map (rb.1 ·.yld))
+      let rg₂ := depthGo c' s₂ rb.2 g
+      let c'' := c'.sup (rg₂.1 b)
+      depthGo c (setAll s (cs.map (·.out))
+        (cs.map fun x => ((rg₂.1 x.exit).sup (rg.1 x.exit)).sup c'')) rg₂.2 k
 
 /-- The `T` depth of a closed program. -/
 def Prog.tdepth {O : Type} [OpDepth O] (p : Prog O) : ℕ := (depthGo {} (fun _ => {}) {} p).2.tdepth
@@ -150,9 +161,9 @@ theorem le_depthGo {O : Type} [OpDepth O] (p : Prog O) :
   | ifBit b t e js k iht ihe ihk =>
     intro c s m
     exact (iht _ _ _).trans ((DepthRes.le_sup_left _ _).trans (ihk _ _ _))
-  | whileBit b body cs k ihb ihk =>
+  | whileBit g b body cs k ihg ihb ihk =>
     intro c s m
-    exact (ihb _ _ _).trans (ihk _ _ _)
+    exact (ihg _ _ _).trans ((ihb _ _ _).trans ((ihg _ _ _).trans (ihk _ _ _)))
 
 /-- Balance is kept by a componentwise maximum. -/
 theorem DepthRes.Bal.sup {a b : DepthRes} (ha : a.Bal) (hb : b.Bal) : (a.sup b).Bal := by
@@ -206,14 +217,20 @@ theorem depthGo_bal {O : Type} [OpDepth O] (p : Prog O) :
     obtain ⟨hes, hem⟩ := ihe _ s m hc' hs hm
     exact ihk _ _ _ hc (setAll_bal hs _ _ (by simp only [List.mem_map]; grind [DepthRes.Bal.sup]))
       (htm.sup hem)
-  | whileBit b body cs k ihb ihk =>
+  | whileBit g b body cs k ihg ihb ihk =>
     intro c s m hc hs hm
     have hs₁ := setAll_bal hs (cs.map (·.param)) (cs.map (s ·.init))
       (by simp only [List.mem_map]; grind)
-    have hc' := hc.sup (hs₁ b)
-    obtain ⟨hbs, hbm⟩ := ihb _ _ m hc' hs₁ hm
+    obtain ⟨hgs, hgm⟩ := ihg _ _ m hc hs₁ hm
+    have hc' := hc.sup (hgs b)
+    obtain ⟨hbs, hbm⟩ := ihb _ _ _ hc' hgs hgm
+    simp only [depthGo]
+    generalize depthGo c (setAll s (cs.map (·.param)) (cs.map (s ·.init))) m g = rg at *
+    generalize depthGo (c.sup (rg.1 b)) rg.1 rg.2 body = rb at *
+    obtain ⟨hs₂, hm₂⟩ := ihg (c.sup (rg.1 b)) (setAll rb.1 (cs.map (·.param))
+      (cs.map (rb.1 ·.yld))) rb.2 hc' (setAll_bal hbs _ _ (by simp only [List.mem_map]; grind)) hbm
     exact ihk _ _ _ hc (setAll_bal hs _ _ (by simp only [List.mem_map]; grind [DepthRes.Bal.sup]))
-      hbm
+      hm₂
 
 /-- **The `T` depth of a program is at most its depth.** -/
 theorem tdepth_le_depth {O : Type} [OpDepth O] (p : Prog O) : p.tdepth ≤ p.depth :=

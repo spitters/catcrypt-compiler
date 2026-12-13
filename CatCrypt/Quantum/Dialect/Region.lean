@@ -22,6 +22,7 @@ a signature.
 * `Effect`, `OpDenote`, `OpEval`, `Prog.denote`: the denotation in an effect.
 * `LinSt`, `linGo`, `Linear`: the linear-use check with single assignment and typed, scoped
   classical values.
+* `yldOk`: the classical values a loop pass yields are assigned to the head values at once.
 * `defsTy`, `readsTy`: the names a program defines and its classical reads, with their types.
 * `peakGo`, `peakLive`: the peak number of live qubit values.
 
@@ -85,7 +86,8 @@ structure Join where
   deriving DecidableEq, Repr
 
 /-- A value carried by a loop: its type, the value after the loop, the value at the head of a
-    pass, the value before the loop and the value at the end of a pass. -/
+    pass, the value before the loop, the value at the end of a pass and the value at the end of
+    the guard region. -/
 structure Carry where
   /-- The type of the value. -/
   ty : Ty
@@ -97,6 +99,8 @@ structure Carry where
   init : ℕ
   /-- The value at the end of a pass. -/
   yld : ℕ
+  /-- The value at the end of the guard region, read after the loop. -/
+  exit : ℕ
   deriving DecidableEq, Repr
 
 /-- A structured program over the operation alphabet `O`. Values are natural numbers; every
@@ -108,8 +112,9 @@ inductive Prog (O : Type) : Type where
   | op (o : O) (ins outs : List ℕ) (k : Prog O)
   /-- A conditional on the bit `b`. -/
   | ifBit (b : ℕ) (t e : Prog O) (js : List Join) (k : Prog O)
-  /-- A loop while the bit `b` is set; `b` is the head value of a carried bit. -/
-  | whileBit (b : ℕ) (body : Prog O) (cs : List Carry) (k : Prog O)
+  /-- A loop with the guard region `g`: run `g`, then while the bit `b` is set, run the body
+      and `g` again. -/
+  | whileBit (g : Prog O) (b : ℕ) (body : Prog O) (cs : List Carry) (k : Prog O)
 
 /-- An effect: a monad with a computation for a loop that has run out of fuel. -/
 class Effect (M : Type → Type) extends Monad M where
@@ -146,9 +151,10 @@ def setAll {V : Type} (s : ℕ → V) : List ℕ → List V → ℕ → V
   | n :: ns, v :: vs => fun i => if i = n then v else setAll s ns vs i
   | _, _ => s
 
-/-- At most `f` passes of `step` while `c` holds. -/
+/-- Fewer than `f` passes of `step` while `c` holds; at fuel zero the loop is out of fuel,
+    whatever the test. -/
 def iter {M : Type → Type} [Effect M] {S : Type} (c : S → Bool) (step : S → M S) : ℕ → S → M S
-  | 0, s => if c s then Effect.out else pure s
+  | 0, _ => Effect.out
   | f + 1, s => if c s then step s >>= iter c step f else pure s
 
 /-- **The denotation of the layer** in an effect, at the fuel `f` for each loop: a store
@@ -164,12 +170,13 @@ def Prog.denote {O : Type} {M : Type → Type} {V : Type} [Effect M] [OpDenote O
       else
         e.denote toBool f s >>= fun s' => pure (setAll s (js.map (·.out)) (js.map (s' ·.els))))
         >>= k.denote toBool f
-  | .whileBit b body cs k, s =>
+  | .whileBit g b body cs k, s =>
+      g.denote toBool f (setAll s (cs.map (·.param)) (cs.map (s ·.init))) >>= fun s₁ =>
       iter (fun s => toBool (s b))
         (fun s => body.denote toBool f s >>= fun s' =>
-          pure (setAll s (cs.map (·.param)) (cs.map (s' ·.yld))))
-        f (setAll s (cs.map (·.param)) (cs.map (s ·.init)))
-        >>= fun s' => k.denote toBool f (setAll s (cs.map (·.out)) (cs.map (s' ·.param)))
+          g.denote toBool f (setAll s (cs.map (·.param)) (cs.map (s' ·.yld))))
+        f s₁
+        >>= fun s' => k.denote toBool f (setAll s (cs.map (·.out)) (cs.map (s' ·.exit)))
 
 /-- A lifted pure operation runs as its value. -/
 theorem OpDenote.ofPure_run {O : Type} {M : Type → Type} {V : Type} [Effect M] [OpEval O V]
@@ -219,11 +226,18 @@ def qsel {α : Type} (ty : α → Ty) (f : α → ℕ) (l : List α) : List ℕ 
 def csel {α : Type} (ty : α → Ty) (f : α → ℕ) (l : List α) : List (ℕ × Ty) :=
   (l.filter (ty · ≠ .qubit)).map fun a => (f a, ty a)
 
+/-- A pass assigns its yielded values to the head values at once: a yielded classical value that
+    is the head value of a carry is the head value of its own carry. -/
+def yldOk (cs : List Carry) : Bool :=
+  cs.all fun c => c.ty = .qubit ∨ c.yld ∉ cs.map (·.param) ∨ c.yld = c.param
+
 /-- **The linear-use check.** Every name is defined once in the program; every qubit value is
     used once on every path; a classical operand, the guard of a conditional and the value a
     classical join or carry reads are in scope at their types; the classical names an arm or a
     loop body defines leave the scope at its end; both arms of a conditional, and a pass of a
-    loop, leave the same qubits live; the guard of a loop is the head value of a carried bit. -/
+    loop, leave the same qubits live; the guard region of a loop, with the values it passes on
+    taken out, leaves the qubits live before the loop; the guard of a loop is a bit in scope after
+    the guard region; the yielded classical values satisfy `yldOk`. -/
 def linGo {O : Type} [OpSig O] : LinSt → Prog O → Option LinSt
   | st, .done => some st
   | st, .op o ins outs k =>
@@ -244,14 +258,16 @@ def linGo {O : Type} [OpSig O] : LinSt → Prog O → Option LinSt
             fun s => linGo ⟨s.live, s.defd, csel (·.ty) (·.out) js ++ s.cls⟩ k
         else none
       else none
-  | st, .whileBit b body cs k =>
-      if b ∈ (cs.filter (·.ty = .bit)).map (·.param) ∧
-          (csel (·.ty) (·.init) cs).all (· ∈ st.cls) then
+  | st, .whileBit g b body cs k =>
+      if (csel (·.ty) (·.init) cs).all (· ∈ st.cls) ∧ yldOk cs = true then
         (st.use (qsel (·.ty) (·.init) cs)).bind fun l₁ =>
-        (((l₁.define (cs.map (·.param)) (qsel (·.ty) (·.param) cs)).bind
-          fun l₂ => linGo ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩ body).bind
-            (·.use (qsel (·.ty) (·.yld) cs))).bind fun lb =>
-        if lb.live.all (· ∈ l₁.live) ∧ l₁.live.all (· ∈ lb.live) ∧
+        ((l₁.define (cs.map (·.param)) (qsel (·.ty) (·.param) cs)).bind
+          fun l₂ => linGo ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩ g).bind fun lg =>
+        (lg.use (qsel (·.ty) (·.exit) cs)).bind fun lx =>
+        ((linGo lg body).bind (·.use (qsel (·.ty) (·.yld) cs))).bind fun lb =>
+        if (b, Ty.bit) ∈ lg.cls ∧ (csel (·.ty) (·.exit) cs).all (· ∈ lg.cls) ∧
+            lx.live.all (· ∈ l₁.live) ∧ l₁.live.all (· ∈ lx.live) ∧
+            lb.live.all (· ∈ l₁.live) ∧ l₁.live.all (· ∈ lb.live) ∧
             (csel (·.ty) (·.yld) cs).all (· ∈ lb.cls) then
           (LinSt.define ⟨l₁.live, lb.defd, l₁.cls⟩ (cs.map (·.out)) (qsel (·.ty) (·.out) cs)).bind
             fun s => linGo ⟨s.live, s.defd, csel (·.ty) (·.out) cs ++ s.cls⟩ k
@@ -270,8 +286,8 @@ def defsTy {O : Type} [OpSig O] : Prog O → List (ℕ × Ty)
   | .done => []
   | .op o _ outs k => defsTy k ++ outs.zip (OpSig.outs o)
   | .ifBit _ t e js k => defsTy k ++ js.map (fun j => (j.out, j.ty)) ++ defsTy e ++ defsTy t
-  | .whileBit _ body cs k =>
-      defsTy k ++ cs.map (fun c => (c.out, c.ty)) ++ defsTy body ++
+  | .whileBit g _ body cs k =>
+      defsTy k ++ cs.map (fun c => (c.out, c.ty)) ++ defsTy body ++ defsTy g ++
         cs.map (fun c => (c.param, c.ty))
 
 /-- The classical reads of a program, each with the type at which it is read: the operands of a
@@ -282,9 +298,10 @@ def readsTy {O : Type} [OpSig O] : Prog O → List (ℕ × Ty)
   | .ifBit b t e js k =>
       (b, .bit) :: csel (·.ty) (·.thn) js ++ csel (·.ty) (·.els) js ++ readsTy t ++
         readsTy e ++ readsTy k
-  | .whileBit b body cs k =>
+  | .whileBit g b body cs k =>
       (b, .bit) :: csel (·.ty) (·.param) cs ++ csel (·.ty) (·.init) cs ++
-        csel (·.ty) (·.yld) cs ++ readsTy body ++ readsTy k
+        csel (·.ty) (·.yld) cs ++ csel (·.ty) (·.exit) cs ++ readsTy g ++ readsTy body ++
+        readsTy k
 
 /-- The number of qubits among the types. -/
 def nQ (tys : List Ty) : ℕ := tys.count .qubit
@@ -294,7 +311,7 @@ def peakGo {O : Type} [OpSig O] : ℕ → Prog O → ℕ
   | c, .done => c
   | c, .op o _ _ k => max c (peakGo (c - nQ (OpSig.ins o) + nQ (OpSig.outs o)) k)
   | c, .ifBit _ t e _ k => max (max (peakGo c t) (peakGo c e)) (peakGo c k)
-  | c, .whileBit _ body _ k => max (peakGo c body) (peakGo c k)
+  | c, .whileBit g _ body _ k => max (max (peakGo c g) (peakGo c body)) (peakGo c k)
 
 /-- The peak number of live qubit values of a closed program. -/
 def peakLive {O : Type} [OpSig O] (p : Prog O) : ℕ := peakGo 0 p
@@ -305,7 +322,7 @@ theorem le_peakGo {O : Type} [OpSig O] (p : Prog O) (c : ℕ) : c ≤ peakGo c p
   | done => simp [peakGo]
   | op o ins outs k ih => simp only [peakGo]; omega
   | ifBit b t e js k iht ihe ihk => simp only [peakGo]; have := iht c; omega
-  | whileBit b body cs k ihb ihk => simp only [peakGo]; have := ihb c; omega
+  | whileBit g b body cs k ihg ihb ihk => simp only [peakGo]; have := ihg c; have := ihb c; omega
 
 /-! ### Invariants of the linear-use check -/
 
@@ -445,34 +462,44 @@ theorem linGo_ifBit_scope {O : Type} [OpSig O] {l l' : LinSt} {b : ℕ} {t e k :
   exact ⟨t₁, t₂, e₁, e₂, ht, htu, he, heu, hb, hc.2.2.1, hc.2.2.2⟩
 
 /-- The check at a loop, read backwards. -/
-theorem linGo_whileBit {O : Type} [OpSig O] {l l' : LinSt} {b : ℕ} {body k : Prog O}
-    {cs : List Carry} (h : linGo l (.whileBit b body cs k) = some l') :
-    ∃ l₁ l₂ b₁ b₂ l₃, l.use (qsel (·.ty) (·.init) cs) = some l₁ ∧
+theorem linGo_whileBit {O : Type} [OpSig O] {l l' : LinSt} {b : ℕ} {g body k : Prog O}
+    {cs : List Carry} (h : linGo l (.whileBit g b body cs k) = some l') :
+    ∃ l₁ l₂ lg lx b₁ b₂ l₃, l.use (qsel (·.ty) (·.init) cs) = some l₁ ∧
       l₁.define (cs.map (·.param)) (qsel (·.ty) (·.param) cs) = some l₂ ∧
-      linGo ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩ body = some b₁ ∧
+      linGo ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩ g = some lg ∧
+      lg.use (qsel (·.ty) (·.exit) cs) = some lx ∧
+      linGo lg body = some b₁ ∧
       b₁.use (qsel (·.ty) (·.yld) cs) = some b₂ ∧
       LinSt.define ⟨l₁.live, b₂.defd, l₁.cls⟩ (cs.map (·.out)) (qsel (·.ty) (·.out) cs) =
         some l₃ ∧
       linGo ⟨l₃.live, l₃.defd, csel (·.ty) (·.out) cs ++ l₃.cls⟩ k = some l' := by
   simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff] at h
-  obtain ⟨-, l₁, hu, b₂, ⟨b₁, ⟨l₂, hd, hb⟩, hbu⟩, -, l₃, hd', hk⟩ := h
-  exact ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩
+  obtain ⟨-, l₁, hu, lg, ⟨l₂, hd, hg⟩, lx, hx, b₂, ⟨b₁, hb, hbu⟩, -, l₃, hd', hk⟩ := h
+  exact ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩
 
-/-- The scope conditions of the check at a loop: the guard is the head value of a carried bit,
-    the classical values before the loop are in scope, and the classical values at the end of a
-    pass are in scope at the end of the body. -/
-theorem linGo_whileBit_scope {O : Type} [OpSig O] {l l' : LinSt} {b : ℕ} {body k : Prog O}
-    {cs : List Carry} (h : linGo l (.whileBit b body cs k) = some l') :
-    ∃ l₁ l₂ b₁ b₂, l.use (qsel (·.ty) (·.init) cs) = some l₁ ∧
+/-- The side conditions of the check at a loop: the guard is a bit in scope after the guard
+    region; the classical values before the loop are in scope; the classical values at the end
+    of the guard region and of a pass are in scope there; the yielded values satisfy `yldOk`;
+    the guard region with the values it passes on taken out, and a pass, leave the qubits live
+    before the loop. -/
+theorem linGo_whileBit_scope {O : Type} [OpSig O] {l l' : LinSt} {b : ℕ} {g body k : Prog O}
+    {cs : List Carry} (h : linGo l (.whileBit g b body cs k) = some l') :
+    ∃ l₁ l₂ lg lx b₁ b₂, l.use (qsel (·.ty) (·.init) cs) = some l₁ ∧
       l₁.define (cs.map (·.param)) (qsel (·.ty) (·.param) cs) = some l₂ ∧
-      linGo ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩ body = some b₁ ∧
+      linGo ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩ g = some lg ∧
+      lg.use (qsel (·.ty) (·.exit) cs) = some lx ∧
+      linGo lg body = some b₁ ∧
       b₁.use (qsel (·.ty) (·.yld) cs) = some b₂ ∧
-      b ∈ (cs.filter (·.ty = .bit)).map (·.param) ∧
-      (∀ x ∈ csel (·.ty) (·.init) cs, x ∈ l.cls) ∧ ∀ x ∈ csel (·.ty) (·.yld) cs, x ∈ b₂.cls := by
+      (b, Ty.bit) ∈ lg.cls ∧ (∀ x ∈ csel (·.ty) (·.init) cs, x ∈ l.cls) ∧
+      (∀ x ∈ csel (·.ty) (·.exit) cs, x ∈ lg.cls) ∧
+      (∀ x ∈ csel (·.ty) (·.yld) cs, x ∈ b₂.cls) ∧ yldOk cs = true ∧
+      (∀ x ∈ lx.live, x ∈ l₁.live) ∧ (∀ x ∈ l₁.live, x ∈ lx.live) ∧
+      (∀ x ∈ b₂.live, x ∈ l₁.live) ∧ ∀ x ∈ l₁.live, x ∈ b₂.live := by
   simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨hb, hi⟩, l₁, hu, b₂, ⟨b₁, ⟨l₂, hd, hbd⟩, hbu⟩, hc, -⟩ := h
+  obtain ⟨⟨hi, hy⟩, l₁, hu, lg, ⟨l₂, hd, hg⟩, lx, hx, b₂, ⟨b₁, hb, hbu⟩, hc, -⟩ := h
   simp only [List.all_eq_true, decide_eq_true_eq] at hi hc
-  exact ⟨l₁, l₂, b₁, b₂, hu, hd, hbd, hbu, hb, hi, hc.2.2⟩
+  exact ⟨l₁, l₂, lg, lx, b₁, b₂, hu, hd, hg, hx, hb, hbu, hc.1, hi, hc.2.1, hc.2.2.2.2.2.2, hy,
+    hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2.1⟩
 
 /-- The defined names after the check: the names the program defines, before those defined at
     the start. -/
@@ -491,11 +518,11 @@ theorem linGo_defd_eq {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
     obtain ⟨t₁, t₂, e₁, e₂, l₂, ht, htu, he, heu, hd, hk⟩ := linGo_ifBit h
     rw [ihk hk]
     simp [defsTy, LinSt.define_defd hd, LinSt.use_defd heu, ihe he, LinSt.use_defd htu, iht ht]
-  | whileBit b body cs k ihb ihk =>
-    obtain ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩ := linGo_whileBit h
+  | whileBit g b body cs k ihg ihb ihk =>
+    obtain ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩ := linGo_whileBit h
     rw [ihk hk]
-    simp [defsTy, LinSt.define_defd hd', LinSt.use_defd hbu, ihb hb, LinSt.define_defd hd,
-      LinSt.use_defd hu, Function.comp_def]
+    simp [defsTy, LinSt.define_defd hd', LinSt.use_defd hbu, ihb hb, ihg hg,
+      LinSt.define_defd hd, LinSt.use_defd hu, Function.comp_def]
 
 /-- The linear-use check only adds defined names. -/
 theorem linGo_defd_mono {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
@@ -521,9 +548,11 @@ theorem linGo_defd_nodup {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
     have h₂ : e₂.defd.Nodup := by grind [LinSt.use_defd]
     have h₃ : l₂.defd.Nodup := by grind [LinSt.define_defd_nodup]
     grind
-  | whileBit b body cs k ihb ihk =>
-    obtain ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩ := linGo_whileBit h
+  | whileBit g b body cs k ihg ihb ihk =>
+    obtain ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩ := linGo_whileBit h
     have h₁ : l₂.defd.Nodup := by grind [LinSt.define_defd_nodup, LinSt.use_defd]
+    have h₀ : lg.defd.Nodup :=
+      ihg (l := ⟨l₂.live, l₂.defd, csel (·.ty) (·.param) cs ++ l₂.cls⟩) h₁ hg
     have h₂ : b₂.defd.Nodup := by grind [LinSt.use_defd]
     have h₃ : l₃.defd.Nodup := by grind [LinSt.define_defd_nodup]
     grind
@@ -549,8 +578,8 @@ theorem linGo_cls_sub {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
     intro x hx
     have := ihk hk x hx
     grind [defsTy, mem_csel]
-  | whileBit b body cs k ihb ihk =>
-    obtain ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩ := linGo_whileBit h
+  | whileBit g b body cs k ihg ihb ihk =>
+    obtain ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩ := linGo_whileBit h
     have h₁ := LinSt.use_cls hu
     have h₂ := LinSt.define_cls hd'
     intro x hx
@@ -595,14 +624,17 @@ theorem linGo_reads {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
     have hrk := ihk hk
     intro x hx
     grind [readsTy, defsTy, mem_csel]
-  | whileBit b body cs k ihb ihk =>
-    obtain ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩ := linGo_whileBit h
-    obtain ⟨l₁', l₂', b₁', b₂', hu', hd'', hb', hbu', hg, hini, hyld⟩ := linGo_whileBit_scope h
+  | whileBit g b body cs k ihg ihb ihk =>
+    obtain ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩ := linGo_whileBit h
+    obtain ⟨l₁', l₂', lg', lx', b₁', b₂', hu', hd'', hg', hx', hb', hbu', hgd, hini, hext, hyld,
+      -⟩ := linGo_whileBit_scope h
     have h₁ := LinSt.use_cls hu
     have h₂ := LinSt.define_cls hd
     have hb₂ := LinSt.use_cls hbu
     have h₃ := LinSt.define_cls hd'
+    have hcg := linGo_cls_sub hg
     have hcb := linGo_cls_sub hb
+    have hrg := ihg hg
     have hrb := ihb hb
     have hrk := ihk hk
     intro x hx
@@ -643,14 +675,15 @@ theorem linGo_live_sub {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
       exact linGo_defd_mono he x (ht₂ x hx)
     refine ihk ?_ hk
     exact hA
-  | whileBit b body cs k _ ihk =>
-    obtain ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩ := linGo_whileBit h
+  | whileBit g b body cs k _ _ ihk =>
+    obtain ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩ := linGo_whileBit h
     have hl₁ := LinSt.use_sub hu hl
     have hA : ∀ x ∈ l₃.live, x ∈ l₃.defd := by
       refine LinSt.define_sub hd' (fun x hx => (qsel_sublist _ _ _).subset hx) ?_
       intro x hx
       rw [LinSt.use_defd hbu]
-      refine linGo_defd_mono hb x ?_
+      refine linGo_defd_mono hb x (linGo_defd_mono hg x ?_)
+      change x ∈ l₂.defd
       rw [LinSt.define_defd hd]
       exact List.mem_append_right _ (hl₁ x hx)
     refine ihk ?_ hk
@@ -687,12 +720,13 @@ theorem linGo_live_nodup {O : Type} [OpSig O] {p : Prog O} {l l' : LinSt}
     refine ihk ?_ ?_ hk
     · exact hA
     · exact hB
-  | whileBit b body cs k _ ihk =>
-    obtain ⟨l₁, l₂, b₁, b₂, l₃, hu, hd, hb, hbu, hd', hk⟩ := linGo_whileBit h
+  | whileBit g b body cs k _ _ ihk =>
+    obtain ⟨l₁, l₂, lg, lx, b₁, b₂, l₃, hu, hd, hg, hx, hb, hbu, hd', hk⟩ := linGo_whileBit h
     have hl₁ := LinSt.use_sub hu hl
     have hs : ∀ x ∈ l₁.live, x ∈ b₂.defd := fun x hx => by
       rw [LinSt.use_defd hbu]
-      refine linGo_defd_mono hb x ?_
+      refine linGo_defd_mono hb x (linGo_defd_mono hg x ?_)
+      change x ∈ l₂.defd
       rw [LinSt.define_defd hd]
       exact List.mem_append_right _ (hl₁ x hx)
     have hn₁ : l₁.live.Nodup := LinSt.use_nodup hu hn

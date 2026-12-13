@@ -51,9 +51,9 @@ def substV {O : Type} (f : ℕ → ℕ) : Prog O → Prog O
   | .ifBit b t e js k =>
       .ifBit (f b) (substV f t) (substV f e)
         (js.map fun j => ⟨j.ty, f j.out, f j.thn, f j.els⟩) (substV f k)
-  | .whileBit b body cs k =>
-      .whileBit (f b) (substV f body)
-        (cs.map fun c => ⟨c.ty, f c.out, f c.param, f c.init, f c.yld⟩) (substV f k)
+  | .whileBit g b body cs k =>
+      .whileBit (substV f g) (f b) (substV f body)
+        (cs.map fun c => ⟨c.ty, f c.out, f c.param, f c.init, f c.yld, f c.exit⟩) (substV f k)
 
 /-- The program without the user of the values `vs`, when that user is the operation `o` on
     exactly `vs` and no conditional or loop comes before it; in the rest, its results and the
@@ -78,7 +78,7 @@ def cancel {O : Type} [DecidableEq O] (inv : O → Bool) : Prog O → Prog O
         | none => .op o ins outs (cancel inv k)
       else .op o ins outs (cancel inv k)
   | .ifBit b t e js k => .ifBit b t e js (cancel inv k)
-  | .whileBit b body cs k => .whileBit b body cs (cancel inv k)
+  | .whileBit g b body cs k => .whileBit g b body cs (cancel inv k)
 
 /-- The self-inverse operations of the value level: the gates with that trait. -/
 def selfInvOp : VOp → Bool
@@ -322,6 +322,16 @@ theorem LinRel.live_incl {σ : ℕ → ℕ} {a a₁ b b₁ : LinSt} (ra : LinRel
     (rb : LinRel σ b b₁) (h : ∀ y ∈ a.live, y ∈ b.live) : ∀ x ∈ a₁.live, x ∈ b₁.live := by
   grind [LinRel.live]
 
+/-- The condition `yldOk` holds after a renaming that fixes the names outside `D`, maps `D`
+    into itself, and fixes the head values, which lie outside `D`. -/
+theorem yldOk_map {σ : ℕ → ℕ} {D : List ℕ} {cs : List Carry} (h : yldOk cs = true)
+    (hp : ∀ c ∈ cs, c.param ∉ D) (hn : ∀ y, y ∉ D → σ y = y) (hi : ∀ y ∈ D, σ y ∈ D) :
+    yldOk (cs.map fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) = true := by
+  simp only [yldOk, List.all_eq_true, decide_eq_true_eq, List.mem_map, List.map_map,
+    Function.comp_def] at h ⊢
+  rintro _ ⟨c, hc, rfl⟩
+  grind
+
 /-- **The linear-use check of a renamed program**: along a renaming that relates the states, the
     renamed program passes the check from the related state, and the end states are related. -/
 theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
@@ -401,10 +411,11 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
       exact rt₂.cls_mem (hlive.2.2.1 y hy)
     · rintro _ ⟨y, hy, rfl⟩
       exact re₂.cls_mem (hlive.2.2.2 y hy)
-  | whileBit b body cs k ihb ihk =>
+  | whileBit g b body cs k ihg ihb ihk =>
     intro l l₁ l' r h
     simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff] at h
-    obtain ⟨⟨hb, hci⟩, a₁, hu, b₂, ⟨b₁, ⟨a₂, hd, hbd⟩, hbu⟩, hlive, l₃, hd', hk⟩ := h
+    obtain ⟨⟨hci, hy⟩, a₁, hu, lg, ⟨a₂, hd, hg⟩, lx, hx, b₂, ⟨b₁, hbd, hbu⟩, hlive, l₃, hd',
+      hk⟩ := h
     obtain ⟨a₁', hu', ra₁⟩ := r.use hu
     obtain ⟨a₂', hd₁', ra₂⟩ :=
       ra₁.define hd fun x hx => (qsel_sublist _ _ _).subset hx
@@ -412,19 +423,21 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
       intro x hx
       rw [LinSt.define_defd hd]
       exact List.mem_append_left _ (csel_fst_mem hx)
-    obtain ⟨b₁', hbd', rb₁⟩ := ihb (ra₂.scope _ hcp) hbd
+    obtain ⟨lg', hg', rlg⟩ := ihg (ra₂.scope _ hcp) hg
+    obtain ⟨lx', hx', rlx⟩ := rlg.use hx
+    obtain ⟨b₁', hbd', rb₁⟩ := ihb rlg hbd
     obtain ⟨b₂', hbu', rb₂⟩ := rb₁.use hbu
     have hsub : ∀ x ∈ a₁.live, x ∈ b₂.defd := by
       rw [LinSt.use_defd hbu]
       intro x hx
-      refine linGo_defd_mono hbd x ?_
+      refine linGo_defd_mono hbd x (linGo_defd_mono hg x ?_)
       change x ∈ a₂.defd
       rw [LinSt.define_defd hd]
       exact List.mem_append_right _ (ra₁.sub x hx)
     have hcl : ∀ x ∈ a₁.cls, x.1 ∈ b₂.defd := by
       rw [LinSt.use_defd hbu]
       intro x hx
-      refine linGo_defd_mono hbd _ ?_
+      refine linGo_defd_mono hbd _ (linGo_defd_mono hg _ ?_)
       change x.1 ∈ a₂.defd
       rw [LinSt.define_defd hd]
       exact List.mem_append_right _ (ra₁.clsd x hx)
@@ -436,35 +449,56 @@ theorem linGo_substV {O : Type} [OpSig O] {σ : ℕ → ℕ} (p : Prog O) :
       exact List.mem_append_left _ (csel_fst_mem hx)
     obtain ⟨c', hk', rc⟩ := ihk (rl₃.scope _ hco) hk
     refine ⟨c', ?_, rc⟩
+    have hpar : ∀ c ∈ cs, c.param ∉ l.defd := by
+      obtain ⟨-, -, hnew⟩ := LinSt.define_eq hd
+      rw [LinSt.use_defd hu] at hnew
+      exact fun c hc => hnew _ (List.mem_map_of_mem hc)
     have q1 := qsel_map (fun c : Carry => c.ty) (fun c => c.init)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have q2 := qsel_map (fun c : Carry => c.ty) (fun c => c.param)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have q3 := qsel_map (fun c : Carry => c.ty) (fun c => c.yld)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have q4 := qsel_map (fun c : Carry => c.ty) (fun c => c.out)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
+    have q5 := qsel_map (fun c : Carry => c.ty) (fun c => c.exit)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have c1 := csel_map (fun c : Carry => c.ty) (fun c => c.init)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have c2 := csel_map (fun c : Carry => c.ty) (fun c => c.param)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have c3 := csel_map (fun c : Carry => c.ty) (fun c => c.yld)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     have c4 := csel_map (fun c : Carry => c.ty) (fun c => c.out)
-      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld⟩) σ cs (fun _ => rfl) (fun _ => rfl)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
+    have c5 := csel_map (fun c : Carry => c.ty) (fun c => c.exit)
+      (fun c => ⟨c.ty, σ c.out, σ c.param, σ c.init, σ c.yld, σ c.exit⟩) σ cs
+      (fun _ => rfl) (fun _ => rfl)
     simp only [List.map_map, Function.comp_def] at hd₁' hd₃'
     simp only [substV, linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff, q1, q2, q3,
-      q4, c1, c2, c3, c4, List.map_map, Function.comp_def]
-    refine ⟨⟨?_, ?_⟩, a₁', hu', b₂', ⟨b₁', ⟨a₂', hd₁', hbd'⟩, hbu'⟩, ?_, l₃', hd₃', hk'⟩
-    · simp only [List.mem_map, List.mem_filter] at hb ⊢
-      grind
+      q4, q5, c1, c2, c3, c4, c5, List.map_map, Function.comp_def]
+    refine ⟨⟨?_, yldOk_map hy hpar (fun y hy => (r.new y hy).2) r.into⟩, a₁', hu', lg',
+      ⟨a₂', hd₁', hg'⟩, lx', hx', b₂', ⟨b₁', hbd', hbu'⟩, ?_, l₃', hd₃', hk'⟩
     · simp only [List.all_eq_true, decide_eq_true_eq, List.mem_map] at hci ⊢
       rintro _ ⟨y, hy, rfl⟩
       exact r.cls_mem (hci y hy)
     · simp only [List.all_eq_true, decide_eq_true_eq, List.mem_map] at hlive ⊢
-      refine ⟨rb₂.live_incl ra₁ hlive.1, ra₁.live_incl rb₂ hlive.2.1, ?_⟩
-      rintro _ ⟨y, hy, rfl⟩
-      exact rb₂.cls_mem (hlive.2.2 y hy)
+      obtain ⟨hgb, hex, hx1, hx2, hb1, hb2, hyc⟩ := hlive
+      refine ⟨rlg.cls_mem hgb, ?_, rlx.live_incl ra₁ hx1, ra₁.live_incl rlx hx2,
+        rb₂.live_incl ra₁ hb1, ra₁.live_incl rb₂ hb2, ?_⟩
+      · rintro _ ⟨y, hy, rfl⟩
+        exact rlg.cls_mem (hex y hy)
+      · rintro _ ⟨y, hy, rfl⟩
+        exact rb₂.cls_mem (hyc y hy)
 
 /-- The check of an operation followed by a program. -/
 theorem linGo_op_cont {O : Type} [OpSig O] (st : LinSt) (o : O) (ins outs : List ℕ)
@@ -484,10 +518,10 @@ theorem linGo_ifBit_cont {O : Type} [OpSig O] (st : LinSt) (b : ℕ) (t e : Prog
   split <;> simp [Option.bind_assoc, hb]
 
 /-- The check of a loop followed by a program. -/
-theorem linGo_whileBit_cont {O : Type} [OpSig O] (st : LinSt) (b : ℕ) (body : Prog O)
-    (cs : List Carry) (k : Prog O) :
-    linGo st (.whileBit b body cs k) =
-      (linGo st (.whileBit b body cs .done)).bind (linGo · k) := by
+theorem linGo_whileBit_cont {O : Type} [OpSig O] (st : LinSt) (g : Prog O) (b : ℕ)
+    (body : Prog O) (cs : List Carry) (k : Prog O) :
+    linGo st (.whileBit g b body cs k) =
+      (linGo st (.whileBit g b body cs .done)).bind (linGo · k) := by
   have hb : ∀ (c : Prop) [Decidable c] (x : Option LinSt),
       (if c then x else none).bind (linGo · k) = if c then x.bind (linGo · k) else none := by
     intro c _ x; split <;> rfl
@@ -500,7 +534,7 @@ theorem substV_id {O : Type} (p : Prog O) : substV id p = p := by
   | done => rfl
   | op o ins outs k ih => simp [substV, ih]
   | ifBit b t e js k iht ihe ihk => simp [substV, iht, ihe, ihk]
-  | whileBit b body cs k ihb ihk => simp [substV, ihb, ihk]
+  | whileBit g b body cs k ihg ihb ihk => simp [substV, ihg, ihb, ihk]
 
 /-! ### Cancellation keeps linearity -/
 
@@ -716,11 +750,11 @@ theorem linGo_cancel (p : VProg) :
     simp only [cancel]
     rw [linGo_ifBit_cont, hb₁]
     simpa using ihk rb hk
-  | whileBit c body cs k ihb ihk =>
+  | whileBit g c body cs k _ _ ihk =>
     intro l l₁ l' r h
     rw [linGo_whileBit_cont] at h
     obtain ⟨b, hb, hk⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨b₁, hb₁, rb⟩ := linGo_substV (.whileBit c body cs .done) r hb
+    obtain ⟨b₁, hb₁, rb⟩ := linGo_substV (.whileBit g c body cs .done) r hb
     rw [substV_id] at hb₁
     simp only [cancel]
     rw [linGo_whileBit_cont, hb₁]

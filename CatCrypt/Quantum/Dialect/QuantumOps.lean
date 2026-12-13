@@ -226,9 +226,9 @@ example : Linear (.op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <|
       (.op (.inl (.gate 1 (.z 0))) [0] [7] <| .op (.inr (.const false)) [] [8] <| .done)
       [⟨.qubit, 9, 5, 7⟩, ⟨.bit, 10, 6, 8⟩] <|
     .op (.inl .alloc) [] [11] <|
-    .whileBit 13 (.op (.inl (.gate 1 (.h 0))) [14] [15] <| .op (.inl .measure) [15] [16, 17] <|
-        .done)
-      [⟨.qubit, 12, 14, 11, 16⟩, ⟨.bit, 18, 13, 10, 17⟩] <|
+    .whileBit .done 13
+      (.op (.inl (.gate 1 (.h 0))) [14] [15] <| .op (.inl .measure) [15] [16, 17] <| .done)
+      [⟨.qubit, 12, 14, 11, 16, 14⟩, ⟨.bit, 18, 13, 10, 17, 13⟩] <|
     .op (.inl .release) [12] [] <| .op (.inl .alloc) [] [19] <|
     .op (.inl (.gate 2 (.cx 0 1))) [9, 19] [20, 21] <| .op (.inl .release) [21] [] <|
     .done : VProg) := by decide +kernel
@@ -292,13 +292,13 @@ def ifJoin : VProg :=
     [⟨.bit, 3, 1, 2⟩] <|
   .ifBit 3 (.op (.inl (.gate 1 (.x 0))) [9] [11] .done) .done [⟨.qubit, 12, 11, 9⟩] <| .done
 
-/-- A loop on a measured guard: the guard block before the loop and at the end of the body, the
-    guard carried. -/
+/-- A loop on a measured guard: the guard block, a Hadamard and a measurement, is the guard
+    region of the loop, run before the first test and after every pass; the qubit is carried, and
+    its value after the measurement is its value after the loop. -/
 def whileMeasured : VProg :=
-  .op (.inl .alloc) [] [8] <| .op (.inl (.gate 1 (.h 0))) [8] [9] <|
-  .op (.inl .measure) [9] [10, 0] <|
-  .whileBit 1 (.op (.inl (.gate 1 (.h 0))) [11] [12] <| .op (.inl .measure) [12] [13, 2] .done)
-    [⟨.qubit, 14, 11, 10, 13⟩, ⟨.bit, 3, 1, 0, 2⟩] <| .done
+  .op (.inl .alloc) [] [8] <|
+  .whileBit (.op (.inl (.gate 1 (.h 0))) [11] [12] <| .op (.inl .measure) [12] [13, 0] .done) 0
+    .done [⟨.qubit, 14, 11, 8, 13, 13⟩] <| .done
 
 /-- A classical read of a qubit result, a bit read outside the arm that defines it, and a join
     of an undefined value are rejected. -/
