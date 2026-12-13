@@ -115,12 +115,14 @@ inductive BitOp where
   | or
   /-- Exclusive or. -/
   | xor
+  /-- The value of a bit, stored in a new bit. -/
+  | store
   deriving DecidableEq, Repr
 
 instance : OpSig BitOp where
   ins
     | .const _ => []
-    | .not => [.bit]
+    | .not | .store => [.bit]
     | _ => [.bit, .bit]
   outs _ := [.bit]
 
@@ -131,6 +133,7 @@ instance : OpEval BitOp Bool where
     | .and, [a, b] => some [a && b]
     | .or, [a, b] => some [a || b]
     | .xor, [a, b] => some [Bool.xor a b]
+    | .store, [a] => some [a]
     | _, _ => none
 
 /-- The angle operations, on exact angles `a + b·π`. -/
@@ -299,6 +302,21 @@ def whileMeasured : VProg :=
   .op (.inl .alloc) [] [8] <|
   .whileBit (.op (.inl (.gate 1 (.h 0))) [11] [12] <| .op (.inl .measure) [12] [13, 0] .done) 0
     .done [⟨.qubit, 14, 11, 8, 13, 13⟩] <| .done
+
+/-- A conditional on a stored copy of the exclusive or of two measured bits. -/
+def ifStore : VProg :=
+  .op (.inl .alloc) [] [8] <| .op (.inl .alloc) [] [9] <| .op (.inl .alloc) [] [10] <|
+  .op (.inl .measure) [8] [11, 0] <| .op (.inl .measure) [9] [12, 1] <|
+  .op (.inr .xor) [0, 1] [2] <| .op (.inr .store) [2] [3] <|
+  .ifBit 3 (.op (.inl (.gate 1 (.x 0))) [10] [13] .done) .done [⟨.qubit, 14, 13, 10⟩] <| .done
+
+/-- `store` reads one bit and returns its value. -/
+example : OpSig.ins BitOp.store = [.bit] ∧ OpSig.outs BitOp.store = [.bit] ∧
+    (OpEval.eval BitOp.store [true] : Option (List Bool)) = some [true] ∧
+    (OpEval.eval BitOp.store [true, false] : Option (List Bool)) = none := by decide
+
+/-- A store of a computed bit, tested by a later conditional, is linear. -/
+example : Linear ifStore := by decide +kernel
 
 /-- A classical read of a qubit result, a bit read outside the arm that defines it, and a join
     of an undefined value are rejected. -/
