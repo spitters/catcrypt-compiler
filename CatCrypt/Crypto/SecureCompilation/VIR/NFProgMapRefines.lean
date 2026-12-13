@@ -30,6 +30,12 @@ continuation is only given at values the block can return. Its rule `NFProg.spli
   loop iteration `whileIterM`.
 * `NFProg.spliceNF?_wp`: the `wp` rule of a block spliced in front of a continuation.
 * `NFProg.map?_refines`: preservation of `NFProg.map?` as a refinement square.
+* `refines_option_iff`, `not_refines_option_some_none`: refinement at `Option` on both sides is
+  equality with the image of the source computation.
+* `NFProg.map?_denoteAtM_of_refines`, `NFProg.map?_refinesAtM_of_refines`: preservation of
+  `NFProg.map?` at `Option`, from refinement leaves.
+* `PassChain.StepCert.ofMapRefines`: the chain certificate of `NFProgPasses.mapStep` from
+  refinement leaves at `Option`.
 -/
 
 @[expose] public section
@@ -338,5 +344,169 @@ theorem map?_refines [Heyting CPred] [WPMonadExact ma] [WPMonadExact mc]
 end MapRefines
 
 end NFProg
+
+/-! ## 6. Refinement at `Option` -/
+
+section OptionRefines
+
+/-- The weakest precondition of `none` (the unfolding lemma of `wp` at `Option`). -/
+theorem wp_none_option {β : Type} (Q : β → Prop) (E : Unit → Prop) :
+    wp (none : Option β) Q E = E () := rfl
+
+/-- The weakest precondition of `some` (the unfolding lemma of `wp` at `Option`). -/
+theorem wp_some_option {β : Type} (b : β) (Q : β → Prop) (E : Unit → Prop) :
+    wp (some b : Option β) Q E = Q b := rfl
+
+/-- The identity concretization does not change an assertion (the unfolding lemma of
+    `Concretization.id`). -/
+theorem pred_id_prop (p : Prop) : (Concretization.id (APred := Prop)).pred p = p := rfl
+
+/-- The concrete postcondition at `Prop` of the graph of `f`. -/
+theorem post_id_graphRel {α α' : Type} (f : α' → α) (Qa : α' → Prop) (cv : α) :
+    Concretization.id.post (graphRel f) Qa cv ↔ ∃ av, cv = f av ∧ Qa av := by
+  simp [Concretization.post, iSup_prop_eq_exists, meet_prop_eq_and, graphRel, Concretization.id,
+    CompleteLattice.ofProp]
+
+/-- At `Option` on both sides, through the identity concretization and exception map,
+    refinement at the graph of `f` says that the concrete computation is the image under `f`
+    of the abstract one. -/
+theorem refines_option_iff {α α' : Type} (f : α' → α) (c : Option α) (a : Option α') :
+    Refines top (Concretization.id (APred := Prop)) (fun e => e) c a (graphRel f) ↔
+      c = a.map f := by
+  rw [refines_top_iff]
+  constructor
+  · intro h
+    rcases a with _ | x <;> rcases c with _ | y
+    · rfl
+    · have := h (fun _ => False) (fun _ => True)
+      simp only [pred_id_prop, wp_none_option, wp_some_option, post_id_graphRel] at this
+      obtain ⟨_, h1, h2⟩ := this trivial
+      exact h2.elim
+    · have := h (fun _ => True) (fun _ => False)
+      simp only [pred_id_prop, wp_none_option, wp_some_option] at this
+      exact (this trivial).elim
+    · have := h (fun z => z = x) (fun _ => False)
+      simp only [pred_id_prop, wp_some_option, post_id_graphRel] at this
+      obtain ⟨z, hz, rfl⟩ := this trivial
+      simp [hz]
+  · rintro rfl Qa Ea
+    rcases a with _ | x
+    · exact id
+    · intro hq
+      simp only [pred_id_prop, Option.map_some, wp_some_option, post_id_graphRel] at hq ⊢
+      exact ⟨x, rfl, hq⟩
+
+/-- Through the identity concretization, a computation that fails does not refine one that
+    succeeds: the abstract postcondition `fun _ => False` with the exception postcondition
+    `fun _ => True` separates them. -/
+theorem not_refines_option_some_none {α α' : Type} (f : α' → α) (y : α) :
+    ¬ Refines top (Concretization.id (APred := Prop)) (fun e => e) (some y : Option α)
+      (none : Option α') (graphRel f) := by
+  intro h
+  have := (refines_option_iff f (some y) none).mp h
+  simp at this
+
+end OptionRefines
+
+namespace NFProg
+
+section MapRefinesOption
+
+variable {d d' : Dialect.{0, 0}} [DialectSignature d] [TyDenote d.Ty] [HasWord64 d] [HasBoolBit d]
+  [DialectSignature d'] [TyDenote d'.Ty] [HasWord64 d'] [HasBoolBit d']
+  [DialectDenoteM d Option] [DialectDenoteM d' Option]
+
+/-- **Preservation at `Option` on both sides, as an equation of denotations.** Under the leaves of
+    `map?_refines`, stated as refinements at `Option` (which are equations of the lowered
+    computation with the image of the source computation), every program `map?` returns at a
+    renaming reading back the transported valuation denotes the image of the source
+    denotation. -/
+theorem map?_denoteAtM_of_refines (P : PartialBlockLowering d d') (transTy : P.TransTy)
+    (mapVal : P.MapVal) (hT : P.RegionTypes) (hVar : P.VarTransports transTy mapVal)
+    (hBlk : ∀ {Γ : Ctxt d} {t : d.Ty} (e : Expr d Γ t) blk, P.lowerExprBlock? e = some blk →
+      ∀ V : Valuation Γ, Refines top (Concretization.id (APred := Prop)) (fun e => e)
+        (blk.denoteM (M := Option) (mapVal V)) (e.denoteM (M := Option) V)
+        (graphRel (transTy : ⟦t⟧ → ⟦P.mapTy t⟧)))
+    (hExt : P.MapValExtends transTy mapVal) (hR : P.RegionTransports hT transTy)
+    (E : CallEnvM d Option) (E' : CallEnvM d' Option)
+    (hCall : ∀ (f : String) (as rs : List d.Ty) (x : Valuation as),
+      Refines top (Concretization.id (APred := Prop)) (fun e => e)
+        (E'.call f (as.map P.mapTy) (rs.map P.mapTy) (transArgs P.mapTy transTy x))
+        (E.call f as rs x) (graphRel (transArgs P.mapTy transTy)))
+    (fuel : Nat) {Γ : Ctxt d} {ts : List d.Ty} (p : NFProg d Γ ts)
+    {Δ : Ctxt d'} (ren : Ctxt.Hom (P.mapCtx Γ) Δ) (V : Valuation Γ) (W : Valuation Δ)
+    (hren : RenRel ren W (mapVal V)) (q : NFProg d' Δ (ts.map P.mapTy))
+    (hq : map? P hT p ren = some q) :
+    q.denoteM E' fuel W = (p.denoteM E fuel V).map (transArgs P.mapTy transTy) :=
+  (refines_option_iff _ _ _).mp
+    (map?_refines (mc := Option) (ma := Option) Concretization.id (fun e => e) P transTy mapVal hT
+      hVar hBlk hExt hR E E' hCall
+      (fun _ => refines_top_iff.mpr fun _ _ => PartialOrder.rel_refl) fuel p ren V W hren q hq)
+
+/-- **Preservation at `Option` on both sides, forward form.** The same hypotheses at the call
+    environments `E` and `E'`: a successful source run gives the transported result
+    on the lowered program. -/
+theorem map?_refinesAtM_of_refines (P : PartialBlockLowering d d') (transTy : P.TransTy)
+    (mapVal : P.MapVal) (hT : P.RegionTypes) (hVar : P.VarTransports transTy mapVal)
+    (hBlk : ∀ {Γ : Ctxt d} {t : d.Ty} (e : Expr d Γ t) blk, P.lowerExprBlock? e = some blk →
+      ∀ V : Valuation Γ, Refines top (Concretization.id (APred := Prop)) (fun e => e)
+        (blk.denoteM (M := Option) (mapVal V)) (e.denoteM (M := Option) V)
+        (graphRel (transTy : ⟦t⟧ → ⟦P.mapTy t⟧)))
+    (hExt : P.MapValExtends transTy mapVal) (hR : P.RegionTransports hT transTy)
+    (E : CallEnv d) (E' : CallEnv d')
+    (hCall : ∀ (f : String) (as rs : List d.Ty) (x : Valuation as),
+      Refines top (Concretization.id (APred := Prop)) (fun e => e)
+        (E'.call f (as.map P.mapTy) (rs.map P.mapTy) (transArgs P.mapTy transTy x))
+        (E.call f as rs x) (graphRel (transArgs P.mapTy transTy)))
+    (fuel : Nat) {Γ : Ctxt d} {ts : List d.Ty} (p : NFProg d Γ ts)
+    {Δ : Ctxt d'} (ren : Ctxt.Hom (P.mapCtx Γ) Δ) (V : Valuation Γ) (W : Valuation Δ)
+    (hren : RenRel ren W (mapVal V)) (q : NFProg d' Δ (ts.map P.mapTy))
+    (hq : map? P hT p ren = some q) (out : Valuation ts)
+    (ho : p.denoteAt E fuel V = some out) :
+    q.denoteAt E' fuel W = some (transArgs P.mapTy transTy out) := by
+  have h := map?_denoteAtM_of_refines P transTy mapVal hT hVar hBlk hExt hR ⟨E.call⟩ ⟨E'.call⟩
+    hCall fuel p ren V W hren q hq
+  rw [denoteM_option, denoteM_option, ho] at h
+  exact h
+
+end MapRefinesOption
+
+end NFProg
+
+section MapCertOption
+
+variable {d d' : Dialect.{0, 0}} [DialectSignature d] [TyDenote d.Ty] [HasWord64 d]
+  [HasBoolBit d] [DialectSignature d'] [TyDenote d'.Ty] [HasWord64 d'] [HasBoolBit d']
+  [DialectDenoteM d Option] [DialectDenoteM d' Option]
+
+open NFProgPasses in
+/-- **The certificate of the lowering along a partial block lowering at `Option`, from
+    refinements.** The block leaf and the call agreement are refinements at `Option` through the
+    identity concretization; the step `mapStep P hT Γ ts` is certified at the graph of `mapVal`
+    as input relation and the graph of the transport of result tuples as output relation. -/
+def PassChain.StepCert.ofMapRefines (P : PartialBlockLowering d d') (hT : P.RegionTypes)
+    (transTy : P.TransTy) (mapVal : P.MapVal) (hVar : P.VarTransports transTy mapVal)
+    (hBlk : ∀ {Γ : Ctxt d} {t : d.Ty} (e : Expr d Γ t) blk, P.lowerExprBlock? e = some blk →
+      ∀ V : Valuation Γ, Refines top (Concretization.id (APred := Prop)) (fun e => e)
+        (blk.denoteM (M := Option) (mapVal V)) (e.denoteM (M := Option) V)
+        (graphRel (transTy : ⟦t⟧ → ⟦P.mapTy t⟧)))
+    (hExt : P.MapValExtends transTy mapVal) (hR : P.RegionTransports hT transTy)
+    (E : CallEnv d) (E' : CallEnv d')
+    (hCall : ∀ (f : String) (as rs : List d.Ty) (x : Valuation as),
+      Refines top (Concretization.id (APred := Prop)) (fun e => e)
+        (E'.call f (as.map P.mapTy) (rs.map P.mapTy) (transArgs P.mapTy transTy x))
+        (E.call f as rs x) (graphRel (transArgs P.mapTy transTy)))
+    (fuel : Nat) (Γ : Ctxt d) (ts : List d.Ty) :
+    PassChain.StepCert (mapStep P hT Γ ts).run (nfSemE E fuel Γ ts)
+      (nfSemE E' fuel (P.mapCtx Γ) (ts.map P.mapTy)) where
+  relIn V W := W = mapVal V
+  relOut o o' := o' = transArgs P.mapTy transTy o
+  sound := by
+    intro p q V W o hf hVW hd
+    subst hVW
+    exact ⟨_, NFProg.map?_refinesAtM_of_refines P transTy mapVal hT hVar hBlk hExt hR E E' hCall
+      fuel p _ V (mapVal V) (NFProg.renRel_id _) q hf o hd, rfl⟩
+
+end MapCertOption
 
 end CatCrypt.Crypto.SecureCompilation.VIR

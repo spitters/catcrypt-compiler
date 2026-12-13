@@ -2346,6 +2346,7 @@ def pkgModules12 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.EffRefines,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgM,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapRefines,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.EffTickExample,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCut,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCutAns,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa,
