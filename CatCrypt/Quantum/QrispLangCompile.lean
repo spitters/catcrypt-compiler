@@ -60,7 +60,8 @@ variable {n : ℕ}
 operands, the qelib1 matrix of the input is within the bound of the run of the output matrix,
 whether or not the run keeps a round. -/
 theorem norm_compileQGates_sub_le_of_distinct {stage : Circuit n → Resynth n}
-    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n)) (cost : Cost)
+    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
+    (cost : Dialect.Objective)
     (hd : ∀ g ∈ (prepQ elide snap qs).1, Distinct g) :
     ‖qelibListMatrix qs - wireMatrix (compileQGates stage k elide snap qs cost).perm *
         (Complex.exp
@@ -121,7 +122,7 @@ the output matrix of the whole run on `qs`, with its output wire permutation, th
 rounds and the phase of the export, is within the snap bound plus the sum of the bounds of the
 rounds of the denotation, in the `ℓ²` operator norm. -/
 theorem norm_compile_export_sub_den_le {stage : Circuit n → Resynth n} (hS : StageBound stage)
-    (k : ℕ) (elide snap : Bool) (cost : Cost) {anc : List (Fin n)} {p : QProg n}
+    (k : ℕ) (elide snap : Bool) (cost : Dialect.Objective) {anc : List (Fin n)} {p : QProg n}
     (h : WellTyped anc p) (hr : ∀ g ∈ elabGates p anc, NoRz g) :
     ∃ qs, importQ n (exportQASM (elabGates p anc)) = some qs ∧
       let r := compileQGates stage k elide snap qs cost
@@ -258,7 +259,8 @@ theorem noRz_elabGates (p : QProg n) (h : progNoRz p = true) (anc : List (Fin n)
     and the phase of the export, is within the snap bound plus the sum of the bounds of the
     rounds of the matrix of the list, in the `ℓ²` operator norm. -/
 theorem norm_compile_export_sub_listMatrix_le {N : ℕ} {stage : Circuit N → Resynth N}
-    (hS : StageBound stage) (kk : ℕ) (elide snap : Bool) (cost : Cost) (l : List (Gate N))
+    (hS : StageBound stage) (kk : ℕ) (elide snap : Bool) (cost : Dialect.Objective)
+    (l : List (Gate N))
     (hr : ∀ g ∈ l, NoRz g) :
     ∃ qs, importQ N (exportQASM l) = some qs ∧
       let r := compileQGates stage kk elide snap qs cost

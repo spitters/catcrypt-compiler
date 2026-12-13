@@ -548,7 +548,8 @@ first round does not refuse, the qelib1 matrix of the input `qs` is within the s
 the sum of the bounds of the rounds of the output permutation after `e^{-iΦ}` times the qelib1
 matrix of the output, `Φ` the sum of the exact phases of the rounds. -/
 theorem norm_compileQGates_blockCancelQ_sub_le {stage : Circuit n → ResynthLevel.Resynth n}
-    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n)) (cost : Cost)
+    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
+    (cost : Dialect.Objective)
     (h : (compileQGates stage k elide snap (blockCancelQ qs) cost).rounds ≠ []) :
     ‖qelibListMatrix qs -
         SwapElide.wireMatrix (compileQGates stage k elide snap (blockCancelQ qs) cost).perm *

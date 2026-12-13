@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.OpenQASMImport
-public import CatCrypt.Quantum.QrunchRound
+public import CatCrypt.Quantum.Cost.AngleT
 
 /-!
 # Cost components and objectives
@@ -16,6 +16,7 @@ public import CatCrypt.Quantum.QrunchRound
 * `Res`: the cost components of a program, with `Res.add` and `Res.sup`.
 * `Res.ofQGate`, `Res.ofStmts`: the components of a statement and of a statement list.
 * `Objective`, `Objective.eval`: the objectives and their values at the components.
+* `Objective.tFirst`: whether an objective orders statement lists by the T-cost first.
 * `guarded`: a pass under the guard of an objective.
 
 ## Main results
@@ -72,7 +73,7 @@ def Res.sup (a b : Res) : Res :=
 
 /-- The components of a rotation by `θ`. -/
 def rotRes (θ : PiLin) : Res :=
-  match QrunchRound.angleTCost θ with
+  match angleTCost θ with
   | 0 => { one := 1 }
   | 1 => { t := 1 }
   | _ => { rot := 1 }
@@ -125,6 +126,12 @@ def Objective.ofString? : String → Option Objective
   | "volume" => some .volume
   | "toffoli-peak" => some .toffoliPeak
   | _ => none
+
+/-- Whether an objective orders statement lists by the T-cost first: true at `t` and at
+`volume`, since a pass that keeps the register orders the volume as the T-cost. -/
+def Objective.tFirst : Objective → Bool
+  | .t | .volume => true
+  | .gates | .cx | .toffoliPeak => false
 
 /-- Every objective is monotone in the components. -/
 theorem Objective.eval_mono (J : Objective) : Monotone J.eval := by

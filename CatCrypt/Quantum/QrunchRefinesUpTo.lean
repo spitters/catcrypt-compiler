@@ -137,7 +137,7 @@ theorem qelibListMatrix_out_mem_unitaryGroup_of_round {stage : Circuit n → Res
 
 /-- Every round of `iterFrom` has output statements with a unitary qelib1 matrix. -/
 theorem out_mem_unitaryGroup_of_mem_iterFrom {stage : Circuit n → Resynth n} (k : ℕ)
-    (l : List (QGate n)) (cost : Cost) :
+    (l : List (QGate n)) (cost : Dialect.Objective) :
     ∀ o ∈ iterFrom stage k l cost, qelibListMatrix o.out ∈ Matrix.unitaryGroup (Fin (2 ^ n)) ℂ := by
   induction k generalizing l with
   | zero => simp [iterFrom]
@@ -155,7 +155,7 @@ theorem out_mem_unitaryGroup_of_mem_iterFrom {stage : Circuit n → Resynth n} (
 
 /-- Every round of `runRounds` has output statements with a unitary qelib1 matrix. -/
 theorem out_mem_unitaryGroup_of_mem_runRounds {stage : Circuit n → Resynth n} (k : ℕ)
-    (qs : List (QGate n)) (cost : Cost) :
+    (qs : List (QGate n)) (cost : Dialect.Objective) :
     ∀ o ∈ runRounds stage k qs cost,
       qelibListMatrix o.out ∈ Matrix.unitaryGroup (Fin (2 ^ n)) ℂ := by
   intro o ho
@@ -184,7 +184,7 @@ theorem finalOut_eq_or_mem (l : List (QGate n)) (rs : List (RoundOut n)) :
 
 /-- The input of a run whose rounds are nonempty has a unitary qelib1 matrix. -/
 theorem qelibListMatrix_mem_unitaryGroup_of_rounds_ne_nil {stage : Circuit n → Resynth n}
-    {k : ℕ} {elide snap : Bool} {qs : List (QGate n)} {cost : Cost}
+    {k : ℕ} {elide snap : Bool} {qs : List (QGate n)} {cost : Dialect.Objective}
     (h : (compileQGates stage k elide snap qs cost).rounds ≠ []) :
     qelibListMatrix qs ∈ Matrix.unitaryGroup (Fin (2 ^ n)) ℂ :=
   qelibListMatrix_mem_unitaryGroup qs
@@ -192,7 +192,7 @@ theorem qelibListMatrix_mem_unitaryGroup_of_rounds_ne_nil {stage : Circuit n →
 
 /-- The output matrix `wireMatrix π * M_out` of a run whose rounds are nonempty is unitary. -/
 theorem wireMatrix_mul_out_mem_unitaryGroup {stage : Circuit n → Resynth n}
-    {k : ℕ} {elide snap : Bool} {qs : List (QGate n)} {cost : Cost}
+    {k : ℕ} {elide snap : Bool} {qs : List (QGate n)} {cost : Dialect.Objective}
     (h : (compileQGates stage k elide snap qs cost).rounds ≠ []) :
     SwapElide.wireMatrix (compileQGates stage k elide snap qs cost).perm *
         qelibListMatrix (compileQGates stage k elide snap qs cost).out ∈
@@ -209,7 +209,8 @@ theorem wireMatrix_mul_out_mem_unitaryGroup {stage : Circuit n → Resynth n}
 and a run whose rounds are nonempty, the unitary channel of the input statements and the unitary
 channel of `wireMatrix π * M_out` refine each other up to `2 (ε_snap + Σ ε_round)`. -/
 theorem unitaryChannel_compileQGates_refinesUpTo {stage : Circuit n → Resynth n}
-    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n)) (cost : Cost)
+    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
+    (cost : Dialect.Objective)
     (h : (compileQGates stage k elide snap qs cost).rounds ≠ []) :
     ChannelRefinesUpTo
         (ENNReal.ofReal (2 * (((compileQGates stage k elide snap qs cost).snapEps +

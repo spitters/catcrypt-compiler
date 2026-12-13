@@ -5,15 +5,8 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.OpenQASMBytes
 public import CatCrypt.Quantum.Optimization.ResynthLevel
-public import CatCrypt.Quantum.Qelib
-public import CatCrypt.Quantum.QrunchBasis
-public import CatCrypt.Quantum.QrunchBlock
 public import CatCrypt.Quantum.QrunchRaise
-public import CatCrypt.Quantum.QrunchFuse
-public import CatCrypt.Quantum.QrunchCommute
-public import CatCrypt.Quantum.QrunchRound
 public import CatCrypt.Quantum.QrunchPhaseFold
 
 /-!
@@ -49,8 +42,9 @@ with `--check` (`stageBound_levelStage_l2r`) and `2`, with bound `0` for the rou
 (`stageBound_levelStage_l2`).
 
 `catq-compile <in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
-[--cost cx|t]` compiles one file (`2r` by default); `--no-elide` and `--no-snap` turn off swap
-elision and angle snapping. `--cost t` orders the iterates by the T-cost first
+[--cost cx|t|volume]` compiles one file (`2r` by default); `--no-elide` and `--no-snap` turn off
+swap elision and angle snapping. `--cost t` and `--cost volume` (`Objective.tFirst`) order the
+iterates by the T-cost first
 (`QrunchRound.BetterC`) and keeps the input when the first round raises its T-cost
 (`QrunchRound.tCost_runRounds_le`), and at `2r` guards the fits by the T-cost
 (`ResynthLevel.tGuardFit`, `ResynthLevel.tGuardZFit`): a block or run is replaced by its
@@ -225,7 +219,7 @@ def roundsArg : List String → Option (ℕ × List String)
     statements (`QrunchRaise.raiseQ`), their cancellation as blocks
     (`QrunchBlock.blockCancelQ`), swap elision (when `elide`), angle snapping (when
     `snap`) and at most `rounds` rounds (`QrunchRound.compileQGates` at the stage
-    `levelStage level check (cost = t)`, `printQelib`), and return the answer line
+    `levelStage level check cost.tFirst`, `printQelib`), and return the answer line
     `ok <qubits> <cx_in> <cx_l2> <cx_out> <gates_out> <us> <us_import> <us_rounds> <us_kak>
     <us_zyz> <us_print> <phase> <eps> <rounds_run> <perm>` or `error <reason>`. `<cx_in>` is the CNOT count of the
     lowered input, `<cx_l2>` that of Level 2 in the first round, `<cx_out>` and `<gates_out>`
@@ -245,7 +239,7 @@ def roundsArg : List String → Option (ℕ × List String)
     within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the `ℓ²` operator
     norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
 def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := false)
-    (rounds : ℕ := 8) (elide snap : Bool := true) (cost : QrunchRound.Cost := .cx) :
+    (rounds : ℕ := 8) (elide snap : Bool := true) (cost : Dialect.Objective := .cx) :
     IO String := do
   let src ← IO.FS.readFile inp
   let some n := OpenQASMImport.qregSize src | pure "error no qreg declaration"
@@ -254,7 +248,7 @@ def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := fal
   let some qs := qs? | pure "error a line the importer does not recognise"
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
   let (o, tR) ← timed fun _ =>
-    QrunchRound.compileQGates (levelStage level check (decide (cost = .t))) rounds elide snap
+    QrunchRound.compileQGates (levelStage level check cost.tFirst) rounds elide snap
       (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)) cost
   let rs := o.rounds
   let some o₁ := rs.head? |
@@ -274,18 +268,12 @@ def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := fal
 /-- The flags of a request that are not `--rounds`: `--check`, `--no-elide`, `--no-snap`. -/
 def flagArgs : List String := ["--check", "--no-elide", "--no-snap"]
 
-/-- The cost named by a request argument: `cx` or `t`. -/
-def costOfString? : String → Option QrunchRound.Cost
-  | "cx" => some .cx
-  | "t" => some .t
-  | _ => none
-
-/-- The cost of a request and its other arguments: `--cost c` gives the cost `c`, else
-`cx`. -/
-def costArg : List String → Option (QrunchRound.Cost × List String)
+/-- The objective of a request and its other arguments: `--cost c` gives the objective `c`
+(`Objective.ofString?`) when it is `cx`, `t` or `volume`, else `cx`. -/
+def costArg : List String → Option (Dialect.Objective × List String)
   | [] => some (.cx, [])
   | "--cost" :: c :: rest => do
-    let v ← costOfString? c
+    let v ← (Dialect.Objective.ofString? c).filter (fun J => J.tFirst || decide (J = .cx))
     let (_, l) ← costArg rest
     pure (v, l)
   | a :: rest => do
@@ -294,13 +282,13 @@ def costArg : List String → Option (QrunchRound.Cost × List String)
 
 /-- The answer to the arguments of one request,
     `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
-    [--cost cx|t]`. -/
+    [--cost cx|t|volume]`. -/
 def request (args : List String) : IO String :=
   let check := args.contains "--check"
   let elide := !args.contains "--no-elide"
   let snap := !args.contains "--no-snap"
   match costArg args with
-  | none => pure "error --cost expects cx or t"
+  | none => pure "error --cost expects cx, t or volume"
   | some (cost, args) =>
     match roundsArg (args.filter (· ∉ flagArgs)) with
     | none => pure "error --rounds expects a natural number"
@@ -310,10 +298,10 @@ def request (args : List String) : IO String :=
       | some l => compileFile inp outp l check k elide snap cost
       | none => pure "error level 1, 2 or 2r"
     | some _ => pure "error expected <in.qasm> <out.qasm> [level] [--check] [--no-elide] \
-        [--no-snap] [--rounds k] [--cost cx|t]"
+        [--no-snap] [--rounds k] [--cost cx|t|volume]"
 
 /-- Answer the request lines `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap]
-    [--rounds k] [--cost cx|t]` of standard input until it ends. -/
+    [--rounds k] [--cost cx|t|volume]` of standard input until it ends. -/
 partial def serve : IO Unit := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout

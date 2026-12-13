@@ -6,12 +6,14 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Quantum.Optimization.ResynthLevel
+public import CatCrypt.Quantum.Cost.Objective
 public import CatCrypt.Quantum.QrunchBasis
 public import CatCrypt.Quantum.QrunchFuse
 public import CatCrypt.Quantum.QrunchCommute
 public import CatCrypt.Quantum.QrunchShort
 public import CatCrypt.Quantum.AngleSnap
 public import CatCrypt.Quantum.SwapElide
+import Mathlib.Tactic.TypeStar
 
 /-!
 # One round of the Qrunch pipeline and its iteration to a fixed point
@@ -33,16 +35,16 @@ within the bound of `e^{iφ}` times the qelib1 matrix of the input, in the `ℓ�
 The iteration `runRounds stage k qs` runs one round, then further rounds while a round lowers
 the CX count of its input, or keeps it and lowers the statement count by at least
 `stmtMargin` of it, the larger of two statements and 2 % (`Better`), at most `k` rounds in
-all: it stops at a fixed point of the round up to this order or at the fuel. Under the cost
-`Cost.t` the order compares the T-cost `tCost` first (`BetterC`): `t`, `tdg` and a rotation
-by an odd multiple of `π/4` count one, a rotation by a multiple of `π/2` zero and any other
-rotation 100; a first round that raises the T-cost is replaced by the identity round
-(`idRound`, phase `0`, bound `0`).
-**The iteration theorem** `norm_runRounds_sub_le`, at both costs: the bound of the iteration is
+all: it stops at a fixed point of the round up to this order or at the fuel. Under an objective
+`J` with `J.tFirst` (`t`, `volume`) the order compares the T-cost `tCost` first (`BetterC`):
+`t`, `tdg` and a rotation by an odd multiple of `π/4` count one, a rotation by a multiple of
+`π/2` zero and any other rotation 100; a first round that raises the T-cost is replaced by the
+identity round (`idRound`, phase `0`, bound `0`).
+**The iteration theorem** `norm_runRounds_sub_le`, at every objective: the bound of the iteration is
 the sum of the bounds of its rounds and its phase the sum of their phases, since every phase
 factor has norm one and errors of approximations add (`ResynthLevel.norm_sub_smul_trans_le`).
-Under `cx` the CX count never rises after the first round (`cxCount_runRounds_le`); under `t`
-the T-cost of the output is at most that of the input (`tCost_runRounds_le`).
+Under `cx` the CX count never rises after the first round (`cxCount_runRounds_le`); under a
+T-first objective the T-cost of the output is at most that of the input (`tCost_runRounds_le`).
 
 The whole run `compileQGates` prepares the input before the first round (`prepQ`): swap elision
 `SwapElide.elideQ`, which drops the `swap` statements and returns an output permutation `π`,
@@ -55,7 +57,7 @@ transfer through it.
 ## Main definitions
 
 * `round` — one round of the pipeline, with its phase and bound (`RoundOut`).
-* `Cost`, `tCost`, `BetterC` — the cost of the iteration, the T-cost and the order under a cost.
+* `tCost`, `BetterC` — the T-cost and the order of the iteration under an objective.
 * `runRounds` — the iteration of the round to a fixed point, at most `k` rounds.
 * `finalOut` — the statements after a list of rounds.
 * `prepQ`, `compileQGates` — the preparation of the input and the whole run (`CompileOut`).
@@ -65,7 +67,8 @@ transfer through it.
 * `norm_round_sub_le` — the round theorem.
 * `norm_runRounds_sub_le` — the iteration theorem.
 * `cxCount_runRounds_le` — the CX count of the iteration is at most that of its first round.
-* `tCost_runRounds_le` — under `t`, the T-cost of the iteration is at most that of its input.
+* `tCost_runRounds_le` — under a T-first objective, the T-cost of the iteration is at most that
+  of its input.
 * `norm_compileQGates_sub_le` — the compile theorem.
 -/
 
@@ -81,6 +84,7 @@ open CatCrypt.Quantum.QrunchFuse (fuseQ pauliQ cxCount)
 open CatCrypt.Quantum.QrunchCommute (commuteQ)
 open CatCrypt.Quantum.QrunchBasis (toQelib NoRz)
 open CatCrypt.Quantum.Optimization.ResynthLevel
+open CatCrypt.Quantum.Dialect (Objective angleTCost)
 open scoped Matrix.Norms.L2Operator
 
 namespace CatCrypt.Quantum.QrunchRound
@@ -222,22 +226,6 @@ theorem better_trans {l₁ l₂ l₃ : List (QGate n)} (h₁ : Better l₁ l₂ 
   simp only [Better, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂ ⊢
   omega
 
-/-- The cost the iteration lowers: `cx`, the order `Better`, or `t`, the T-cost `tCost` first
-and then `Better`. -/
-inductive Cost where
-  /-- The CX count, then the statement count (`Better`). -/
-  | cx
-  /-- The T-cost (`tCost`), then the CX count, then the statement count. -/
-  | t
-  deriving DecidableEq, Repr
-
-/-- The T-cost of a rotation by `θ`: `0` at a multiple of `π/2` (a Clifford rotation), `1` at an
-odd multiple of `π/4` (a T gate up to Clifford gates) and `100` at any other angle, the estimate
-of the T gates of its Clifford+T synthesis. -/
-def angleTCost (θ : PiLin) : ℕ :=
-  let q := 4 * θ.b
-  if θ.a = 0 ∧ q.den = 1 then (if q.num % 2 = 0 then 0 else 1) else 100
-
 /-- The T-cost of a statement: `1` for `t` and `tdg`, `angleTCost` of the angle of a one-qubit
 rotation (`rx`, `ry`, `rz`, `p`) and the sum over the three rotations of `u` and the two
 of `u2`, three rotations by `θ/2` for `cp θ`, `7` for `ccx` and `ccz`, `0` otherwise. -/
@@ -253,36 +241,39 @@ def stmtTCost : QGate n → ℕ
 /-- The T-cost of a statement list: the sum of the T-costs of its statements. -/
 def tCost (l : List (QGate n)) : ℕ := (l.map stmtTCost).sum
 
-/-- The order of the iteration under a cost: `Better` under `cx`; under `t`, `l'` has a lower
-T-cost than `l`, or the same T-cost and `Better l' l`. -/
-def BetterC : Cost → List (QGate n) → List (QGate n) → Bool
-  | .cx, l', l => Better l' l
-  | .t, l', l => decide (tCost l' < tCost l) || (decide (tCost l' = tCost l) && Better l' l)
+/-- The order of the iteration under an objective `J`: under a T-first objective
+(`Objective.tFirst`), `l'` has a lower T-cost than `l`, or the same T-cost and `Better l' l`;
+under any other objective, `Better l' l`. -/
+def BetterC (J : Objective) (l' l : List (QGate n)) : Bool :=
+  bif J.tFirst then decide (tCost l' < tCost l) || (decide (tCost l' = tCost l) && Better l' l)
+  else Better l' l
 
 /-- `BetterC` is transitive. -/
-theorem betterC_trans {c : Cost} {l₁ l₂ l₃ : List (QGate n)} (h₁ : BetterC c l₁ l₂ = true)
-    (h₂ : BetterC c l₂ l₃ = true) : BetterC c l₁ l₃ = true := by
-  cases c with
-  | cx => exact better_trans h₁ h₂
-  | t =>
-    simp only [BetterC, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂ ⊢
+theorem betterC_trans {J : Objective} {l₁ l₂ l₃ : List (QGate n)}
+    (h₁ : BetterC J l₁ l₂ = true) (h₂ : BetterC J l₂ l₃ = true) : BetterC J l₁ l₃ = true := by
+  cases hJ : J.tFirst with
+  | false =>
+    simp only [BetterC, hJ, Bool.cond_false] at h₁ h₂ ⊢
+    exact better_trans h₁ h₂
+  | true =>
+    simp only [BetterC, hJ, Bool.cond_true, Bool.or_eq_true, Bool.and_eq_true,
+      decide_eq_true_eq] at h₁ h₂ ⊢
     rcases h₁ with h₁ | ⟨e₁, b₁⟩ <;> rcases h₂ with h₂ | ⟨e₂, b₂⟩
     · exact Or.inl (h₁.trans h₂)
     · exact Or.inl (by omega)
     · exact Or.inl (by omega)
     · exact Or.inr ⟨e₁.trans e₂, better_trans b₁ b₂⟩
 
-/-- A list `BetterC` under `t` has at most the T-cost. -/
-theorem tCost_le_of_betterC_t {l' l : List (QGate n)} (h : BetterC .t l' l = true) :
-    tCost l' ≤ tCost l := by
-  simp only [BetterC, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+/-- A list `BetterC` under a T-first objective has at most the T-cost. -/
+theorem tCost_le_of_betterC_t {J : Objective} (hJ : J.tFirst = true) {l' l : List (QGate n)}
+    (h : BetterC J l' l = true) : tCost l' ≤ tCost l := by
+  simp only [BetterC, hJ, Bool.cond_true, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
   omega
 
-/-- Whether the round `o` on `qs` raises the cost: never under `cx`; under `t`, when the T-cost
-of its output exceeds that of `qs`. -/
-def raisesT : Cost → List (QGate n) → RoundOut n → Bool
-  | .cx, _, _ => false
-  | .t, qs, o => decide (tCost qs < tCost o.out)
+/-- Whether the round `o` on `qs` raises the cost: under a T-first objective, when the T-cost
+of its output exceeds that of `qs`; never under any other objective. -/
+def raisesT (J : Objective) (qs : List (QGate n)) (o : RoundOut n) : Bool :=
+  J.tFirst && decide (tCost qs < tCost o.out)
 
 /-- The identity round on `qs`, with the stage value of `o`: output `qs`, phase `0`, bound
 `0`. -/
@@ -291,7 +282,7 @@ def idRound (o : RoundOut n) (qs : List (QGate n)) : RoundOut n := ⟨o.stage, q
 /-- The rounds after the first: at most `k` more rounds from `l`, each kept only when its
 output is `BetterC cost` than its input. -/
 def iterFrom (stage : Circuit n → Resynth n) :
-    ℕ → List (QGate n) → (cost : Cost := .cx) → List (RoundOut n)
+    ℕ → List (QGate n) → (cost : Objective := .cx) → List (RoundOut n)
   | 0, _, _ => []
   | k + 1, l, c =>
     match round stage l with
@@ -305,9 +296,10 @@ def finalOut : List (QGate n) → List (RoundOut n) → List (QGate n)
 
 /-- **The iteration to a fixed point** under the cost `cost`: one round, then at most `k - 1`
 further rounds while the output improves (`iterFrom`); the identity round alone when the first
-round raises the T-cost under `t` (`raisesT`); empty when the first round refuses its input. -/
+round raises the T-cost under a T-first objective (`raisesT`); empty when the first round refuses
+its input. -/
 def runRounds (stage : Circuit n → Resynth n) (k : ℕ) (qs : List (QGate n))
-    (cost : Cost := .cx) : List (RoundOut n) :=
+    (cost : Objective := .cx) : List (RoundOut n) :=
   match round stage qs with
   | some o =>
     if raisesT cost qs o then [idRound o qs] else o :: iterFrom stage (k - 1) o.out cost
@@ -343,7 +335,7 @@ theorem norm_finalOut_cons_sub_le {l : List (QGate n)} {o : RoundOut n}
 
 /-- The iteration theorem for the rounds after the first. -/
 theorem norm_iterFrom_sub_le {stage : Circuit n → Resynth n} (hS : StageBound stage)
-    (k : ℕ) (l : List (QGate n)) (cost : Cost := .cx) :
+    (k : ℕ) (l : List (QGate n)) (cost : Objective := .cx) :
     ‖qelibListMatrix (finalOut l (iterFrom stage k l cost)) -
         Complex.exp (Complex.I * (sumPhase (iterFrom stage k l cost)).toReal) •
           qelibListMatrix l‖ ≤
@@ -363,7 +355,7 @@ theorem norm_iterFrom_sub_le {stage : Circuit n → Resynth n} (hS : StageBound 
 is within the sum of the bounds of the rounds of `e^{iΦ}` times the qelib1 matrix of the input,
 `Φ` the sum of their exact phases. -/
 theorem norm_runRounds_sub_le {stage : Circuit n → Resynth n} (hS : StageBound stage)
-    (k : ℕ) (qs : List (QGate n)) (cost : Cost := .cx) :
+    (k : ℕ) (qs : List (QGate n)) (cost : Objective := .cx) :
     ‖qelibListMatrix (finalOut qs (runRounds stage k qs cost)) -
         Complex.exp (Complex.I * (sumPhase (runRounds stage k qs cost)).toReal) •
           qelibListMatrix qs‖ ≤
@@ -377,9 +369,10 @@ theorem norm_runRounds_sub_le {stage : Circuit n → Resynth n} (hS : StageBound
         (norm_iterFrom_sub_le hS _ o.out cost)
   · simp [finalOut, sumPhase, sumEps]
 
-/-- The T-cost never rises in the rounds after the first, under `t`. -/
-theorem tCost_iterFrom_le (stage : Circuit n → Resynth n) (k : ℕ) (l : List (QGate n)) :
-    tCost (finalOut l (iterFrom stage k l .t)) ≤ tCost l := by
+/-- The T-cost never rises in the rounds after the first, under a T-first objective. -/
+theorem tCost_iterFrom_le (stage : Circuit n → Resynth n) (k : ℕ) (l : List (QGate n))
+    {J : Objective} (hJ : J.tFirst = true) :
+    tCost (finalOut l (iterFrom stage k l J)) ≤ tCost l := by
   induction k generalizing l with
   | zero => simp [iterFrom, finalOut]
   | succ k ih =>
@@ -387,22 +380,23 @@ theorem tCost_iterFrom_le (stage : Circuit n → Resynth n) (k : ℕ) (l : List 
     split
     · split
       · rename_i o _ hb
-        exact (ih o.out).trans (tCost_le_of_betterC_t hb)
+        exact (ih o.out).trans (tCost_le_of_betterC_t hJ hb)
       · simp [finalOut]
     · simp [finalOut]
 
-/-- **The T-cost never rises** under `t`: the output of the iteration has at most the T-cost of
-its input. -/
-theorem tCost_runRounds_le (stage : Circuit n → Resynth n) (k : ℕ) (qs : List (QGate n)) :
-    tCost (finalOut qs (runRounds stage k qs .t)) ≤ tCost qs := by
+/-- **The T-cost never rises** under a T-first objective: the output of the iteration has at most
+the T-cost of its input. -/
+theorem tCost_runRounds_le (stage : Circuit n → Resynth n) (k : ℕ) (qs : List (QGate n))
+    {J : Objective} (hJ : J.tFirst = true) :
+    tCost (finalOut qs (runRounds stage k qs J)) ≤ tCost qs := by
   unfold runRounds
   split
   · rename_i o _
     split
     · simp [finalOut, idRound]
     · rename_i hr
-      simp only [raisesT, decide_eq_true_eq, not_lt] at hr
-      exact (tCost_iterFrom_le stage _ o.out).trans hr
+      simp only [raisesT, hJ, Bool.true_and, decide_eq_true_eq, not_lt] at hr
+      exact (tCost_iterFrom_le stage _ o.out hJ).trans hr
   · simp [finalOut]
 
 /-- The CX count never rises in the rounds after the first. -/
@@ -430,7 +424,7 @@ theorem cxCount_runRounds_le (stage : Circuit n → Resynth n) (k : ℕ) (qs : L
 /-- The output of the rounds after the first is their input or `Better` than it, and it is the
 output of each kept round or `Better` than it. -/
 theorem better_iterFrom (stage : Circuit n → Resynth n) (k : ℕ) (l : List (QGate n))
-    (cost : Cost := .cx) :
+    (cost : Objective := .cx) :
     (finalOut l (iterFrom stage k l cost) = l ∨
       BetterC cost (finalOut l (iterFrom stage k l cost)) l = true) ∧
     ∀ o' ∈ iterFrom stage k l cost, finalOut l (iterFrom stage k l cost) = o'.out ∨
@@ -455,10 +449,10 @@ theorem better_iterFrom (stage : Circuit n → Resynth n) (k : ℕ) (l : List (Q
 `BetterC cost` than it: every kept round is `BetterC cost` than its input, and the iteration
 stops at the first round whose output is not, so under `cx` the returned statements have the
 lowest CX count of all the iterates it computed, and among those at that count each other
-iterate has at least `stmtMargin` of its length more statements; under `t` the T-cost comes
-first. -/
+iterate has at least `stmtMargin` of its length more statements; under a T-first
+objective the T-cost comes first. -/
 theorem better_runRounds (stage : Circuit n → Resynth n) (k : ℕ) (qs : List (QGate n))
-    (cost : Cost := .cx) :
+    (cost : Objective := .cx) :
     ∀ o' ∈ runRounds stage k qs cost, finalOut qs (runRounds stage k qs cost) = o'.out ∨
       BetterC cost (finalOut qs (runRounds stage k qs cost)) o'.out = true := by
   unfold runRounds
@@ -496,14 +490,14 @@ structure CompileOut (n : ℕ) where
 
 /-- **The whole run**: `prepQ`, then at most `k` rounds of the pipeline (`runRounds`). -/
 def compileQGates (stage : Circuit n → Resynth n) (k : ℕ) (elide snap : Bool)
-    (qs : List (QGate n)) (cost : Cost := .cx) : CompileOut n :=
+    (qs : List (QGate n)) (cost : Objective := .cx) : CompileOut n :=
   let p := prepQ elide snap qs
   let rs := runRounds stage k p.1 cost
   ⟨rs, finalOut p.1 rs, p.2.1, p.2.2⟩
 
 /-- The input of a round that does not refuse has statements with distinct operands. -/
 theorem distinct_of_runRounds_ne_nil {stage : Circuit n → Resynth n} {k : ℕ}
-    {qs : List (QGate n)} {cost : Cost} (h : runRounds stage k qs cost ≠ []) :
+    {qs : List (QGate n)} {cost : Objective} (h : runRounds stage k qs cost ≠ []) :
     ∀ g ∈ qs, Distinct g := by
   unfold runRounds at h
   split at h
@@ -543,7 +537,7 @@ of the input is within the snap bound plus the sum of the bounds of the rounds o
 permutation `wireMatrix perm` after `e^{-iΦ}` times the qelib1 matrix of the output, `Φ` the
 sum of the exact phases of the rounds, in the `ℓ²` operator norm. -/
 theorem norm_compileQGates_sub_le {stage : Circuit n → Resynth n} (hS : StageBound stage)
-    (k : ℕ) (elide snap : Bool) (qs : List (QGate n)) (cost : Cost)
+    (k : ℕ) (elide snap : Bool) (qs : List (QGate n)) (cost : Objective)
     (h : (compileQGates stage k elide snap qs cost).rounds ≠ []) :
     ‖qelibListMatrix qs - SwapElide.wireMatrix (compileQGates stage k elide snap qs cost).perm *
         (Complex.exp

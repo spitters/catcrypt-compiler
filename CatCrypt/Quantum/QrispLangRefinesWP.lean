@@ -238,7 +238,8 @@ export, and let the run `compileQGates` on `qs` keep a round. The unitary channe
 matrix `wireMatrix π * M_out` and the channel of the denotation of the program refine each other
 up to `2 (ε_snap + Σ ε_round)` on every state supported on the clean pool. -/
 theorem compile_refinesUpTo_den {stage : Circuit n → Resynth n} (hS : StageBound stage) (k : ℕ)
-    (elide snap : Bool) (cost : Cost) {anc : List (Fin n)} {p : QProg n} (h : WellTyped anc p)
+    (elide snap : Bool) (cost : Dialect.Objective) {anc : List (Fin n)} {p : QProg n}
+    (h : WellTyped anc p)
     (hr : ∀ g ∈ elabGates p anc, NoRz g) (qs : List (QGate n))
     (hq : importQ n (exportQASM (elabGates p anc)) = some qs)
     (hrounds : (compileQGates stage k elide snap qs cost).rounds ≠ []) :

@@ -63,6 +63,8 @@ open CatCrypt.Quantum.Optimization.CommuteCancel (atomCommB)
 open CatCrypt.Quantum.QFT (listMatrix listMatrix_cons listMatrix_nil listMatrix_append)
 open CatCrypt.Quantum.QrunchFuse (cxCount isCx)
 open CatCrypt.Quantum.QrunchRound
+open CatCrypt.Quantum.Dialect (angleTCost angleTCost_neg angleTCost_one angleTCost_half
+  angleTCost_quarter)
 open CatCrypt.Quantum.QrunchConnect (stmtPairs cxPairs cxPairs_cons cxPairs_append StagePairs Routed
   cxPairs_subset_of_routed)
 open CatCrypt.Quantum.QrunchBlock
@@ -550,22 +552,6 @@ theorem cxCount_raiseQ_le (l : List (QGate n)) : cxCount (raiseQ l) ≤ cxCount 
   rw [cxCount_eq_sum, cxCount_eq_sum]
   exact raiseGo_sum_le (fun _ p hp => by simp [(raiseAt_spec hp).2.2.2.2.1]) l.length l
 
-/-- The T-cost of a rotation by `-θ` is that of the rotation by `θ`. -/
-theorem angleTCost_neg (θ : PiLin) : angleTCost (-θ) = angleTCost θ := by
-  simp [angleTCost, Int.neg_emod_two]
-
-/-- A rotation by `π` is Clifford. -/
-theorem angleTCost_one : angleTCost 1 = 0 := by
-  simp [angleTCost]
-
-/-- A rotation by `π / 2` is Clifford. -/
-theorem angleTCost_half : angleTCost (1 / 2) = 0 := by
-  decide +kernel
-
-/-- A rotation by `π / 4` costs one T gate. -/
-theorem angleTCost_quarter : angleTCost (1 / 4) = 1 := by
-  simp [angleTCost]
-
 /-- The T-cost of a controlled phase by `x + x`: three rotations by `x`. -/
 theorem stmtTCost_cp_add_self (c t : Fin n) (x : PiLin) :
     stmtTCost (.cp c t (x + x)) = 3 * angleTCost x := by
@@ -617,7 +603,8 @@ of `blockCancelQ (raiseQ qs)` whose first round does not refuse, the qelib1 matr
 permutation after `e^{-iΦ}` times the qelib1 matrix of the output, `Φ` the sum of the exact
 phases of the rounds. -/
 theorem norm_compileQGates_raiseQ_sub_le {stage : Circuit n → ResynthLevel.Resynth n}
-    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n)) (cost : Cost)
+    (hS : StageBound stage) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
+    (cost : Dialect.Objective)
     (h : (compileQGates stage k elide snap (blockCancelQ (raiseQ qs)) cost).rounds ≠ []) :
     ‖qelibListMatrix qs -
         SwapElide.wireMatrix

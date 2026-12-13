@@ -600,3 +600,10 @@ CatCrypt.Quantum.ZXGraph.IsCrossSite.outV_ne_ft	CatCrypt/Quantum/ZXUncross.lean	
 CatCrypt.Quantum.ZXGraph.IsCrossSite.oc_ne_ot	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.oc_ne_ot	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
 CatCrypt.Quantum.ZXGraph.IsCrossSite.fc_val_ge	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.fc_val_ge	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
 CatCrypt.Quantum.ZXGraph.IsCrossSite.ft_val_ge	CatCrypt/Quantum/ZXUncross.lean	CatCrypt.Quantum.ZXGraph.IsFrontPair.ft_val_ge	-	one lemma on the common parent structure IsFrontPair (weaker hypothesis)
+CatCrypt.Quantum.Benchmark.QrunchCompile.costOfString?	2026-12-13	CatCrypt.Quantum.Dialect.Objective.ofString?	-	one objective type (value-level design, row C2)
+CatCrypt.Quantum.QrunchRaise.angleTCost_half	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost_half	-	moved to Cost.AngleT
+CatCrypt.Quantum.QrunchRaise.angleTCost_neg	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost_neg	-	moved to Cost.AngleT
+CatCrypt.Quantum.QrunchRaise.angleTCost_one	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost_one	-	moved to Cost.AngleT
+CatCrypt.Quantum.QrunchRaise.angleTCost_quarter	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost_quarter	-	moved to Cost.AngleT
+CatCrypt.Quantum.QrunchRound.Cost	2026-12-13	CatCrypt.Quantum.Dialect.Objective	-	selector of the rounds; the orders branch on Objective.tFirst
+CatCrypt.Quantum.QrunchRound.angleTCost	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost	-	moved to Cost.AngleT below Objective
