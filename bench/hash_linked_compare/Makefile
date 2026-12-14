@@ -27,8 +27,10 @@ NRAND    ?= 10000
 RUNS     ?= 1 2 3
 
 COMPILER := $(abspath $(CURDIR)/../..)
-# The executable writes its objects to bench/hash_linked_compare/gen relative to the directory
-# it runs in; `gen` runs it in the repository root, one process per row.
+# Lake root and the scripts heavy-run.sh and run-exe-rows.sh: the sibling development
+# checkout (one build root). The executable writes its objects relative to the directory it
+# runs in; `gen` copies them here.
+DEV      := $(abspath $(COMPILER)/../SSProve-lean)
 
 # Peers, by default checkouts beside this package; set LIBCRUX and XKCP_DIR to override.
 LIBCRUX  ?= $(abspath $(COMPILER)/../libcrux)
@@ -53,7 +55,7 @@ CC_VERSION := $(shell $(CC) --version 2>/dev/null | head -n1)
 HDR_DEFS = -DHARNESS_CC='"$(CC) = $(CC_VERSION)"' -DHARNESS_CFLAGS='"$(OPTFLAGS)"' \
   -DHARNESS_SIMDFLAGS='"$(OPTFLAGS) $(SIMDFLAGS)"'
 
-MEASLIB_DIR := $(COMPILER)/bench/measurement_lib
+MEASLIB_DIR := $(DEV)/bench/measurement_lib
 include $(MEASLIB_DIR)/Makefile.inc
 
 # Our objects: written by the rows sha512_compress, sha256_compress, blake2b_compress,
@@ -85,15 +87,15 @@ $(BUILD):
 $(MEASLIB_OBJS):
 	$(MAKE) -C $(MEASLIB_DIR)
 
-# Writes gen/<row>.o for the hash and ChaCha20 rows of $(EMIT_EXE) (root $(EMIT_MODULE)), one
-# process per row.
+# Writes gen/<row>.o for the hash and ChaCha20 rows of $(EMIT_EXE) (root $(EMIT_MODULE)); each
+# row runs under its budget in bench/exe_budget.tsv and is recorded in
+# bench/exe_budget_runs.tsv.
 gen: $(EMIT_DEPS)
 	mkdir -p gen
-	cd $(COMPILER) && lake build $(EMIT_EXE)
-	$(COMPILER)/.lake/build/bin/$(EMIT_EXE) --list > gen/rows.txt
-	for r in $$(grep -v '^#' gen/rows.txt); do \
-	  (cd $(COMPILER) && .lake/build/bin/$(EMIT_EXE) --only $$r) || exit 1; \
-	done
+	cd $(DEV) && bash scripts/heavy-run.sh lake build $(EMIT_EXE)
+	$(COMPILER)/.lake/build/bin/$(EMIT_EXE) --list > $(CURDIR)/gen/rows.txt
+	cd $(DEV) && bash scripts/run-exe-rows.sh $(EMIT_EXE) --no-build --rows $(CURDIR)/gen/rows.txt
+	cp $(DEV)/bench/hash_linked_compare/gen/*.o gen/
 
 # Every C object (peers, adapters, block wrappers, harness) at $(OPTFLAGS), default
 # -O3 -march=native; the HACL* vector objects add $(SIMDFLAGS).  The XKCP AVX2 and

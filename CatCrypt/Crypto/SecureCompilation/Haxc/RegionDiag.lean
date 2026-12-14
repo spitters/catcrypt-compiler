@@ -578,6 +578,70 @@ def narrowWhy (body : Lcmd) : String :=
               ((body[k - 1]?).map fun j => instrStr j.li_i).getD "none"
         | none => ""
 
+/-- The first item of the list whose branch is not well formed in the sense of `branchOK`: its
+    position, and whether the label is undefined, has no decoded instruction after it, or the
+    displacement differs from the byte distance. -/
+def branchWhy (all : List X86Backend.LprogBytesDecode.Item) : String :=
+  let rec go (off k : Nat) : List X86Backend.LprogBytesDecode.Item → String
+    | [] => ""
+    | it :: rest =>
+        let bad : Option String :=
+          match it.dec with
+          | some (.jcc _ d) | some (.call d) =>
+              match it.target.bind (fun l => X86Backend.LprogBytesDecode.labelPos l 0 0 all) with
+              | none => some "target label undefined"
+              | some (j, t) =>
+                  if !decide (j < X86Backend.LprogBytesDecode.decCount all) then
+                    some s!"no instruction after the label (decoded index {j}, byte {t})"
+                  else if !decide ((t : Int) = ((off + it.bytes.length : Nat) : Int) + d) then
+                    some s!"displacement {d} at byte {off} but the label is at byte {t}"
+                  else none
+          | _ => none
+        match bad with
+        | some r => s!"item {k} of {all.length}: {r}"
+        | none => go (off + it.bytes.length) (k + 1) rest
+  go 0 0 all
+
+/-- The first instruction of `body` whose encoded length differs from the length
+    `encodeLcmd` accounts for it: the index, the length accounted, the length emitted, and the
+    displacement the branch received. The empty string when there is none. -/
+def lenWhy (body : Lcmd) : String :=
+  open X86Backend.LprogBytes X86Backend.LprogAsmPrinter in
+  let frame := frameSize body
+  let spillW := if bodyIsU64 body then 64 else 32
+  let qsaveB := qsaveBytesFor body
+  let tbl := labelOffsets frame spillW body qsaveB
+  let rec go (off k : Nat) : Lcmd → String
+    | [] => ""
+    | instr :: rest =>
+        let i := instr.li_i
+        let dispLong : LLabel → Int := fun l =>
+          Int.ofNat (lookupLabel tbl l) - Int.ofNat (off + instrLenAt frame spillW (fun _ => 0) i qsaveB)
+        let len := instrLenAt frame spillW dispLong i qsaveB
+        let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat (off + len)
+        let emitted := (encodeLinstrR frame spillW dispOf i qsaveB).length
+        if len != emitted then
+          s!"instruction {k} at byte {off}: {instrStr i}: accounted {len} bytes, emitted {emitted}"
+        else go (off + len) (k + 1) rest
+  go 0 0 body
+
+/-- The first conjunct of `decodableLcmd body` that is `false`, in the order of its
+    definition: the first instruction with no computed shape (its position and rendering), the
+    callee-saved registers to push, a frame that is zero or outside `rel32` range, or a branch
+    of the item list that is not well formed. The empty string when `decodableLcmd body` holds. -/
+def decodeWhy (body : Lcmd) : String :=
+  let P := Params.ofBody body
+  match body.zipIdx.find? fun p => (X86Backend.DecodeGen.shapeOf P p.1.li_i).isNone with
+  | some (i, k) => s!"decodableLcmd: no shape for instruction {k} of {body.length}: {instrStr i.li_i}"
+  | none =>
+      if !(X86Backend.LprogAsmPrinter.calleeSavedToSave body).isEmpty then
+        s!"decodableLcmd: callee-saved registers to save: {X86Backend.LprogAsmPrinter.calleeSavedToSave body}"
+      else if P.frame == 0 then "decodableLcmd: frame zero"
+      else if !(X86Backend.SailX86Decoder.dispOk32 (Int.ofNat P.frame)
+          && X86Backend.SailX86Decoder.dispOk32 (-(Int.ofNat P.frame))) then
+        s!"decodableLcmd: frame {P.frame} outside rel32"
+      else "decodableLcmd: branchOKL: " ++ branchWhy (X86Backend.DecodeLayout.fundefItems body) ++ "; length check: " ++ lenWhy body
+
 /-- The first conjunct of `printedAddrWB body` that is `false`, in the order of its
     definition, or, when all hold, the first cell access of `body` (`cellA?`). For the
     conjunct on `instrOKWB`: the index and the rendering of the first instruction refused.
@@ -586,14 +650,16 @@ def narrowWhy (body : Lcmd) : String :=
     cell access. -/
 def wideWhy (body : Lcmd) : String :=
   let P := Params.ofBody body
-  if decodableLcmd body = false then "decodableLcmd"
+  if decodableLcmd body = false then decodeWhy body
   else if (body.getLast?.any fun r => isRetB r.li_i) = false then "the last instruction is no return"
   else
     match body.dropLast.zipIdx.find? fun p => !instrOKWB body P p.1.li_i with
     | some (i, k) => s!"instrOKWB at instruction {k} of {body.length}: {instrStr i.li_i}"
     | none =>
         match (List.range body.length).find? fun k => !condPrevB body k with
-        | some k => s!"condPrevB at instruction {k}"
+        | some k =>
+            s!"condPrevB at instruction {k}: preceded by " ++
+              ((body[k - 1]?).map fun j => instrStr j.li_i).getD "none"
         | none =>
             match (List.range body.length).find? fun k => !carryPrevB body k with
             | some k => s!"carryPrevB at instruction {k}"
@@ -1121,7 +1187,9 @@ def callClassWhy (G : Nat) (body : Lcmd) : String :=
     | some (i, k) => s!"instrOKWB at instruction {k} of {body.length}: {instrStr i.li_i}"
     | none =>
         match (List.range body.length).find? fun k => !condPrevB body k with
-        | some k => s!"condPrevB at instruction {k}"
+        | some k =>
+            s!"condPrevB at instruction {k}: preceded by " ++
+              ((body[k - 1]?).map fun j => instrStr j.li_i).getD "none"
         | none =>
             match (List.range body.length).find? fun k => !carryPrevB body k with
             | some k => s!"carryPrevB at instruction {k}"
