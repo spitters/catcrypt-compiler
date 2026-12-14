@@ -146,7 +146,8 @@ theorem sq_iff_forall_ok {X Y X' Y' : Type} (f : X → Y) (p : X' → RustM Y')
     simp only [meet_prop_eq_and, WPMonadExact.wp_pure_eq, Concretization.id] at h'
     obtain ⟨r, hr, hpost⟩ :=
       stdWP_triple_iff_exists_ok.1 ⟨fun _ => h' ⟨hR, trivial⟩⟩ trivial
-    simp only [Concretization.post, iSup_prop_eq_exists, meet_prop_eq_and] at hpost
+    simp only [Concretization.post, Concretization.frame, FConc.post, iSup_prop_eq_exists,
+      meet_prop_eq_and] at hpost
     grind
   · intro h
     refine wrp_intro fun Qa Ea => ?_
@@ -155,7 +156,8 @@ theorem sq_iff_forall_ok {X Y X' Y' : Type} (f : X → Y) (p : X' → RustM Y')
     obtain ⟨r, hr, hRo⟩ := h hR
     rw [hr]
     change Concretization.id.post Rout Qa r
-    simp only [Concretization.post, Concretization.id, iSup_prop_eq_exists, meet_prop_eq_and]
+    simp only [Concretization.post, Concretization.frame, FConc.post, Concretization.id,
+      iSup_prop_eq_exists, meet_prop_eq_and]
     grind
 
 /-- A specification square is the family of total triples of `p` with precondition `Rin`. -/

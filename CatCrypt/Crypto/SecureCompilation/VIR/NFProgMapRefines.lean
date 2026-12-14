@@ -275,7 +275,7 @@ theorem map?_refines [Heyting CPred] [WPMonadExact ma] [WPMonadExact mc]
       refine PartialOrder.rel_trans hB ?_
       refine spliceNF?_wp E' fuel _ (eps Ea) (Com.rename ren blk) _ W _
         (fun y {_} ren' res W' h1 h2 q' hq' => ?_) q hq
-      unfold Concretization.post graphRel
+      unfold Concretization.post Concretization.frame FConc.post graphRel
       apply Lean.Order.iSup_le
       intro x
       rw [CompleteLattice.ofProp_meet_le_eq_imp]
@@ -364,7 +364,8 @@ theorem pred_id_prop (p : Prop) : (Concretization.id (APred := Prop)).pred p = p
 /-- The concrete postcondition at `Prop` of the graph of `f`. -/
 theorem post_id_graphRel {α α' : Type} (f : α' → α) (Qa : α' → Prop) (cv : α) :
     Concretization.id.post (graphRel f) Qa cv ↔ ∃ av, cv = f av ∧ Qa av := by
-  simp [Concretization.post, iSup_prop_eq_exists, meet_prop_eq_and, graphRel, Concretization.id,
+  simp [Concretization.post, Concretization.frame, FConc.post, iSup_prop_eq_exists,
+    meet_prop_eq_and, graphRel, Concretization.id,
     CompleteLattice.ofProp]
 
 /-- At `Option` on both sides, through the identity concretization and exception map,
