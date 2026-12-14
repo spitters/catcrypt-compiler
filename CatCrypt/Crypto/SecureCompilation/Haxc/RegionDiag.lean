@@ -619,7 +619,8 @@ def lenWhy (body : Lcmd) : String :=
           Int.ofNat (lookupLabel tbl l) - Int.ofNat (off + instrLenAt frame spillW (fun _ => 0) i qsaveB)
         let len := instrLenAt frame spillW dispLong i qsaveB
         let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat (off + len)
-        let emitted := (encodeLinstrR frame spillW dispOf i qsaveB).length
+        let emitted := (encodeLinstrR frame spillW dispOf i qsaveB
+          (isLongForm frame spillW qsaveB i len)).length
         if len != emitted then
           s!"instruction {k} at byte {off}: {instrStr i}: accounted {len} bytes, emitted {emitted}"
         else go (off + len) (k + 1) rest
