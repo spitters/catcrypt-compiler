@@ -13,10 +13,19 @@ are exported only when the installed Qrisp gives them distinct names (`sx_names_
 from __future__ import annotations
 
 import json
+import math
 from fractions import Fraction
 from typing import Any, Callable
 
 from xdsl.dialects import builtin
+
+
+# The doubles nearest to rational multiples of π, with the coefficient of π of each. With
+# `EXACT_PI` set, the export writes such a double as the exact constant `b·π`, the operation
+# `{"op": "constPi", "out": out, "aNum": 0, "aDen": 1, "bNum": b.numerator, "bDen": b.denominator}`
+# (`Jasp.Op.constPi`, the constant `a + b·π`); otherwise as the rational `constReal`.
+PI_MULTIPLES: dict[float, Fraction] = {math.pi: Fraction(1), 2 * math.pi: Fraction(2)}
+EXACT_PI = False
 
 
 def _const(op, ids):
@@ -36,6 +45,10 @@ def _const(op, ids):
     if _elem_type(op.results[0]) == "i1":
         return _scalar(out, {"kind": "const", "ty": "i1", "v": int(v != 0)}, [])
     if isinstance(v, float):
+        if EXACT_PI and v in PI_MULTIPLES:
+            b = PI_MULTIPLES[v]
+            return {"op": "constPi", "out": out, "aNum": 0, "aDen": 1,
+                    "bNum": b.numerator, "bDen": b.denominator}
         f = Fraction(v)
         return {"op": "constReal", "out": out, "num": f.numerator, "den": f.denominator}
     return {"op": "constInt", "out": out, "v": int(v)}
