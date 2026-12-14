@@ -216,6 +216,36 @@ def roundsArg : List String → Option (ℕ × List String)
     let (r, l) ← roundsArg rest
     pure (r, a :: l)
 
+/-- Compile the OpenQASM 2 file `inp` into the OpenQASM 2 file `outp` as `compileFile` does,
+    with the resynthesis stage `stage` of a round in place of `levelStage`. The `<eps>`
+    field is the bound when `bounded` and `unchecked` otherwise: `bounded` states that
+    `stage` satisfies `QrunchRound.StageBound`. The answer line is that of `compileFile`. -/
+def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Resynth n)
+    (bounded : Bool) (rounds : ℕ := 8) (elide snap : Bool := true)
+    (cost : Dialect.Objective := .cx) : IO String := do
+  let src ← IO.FS.readFile inp
+  let some n := OpenQASMImport.qregSize src | pure "error no qreg declaration"
+  -- The byte importer; `importQB_eq` equates it with `importQ` on ASCII sources.
+  let (qs?, tI) ← timed fun _ => OpenQASMBytes.importQB n src.toUTF8
+  let some qs := qs? | pure "error a line the importer does not recognise"
+  -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
+  let (o, tR) ← timed fun _ =>
+    QrunchRound.compileQGates stage rounds elide snap
+      (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)) cost
+  let rs := o.rounds
+  let some o₁ := rs.head? |
+    pure "error a statement with repeated operands or a real-valued Rz in the output"
+  let qOut := o.out
+  let (text, tP) ← timed fun _ => QrunchBasis.printQelib n qOut
+  IO.FS.writeFile outp text
+  let eps := if bounded then epsString (o.snapEps + QrunchRound.sumEps rs) else "unchecked"
+  let phase := -piLinF (QrunchRound.sumPhase rs)
+  let twoPi := 2 * piF
+  let phase := phase - twoPi * Float.round (phase / twoPi)
+  pure s!"ok {n} {cnotCount (qs.flatMap OpenQASMImport.lowerQ)} {cnotCount o₁.stage.l2} \
+    {QrunchFuse.cxCount qOut} {qOut.length} {tI + tR + tP} {tI} {tR} 0 0 {tP} \
+    {roundQ phase} {eps} {rs.length} {permString o.perm}"
+
 /-- Compile the OpenQASM 2 file `inp` at `level` into the OpenQASM 2 file `outp` over the
     Qrunch basis `{rx, ry, cx, p}` by the raising of expanded Toffoli and controlled-phase
     statements (`QrunchRaise.raiseQ`), their cancellation as blocks
@@ -245,30 +275,9 @@ def roundsArg : List String → Option (ℕ × List String)
     norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
 def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := false)
     (rounds : ℕ := 8) (elide snap : Bool := true) (cost : Dialect.Objective := .cx) :
-    IO String := do
-  let src ← IO.FS.readFile inp
-  let some n := OpenQASMImport.qregSize src | pure "error no qreg declaration"
-  -- The byte importer; `importQB_eq` equates it with `importQ` on ASCII sources.
-  let (qs?, tI) ← timed fun _ => OpenQASMBytes.importQB n src.toUTF8
-  let some qs := qs? | pure "error a line the importer does not recognise"
-  -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
-  let (o, tR) ← timed fun _ =>
-    QrunchRound.compileQGates (levelStage level check cost.tFirst) rounds elide snap
-      (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)) cost
-  let rs := o.rounds
-  let some o₁ := rs.head? |
-    pure "error a statement with repeated operands or a real-valued Rz in the output"
-  let qOut := o.out
-  let (text, tP) ← timed fun _ => QrunchBasis.printQelib n qOut
-  IO.FS.writeFile outp text
-  let eps := if check || level != .l2r then epsString (o.snapEps + QrunchRound.sumEps rs)
-    else "unchecked"
-  let phase := -piLinF (QrunchRound.sumPhase rs)
-  let twoPi := 2 * piF
-  let phase := phase - twoPi * Float.round (phase / twoPi)
-  pure s!"ok {n} {cnotCount (qs.flatMap OpenQASMImport.lowerQ)} {cnotCount o₁.stage.l2} \
-    {QrunchFuse.cxCount qOut} {qOut.length} {tI + tR + tP} {tI} {tR} 0 0 {tP} \
-    {roundQ phase} {eps} {rs.length} {permString o.perm}"
+    IO String :=
+  compileFileWith inp outp (fun {_} c => levelStage level check cost.tFirst c)
+    (check || level != .l2r) rounds elide snap cost
 
 /-- The flags of a request that are not `--rounds`: `--check`, `--no-elide`, `--no-snap`. -/
 def flagArgs : List String := ["--check", "--no-elide", "--no-snap"]
