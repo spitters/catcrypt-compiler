@@ -607,3 +607,4 @@ CatCrypt.Quantum.QrunchRaise.angleTCost_one	2026-12-13	CatCrypt.Quantum.Dialect.
 CatCrypt.Quantum.QrunchRaise.angleTCost_quarter	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost_quarter	-	moved to Cost.AngleT
 CatCrypt.Quantum.QrunchRound.Cost	2026-12-13	CatCrypt.Quantum.Dialect.Objective	-	selector of the rounds; the orders branch on Objective.tFirst
 CatCrypt.Quantum.QrunchRound.angleTCost	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost	-	moved to Cost.AngleT below Objective
+CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapFinal.allocOuts	2026-12-14	CatCrypt.Crypto.SecureCompilation.Haxc.allocOuts	-	moved to RegionGate with allocKeep

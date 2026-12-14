@@ -371,9 +371,11 @@ theorem flagForm_regionAllocBody_of (a : AbiNames) (nArgs : Nat) {ts : List Jasm
     rcases List.mem_append.mp hi with hi | hi
     · exact hr i hi
     · exact flagForm_regionLprogCopy a ts _ _ i hi
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
             (resAliasOf none (some a.outArg) ts r.res),
       FlagForm i.1 := by
+    refine RegionPhysImgFlag.flagForm_allocPrep ?_
     refine flagForm_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, c, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -408,13 +410,15 @@ theorem cmpAccFreeB_regionAllocBody_of (a : AbiNames) (nArgs : Nat) {ts : List J
     cmpAccFreeB false (regionAllocBody a nArgs ts r) = true := by
   have hC : CmpClosed (r.code ++ regionLprogCopy a none ts r.code r.res) :=
     cmpClosed_append hr (cmpClosed_of_noCmp (noCmp_regionLprogCopy a ts _ _))
-  have hac := (cmpRefines_regionAllocCode
+  have hac := (cmpRefines_regionAllocCode (allocKeep ts r.res)
     (r.code ++ regionLprogCopy a none ts r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).final hC.1
   have hbody : cmpAccFreeB false
-      (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+      (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts
+          r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-        ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+        ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+            []
             (resAliasOf none (some a.outArg) ts r.res)).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) = true := by
     refine cmpAccFreeB_quiet_left (fun j hj => ?_)
@@ -461,9 +465,11 @@ theorem regionAllocBody_eq (a : AbiNames) (nArgs : Nat) {ts : List JasminTy} (r 
           ((List.range a.abiArgs.length).map (fun j => (.reg (argName j) : LOperand)))⟩]
         else []) ++ canonicalizeMemrefThread
           (([] : List String).foldl (fun b r => aliasRegBody r a.outArg b)
-            (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none
+                ts r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+                  r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).map
                 (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))) := by
   unfold regionAllocBody

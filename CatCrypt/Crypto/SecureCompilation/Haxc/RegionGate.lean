@@ -25,6 +25,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrameSep
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
 import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
@@ -306,9 +307,13 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
 * `regionCopy`, `resCopyCode`: the array result copy, an `n`-word load and store copy of a
   returned array that is not the result buffer into the result buffer `regionResBuf`;
   the gate checks `regionResultB` at the last version of the buffer after the copy.
-* `regionAllocCode`: the code given to the allocation, with liveness instructions in
-  place of the array moves of an array onto itself (`pinSelfMoves`) and at the back edges
-  (`backEdgePins`).
+* `allocOuts`, `allocKeep`: the names read after the code given to the allocation, the name
+  of the returned operand at one register result type.
+* `regionAllocCodeBase`: the renamed code with liveness instructions in place of the array
+  moves of an array onto itself (`pinSelfMoves`) and at the back edges (`backEdgePins`).
+* `regionAllocCode`: the code given to the allocation, `regionAllocCodeBase` after the
+  allocation-input passes `allocPrep` (carry split, local names, index rematerialization),
+  which rename no name of the list `keep` of names read after the code.
 * `arrBasePins`: the liveness instruction that keeps the array bases and the argument names
   live at entry live together from entry on the array-result allocation
   (`entryPins_live`).
@@ -7276,21 +7281,52 @@ theorem backEdgePins_live (C : List LinstrRM) {k p : Nat} {l : LLabel}
   simp only [backEdgePin, hl, hpk, decide_true, hne, Bool.not_false, Bool.and_self,
     ite_true]
 
-/-- The code given to the allocation: the exported code with the alias map of the alias
-    table `resAliasTab` at the out symbols `outs` and the result alias `rr` applied at its
-    array positions (`renArr`), with liveness instructions in place of the array moves of an
-    array onto itself (`pinSelfMoves`) and the liveness instructions `backEdgePins`. On code
+/-- The names read after the code given to the allocation: the name of the returned operand
+    at a register result type, and none otherwise. -/
+def allocOuts (t : JasminTy) (res : List LOperand) : List String :=
+  match t with
+  | .reg _ => (res.map JasminLsemWidthN.operandName).head?.toList
+  | _ => []
+
+/-- The names read after the code given to the allocation at the result types `ts`:
+    `allocOuts` at one result type, and none otherwise. -/
+def allocKeep (ts : List JasminTy) (res : List LOperand) : List String :=
+  match ts with
+  | [t] => allocOuts t res
+  | _ => []
+
+/-- The code given to the allocation before its passes: the exported code with the alias map
+    of the alias table `resAliasTab` at the out symbols `outs` and the result alias `rr` applied
+    at its array positions (`renArr`), with liveness instructions in place of the array moves of
+    an array onto itself (`pinSelfMoves`) and the liveness instructions `backEdgePins`. On code
     with no such move and no jump to an earlier label it is the renamed code. -/
-def regionAllocCode (code : List LinstrRM) (outs : List (String × Nat) := [])
+def regionAllocCodeBase (code : List LinstrRM) (outs : List (String × Nat) := [])
     (rr : Option (String × String) := none) : List LinstrRM :=
   backEdgePins (pinSelfMoves (code.map (renArr (canonMemrefName (resAliasTab outs rr code)))))
 
+/-- The code given to the allocation: `regionAllocCodeBase` after the allocation-input passes
+    `RegionRemat.allocPrep keep`, the carry split, the local renaming of the body registers
+    other than the names of `keep` and the rematerialization of constant array indices. The
+    list `keep` holds the names read after the code. -/
+def regionAllocCode (keep : List String) (code : List LinstrRM)
+    (outs : List (String × Nat) := []) (rr : Option (String × String) := none) :
+    List LinstrRM :=
+  RegionRemat.allocPrep keep (regionAllocCodeBase code outs rr)
+
+/-- **On code without a zeroing the code `regionAllocCodeBase` does not depend on the result
+    alias.** -/
+theorem regionAllocCodeBase_eq_of_noZero {code : List LinstrRM} (outs : List (String × Nat))
+    (rr : Option (String × String)) (h : ∀ i ∈ code, zeroDst? i = none) :
+    regionAllocCodeBase code outs rr = regionAllocCodeBase code outs := by
+  rw [regionAllocCodeBase, regionAllocCodeBase, resAliasTab_eq_of_noZero outs rr h]; rfl
+
 /-- **On code without a zeroing the code given to the allocation does not depend on the
     result alias.** -/
-theorem regionAllocCode_eq_of_noZero {code : List LinstrRM} (outs : List (String × Nat))
-    (rr : Option (String × String)) (h : ∀ i ∈ code, zeroDst? i = none) :
-    regionAllocCode code outs rr = regionAllocCode code outs := by
-  rw [regionAllocCode, regionAllocCode, resAliasTab_eq_of_noZero outs rr h]; rfl
+theorem regionAllocCode_eq_of_noZero (keep : List String) {code : List LinstrRM}
+    (outs : List (String × Nat)) (rr : Option (String × String))
+    (h : ∀ i ∈ code, zeroDst? i = none) :
+    regionAllocCode keep code outs rr = regionAllocCode keep code outs := by
+  rw [regionAllocCode, regionAllocCode, regionAllocCodeBase_eq_of_noZero outs rr h]
 
 /-- The split configuration that splits no interval. -/
 def noSplit (_ : Lcmd) : Option SplitCfg := none
@@ -7554,7 +7590,8 @@ def regionAllocC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
   (exportR Γ.length a.fname p Γ.length 0).bind fun r0 =>
   let r := regionWebsAt ex callee r0
   (exportRLfundef a.fname p).map fun fd0 =>
-    let ac0 := regionAllocCode (r.code ++ regionLprogCopy a callee ts r.code r.res)
+    let ac0 := regionAllocCode (allocKeep ts r.res)
+      (r.code ++ regionLprogCopy a callee ts r.code r.res)
       (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts r.res)
     let roots := if frames then frameRootsOf (abiParamNames a) ac0 else []
     let ac := if roots.isEmpty then ac0
@@ -7597,7 +7634,8 @@ theorem regionAllocC_eq_of_nil (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Li
     (splitCfg : Lcmd → Option SplitCfg)
     (h : ∀ r0, exportR Γ.length a.fname p Γ.length 0 = some r0 →
       frameRootsOf (abiParamNames a)
-        (regionAllocCode ((regionWebsAt ex callee r0).code
+        (regionAllocCode (allocKeep ts (regionWebsAt ex callee r0).res)
+          ((regionWebsAt ex callee r0).code
             ++ regionLprogCopy a callee ts (regionWebsAt ex callee r0).code
               (regionWebsAt ex callee r0).res)
           (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts

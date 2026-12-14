@@ -388,7 +388,7 @@ theorem pLiveR_pinSelfMoves {X : List LinstrRM} {outs : List String} {y : String
 
 /-! ## 5. The positions of the allocation input -/
 
-/-- **The position in the allocation input** `regionAllocCode code outs rr` of the position `k`
+/-- **The position in the code `regionAllocCodeBase code outs rr`** of the position `k`
     of the coalesced code `code.map (renArr ρ)`, `ρ` the coalescing renaming of `code` at `outs`
     and the result alias `rr`. -/
 def allocPos (code : List LinstrRM) (outs : List (String × Nat)) (rr : Option (String × String))
@@ -413,35 +413,137 @@ theorem allocPos_inj (code : List LinstrRM) (outs : List (String × Nat))
   · exact heq
   · exact absurd h (allocPos_lt code outs rr hgt hk).ne'
 
-/-- The allocation input holds at `allocPos code outs rr k` the instruction of the pinned
+/-- The code `regionAllocCodeBase` holds at `allocPos code outs rr k` the instruction of the pinned
     coalesced code at `k`. -/
 theorem getElem?_allocPos (code : List LinstrRM) (outs : List (String × Nat))
     (rr : Option (String × String)) {k : Nat} (hk : k < code.length) :
-    (regionAllocCode code outs rr)[allocPos code outs rr k]?
+    (regionAllocCodeBase code outs rr)[allocPos code outs rr k]?
       = (pinSelfMoves (code.map (X86Backend.ImageCoalesceCfg.renArr
           (canonMemrefName (resAliasTab outs rr code)))))[k]? := by
-  unfold regionAllocCode allocPos
+  unfold regionAllocCodeBase allocPos
   rw [backEdgePins_eq_insBefore]
   exact getElem?_insPos _ 0 k (by rw [length_pinSelfMoves, List.length_map]; exact hk)
 
-/-- The map `allocPos` sends the end of the code to the end of the allocation input. -/
+/-- The map `allocPos` sends the end of the code to the end of `regionAllocCodeBase`. -/
 theorem allocPos_length (code : List LinstrRM) (outs : List (String × Nat))
     (rr : Option (String × String)) :
-    allocPos code outs rr code.length = (regionAllocCode code outs rr).length := by
-  unfold regionAllocCode allocPos
+    allocPos code outs rr code.length = (regionAllocCodeBase code outs rr).length := by
+  unfold regionAllocCodeBase allocPos
   rw [backEdgePins_eq_insBefore, ← insPos_length]
   simp only [length_pinSelfMoves, List.length_map]
 
+/-! ### The positions through the passes `allocPrep` -/
+
+section AllocPrepPos
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat (allocPrepPos getElem?_allocPrepPos
+  prepMap segInv)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionExportDefInitSort (segSpec_allocPrep)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop (IsLopn)
+
+open RegionAllocMapPins (allocPos allocPos_lt allocPos_length getElem?_allocPos) in
+/-- **The position in `regionAllocCode` of the position `k`** of the coalesced code: the first
+    position of `regionAllocCode keep code outs rr` whose image under the position map of the
+    passes is `allocPos code outs rr k`. -/
+def allocPosPrep (keep : List String) (code : List LinstrRM) (outs : List (String × Nat))
+    (rr : Option (String × String)) (k : Nat) : Nat :=
+  segInv (prepMap keep (regionAllocCodeBase code outs rr)) (regionAllocCode keep code outs
+      rr).length
+    (allocPos code outs rr k)
+
+open RegionAllocMapPins (allocPos allocPos_lt allocPos_length) in
+/-- The position `allocPos code outs rr k` of a position of the code or its end is a position
+    of `regionAllocCodeBase code outs rr` or its end. -/
+theorem allocPos_le_length (code : List LinstrRM) (outs : List (String × Nat))
+    (rr : Option (String × String)) {k : Nat} (hk : k ≤ code.length) :
+    allocPos code outs rr k ≤ (regionAllocCodeBase code outs rr).length := by
+  rw [← allocPos_length]
+  rcases Nat.lt_or_eq_of_le hk with h | rfl
+  · exact (allocPos_lt code outs rr h le_rfl).le
+  · exact le_rfl
+
+open RegionAllocMapPins (allocPos allocPos_lt) in
+/-- The map `allocPosPrep` is strictly monotone on the positions of the code and its end. -/
+theorem allocPosPrep_lt (keep : List String) (code : List LinstrRM) (outs : List (String × Nat))
+    (rr : Option (String × String)) {k k' : Nat} (hk : k < k') (hk' : k' ≤ code.length) :
+    allocPosPrep keep code outs rr k < allocPosPrep keep code outs rr k' :=
+  (segSpec_allocPrep keep _).segInv_lt (allocPos_lt code outs rr hk hk')
+    (allocPos_le_length code outs rr hk')
+
+/-- The map `allocPosPrep` is injective on the positions of the code and its end. -/
+theorem allocPosPrep_inj (keep : List String) (code : List LinstrRM) (outs : List (String × Nat))
+    (rr : Option (String × String)) {k k' : Nat}
+    (hk : k ≤ code.length) (hk' : k' ≤ code.length)
+    (h : allocPosPrep keep code outs rr k = allocPosPrep keep code outs rr k') : k = k' := by
+  rcases Nat.lt_trichotomy k k' with hlt | heq | hgt
+  · exact absurd h (allocPosPrep_lt keep code outs rr hlt hk').ne
+  · exact heq
+  · exact absurd h (allocPosPrep_lt keep code outs rr hgt hk).ne'
+
+open RegionAllocMapPins (allocPos_length) in
+/-- The map `allocPosPrep` sends the end of the code to the end of `regionAllocCode`. -/
+theorem allocPosPrep_length (keep : List String) (code : List LinstrRM) (outs : List (String × Nat))
+    (rr : Option (String × String)) :
+    allocPosPrep keep code outs rr code.length = (regionAllocCode keep code outs rr).length := by
+  unfold allocPosPrep
+  rw [allocPos_length]
+  exact (segSpec_allocPrep keep _).segInv_length
+
+open RegionAllocMapPins (allocPos) in
+/-- The position map of the passes sends `allocPosPrep code outs rr k` to `allocPos code outs rr k`
+    (`allocPrepPos` at the positions of `regionAllocCode`). -/
+theorem prepMap_allocPosPrep (keep : List String) (code : List LinstrRM)
+    (outs : List (String × Nat))
+    (rr : Option (String × String)) {k : Nat} (hk : k ≤ code.length) :
+    prepMap keep (regionAllocCodeBase code outs rr) (allocPosPrep keep code outs rr k)
+      = allocPos code outs rr k :=
+  (segSpec_allocPrep keep _).map_segInv (allocPos_le_length code outs rr hk)
+
+open RegionAllocMapPins (allocPos) in
+/-- `allocPosPrep code outs rr k` is a position of `regionAllocCode` at a position `k` of the
+    code, and `allocPrepPos` maps it to `allocPos code outs rr k`. -/
+theorem getElem?_allocPrepPos_allocPosPrep (keep : List String) (code : List LinstrRM)
+    (outs : List (String × Nat))
+    (rr : Option (String × String)) {k : Nat} (hk : k < code.length) :
+    allocPosPrep keep code outs rr k < (regionAllocCode keep code outs rr).length ∧
+      (allocPrepPos keep (regionAllocCodeBase code outs rr))[allocPosPrep keep code outs rr k]?
+        = some (allocPos code outs rr k) := by
+  have hlt : allocPosPrep keep code outs rr k < (regionAllocCode keep code outs rr).length := by
+    rw [← allocPosPrep_length]
+    exact allocPosPrep_lt keep code outs rr hk le_rfl
+  exact ⟨hlt, by rw [getElem?_allocPrepPos hlt, prepMap_allocPosPrep keep code outs rr hk.le]⟩
+
+open RegionAllocMapPins (allocPos getElem?_allocPos) in
+/-- **The instruction of `regionAllocCode` at `allocPosPrep code outs rr k`** is the instruction of
+    the pinned coalesced code at `k`, or an operation in place of that instruction, itself an
+    operation. -/
+theorem getElem?_allocPosPrep (keep : List String) (code : List LinstrRM)
+    (outs : List (String × Nat))
+    (rr : Option (String × String)) {k : Nat} (hk : k < code.length) :
+    ∃ y i, (regionAllocCode keep code outs rr)[allocPosPrep keep code outs rr k]? = some y ∧
+      (pinSelfMoves (code.map (X86Backend.ImageCoalesceCfg.renArr
+        (canonMemrefName (Haxc.resAliasTab outs rr code)))))[k]?
+        = some i ∧ (y = i ∨ (IsLopn y ∧ IsLopn i)) := by
+  obtain ⟨hlt, -⟩ := getElem?_allocPrepPos_allocPosPrep keep code outs rr hk
+  obtain ⟨i, hi, hg⟩ := (segSpec_allocPrep keep _).get _ _ (List.getElem?_eq_getElem hlt)
+  rw [prepMap_allocPosPrep keep code outs rr hk.le, getElem?_allocPos code outs rr hk] at hi
+  refine ⟨_, i, List.getElem?_eq_getElem hlt, hi, ?_⟩
+  rcases hg with ⟨h, -⟩ | ⟨h1, h2, -⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨h1, h2⟩
+
+end AllocPrepPos
+
 /-- **The liveness of the coalesced code in the allocation input** (ALIGN-LIVE): a name live at
     a position `k` of the coalesced code `code.map (renArr ρ)`, read after it as `O`, is live at
-    `allocPos code outs rr k` in the allocation input `regionAllocCode code outs rr` read after
+    `allocPos code outs rr k` in the code `regionAllocCodeBase code outs rr` read after
     as `O`, when it is not the pin name. -/
 theorem pLiveR_regionAllocCode (code : List LinstrRM) (outs : List (String × Nat))
     (rr : Option (String × String)) {O : List String} {y : String} (hy : y ≠ "%livepin")
     {k : Nat}
     (h : PLiveR (code.map (X86Backend.ImageCoalesceCfg.renArr
       (canonMemrefName (resAliasTab outs rr code)))) O k y) :
-    PLiveR (regionAllocCode code outs rr) O (allocPos code outs rr k) y :=
+    PLiveR (regionAllocCodeBase code outs rr) O (allocPos code outs rr k) y :=
   pLiveR_backEdgePins hy (pLiveR_pinSelfMoves hy h)
 
 /-! ## 6. The liveness of the reference restricted to its renamed code -/
@@ -1142,7 +1244,7 @@ theorem arrUse_ne_of_keep (σ : AbiLayout) (nm : String → String) (body : Lcmd
     (`pLiveR_regionCoParts_allocCode`): at the certificate `allocCertOf B tbl`, a name `y` in
     the liveness table of the parts at the position `d.pre.length + k`, `k ≤ code.length`,
     that the merge keeps and that is no vector register name, is live at `allocPos … k` in
-    the input `regionAllocCode` of the allocation, read after as `O`, under the agreement of
+    the code `regionAllocCodeBase`, read after as `O`, under the agreement of
     the renamings on the exported code and the boundary condition. -/
 theorem pLiveR_regionCoParts_allocCode (σ : AbiLayout) (nm : String → String) (body : Lcmd)
     (t : JasminTy) (code : List LinstrRM) (res : List LOperand) (B : Lcmd) (tbl : Array Nat)
@@ -1167,7 +1269,7 @@ theorem pLiveR_regionCoParts_allocCode (σ : AbiLayout) (nm : String → String)
     (hK : certMergeKeep σ (regionCoParts σ nm body t code res (allocCertOf B tbl) none).arrs X y
       = true)
     (hv : y ∉ vectorRegNames) :
-    PLiveR (regionAllocCode (code ++ regionLprogCopy a none ts code res) []
+    PLiveR (regionAllocCodeBase (code ++ regionLprogCopy a none ts code res) []
         (resAliasOf none (some a.outArg) ts res)) O
       (allocPos (code ++ regionLprogCopy a none ts code res) []
         (resAliasOf none (some a.outArg) ts res) k) y := by
@@ -1399,24 +1501,31 @@ theorem regionAllocBody_code (a : AbiNames) (nArgs : Nat) (ts : List JasminTy)
     (hr : ∀ i ∈ r.code, RegionAllocMapDom.ShapeB i.1)
     (hcanon : ∀ Pre : Lcmd,
       (Pre = [] ∨ Pre = arrBasePins a
-        (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res))) →
+        (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (resAliasOf none (some a.outArg) ts r.res))) →
       canonicalizeMemrefThread (Pre
-        ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)).map
+        ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+            [] (resAliasOf none (some a.outArg) ts r.res)).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))
-      = Pre ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)).map
+      = Pre ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+          r.res) [] (resAliasOf none (some a.outArg) ts r.res)).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) :
     ∃ Pre : Lcmd, ∀ q,
-      q < (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)).length →
+      q < (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+          [] (resAliasOf none (some a.outArg) ts r.res)).length →
       (RegionAllocMapAlign.regionAllocBody a nArgs ts r)[Pre.length + q]?
-        = ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res))[q]?).map
+        = ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+            [] (resAliasOf none (some a.outArg) ts r.res))[q]?).map
           fun j => (⟨0, j.1⟩ : Linstr) := by
-  have hacS : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res),
+  have hacS : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) [] (resAliasOf none (some a.outArg) ts r.res),
       RegionAllocMapDom.ShapeB i.1 := by
     refine RegionAllocMapDom.shapeB_regionAllocCode fun i hi => ?_
     rcases List.mem_append.mp hi with hi | hi
     · exact hr i hi
     · exact RegionAllocMapDom.shapeB_regionLprogCopy a ts r.code r.res i hi
-  have hbody : ∀ i ∈ (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res)
+  have hbody : ∀ i ∈ (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts
+      r.code r.res)
       [] (resAliasOf none (some a.outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr))
         ++ [⟨0, .Lret⟩],
       RegionAllocMapDom.ShapeB i.li_i := by
@@ -1427,10 +1536,13 @@ theorem regionAllocBody_code (a : AbiNames) (nArgs : Nat) (ts : List JasminTy)
     · rw [List.mem_singleton.mp hi]
       exact RegionAllocMapDom.shapeB_nonLopn (fun _ _ _ e => by cases e) (fun _ _ e => by cases e)
   have hget : ∀ (Pre Suf : Lcmd) (q : Nat),
-      q < (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)).length →
-      (Pre ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)).map
+      q < (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+          [] (resAliasOf none (some a.outArg) ts r.res)).length →
+      (Pre ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+          r.res) [] (resAliasOf none (some a.outArg) ts r.res)).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]) ++ Suf)[Pre.length + q]?
-        = ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res))[q]?).map
+        = ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+            [] (resAliasOf none (some a.outArg) ts r.res))[q]?).map
           fun j => (⟨0, j.1⟩ : Linstr) := by
     intro Pre Suf q hq
     rw [List.append_assoc, List.getElem?_append_right (Nat.le_add_right _ _),
@@ -1449,13 +1561,15 @@ theorem regionAllocBody_code (a : AbiNames) (nArgs : Nat) (ts : List JasminTy)
         [⟨0, .Lopn [.reg "%livepin"] "LIVEPIN"
           ((List.range a.abiArgs.length).map fun j => (.reg (argName j) : LOperand))⟩]
        else []) ++ arrBasePins a
-        (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)), fun q hq => ?_⟩
+        (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (resAliasOf none (some a.outArg) ts r.res)), fun q hq => ?_⟩
     rw [hcanon _ (Or.inr rfl)]
     have := hget ((if a.abiArgs.length ≥ 4 then
         [⟨0, .Lopn [.reg "%livepin"] "LIVEPIN"
           ((List.range a.abiArgs.length).map fun j => (.reg (argName j) : LOperand))⟩]
        else []) ++ arrBasePins a
-        (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res))) [] q hq
+        (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (resAliasOf none (some a.outArg) ts r.res))) [] q hq
     simpa only [List.append_assoc, List.append_nil] using this
 
 /-- A name the merge keeps is not the pin name. -/

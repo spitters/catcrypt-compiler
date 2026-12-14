@@ -64,7 +64,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc
 def regionFrameRoots (a : AbiNames) (callee : Option CalleeTab) (ts : List JasminTy)
     (r : Exported) : List (String × Nat) :=
   frameRootsOf (abiParamNames a)
-    (regionAllocCode (r.code ++ regionLprogCopy a callee ts r.code r.res)
+    (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a callee ts r.code r.res)
       (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts r.res))
 
 /-- The frame renaming of a list of roots: each root to its frame-array name. -/

@@ -834,7 +834,7 @@ theorem regionAllocBody_pin {a : AbiNames} {nArgs : Nat} {t : JasminTy} {r : Exp
     (hlt : a.abiArgs.length < 4) (hpos : 0 < nArgs)
     (hown : ∀ i ∈ allocCo a t r.code r.res, StoreOwnBase i.1)
     (hne : ∀ j, j < nArgs → argName j ∈ entryPinNames a
-      (regionAllocCode (r.code ++ regionLprogCopy a none [t] r.code r.res)
+      (regionAllocCode (allocKeep [t] r.res) (r.code ++ regionLprogCopy a none [t] r.code r.res)
         [] (resAliasOf none (some a.outArg) [t] r.res))) :
     ∃ ns : List String, (regionAllocBody a nArgs [t] r)[0]? = some ⟨0, .Lopn [.reg "%livepin"]
       "LIVEPIN" (ns.map LOperand.reg)⟩ ∧ ∀ j, j < nArgs → argName j ∈ ns := by
@@ -845,7 +845,8 @@ theorem regionAllocBody_pin {a : AbiNames} {nArgs : Nat} {t : JasminTy} {r : Exp
       List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩⟩
     simp [List.map_map, Function.comp_def]
   · refine ⟨_, ?_, hne⟩
-    have hne' : entryPinNames a (regionAllocCode (r.code ++ regionLprogCopy a none [t] r.code
+    have hne' : entryPinNames a (regionAllocCode (allocKeep [t] r.res) (r.code ++ regionLprogCopy a
+        none [t] r.code
         r.res) [] (resAliasOf none (some a.outArg) [t] r.res)) ≠ [] := by
       intro he
       have := hne 0 hpos
@@ -866,7 +867,7 @@ theorem regionAllocBody_pin {a : AbiNames} {nArgs : Nat} {t : JasminTy} {r : Exp
           exact storeOwnBase_livepin _ _
       · rcases List.mem_append.mp hi with hi | hi
         · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
-          exact storeOwnBase_backEdgePins hown j hj
+          exact RegionAllocMapFinal.storeOwnBase_allocPrep (storeOwnBase_backEdgePins hown) j hj
         · rw [List.mem_singleton.mp hi]
           intro dst opn base x s rest he
           cases he
@@ -995,7 +996,8 @@ theorem fieldDom_renB (h : fieldDomB e σ = true) (hB : FieldBody e σ fname b t
   have hlenA : ((nfCtx σ).map NarrowWords.wideTy).length = σ.args.length := by
     rw [List.length_map, RegionAllocMapDom.nfCtx_length]
   obtain ⟨hlt, hpin⟩ := fieldDom_entryPin h fname
-    (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none
+    (regionAllocCode (allocKeep [NarrowWords.wideTy t0] r.res)
+      (r.code ++ regionLprogCopy (nfAbiNames fname σ) none
       [NarrowWords.wideTy t0] r.code r.res) [] (resAliasOf none
         (some (nfAbiNames fname σ).outArg) [NarrowWords.wideTy t0] r.res))
   have hpos : 0 < σ.args.length := by

@@ -62,9 +62,10 @@ up to the back edge are entered only from inside the loop.
 ## The steps to the input of the allocation
 
 Without a callee the allocation of `regionLprog` takes
-`regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []`, where `r` is the
+`regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res) []`, where
+    `r` is the
 webs `regionWebsAt ex none r0` of the export `r0`, and
-`regionAllocCode C outs = backEdgePins (pinSelfMoves (C.map (renArr σ)))` at the coalescing
+`regionAllocCodeBase C outs = backEdgePins (pinSelfMoves (C.map (renArr σ)))` at the coalescing
 renaming `σ = canonMemrefName (aliasTab outs C)`. The certificates and the nesting are carried
 through each step:
 

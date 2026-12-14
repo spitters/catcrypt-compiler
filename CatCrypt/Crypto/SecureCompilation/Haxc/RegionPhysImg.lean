@@ -498,10 +498,12 @@ theorem physImgB_regionExport (fname : String) (σ : AbiLayout)
       (calleeAllocCert none
         { fd0 with lfd_body :=
             (arrBasePins (nfAbiNames fname σ)
-                (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+                (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                    σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                  σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) }
         (nfAbiNames fname σ).outArg (nfAbiNames fname σ).inArgs
@@ -520,10 +522,12 @@ theorem physImgB_regionExport (fname : String) (σ : AbiLayout)
         else []) ++ canonicalizeMemrefThread
           (([] : List String).foldl (fun b r => aliasRegBody r (nfAbiNames fname σ).outArg b)
             (arrBasePins (nfAbiNames fname σ)
-                (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+                (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                    σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                  σ) none ts
                   r.code r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))) := by
     unfold regionAllocBody

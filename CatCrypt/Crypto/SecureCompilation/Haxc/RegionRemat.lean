@@ -60,6 +60,8 @@ theorem: the validator of the allocated body checks the result.
 * `lt_freshBase` — every body register name of the code has an index below `freshBase`.
 * `carrySplit_eq_self`, `rematReach_eq_self`, `rematReach_eq_self_of_idxReg` — the passes are
   the identity where they find no site.
+* `CarrySegB`, `forall₂_carrySplitGoB`: the segments of `carrySplitGo base` with the index
+  of the fresh name at least `base`.
 * `forall₂_carrySplitSegs`, `forall₂_localNames`, `forall₂_rematReachSegs` — the output of
   each pass, segment by segment, in terms of the instruction at its position.
 * `mem_carrySplit`, `mem_rematReach`, `forall_carrySplit`, `forall_localNames`,
@@ -537,6 +539,30 @@ theorem forall₂_carrySplitGo (base g n : Nat) (l : List LinstrRM) :
       refine List.Forall₂.cons ?_ (ih _)
       obtain ⟨ss, he⟩ := carrySite?_eq_some hx
       refine Or.inr ⟨x, ss, base + n, he, ?_⟩
+      obtain ⟨i1, t⟩ := i
+      simp only at he
+      subst he
+      rfl
+    · exact List.Forall₂.cons (Or.inl rfl) (ih _)
+
+/-- The segment of `carrySplit` at an instruction, with the index of the fresh name at least
+    `base`. -/
+def CarrySegB (base : Nat) (i : LinstrRM) (s : List LinstrRM) : Prop :=
+  s = [i] ∨ ∃ x ss m, base ≤ m ∧ i.1 = .Lopn [.reg x] "ADCXHI:64" ss ∧
+    s = [(.Lopn [.reg (bodyName m)] "ADCXHI:64" ss, i.2), carryMov x (bodyName m)]
+
+/-- Each segment of `carrySplitGo base g n` is a `CarrySegB base` of its instruction. -/
+theorem forall₂_carrySplitGoB (base g n : Nat) (l : List LinstrRM) :
+    List.Forall₂ (CarrySegB base) l (carrySplitGo base g n l) := by
+  induction l generalizing n with
+  | nil => exact List.Forall₂.nil
+  | cons i rest ih =>
+    unfold carrySplitGo
+    split
+    · rename_i x hx
+      refine List.Forall₂.cons ?_ (ih _)
+      obtain ⟨ss, he⟩ := carrySite?_eq_some hx
+      refine Or.inr ⟨x, ss, base + n, Nat.le_add_right _ _, he, ?_⟩
       obtain ⟨i1, t⟩ := i
       simp only at he
       subst he

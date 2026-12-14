@@ -451,6 +451,83 @@ theorem flagForm_regionLprogCopy (a : AbiNames) (ts : List JasminTy) (code : Lis
     · cases hi
   · cases hi
 
+/-! ### The passes `allocPrep` and the flag form -/
+
+section AllocPrepFlag
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+
+/-- **`FlagForm` is closed under the carry split.** -/
+theorem flagForm_closed_carry (x : String) (ss : List LOperand) (m : Nat) :
+    FlagForm (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss) ∧
+      FlagForm (carryMov x (bodyName m)).1 :=
+  ⟨flagForm_lopn (by decide), flagForm_lopn (by decide)⟩
+
+/-- **`FlagForm` is closed under the renaming of `localNames`**: a tied compare stays a tied
+    compare. -/
+theorem flagForm_closed_ren {i j : LinstrRM} (hr : LocalRen i j) (h : FlagForm i.1) :
+    FlagForm j.1 := by
+  by_cases hl : ∃ ds o ss, i.1 = .Lopn ds o ss
+  · obtain ⟨ds, o0, ss, hi⟩ := hl
+    obtain ⟨ds1, ss1, hje, -, -⟩ := instrRen_lopn hr.1 hi
+    intro ds' o ss' hj hf
+    rw [hje] at hj
+    simp only [LinstrR.Lopn.injEq] at hj
+    obtain ⟨rfl, rfl, rfl⟩ := hj
+    obtain ⟨hmn, c, s, rfl, rfl⟩ := h ds o0 ss hi hf
+    obtain ⟨c', ss'', hje', -, h2⟩ := localRen_tied hr hi
+    rw [hje] at hje'
+    simp only [Prod.mk.injEq, LinstrR.Lopn.injEq, and_true] at hje'
+    obtain ⟨rfl, -, rfl⟩ := hje'
+    cases h2 with
+    | cons ho hn =>
+      cases hn
+      exact ⟨hmn, c', _, rfl, rfl⟩
+  · rw [instrRen_nonLopn hr.1 fun ds o ss e => hl ⟨ds, o, ss, e⟩]
+    exact h
+
+/-- **`FlagForm` is closed under the replacement of the destination of an immediate move.** -/
+theorem flagForm_closed_dst {d : LinstrRM} (y : String) (hI : (immMovDst? d.1).isSome)
+    (h : FlagForm d.1) : FlagForm (renameDst y d).1 := by
+  obtain ⟨x0, opn0, c, hform⟩ := immMovDst_form hI
+  rcases renameDst_cases y d with ⟨x, opn, srcs, hd, he⟩ | he
+  · rw [he]
+    rw [hd] at hform
+    simp only [LinstrR.Lopn.injEq] at hform
+    obtain ⟨-, -, rfl⟩ := hform
+    intro ds o ss e hf
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    obtain ⟨-, c', s, -, hs⟩ := h _ _ _ hd hf
+    simp at hs
+  · rw [he]; exact h
+
+/-- **`FlagForm` is closed under the replacement of the index register of an indexed
+    access.** -/
+theorem flagForm_closed_idx {w : LinstrR} (y : String) (h : FlagForm w) :
+    FlagForm (withIdxReg y w) := by
+  rcases withIdxReg_cases y w with ⟨ds, opn, b, x0, s, rest, hj, he⟩ | he
+  · rw [he]
+    intro ds1 o1 ss1 e hf
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    obtain ⟨-, c, s', -, hs⟩ := h _ _ _ hj hf
+    simp at hs
+  · rw [he]; exact h
+
+/-- **The code given to the allocation has the flag form** when
+    the code `allocPrep` is applied to has it. -/
+theorem flagForm_allocPrep {keep : List String} {C : List LinstrRM}
+    (h : ∀ i ∈ C, FlagForm i.1) : ∀ i ∈ allocPrep keep C, FlagForm i.1 :=
+  forall_allocPrep' (P := fun i => FlagForm i.1) h
+    (fun x ss _ m _ => flagForm_closed_carry x ss m)
+    (fun _ _ hr hP => flagForm_closed_ren hr hP)
+    (fun _ _ hP hI => flagForm_closed_dst _ hI hP)
+    (fun _ _ _ hP _ => flagForm_closed_idx _ hP)
+    (fun _ _ _ _ _ => flagForm_livepin _)
+
+end AllocPrepFlag
+
 /-- **The flag form of the allocator input body**: every instruction of
     `regionAllocBody` has the flag form, for a result other than one register. -/
 theorem flagForm_regionAllocBody (fn : String) (a : AbiNames) {Γ : Ctxt jasminDialect}
@@ -462,9 +539,11 @@ theorem flagForm_regionAllocBody (fn : String) (a : AbiNames) {Γ : Ctxt jasminD
     rcases List.mem_append.mp hi with hi | hi
     · exact exportR_flagForm _ _ p _ _ r hr i hi
     · exact flagForm_regionLprogCopy a ts _ _ i hi
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
             (resAliasOf none (some a.outArg) ts r.res),
       FlagForm i.1 := by
+    refine flagForm_allocPrep ?_
     refine flagForm_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, c, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -697,9 +776,11 @@ theorem flagTiedB_regionAllocFn (fn : String) (a : AbiNames) {Γ : Ctxt jasminDi
           ((List.range a.abiArgs.length).map (fun j => (.reg (argName j) : LOperand)))⟩]
         else []) ++ canonicalizeMemrefThread
           (([] : List String).foldl (fun b r => aliasRegBody r a.outArg b)
-            (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none
+                ts r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+                  r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).map
                 (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))) := by
     unfold regionAllocBody

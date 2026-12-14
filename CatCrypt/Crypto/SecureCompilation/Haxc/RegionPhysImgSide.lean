@@ -183,6 +183,97 @@ theorem idxAcc_canonicalizeMemrefThread {body : Lcmd} (h : ∀ i ∈ body, IdxAc
       exact h j hj ds o ss heq hL hS _ _ _ ha
     · exact h j hj
 
+/-! ### The passes `allocPrep` and `IdxAcc` -/
+
+section AllocPrepIdxAcc
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRewrites (instrNames opNames)
+
+/-- **`IdxAcc` is closed under the carry split.** -/
+theorem idxAcc_closed_carry (x : String) (ss : List LOperand) (m : Nat)
+    (h : RegionPhysImgSide.IdxAcc (.Lopn [.reg x] "ADCXHI:64" ss)) :
+    RegionPhysImgSide.IdxAcc (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss) ∧
+      RegionPhysImgSide.IdxAcc (carryMov x (bodyName m)).1 := by
+  refine ⟨fun ds o ss' e h3 h4 b y s hm => ?_, fun ds o ss' e h3 h4 b y s hm => ?_⟩
+  · simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    rcases List.mem_append.mp hm with hm | hm
+    · simp at hm
+    · exact h _ _ _ rfl h3 h4 b y s (List.mem_append_right _ hm)
+  · simp only [carryMov, LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    simp at hm
+
+/-- **`IdxAcc` is closed under the position-wise renaming.** -/
+theorem idxAcc_closed_ren {i j : LinstrRM} (hr : InstrRen i j)
+    (h : RegionPhysImgSide.IdxAcc i.1) : RegionPhysImgSide.IdxAcc j.1 := by
+  by_cases hl : ∃ ds o ss, i.1 = .Lopn ds o ss
+  · obtain ⟨ds, o, ss, hi⟩ := hl
+    obtain ⟨ds', ss', rfl, h1, h2⟩ := instrRen_lopn hr hi
+    intro ds1 o1 ss1 he h3 h4 b y s hm
+    simp only [LinstrR.Lopn.injEq] at he
+    obtain ⟨rfl, rfl, rfl⟩ := he
+    rcases List.mem_append.mp hm with hm | hm
+    · obtain ⟨b0, y0, h0, -⟩ := forall₂_opRen_arrIdx h1 hm
+      exact h ds o ss hi h3 h4 b0 y0 s (List.mem_append_left _ h0)
+    · obtain ⟨b0, y0, h0, -⟩ := forall₂_opRen_arrIdx h2 hm
+      exact h ds o ss hi h3 h4 b0 y0 s (List.mem_append_right _ h0)
+  · rw [instrRen_nonLopn hr fun ds o ss e => hl ⟨ds, o, ss, e⟩]
+    exact h
+
+/-- **`IdxAcc` is closed under the replacement of the destination.** -/
+theorem idxAcc_closed_dst {d : LinstrRM} (y : String) (h : RegionPhysImgSide.IdxAcc d.1) :
+    RegionPhysImgSide.IdxAcc (renameDst y d).1 := by
+  rcases renameDst_cases y d with ⟨x, opn, srcs, hd, he⟩ | he
+  · rw [he]
+    intro ds o ss e h3 h4 b y' s hm
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    rcases List.mem_append.mp hm with hm | hm
+    · simp at hm
+    · exact h _ _ _ hd h3 h4 b y' s (List.mem_append_right _ hm)
+  · rw [he]; exact h
+
+/-- **`IdxAcc` is closed under the replacement of the index register of an indexed access.** -/
+theorem idxAcc_closed_idx {w : LinstrR} {x : String} (y : String) (hx : idxReg? w = some x)
+    (h : RegionPhysImgSide.IdxAcc w) : RegionPhysImgSide.IdxAcc (withIdxReg y w) := by
+  rcases withIdxReg_cases y w with ⟨ds, opn, b, x0, s, rest, hj, he⟩ | he
+  · rw [he]
+    intro ds1 o1 ss1 e h3 h4
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    obtain ⟨ds2, o2, ss2, hw, ho⟩ := idxReg_opn hx
+    rw [hj] at hw
+    simp only [LinstrR.Lopn.injEq] at hw
+    obtain ⟨-, rfl, -⟩ := hw
+    rcases ho with ho | ho
+    · exact absurd ho h3
+    · exact absurd ho h4
+  · rw [he]; exact h
+
+/-- **The code given to the allocation has the indexed
+    operands only in its accesses** when `allocPrep` is applied to code that has. -/
+theorem idxAcc_allocPrep {keep : List String} {C : List LinstrRM}
+    (h : ∀ i ∈ C, RegionPhysImgSide.IdxAcc i.1) :
+    ∀ i ∈ allocPrep keep C, RegionPhysImgSide.IdxAcc i.1 :=
+  forall_allocPrep' (P := fun i => RegionPhysImgSide.IdxAcc i.1) h
+    (fun x ss _ m hP => idxAcc_closed_carry x ss m hP)
+    (fun _ _ hr hP => idxAcc_closed_ren hr.1 hP)
+    (fun _ _ hP _ => idxAcc_closed_dst _ hP)
+    (fun _ _ _ hP hx => idxAcc_closed_idx _ hx hP)
+    (fun _ x _ _ _ => RegionPhysImgSide.idxAcc_livepin [x])
+
+/-- A liveness operation with a register destination has no indexed operand. -/
+theorem idxAcc_pinOp (t : String) (ns : List String) :
+    RegionPhysImgSide.IdxAcc (.Lopn [.reg t] "LIVEPIN" (ns.map LOperand.reg)) := by
+  intro ds o ss e _ _ b y s hm
+  simp only [LinstrR.Lopn.injEq] at e
+  obtain ⟨rfl, rfl, rfl⟩ := e
+  simp at hm
+
+end AllocPrepIdxAcc
+
 /-- **The indexed operands of the allocator input body are in its accesses**, at a result
     other than one register, when every instruction of the code given to the renaming has the
     access form `AccCode`. -/
@@ -190,9 +281,11 @@ theorem idxAcc_regionAllocBody (a : AbiNames) (nArgs : Nat) {ts : List JasminTy}
     (r : Exported) (hts : ∀ w, ts ≠ [.reg w])
     (hC : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, AccCode i) :
     ∀ i ∈ regionAllocBody a nArgs ts r, IdxAcc i.li_i := by
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       IdxAcc i.1 := by
+    refine idxAcc_allocPrep ?_
     refine idxAcc_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, c, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -841,10 +934,12 @@ theorem regionAllocFn_exportHyps (fname : String) (σ : AbiLayout) {ts : List Ja
         else []) ++ canonicalizeMemrefThread
           (([] : List String).foldl (fun b r => aliasRegBody r (nfAbiNames fname σ).outArg b)
             (arrBasePins (nfAbiNames fname σ)
-                (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+                (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                    σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                  σ) none ts
                   r.code r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))) := by
     unfold regionAllocBody
@@ -875,10 +970,12 @@ theorem regionAllocFn_exportHyps (fname : String) (σ : AbiLayout) {ts : List Ja
       absurd (hslot _ hs) (by simp [harr i hi q n hx])
   exact ⟨{ fd0 with lfd_body :=
       (arrBasePins (nfAbiNames fname σ)
-          (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+          (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname σ) none
+              ts r.code
             r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-        ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts
+        ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname σ)
+            none ts
             r.code r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) },
     rfl, hb1, hcf, hshape, harr', hidx, hB⟩

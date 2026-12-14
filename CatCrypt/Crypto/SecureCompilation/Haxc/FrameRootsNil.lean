@@ -60,11 +60,11 @@ theorem frameRootsOf_nil_of_noArrImm (ex : List String) {code : List LinstrRM}
     rw [zeroRoot?_of_noArrImm (h i hi)] at hp
     cases hp
 
-/-- **The code given to the allocation has no `ZEROARR` and no `STOREIMM`** when the export
+/-- **The code `regionAllocCodeBase` has no `ZEROARR` and no `STOREIMM`** when the export
     code and its result copy have none and have the shape `ShapeB`. -/
-theorem noArrImm_regionAllocCode (a : AbiNames) {ts : List JasminTy} (r : Exported)
+theorem noArrImm_regionAllocCodeBase (a : AbiNames) {ts : List JasminTy} (r : Exported)
     (hC : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, NoArrImm i.1 ∧ ShapeB i.1) :
-    ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+    ∀ i ∈ regionAllocCodeBase (r.code ++ regionLprogCopy a none ts r.code r.res) []
       (resAliasOf none (some a.outArg) ts r.res), NoArrImm i.1 := by
   refine noArrImm_backEdgePins fun i hi => ?_
   rcases mem_pinSelfMoves hi with hi | ⟨t, b, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
@@ -73,14 +73,23 @@ theorem noArrImm_regionAllocCode (a : AbiNames) {ts : List JasminTy} (r : Export
   · exact noArrImm_lopn (by decide)
   · exact noArrImm_lopn (by decide)
 
-/-- **The code given to the allocation has no frame root** when the export code and its
-    result copy have no `ZEROARR`, no `STOREIMM` and the shape `ShapeB`. -/
-theorem frameRootsOf_regionAllocCode (ex : List String) (a : AbiNames) {ts : List JasminTy}
+/-- **The code given to the allocation has no `ZEROARR` and no
+    `STOREIMM`** when the export code and its result copy have none and have the shape
+    `ShapeB`. -/
+theorem noArrImm_regionAllocCode (keep : List String) (a : AbiNames) {ts : List JasminTy}
     (r : Exported)
     (hC : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, NoArrImm i.1 ∧ ShapeB i.1) :
-    frameRootsOf ex (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+    ∀ i ∈ regionAllocCode keep (r.code ++ regionLprogCopy a none ts r.code r.res) []
+      (resAliasOf none (some a.outArg) ts r.res), NoArrImm i.1 :=
+  RegionPhysImgArg.noArrImm_allocPrep (noArrImm_regionAllocCodeBase a r hC)
+
+/-- **The code given to the allocation has no frame root.** -/
+theorem frameRootsOf_regionAllocCode (keep ex : List String) (a : AbiNames) {ts : List JasminTy}
+    (r : Exported)
+    (hC : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, NoArrImm i.1 ∧ ShapeB i.1) :
+    frameRootsOf ex (regionAllocCode keep (r.code ++ regionLprogCopy a none ts r.code r.res) []
       (resAliasOf none (some a.outArg) ts r.res)) = [] :=
-  frameRootsOf_nil_of_noArrImm ex (noArrImm_regionAllocCode a r hC)
+  frameRootsOf_nil_of_noArrImm ex (noArrImm_regionAllocCode keep a r hC)
 
 /-- **The hypothesis `NoFrameRootsC` of the allocation without a callee** holds when, at every
     export of the program, the code of its webs and its result copy have no `ZEROARR`, no
@@ -93,6 +102,6 @@ theorem noFrameRootsC_of (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List Jas
             (regionWebsAt ex none r0).res,
         NoArrImm i.1 ∧ ShapeB i.1) :
     NoFrameRootsC a p ex :=
-  fun r0 hr => frameRootsOf_regionAllocCode _ a _ (h r0 hr)
+  fun r0 hr => frameRootsOf_regionAllocCode _ _ a _ (h r0 hr)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FrameRootsNil
