@@ -3623,6 +3623,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrispProgramsExport,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompile,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompileMain,
+    Lake.Glob.one `CatCrypt.Quantum.Benchmark.ZXCompileMain,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchExportMain,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.SKMeasure,
     Lake.Glob.one `CatCrypt.Quantum.CPInstrument,
@@ -3719,6 +3720,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RotMergeSound,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RotationMerging,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RotationMergingV2,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.RouteCheck,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RoutingPerm,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.RzQCanon,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.SwapConj,
@@ -3734,6 +3736,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WindowEClass,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXBridge,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXGraphPass,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStage,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.PauliPoly,
     Lake.Glob.one `CatCrypt.Quantum.PhasePacked,
@@ -4255,6 +4258,11 @@ lean_exe «catq-compile» where
   -- The Qrunch circuit compiler: an OpenQASM 2 file to an OpenQASM 2 file over
   -- {rx, ry, rz, cx, p} and the global phase; `--serve` answers request lines.
   root := `CatCrypt.Quantum.Benchmark.QrunchCompileMain
+
+lean_exe «catq-zx-compile» where
+  -- The compile rounds of catq-compile with a ZX route (zxPass or zxCompileFrontier) before the
+  -- level stage in every round; the bound is reported as unchecked.
+  root := `CatCrypt.Quantum.Benchmark.ZXCompileMain
 
 lean_exe «catq-export» where
   -- The OpenQASM 2 export over {rx, ry, cx, p} of the QFT, phase estimation and amplitude
