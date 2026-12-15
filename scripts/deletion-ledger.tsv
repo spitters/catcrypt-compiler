@@ -616,3 +616,4 @@ CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dh_fnCorres	2026-12-15	Cat
 CatCrypt.Crypto.SecureCompilation.Haxc.printedAddrWB_eq	2026-12-15	-	coord/viaduct-verihax.md	printedAddrWB uses condPrevW and printedAddrCWB keeps condPrevB, so the equality no longer holds; calleeImgBT matches on the callee
 CatCrypt.Crypto.SecureCompilation.Haxc.regionImgCB_nil	2026-12-15	-	coord/viaduct-verihax.md	its only user was printedAddrWB_eq; calleeImgBT_none is rfl
 CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW.BodyFactsW.toCW	2026-12-15	CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW.BodyFactsW.toCW2	-	the flag condition is condPrevW; toCW2 carries it
+CatCrypt.Quantum.Dialect.narrowReads	2026-12-16	CatCrypt.Quantum.Dialect.Prog.reads	-	moved to Passes/Basic and generalised to every alphabet

@@ -11,6 +11,11 @@ public import CatCrypt.Quantum.Dialect.Cancel
 /-!
 # Facts shared by the passes over the value level
 
+## Main definitions
+
+* `Prog.reads`: the values a program mentions as operands, branch bits, join sources and carry
+  fields.
+
 ## Main results
 
 * `Prog.resGo_substV`: a renaming of values leaves the cost components unchanged.
@@ -24,6 +29,16 @@ public import CatCrypt.Quantum.Dialect.Cancel
 set_option autoImplicit false
 
 namespace CatCrypt.Quantum.Dialect
+
+/-- The values a program mentions as operands, branch bits, join sources and carry fields. -/
+def Prog.reads {O : Type} : Prog O → List ℕ
+  | .done => []
+  | .op _ ins _ k => ins ++ Prog.reads k
+  | .ifBit b t e js k =>
+      b :: (js.map (·.thn) ++ js.map (·.els) ++ Prog.reads t ++ Prog.reads e ++ Prog.reads k)
+  | .whileBit g b body cs k =>
+      b :: (cs.map (·.init) ++ cs.map (·.yld) ++ cs.map (·.exit) ++ Prog.reads g ++
+        Prog.reads body ++ Prog.reads k)
 
 /-- A renaming of values leaves the cost components unchanged. -/
 theorem Prog.resGo_substV {O : Type} (cost : O → Res) (f : ℕ → ℕ) (p : Prog O) :

@@ -25,7 +25,6 @@ uses it.
   removed operation replaced by its operands, with the set of values that leave the region
   kept.
 * `narrow`: `narrowGo` at the top level of a program.
-* `narrowReads`: the values a program mentions.
 * `exJoin`, `zoAR`, `exTop`: the probes.
 
 ## Main results
@@ -40,16 +39,6 @@ uses it.
 set_option autoImplicit false
 
 namespace CatCrypt.Quantum.Dialect
-
-/-- The values a program mentions: operands, branch bits, join sources and carry fields. -/
-def narrowReads {O : Type} : Prog O → List ℕ
-  | .done => []
-  | .op _ ins _ k => ins ++ narrowReads k
-  | .ifBit b t e js k =>
-      b :: (js.map (·.thn) ++ js.map (·.els) ++ narrowReads t ++ narrowReads e ++ narrowReads k)
-  | .whileBit g b body cs k =>
-      b :: (cs.map (·.init) ++ cs.map (·.yld) ++ cs.map (·.exit) ++ narrowReads g ++
-        narrowReads body ++ narrowReads k)
 
 /-- **Narrowing with an escape set.** `zo` selects the operations whose results are zero
     values; `z` holds the values known to be zero; `esc` holds the values that are read
@@ -76,7 +65,7 @@ def narrowGo {O : Type} [OpSig O] [OpTraits O] (zo : O → Bool) :
         (narrowGo zo esc z k)
   | esc, z, .whileBit g b body cs k =>
       .whileBit
-        (narrowGo zo (b :: (cs.map (·.exit) ++ narrowReads body ++ narrowReads k)) [] g) b
+        (narrowGo zo (b :: (cs.map (·.exit) ++ Prog.reads body ++ Prog.reads k)) [] g) b
         (narrowGo zo (cs.map (·.yld)) [] body) cs (narrowGo zo esc z k)
 
 /-- **Narrowing.** The pass at the top level of a program, where no value escapes. -/
@@ -127,7 +116,7 @@ theorem peakGo_narrowGo_le {O : Type} [OpSig O] [OpTraits O] (zo : O → Bool) (
       have := iht (js.map (·.thn)) z c; have := ihe (js.map (·.els)) z c; have := ihk esc z c
       simp only [narrowGo, peakGo]; omega
   | whileBit g b body cs k ihg ihb ihk =>
-      have := ihg (b :: (cs.map (·.exit) ++ narrowReads body ++ narrowReads k)) [] c
+      have := ihg (b :: (cs.map (·.exit) ++ Prog.reads body ++ Prog.reads k)) [] c
       have := ihb (cs.map (·.yld)) [] c; have := ihk esc z c
       simp only [narrowGo, peakGo]; omega
 

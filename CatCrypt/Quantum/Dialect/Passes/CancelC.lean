@@ -18,9 +18,10 @@ operation to its user also passes operations that read a tracked value at a comm
 (diagonal with diagonal, X-like with X-like): the tracked values then move to the results of
 that operation. Pinned operations, which act on a resource named by an attribute, block the
 walk. The pass enters the arms of a conditional and the bodies of loops. Inside a region it
-carries the set of values that leave the region (the join sources of an arm, the carry fields
-read from a guard or a body) and does not cancel a pair whose tracked values meet that set;
-at the top level the set is empty.
+carries the set of values that leave the region (the join sources of an arm; the bit, the exit
+fields and every value the body or the continuation reads, for a guard; the yield fields of a
+body) and does not cancel a pair whose tracked values meet that set; at the top level the set is
+empty.
 
 ## Main definitions
 
@@ -84,8 +85,9 @@ def dropUserC {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (o : O) (ks : Li
   | _, _, _ => none
 
 /-- Cancellation of self-inverse operations across commuting users, in every region. The list
-    `esc` holds the values that leave the current region: the join sources of an arm, the bit
-    and the exit fields of a guard, the yield fields of a body. -/
+    `esc` holds the values that leave the current region: the join sources of an arm; the bit,
+    the exit fields and the values the body and the continuation read, for a guard; the yield
+    fields of a body. -/
 def cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] : List ℕ → Prog O → Prog O
   | _, .done => .done
   | esc, .op o ins outs k =>
@@ -97,8 +99,8 @@ def cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] : List ℕ → Pr
   | esc, .ifBit b t e js k =>
       .ifBit b (cancelCE (js.map Join.thn) t) (cancelCE (js.map Join.els) e) js (cancelCE esc k)
   | esc, .whileBit g b body cs k =>
-      .whileBit (cancelCE (b :: cs.map Carry.exit) g) b (cancelCE (cs.map Carry.yld) body) cs
-        (cancelCE esc k)
+      .whileBit (cancelCE (b :: (cs.map Carry.exit ++ Prog.reads body ++ Prog.reads k)) g) b
+        (cancelCE (cs.map Carry.yld) body) cs (cancelCE esc k)
 
 /-- Cancellation of self-inverse operations across commuting users, at the top level. -/
 def cancelC {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (p : Prog O) : Prog O :=
@@ -218,7 +220,7 @@ theorem peakGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
     omega
   | whileBit g b body cs k ihg ihb ihk =>
     intro esc c
-    have := ihg (b :: cs.map Carry.exit) c
+    have := ihg (b :: (cs.map Carry.exit ++ Prog.reads body ++ Prog.reads k)) c
     have := ihb (cs.map Carry.yld) c
     have := ihk esc c
     simp only [cancelCE, peakGo]
@@ -273,6 +275,49 @@ def cex : VProg :=
   <| .op (.inl .release) [7] [] <| .op (.inl .release) [2] [] <| .done
 
 example : Linear cex ∧ Linear (cancelC cex) := by
+  decide +kernel
+
+/-- A loop whose guard holds a pair of Toffolis around a CNOT on a shared control, with the
+    results of the second Toffoli consumed in the guard, and a body that reads an exit value
+    of the guard. -/
+def exGuard : VProg :=
+  .op (.inl .alloc) [] [100] <| .op (.inl .alloc) [] [101] <| .op (.inl .alloc) [] [102] <|
+  .op (.inl .alloc) [] [103] <|
+  .whileBit
+    (.op (.inl (.gate 3 (.ccx 0 1 2))) [1, 2, 3] [5, 6, 7] <|
+      .op (.inl (.gate 2 (.cx 0 1))) [5, 4] [8, 9] <|
+      .op (.inl (.gate 3 (.ccx 0 1 2))) [8, 6, 7] [10, 11, 12] <|
+      .op (.inl (.gate 1 (.h 0))) [10] [14] <| .op (.inl (.gate 1 (.h 0))) [11] [15] <|
+      .op (.inl (.gate 1 (.h 0))) [12] [16] <| .op (.inr (.const true)) [] [13] .done)
+    13
+    (.op (.inl (.gate 1 (.h 0))) [14] [17] .done)
+    [⟨.qubit, 20, 1, 100, 17, 14⟩, ⟨.qubit, 21, 2, 101, 15, 15⟩,
+      ⟨.qubit, 22, 3, 102, 16, 16⟩, ⟨.qubit, 23, 4, 103, 9, 9⟩] <|
+  .op (.inl .release) [20] [] <| .op (.inl .release) [21] [] <|
+  .op (.inl .release) [22] [] <| .op (.inl .release) [23] [] .done
+
+/-- A conditional whose first arm holds a pair of Toffolis around a CNOT on a shared
+    control, with the results of the second Toffoli consumed in the arm. -/
+def exArm : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <| .op (.inl .alloc) [] [2] <|
+  .op (.inl .alloc) [] [3] <| .op (.inr (.const true)) [] [20] <|
+  .ifBit 20
+    (.op (.inl (.gate 3 (.ccx 0 1 2))) [0, 1, 2] [4, 5, 6] <|
+      .op (.inl (.gate 2 (.cx 0 1))) [4, 3] [7, 8] <|
+      .op (.inl (.gate 3 (.ccx 0 1 2))) [7, 5, 6] [9, 10, 11] <|
+      .op (.inl (.gate 1 (.h 0))) [9] [16] <| .op (.inl (.gate 1 (.h 0))) [10] [17] <|
+      .op (.inl (.gate 1 (.h 0))) [11] [18] .done)
+    .done
+    [⟨.qubit, 12, 16, 0⟩, ⟨.qubit, 13, 17, 1⟩, ⟨.qubit, 14, 18, 2⟩, ⟨.qubit, 15, 8, 3⟩] <|
+  .op (.inl .release) [12] [] <| .op (.inl .release) [13] [] <|
+  .op (.inl .release) [14] [] <| .op (.inl .release) [15] [] .done
+
+example : Linear exGuard ∧ Linear (cancelC exGuard) ∧
+    (Prog.resGo OpTraits.cost (cancelC exGuard)).tof = 0 := by
+  decide +kernel
+
+example : Linear exArm ∧ Linear (cancelC exArm) ∧
+    (Prog.resGo OpTraits.cost (cancelC exArm)).tof = 0 := by
   decide +kernel
 
 end CatCrypt.Quantum.Dialect
