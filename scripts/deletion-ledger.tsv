@@ -608,3 +608,8 @@ CatCrypt.Quantum.QrunchRaise.angleTCost_quarter	2026-12-13	CatCrypt.Quantum.Dial
 CatCrypt.Quantum.QrunchRound.Cost	2026-12-13	CatCrypt.Quantum.Dialect.Objective	-	selector of the rounds; the orders branch on Objective.tFirst
 CatCrypt.Quantum.QrunchRound.angleTCost	2026-12-13	CatCrypt.Quantum.Dialect.angleTCost	-	moved to Cost.AngleT below Objective
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapFinal.allocOuts	2026-12-14	CatCrypt.Crypto.SecureCompilation.Haxc.allocOuts	-	moved to RegionGate with allocKeep
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.x25519Sem	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhX25519.x25519Kernel_sem	-	the meaning of the keep-block stub; the linked kernel's meaning is x25519Kernel_sem
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.x25519Linked	2026-12-15	CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Linked.x25519Kernel	-	the keep-block stub, replaced by the byte-level X25519 linked kernel
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dhMod	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhX25519.dhModK	-	the module of dh at the stub; dhModK is the module at the kernel
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.linkBi_x25519	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhKernel.linkBi_x25519_of_name	-	the table leaf at the stub; the generic leaf at a linked function named x25519
+CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dh_fnCorres	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhKernel.dh_fnCorres_kernel	-	the correspondence at the stub; the generic one at a linked kernel

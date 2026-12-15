@@ -14,9 +14,9 @@ public import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
 # The X25519 byte kernel as a linked function
 
 The X25519 byte kernel `x25519KProg` (module `X25519LinkedData`), compiled by the region back
-half `compileRegion` under the layout `redLayout x25519KAbi x25519KFrame`: the u-coordinate
-bytes `pk` as 32 words at `%rdi`, the secret-key bytes `sk` as 32 words at `%rsi`, each word
-holding one byte, and the result the 32 words at `%rsi`. It is the template kernel
+half `compileRegion` under the layout `redLayout x25519KAbi x25519KFrame`: the secret-key
+bytes `sk` as 32 words at `%rdi`, the u-coordinate bytes `pk` as 32 words at `%rsi`, each word
+holding one byte, and the result the 32 words at `%rdi`. It is the template kernel
 `x25519KData`, whose linked function `x25519Kernel` has the meaning the reference function
 `Spec.x25519_spec` on arguments whose words lie below `256`.
 
@@ -86,15 +86,15 @@ theorem bytesArr_wordsBytes (W : Fin 32 → BitVec 64) (h : ∀ i, (W i).toNat <
   simp [bytesArr, wordsBytes]
   grind
 
-/-- **The reference function on source values** of the parameters `pk` and `sk`: both arrays
+/-- **The reference function on source values** of the parameters `sk` and `pk`: both arrays
     decoded as arrays of 32 words; where every word lies below `256`, the words of
     `Spec.x25519_spec` at the bytes of the secret key and of the u-coordinate. -/
 noncomputable def x25519KRef (vals : List Value) : Option (Fin 32 → BitVec 64) :=
   match vals with
-  | [pv, sv] =>
-      (dec (.arr 32 (.word 64)) pv).bind fun P =>
+  | [sv, pv] =>
       (dec (.arr 32 (.word 64)) sv).bind fun S =>
-        if (∀ i, (P i).toNat < 256) ∧ (∀ i, (S i).toNat < 256) then
+      (dec (.arr 32 (.word 64)) pv).bind fun P =>
+        if (∀ i, (S i).toNat < 256) ∧ (∀ i, (P i).toNat < 256) then
           some (bytesArr (Spec.x25519_spec (wordsBytes S) (wordsBytes P)))
         else none
   | _ => none
@@ -103,17 +103,18 @@ noncomputable def x25519KRef (vals : List Value) : Option (Fin 32 → BitVec 64)
 theorem x25519K_ref_kinds : ∀ vals r, x25519KRef vals = some r →
     vals.map valKind = x25519KAbi.args.map (·.kind) := by
   intro vals r h
-  rcases vals with _ | ⟨pv, _ | ⟨sv, _ | ⟨_, _⟩⟩⟩ <;>
+  rcases vals with _ | ⟨sv, _ | ⟨pv, _ | ⟨_, _⟩⟩⟩ <;>
     simp only [x25519KRef, reduceCtorEq] at h
   simp only [Option.bind_eq_some_iff] at h
   obtain ⟨_, h1, _, h2, -⟩ := h
   simp only [List.map_cons, List.map_nil, valKind_of_dec_arr h1, valKind_of_dec_arr h2]
   rfl
 
-/-- **The program computes X25519 on byte arrays**: at the words of the secret-key bytes and
-    of the u-coordinate bytes, the program returns the words of `Spec.x25519_spec`. -/
+/-- **The program computes X25519 on byte arrays**: at the words of the u-coordinate bytes
+    (the head of the context) and of the secret-key bytes, the program returns the words of
+    `Spec.x25519_spec`. -/
 theorem x25519KProg_spec (fuel : Nat) (sk pk : Spec.X25519Word) :
-    x25519KProg.denote fuel (.cons (bytesArr sk) (.cons (bytesArr pk) .nil))
+    x25519KProg.denote fuel (.cons (bytesArr pk) (.cons (bytesArr sk) .nil))
       = some (.cons (bytesArr (Spec.x25519_spec sk pk)) .nil) :=
   X25519BytesSpec.x25519BytesBody_spec (lowerOpL curve25519) (fun x => encL curve25519 x)
     (GoodL curve25519) (blockSquareL curve25519)
@@ -128,15 +129,15 @@ theorem x25519KProg_spec (fuel : Nat) (sk pk : Spec.X25519Word) :
     at their bytes. -/
 theorem x25519KProg_words (fuel : Nat) (S P : Fin 32 → BitVec 64)
     (hS : ∀ i, (S i).toNat < 256) (hP : ∀ i, (P i).toNat < 256) :
-    x25519KProg.denote fuel (.cons S (.cons P .nil))
+    x25519KProg.denote fuel (.cons P (.cons S .nil))
       = some (.cons (bytesArr (Spec.x25519_spec (wordsBytes S) (wordsBytes P))) .nil) := by
   have h := x25519KProg_spec fuel (wordsBytes S) (wordsBytes P)
   rwa [bytesArr_wordsBytes S hS, bytesArr_wordsBytes P hP] at h
 
 /-! ## 2. The valuation of the layout -/
 
-/-- The valuation of the entry state `sa`: the 32 words at `%rsi` and the 32 words at
-    `%rdi`. -/
+/-- The valuation of the entry state `sa`: the 32 u-coordinate words at `%rsi` and the 32
+    secret-key words at `%rdi`, in the reverse order of the parameters. -/
 def x25519KVal (sa : AState) : Ctxt.Valuation X25519Bytes.inCtx :=
   .cons (wordsFn sa (sa.regs "%rsi") 32) (.cons (wordsFn sa (sa.regs "%rdi") 32) .nil)
 
@@ -163,7 +164,7 @@ theorem x25519K_ref_value (sa : AState) (r : Fin 32 → BitVec 64)
   rw [X86Backend.LinkedFnCallee.dec_arr_wordsAt, X86Backend.LinkedFnCallee.dec_arr_wordsAt,
     Option.bind_some, Option.bind_some] at h
   split at h
-  · obtain ⟨hP, hS⟩ := ‹_ ∧ _›
+  · obtain ⟨hS, hP⟩ := ‹_ ∧ _›
     obtain rfl := (Option.some.inj h).symm
     exact x25519KProg_words fuel _ _ hS hP
   · simp at h
@@ -209,14 +210,14 @@ theorem x25519KFrame_fit (hck : x25519KCICheck = true) :
 noncomputable def x25519KData (F : Nat) (hF : F + redZone + 8 ≤ 2 ^ 64)
     (hlv : x25519KLevel = true) : ProgKernelData where
   name := "x25519"
-  params := [("pk", .arr 32 (.word 64)), ("sk", .arr 32 (.word 64))]
+  params := [("sk", .arr 32 (.word 64)), ("pk", .arr 32 (.word 64))]
   Γ := X25519Bytes.inCtx
   nOut := 32
   layout := redLayout x25519KAbi F
   clob := x25519KClob
   frame := F
   pol := x25519KPol
-  outReg := "%rsi"
+  outReg := "%rdi"
   ref := x25519KRef
   val := x25519KVal
   abiValOf_val sa := abiValOf_redLayout (abiValOf_x25519K sa)
@@ -232,7 +233,7 @@ noncomputable def x25519KData (F : Nat) (hF : F + redZone + 8 ≤ 2 ^ 64)
   regions_ro :=
     (by decide : (x25519KAbi.regions.filter fun p => !isResRegion x25519KAbi p).length ≤ 1)
   frameHi := (by decide : x25519KAbi.frameHi ≤ -8)
-  out_region := (by decide : ("%rsi", 32) ∈ x25519KAbi.regions)
+  out_region := (by decide : ("%rdi", 32) ∈ x25519KAbi.regions)
   out_fit := by norm_num
   wins := by decide
   result_regs := (by decide : ∀ r ∈ resultRegs x25519KAbi.result, r ∈ abiRegs x25519KAbi)
@@ -282,10 +283,10 @@ theorem x25519Kernel_meets (hck : x25519KCICheck = true) : (x25519Kernel hck).Me
   ProgKernelData.meets (x25519K_check hck)
 
 /-- **The X25519 byte kernel is a linked kernel** of the out shape, with the destination at
-    `%rsi`. -/
+    `%rdi`. -/
 theorem x25519Kernel_linked (hck : x25519KCICheck = true) :
     LinkedKernel (x25519Kernel hck) :=
-  ProgKernelData.linked (po := "RSI") (x25519K_check hck)
+  ProgKernelData.linked (po := "RDI") (x25519K_check hck)
     ((layoutIns_redLayout _ _).trans x25519K_ins)
     ((congrArg (List.map _) (redLayout_args _ _)).trans x25519K_args)
     (by simp [x25519KData]) (by decide) rfl

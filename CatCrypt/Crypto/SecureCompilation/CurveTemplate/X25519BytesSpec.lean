@@ -485,7 +485,7 @@ theorem x25519BytesBody_spec
     (henc : ∀ x : Fp25519, encF lo enc curve25519Prime x = limbsN 4 x.val)
     (fuel : Nat) (sk pk : Spec.X25519Word) :
     (x25519BytesBody lo (121665 : Fp25519)).denote fuel
-        (.cons (bytesArr sk) (.cons (bytesArr pk) .nil))
+        (.cons (bytesArr pk) (.cons (bytesArr sk) .nil))
       = some (.cons (bytesArr (Spec.x25519_spec sk pk)) .nil) := by
   rw [x25519BytesBody_value_inv lo enc Good hsq hA hS hM hQ hC rfl (121665 : Fp25519) fuel
       (bytesArr sk) (bytesArr pk) (Spec.decodeUCoord pk)

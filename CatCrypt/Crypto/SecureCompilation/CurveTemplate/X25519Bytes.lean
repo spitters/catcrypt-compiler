@@ -882,7 +882,8 @@ theorem unpackK_denote {Γ : Ctxt jasminDialect} (w : Var Γ (arrTy 32)) (W : Va
   exact congrArg (fun a => (HVector.cons a .nil : ListDenote [arrTy 32]))
     (storeChunks_full 8 _ _ _ (by rw [outChunks_length]))
 
-/-- The input context of the kernel: the secret-key array, then the u-coordinate array. -/
+/-- The input context of the kernel: the u-coordinate array, then the secret-key array. A
+    layout reads the context in reverse, so the secret key is the first parameter. -/
 abbrev inCtx : Ctxt jasminDialect := [arrTy 32, arrTy 32]
 
 /-- The four words of the clamped scalar packed from the secret-key bytes `SK`. -/
@@ -914,22 +915,22 @@ def prepW (SK PK : Fin 32 → BitVec 64) : Fin 32 → BitVec 64 :=
     index `0` and of the u-coordinate limbs at index `28` of the secret-key array. -/
 def prepK : MC inCtx [arrTy 32] :=
   bindK (wConst 0) fun r₀ z =>
-  limbsK skMask skInit 4 0 (r₀ .here) z fun r₁ _ hK =>
+  limbsK skMask skInit 4 0 (r₀ (.there .here)) z fun r₁ _ hK =>
   bindK (wConst 19) fun r₂ c₁₉ =>
-  limbsK uMask (fun _ => 0) 4 0 (r₂ (r₁ (r₀ (.there .here)))) c₁₉ fun r₃ f _ =>
+  limbsK uMask (fun _ => 0) 4 0 (r₂ (r₁ (r₀ .here))) c₁₉ fun r₃ f _ =>
   bindK (wConst 0) fun r₄ z' =>
   bindK (eBin .sub z' (r₄ f)) fun r₅ nf =>
   bindK (wConst 19) fun r₆ n₁₉ =>
   bindK (eBin .and (r₆ nf) n₁₉) fun r₇ c₂ =>
-  limbsK uMask (fun _ => 0) 4 0 (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (r₁ (r₀ (.there .here))))))))) c₂
+  limbsK uMask (fun _ => 0) 4 0 (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (r₁ (r₀ .here)))))))) c₂
     fun r₈ _ hU =>
-  storeLimbsK 4 0 (r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (r₁ (r₀ .here)))))))))
+  storeLimbsK 4 0 (r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (r₁ (r₀ (.there .here))))))))))
     (fun w => r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (hK w)))))))) fun r₉ o₁ =>
   storeLimbsK 4 28 o₁ (fun w => r₉ (hU w)) fun _ o₂ => .ret (.cons o₂ .nil)
 
 /-- The preparation kernel returns `prepW SK PK`. -/
 theorem prepK_denote (SK PK : Fin 32 → BitVec 64) :
-    prepK.denote (.cons SK (.cons PK .nil)) = .cons (prepW SK PK) .nil := by
+    prepK.denote (.cons PK (.cons SK .nil)) = .cons (prepW SK PK) .nil := by
   refine bindK_denote _ _ _ _ fun r₀ z W₀ p₀ hz => ?_
   refine limbsK_denote skMask skInit 4 0 _ z _ W₀ _ fun r₁ c₁ hK W₁ p₁ eK => ?_
   refine bindK_denote _ _ W₁ _ fun r₂ c₁₉ W₂ p₂ h19 => ?_
@@ -945,7 +946,8 @@ theorem prepK_denote (SK PK : Fin 32 → BitVec 64) :
     fun r₁₀ o₂ W₁₀ p₁₀ ho₂ => ?_
   have q₂₈ : Pres (fun v => r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ v))))))) W₁ W₈ :=
     Pres.comp (Pres.comp (Pres.comp (Pres.comp (Pres.comp (Pres.comp p₂ p₃) p₄) p₅) p₆) p₇) p₈
-  have hsk : (r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (r₁ (r₀ Var.here))))))))).lookup W₈ = SK := by
+  have hsk : (r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (r₁ (r₀ (Var.there Var.here)))))))))).lookup W₈
+      = SK := by
     rw [p₈, p₇, p₆, p₅, p₄, p₃, p₂, p₁, p₀]
     rfl
   have hK' : pullV (fun w => r₈ (r₇ (r₆ (r₅ (r₄ (r₃ (r₂ (hK w)))))))) W₈ = skLimbsW SK := by
@@ -1036,7 +1038,7 @@ include hsq hA hS hM hQ hC in
     `outW` of slot `t` of `x25519Out a24 (keyW SK) u`, for the clamped scalar `keyW SK`. -/
 theorem x25519BytesBody_value (a24 : ZMod p) (fuel : Nat) (SK PK : Fin 32 → BitVec 64)
     (u : ZMod p) (hu : pkLimbsW PK = encF lo enc p u) :
-    (x25519BytesBody lo a24).denote fuel (.cons SK (.cons PK .nil))
+    (x25519BytesBody lo a24).denote fuel (.cons PK (.cons SK .nil))
       = some (.cons (outW (encF lo enc p ((x25519Out a24 (keyW SK) u).get .t))) .nil) := by
   refine nfThen_denote fuel _ _ _ _ fun r vs W' hr hv => ?_
   rw [prepK_denote] at hv
@@ -1068,7 +1070,7 @@ include hsq hA hS hM hQ hC in
 theorem x25519BytesBody_value_inv (hp : p = 2 ^ 255 - 19) [Fact p.Prime] (a24 : ZMod p)
     (fuel : Nat) (SK PK : Fin 32 → BitVec 64) (u : ZMod p)
     (hu : pkLimbsW PK = encF lo enc p u) :
-    (x25519BytesBody lo a24).denote fuel (.cons SK (.cons PK .nil))
+    (x25519BytesBody lo a24).denote fuel (.cons PK (.cons SK .nil))
       = some (.cons (outW (encF lo enc p
           ((ladderOut a24 (keyW SK) u).x2 * (ladderOut a24 (keyW SK) u).z2⁻¹))) .nil) := by
   rw [x25519BytesBody_value lo enc Good hsq hA hS hM hQ hC a24 fuel SK PK u hu,
