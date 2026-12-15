@@ -132,6 +132,21 @@ gates and loops on a classical bit, have a weakest precondition that agrees with
 ([`wp_lift`](CatCrypt/Quantum/DynCircuitWP.lean)); a QPL program with loops translates to a dynamic circuit
 with the same denotation ([`denoteCP_ofQPLW`](CatCrypt/Quantum/QPLWToDyn.lean)).
 
+The path-wise weakest precondition of QPL programs in the
+[Iris bridge of CatCrypt-core](https://github.com/spitters/CatCrypt-core/blob/main/CatCryptCore/Crypto/Bridges/IrisBridge/README.md)
+extends to programs with measurement-guarded loops. The loop rule takes an invariant, a program with
+a loop satisfies it on every terminating run ([`qwpW_whileMeas`](CatCrypt/Crypto/Bridges/IrisBridge/QuantumPathWPLoop.lean)),
+and with projector invariants it gives the partial-correctness conclusion of the loop rule of the
+Hoare logic above ([`qPartial_whileMeas_of_qwpW`](CatCrypt/Crypto/Bridges/IrisBridge/QuantumPathWPLoop.lean)).
+For a program without `fail`, a separation-logic triple on projectors gives the total-correctness
+triple ([`qTotal_denote_of_qslTriple`](CatCrypt/Crypto/Bridges/IrisBridge/QuantumPathWPTotal.lean)), and for
+every program it gives the upper-bound triple at the orthosupplements
+([`qHoare_orthosupp_denote_of_qslTriple`](CatCrypt/Crypto/Bridges/IrisBridge/QuantumPathWPTotal.lean)). A
+measurement-free program is refined, in the separating refinement of the bridge, by its circuit and by its
+optimized circuit under any frame ([`swrp_fullOptimize_frame`](CatCrypt/Quantum/QuantumSWRP.lean)), so a
+separation-logic triple of the program holds of the optimized circuit
+([`qslTriple_fullOptimize`](CatCrypt/Quantum/QuantumSWRP.lean)).
+
 Stabilizer circuits are simulated on a tableau: the tableau of a Clifford circuit on `|0…0⟩` denotes its state
 ([`Tableau.state_applyGate`](CatCrypt/Quantum/StabilizerTableau.lean)), a gate costs at most `36 n` entry updates
 ([`applyGateM_cost_le`](CatCrypt/Quantum/StabilizerTableau.lean)), and the branch of a measurement at outcome `b`
