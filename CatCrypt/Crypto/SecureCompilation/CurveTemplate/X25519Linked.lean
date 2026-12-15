@@ -30,7 +30,7 @@ the object only when it holds.
 
 * `x25519KRef`: the reference function on source values.
 * `x25519KVal`: the valuation of the layout at an entry state.
-* `x25519KCICheck`: the frame check and the level check of the kernel.
+* `x25519KCICheck`: the frame check, the level check and the frame bound of the kernel.
 * `x25519KFrame`: the frame size of the code at the layout `x25519KAbi`.
 * `x25519KData`: the data of the template kernel at a frame size.
 * `x25519Kernel`: the linked function of the compiled kernel.
@@ -184,14 +184,25 @@ def x25519KLevel : Bool :=
 
 /-- **The check of the X25519 byte kernel at the frame of its code**: `frameCheck` of the
     program under `x25519KAbi` with the store policy `x25519KPol` and the clobber set
-    `x25519KClob`, and the level check `x25519KLevel`. -/
+    `x25519KClob`, the level check `x25519KLevel`, and the bound `2 ^ 32` on the frame size of
+    the code, which leaves room for the argument arrays beside the frame. -/
 def x25519KCICheck : Bool :=
   frameCheck x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg x25519KPol x25519KClob
     && x25519KLevel
+    && decide (codeFrame x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg < 2 ^ 32)
+
+/-- The conjuncts of the check of the kernel. -/
+theorem x25519KCICheck_and (hck : x25519KCICheck = true) :
+    frameCheck x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg x25519KPol x25519KClob
+        = true ∧ x25519KLevel = true ∧
+      codeFrame x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg < 2 ^ 32 := by
+  unfold x25519KCICheck at hck
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hck
+  exact ⟨hck.1.1, hck.1.2, hck.2⟩
 
 /-- The level check holds where the check of the kernel holds. -/
 theorem x25519KLevel_of_check (hck : x25519KCICheck = true) : x25519KLevel = true :=
-  (Bool.and_eq_true _ _ ▸ hck).2
+  (x25519KCICheck_and hck).2.1
 
 /-- The program is constant time at the all-secret labels where its level check holds. -/
 theorem x25519K_nfct (hlv : x25519KLevel = true) (fuel : Nat) :
@@ -207,7 +218,11 @@ def x25519KFrame : Nat :=
 theorem x25519KFrame_fit (hck : x25519KCICheck = true) :
     x25519KFrame + redZone + 8 ≤ 2 ^ 64 := by
   rw [x25519KFrame]
-  exact fit_of_frameCheck (Bool.and_eq_true _ _ ▸ hck).1
+  exact fit_of_frameCheck (x25519KCICheck_and hck).1
+
+/-- The frame of the code is below `2 ^ 32` where the check of the kernel holds. -/
+theorem x25519KFrame_lt (hck : x25519KCICheck = true) : x25519KFrame < 2 ^ 32 :=
+  (x25519KCICheck_and hck).2.2
 
 /-! ## 4. The template kernel -/
 
@@ -263,7 +278,7 @@ theorem x25519K_check (hck : x25519KCICheck = true) :
   · dsimp only [x25519KData]
     rw [x25519KFrame]
   · dsimp only [x25519KData]
-    exact (Bool.and_eq_true _ _ ▸ hck).1
+    exact (x25519KCICheck_and hck).1
 
 set_option linter.style.native false in
 /-- The parameters of the layout of the X25519 byte kernel. -/
