@@ -3651,6 +3651,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Dialect.OfVIR,
     Lake.Glob.one `CatCrypt.Quantum.Dialect.QuantumOps,
     Lake.Glob.one `CatCrypt.Quantum.Dialect.Region,
+    Lake.Glob.one `CatCrypt.Quantum.Dialect.Traits,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuit,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitCheck,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitCheckWP,
