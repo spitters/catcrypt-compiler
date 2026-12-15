@@ -3859,6 +3859,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.LocalBall,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.MultiControlledX,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.ParMap,
+    Lake.Glob.one `CatCrypt.Quantum.Synthesis.PhasePoly3,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.QrunchFit,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.SKFloat,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.SKReplace,
