@@ -9,7 +9,7 @@ public import CatCrypt.Quantum.Optimization.ResynthLevel
 public import CatCrypt.Quantum.QrunchRaise
 public import CatCrypt.Quantum.QrunchPhaseFold
 public import CatCrypt.Quantum.QrunchPhaseFoldX
-public import CatCrypt.Quantum.QrunchSwapRaise
+public import CatCrypt.Quantum.QrunchSwapAbsorb
 
 /-!
 # The compiler executable of the Qrunch bridge
@@ -18,7 +18,8 @@ public import CatCrypt.Quantum.QrunchSwapRaise
 (`OpenQASMBytes.importQB`), raises each expanded Toffoli and controlled phase to its statement
 (`QrunchRaise.raiseQ`), cancels its Toffoli and controlled-phase statements as blocks
 (`QrunchBlock.blockCancelQ`), raises each `cx a b; cx b a; cx a b` to `swap a b` when it elides
-swaps (`QrunchSwapRaise.raiseSwapWhen`), elides its `swap` statements into an output permutation
+swaps (`QrunchSwapRaise.raiseSwapWhen`), rewrites each `cx a b` followed, across statements it
+commutes with, by `cx b a` into `swap a b; cx a b` (`QrunchSwapAbsorb.absorbSwapWhen`), elides its `swap` statements into an output permutation
 (`SwapElide.elideQ`), snaps its angles (`AngleSnap.snapQ`) and iterates the round
 `QrunchRound.round` of the pipeline to a fixed point (`QrunchRound.compileQGates`). A round
 lowers the statements
@@ -313,7 +314,8 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
   let (o, tR) ← timed fun _ =>
     QrunchRound.compileQGates stage rounds elide snap
-      (QrunchSwapRaise.raiseSwapWhen elide (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs))) cost
+      (QrunchSwapAbsorb.absorbSwapWhen elide
+        (QrunchSwapRaise.raiseSwapWhen elide (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)))) cost
   let rs := o.rounds
   let some o₁ := rs.head? |
     pure "error a statement with repeated operands or a real-valued Rz in the output"
