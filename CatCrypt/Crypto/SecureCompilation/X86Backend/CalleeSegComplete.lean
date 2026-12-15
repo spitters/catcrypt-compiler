@@ -305,7 +305,9 @@ theorem startC_regs_of_free {fs : List CFact} (h : ∀ f ∈ fs, f.1 ≠ y) :
 
 theorem constExit_free {ss : SSt} (hy : ss.regs y = .reg y) : ∀ f ∈ constExit ss, f.1 ≠ y := by
   intro f hf
-  simp only [constExit, List.mem_filterMap] at hf
+  simp only [constExit] at hf
+  have hf := mem_dedupFacts hf
+  simp only [List.mem_filterMap] at hf
   obtain ⟨r, -, hr⟩ := hf
   split at hr
   · rename_i w n he
@@ -336,11 +338,12 @@ theorem getD_map_range {α : Type} (n k : Nat) (f : Nat → α) (d : α) :
 theorem constGrow_free (hk : KeepsReg y B) {P : Array (Array Nat)} {ann : Array (List CFact)}
     (ha : FactFree y ann) : FactFree y (constGrow B G symStep P ann) := by
   intro k f hf
-  unfold constGrow at hf
+  unfold constGrow constGrowE at hf
   rw [getD_map_range] at hf
   split_ifs at hf with hkn hk0
   · simp at hf
-  · rw [List.mem_eraseDups, List.mem_append] at hf
+  · replace hf := mem_dedupFacts hf
+    rw [List.mem_append] at hf
     rcases hf with hf | hf
     · exact ha k f hf
     · simp only [List.mem_flatMap] at hf
@@ -354,7 +357,7 @@ theorem constGrow_free (hk : KeepsReg y B) {P : Array (Array Nat)} {ann : Array 
 theorem constPass_free {P : Array (Array Nat)} {ann : Array (List CFact)}
     (ha : FactFree y ann) : FactFree y (constPass B G symStep P ann) := by
   intro k f hf
-  unfold constPass at hf
+  unfold constPass constPassE at hf
   rw [getD_map_range] at hf
   split_ifs at hf with hkn hk0
   · simp at hf

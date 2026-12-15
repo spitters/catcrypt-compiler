@@ -516,10 +516,43 @@ theorem factCheck_nil (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → 
 
 /-! ### The annotation -/
 
+/-- The facts of `xs` without repetition, each at its first occurrence: the linear-time
+    form of `List.eraseDups` (a hash set of the facts seen). -/
+def dedupFacts (xs : List CFact) : List CFact :=
+  (xs.foldl (fun (p : Std.HashSet CFact × Array CFact) f =>
+    if p.1.contains f then p else (p.1.insert f, p.2.push f)) (∅, #[])).2.toList
+
+theorem mem_dedupFacts_aux (xs : List CFact) :
+    ∀ (p : Std.HashSet CFact × Array CFact) {f : CFact},
+      f ∈ (xs.foldl (fun (p : Std.HashSet CFact × Array CFact) f =>
+        if p.1.contains f then p else (p.1.insert f, p.2.push f)) p).2.toList →
+      f ∈ p.2.toList ∨ f ∈ xs := by
+  induction xs with
+  | nil => intro p f h; exact Or.inl h
+  | cons x xs ih =>
+      intro p f h
+      simp only [List.foldl_cons] at h
+      split at h
+      · rcases ih _ h with h | h
+        · exact Or.inl h
+        · exact Or.inr (List.mem_cons_of_mem _ h)
+      · rcases ih _ h with h | h
+        · simp only [Array.toList_push, List.mem_append, List.mem_singleton] at h
+          rcases h with h | h
+          · exact Or.inl h
+          · exact Or.inr (h ▸ List.mem_cons_self)
+        · exact Or.inr (List.mem_cons_of_mem _ h)
+
+/-- A fact of `dedupFacts xs` is a fact of `xs`. -/
+theorem mem_dedupFacts {xs : List CFact} {f : CFact} (h : f ∈ dedupFacts xs) : f ∈ xs := by
+  rcases mem_dedupFacts_aux xs _ h with h | h
+  · simp at h
+  · exact h
+
 /-- The facts a final symbolic state gives: each written register whose word is an
     immediate. -/
 def constExit (ss : SSt) : List CFact :=
-  ss.wr.eraseDups.filterMap fun r =>
+  dedupFacts <| ss.wr.filterMap fun r =>
     match ss.regs r with
     | .immW w n => some (r, w, n)
     | _ => none
@@ -537,24 +570,26 @@ def predsOf (G : CFG) : Array (Array Nat) :=
     (G.blk k).term.succs.foldl (fun P j => P.modify j (·.push k)) P)
     (Array.replicate G.blocks.size #[])
 
+/-- The widening round over the runs `E` of the blocks from the facts `ann`. -/
+def constGrowE (G : CFG) (P : Array (Array Nat)) (E : Array SOut)
+    (ann : Array (List CFact)) : Array (List CFact) :=
+  (Array.range G.blocks.size).map fun j =>
+    if j = 0 then []
+    else
+      dedupFacts (ann.getD j [] ++ (P.getD j #[]).toList.flatMap fun k =>
+        match (E[k]? : Option SOut) with
+        | some (.ok ss _) => constExit ss
+        | _ => [])
+
 /-- One widening round of the candidates: each block other than `0` adds the facts the runs
     of its predecessors `P` give. -/
 def constGrow (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
     (P : Array (Array Nat)) (ann : Array (List CFact)) : Array (List CFact) :=
-  let E := exitsOf B G sym ann
-  (Array.range G.blocks.size).map fun j =>
-    if j = 0 then []
-    else
-      (ann.getD j [] ++ (P.getD j #[]).toList.flatMap fun k =>
-        match (E[k]? : Option SOut) with
-        | some (.ok ss _) => constExit ss
-        | _ => []).eraseDups
+  constGrowE G P (exitsOf B G sym ann) ann
 
-/-- One restriction round: a fact of a block other than `0` is kept when the run of every
-    predecessor in `P` from its facts gives it. -/
-def constPass (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
-    (P : Array (Array Nat)) (ann : Array (List CFact)) : Array (List CFact) :=
-  let E := exitsOf B G sym ann
+/-- The restriction round over the runs `E` of the blocks from the facts `ann`. -/
+def constPassE (G : CFG) (P : Array (Array Nat)) (E : Array SOut)
+    (ann : Array (List CFact)) : Array (List CFact) :=
   (Array.range G.blocks.size).map fun j =>
     if j = 0 then []
     else
@@ -563,6 +598,12 @@ def constPass (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
           match (E[k]? : Option SOut) with
           | some (.ok ss _) => ss.regs f.1 == .immW f.2.1 f.2.2
           | _ => true
+
+/-- One restriction round: a fact of a block other than `0` is kept when the run of every
+    predecessor in `P` from its facts gives it. -/
+def constPass (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (P : Array (Array Nat)) (ann : Array (List CFact)) : Array (List CFact) :=
+  constPassE G P (exitsOf B G sym ann) ann
 
 /-- The iteration of `f` from `a`, stopped at a fixed point or after `n` rounds. -/
 def constFix (f : Array (List CFact) → Array (List CFact)) :
@@ -585,6 +626,91 @@ def constAnnotArr (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut
     let a0 := constFix (constGrow B G sym P) (G.blocks.size + 1)
       (Array.replicate G.blocks.size [])
     constFix (constPass B G sym P) ((a0.toList.map List.length).sum + 1) a0
+
+/-- The runs of the blocks from the facts `ann`, given the runs `E` from the facts `old`:
+    only the blocks whose facts changed are run again. -/
+def exitsUpd (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (old : Array (List CFact)) (E : Array SOut) (ann : Array (List CFact)) : Array SOut :=
+  (Array.range G.blocks.size).map fun k =>
+    match (E[k]? : Option SOut) with
+    | some e =>
+        if ann.getD k [] == old.getD k [] then e
+        else symRun (bodyAt B (G.blk k) (G.blk k).term) (startC (ann.getD k [])) sym
+    | none => symRun (bodyAt B (G.blk k) (G.blk k).term) (startC (ann.getD k [])) sym
+
+theorem exitsUpd_eq (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (old ann : Array (List CFact)) {E : Array SOut} (hE : E = exitsOf B G sym old) :
+    exitsUpd B G sym old E ann = exitsOf B G sym ann := by
+  subst hE
+  unfold exitsUpd exitsOf
+  apply Array.ext
+  · simp
+  · intro k h1 h2
+    have hk : k < G.blocks.size := by simpa using h2
+    simp only [Array.getElem_map, Array.getElem_range, Array.getElem?_map,
+      Array.getElem?_range, hk, ite_true, Option.map_some]
+    by_cases hc : (ann.getD k [] == old.getD k []) = true
+    · have := beq_iff_eq.mp hc
+      simp [this]
+    · simp [hc]
+      grind
+
+/-- The rounds of `step` from `a` as `constFix`, with the runs of the blocks kept between
+    the rounds and renewed only where the facts changed; the result carries the runs of the
+    final facts. -/
+def constFixE (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (step : Array SOut → Array (List CFact) → Array (List CFact)) :
+    Nat → Array (List CFact) → Array SOut → Array (List CFact) × Array SOut
+  | 0, a, E => (a, E)
+  | n + 1, a, E =>
+      let a' := step E a
+      if a' == a then (a, E) else constFixE B G sym step n a' (exitsUpd B G sym a E a')
+
+theorem constFixE_eq (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (step : Array SOut → Array (List CFact) → Array (List CFact)) :
+    ∀ (n : Nat) (a : Array (List CFact)) (E : Array SOut), E = exitsOf B G sym a →
+      (constFixE B G sym step n a E).1 = constFix (fun a => step (exitsOf B G sym a) a) n a ∧
+      (constFixE B G sym step n a E).2 = exitsOf B G sym (constFixE B G sym step n a E).1
+  | 0, a, E, hE => ⟨rfl, hE⟩
+  | n + 1, a, E, hE => by
+      simp only [constFixE, constFix]
+      subst hE
+      split
+      · exact ⟨rfl, rfl⟩
+      · exact constFixE_eq B G sym step n _ _ (exitsUpd_eq B G sym _ _ rfl)
+
+/-- The table of `constAnnotArr` computed with the runs of the blocks kept between rounds. -/
+def constAnnotArrFast (B : List LinstrRM) (G : CFG)
+    (sym : LinstrRM → SSt → SOut := symStep) : Array (List CFact) :=
+  if G.blocks.size ≤ 1 then #[]
+  else
+    let P := predsOf G
+    let z : Array (List CFact) := Array.replicate G.blocks.size []
+    let r0 := constFixE B G sym (fun E a => constGrowE G P E a) (G.blocks.size + 1) z
+      (exitsOf B G sym z)
+    (constFixE B G sym (fun E a => constPassE G P E a)
+      ((r0.1.toList.map List.length).sum + 1) r0.1 r0.2).1
+
+theorem constAnnotArrFast_eq (B : List LinstrRM) (G : CFG)
+    (sym : LinstrRM → SSt → SOut) :
+    constAnnotArrFast B G sym = constAnnotArr B G sym := by
+  unfold constAnnotArrFast constAnnotArr
+  split
+  · rfl
+  · have h0 := constFixE_eq B G sym (fun E a => constGrowE G (predsOf G) E a)
+      (G.blocks.size + 1) (Array.replicate G.blocks.size []) _ rfl
+    have hg : constGrow B G sym (predsOf G) =
+        fun a => constGrowE G (predsOf G) (exitsOf B G sym a) a := rfl
+    have hp : constPass B G sym (predsOf G) =
+        fun a => constPassE G (predsOf G) (exitsOf B G sym a) a := rfl
+    dsimp only
+    rw [hg, hp]
+    rw [(constFixE_eq B G sym (fun E a => constPassE G (predsOf G) E a) _ _ _ h0.2).1, h0.1]
+
+/-- The compiled checks run `constAnnotArrFast`; the proofs read `constAnnotArr`. -/
+@[csimp] theorem constAnnotArr_eq_fast : @constAnnotArr = @constAnnotArrFast := by
+  funext B G sym
+  exact (constAnnotArrFast_eq B G sym).symm
 
 /-- The facts of block `k` in the table `a`, none past its end. -/
 def annotAt (a : Array (List CFact)) (k : Nat) : List CFact := a.getD k []
