@@ -57,8 +57,9 @@ The rows `sha256_compress` and `chacha20_block` compile templates over 32-bit wo
 u64-slot layout: the back half widens their words to 64-bit slots with zero high bits
 (`compileRegion`).
 
-The row `x25519` evaluates `X25519Linked.x25519KCICheck`: `frameCheck` and the level check
-`NFProg.levelCheck` of the program at the all-secret labels. Its linked function
+The row `x25519` evaluates `X25519Linked.x25519KCICheck`: `frameCheck`, the bound `2 ^ 32` on the
+frame size of the code, and the level check `NFProg.levelCheck` of the program at the all-secret
+labels. Its linked function
 `X25519Linked.x25519Kernel` takes that check as a hypothesis, which this row discharges.
 
 The linked functions are `Sha2Linked.sha512Kernel`, `Sha256Linked.sha256Kernel`,
@@ -139,7 +140,8 @@ def rows : List Row :=
       check := some fun _ => frameCheck x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg
           x25519KPol x25519KClob
         && (Dialects.NFLeak.NFProg.levelCheck (jLeakModel JLeakParams.owned) x25519KProg
-          (allSecret CurveTemplate.X25519Bytes.inCtx)).isSome },
+          (allSecret CurveTemplate.X25519Bytes.inCtx)).isSome
+        && decide (codeFrame x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg < 2 ^ 32) },
     { name := "aeneas_incr_array", sym := "catcrypt_aeneas_incr_array"
       path := "bench/aeneas_front/gen/incr_array.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.incrArraySrc AeneasFront.Demo.incrAbi
