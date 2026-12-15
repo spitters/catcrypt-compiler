@@ -4210,7 +4210,7 @@ require Veir from git
 require paramTransfer from git
   "https://github.com/spitters/ParamTransfer.git" @ "fd3eacb116c82bd18d0083cd1dbe422bc9108206"
 require CompPoly from git
-  "https://github.com/Verified-zkEVM/CompPoly" @ "v4.36.0"
+  "https://github.com/Verified-zkEVM/CompPoly" @ "ab99722d732540d50314d07589c202266ed0b845"
 
 -- hax-lean: the typed haxpipeT front (`Hax.TExpr`).
 require «hax-lean» from git
