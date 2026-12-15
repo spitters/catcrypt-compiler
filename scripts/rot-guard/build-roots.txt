@@ -366,6 +366,7 @@ CatCrypt.Crypto.SecureCompilation.CrateGen
 CatCrypt.Crypto.SecureCompilation.CtSelectLeak
 CatCrypt.Crypto.SecureCompilation.CtTableEmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.CubExtGeneric
+CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519KernelEntry
 CatCrypt.Crypto.SecureCompilation.Dialects
 CatCrypt.Crypto.SecureCompilation.Dialects.ArithExportFaithful
 CatCrypt.Crypto.SecureCompilation.Dialects.ByteMemrefFrontPrototype
@@ -435,6 +436,7 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
 CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree
+CatCrypt.Crypto.SecureCompilation.Haxc.CompileSquaresLinked
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTDeclass
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeJazz
 CatCrypt.Crypto.SecureCompilation.Haxc.DecompilePropose
