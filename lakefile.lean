@@ -3622,6 +3622,7 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QFT4Exact,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrispProgramsExport,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompile,
+    Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchCompileMain,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.QrunchExportMain,
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.SKMeasure,
     Lake.Glob.one `CatCrypt.Quantum.CPInstrument,
@@ -4252,7 +4253,7 @@ lean_exe «haxc-linked» where
 lean_exe «catq-compile» where
   -- The Qrunch circuit compiler: an OpenQASM 2 file to an OpenQASM 2 file over
   -- {rx, ry, rz, cx, p} and the global phase; `--serve` answers request lines.
-  root := `CatCrypt.Quantum.Benchmark.QrunchCompile
+  root := `CatCrypt.Quantum.Benchmark.QrunchCompileMain
 
 lean_exe «catq-export» where
   -- The OpenQASM 2 export over {rx, ry, cx, p} of the QFT, phase estimation and amplitude

@@ -1,0 +1,29 @@
+/-
+Copyright (c) 2026 CatCrypt Contributors. All rights reserved.
+Released under MIT license as described in the file LICENSE.
+Authors: CatCrypt Contributors
+-/
+module
+
+public import CatCrypt.Quantum.Benchmark.QrunchCompile
+
+/-!
+# Entry point of the compiler executable
+
+The entry point `main` of `lake exe catq-compile`. It lives apart from `QrunchCompile` so that
+a module importing `QrunchCompile` can declare its own `main` for another executable.
+-/
+
+@[expose] public section
+
+set_option autoImplicit false
+
+/-- The entry point of `lake exe catq-compile`: `<in.qasm> <out.qasm> [level]`
+compiles one file, `--serve` answers request lines on standard input. -/
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["--serve"] => CatCrypt.Quantum.Benchmark.QrunchCompile.serve; pure 0
+  | _ =>
+    let ans ← CatCrypt.Quantum.Benchmark.QrunchCompile.request args
+    IO.println ans
+    pure (if ans.startsWith "ok" then 0 else 1)

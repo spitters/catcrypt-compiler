@@ -339,13 +339,3 @@ partial def serve : IO Unit := do
   loop
 
 end CatCrypt.Quantum.Benchmark.QrunchCompile
-
-/-- The entry point of `lake exe catq-compile`: `<in.qasm> <out.qasm> [level]`
-    compiles one file, `--serve` answers request lines on standard input. -/
-def main (args : List String) : IO UInt32 := do
-  match args with
-  | ["--serve"] => CatCrypt.Quantum.Benchmark.QrunchCompile.serve; pure 0
-  | _ =>
-    let ans ← CatCrypt.Quantum.Benchmark.QrunchCompile.request args
-    IO.println ans
-    pure (if ans.startsWith "ok" then 0 else 1)

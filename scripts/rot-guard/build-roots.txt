@@ -1072,6 +1072,7 @@ CatCrypt.Quantum.Benchmark.NamBench
 CatCrypt.Quantum.Benchmark.QFT4Exact
 CatCrypt.Quantum.Benchmark.QrispProgramsExport
 CatCrypt.Quantum.Benchmark.QrunchCompile
+CatCrypt.Quantum.Benchmark.QrunchCompileMain
 CatCrypt.Quantum.Benchmark.QrunchExportMain
 CatCrypt.Quantum.Benchmark.SKMeasure
 CatCrypt.Quantum.CSSCodeKL
