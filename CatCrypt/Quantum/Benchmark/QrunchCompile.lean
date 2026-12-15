@@ -25,12 +25,15 @@ resynthesis level `ResynthLevel.resynthAt`: Level 2, then the KAK pass and the Z
 fits of `QrunchFit`. At `2` and `2r` the level runs on the phase-folded circuit
 (`QrunchPhaseFold.foldStage`, the pass `PhasePolyQ.phasePolyQPass`): rotations of one parity
 that CNOTs separate are merged, the unitary is kept (`QrunchPhaseFold.stageBound_foldStage`)
-and so is the CNOT count (`QrunchPhaseFold.cnotCount_phasePolyQPass`). It translates the result to the Qrunch basis `{rx, ry, cx, p}`
+and so is the CNOT count (`QrunchPhaseFold.cnotCount_phasePolyQPass`). It translates the result
+to the Qrunch basis `{rx, ry, cx, p}`
 (`QrunchBasis.toQelib`, then `QrunchFuse.fuseQ`, the backward commutation pass
 `QrunchCommute.commuteQ`, the Pauli frame pass `QrunchFuse.pauliQ` and `fuseQ` again). The
 iteration runs further rounds while a round lowers the CX count of its input, or keeps it and
 lowers the statement count, at most `--rounds k` rounds (8 by default), and returns the best
-iterate (`QrunchRound.better_runRounds`). The executable writes it with `printQelib`.
+iterate (`QrunchRound.better_runRounds`). The executable writes it with `printQelib`. It refuses
+a file with several `qreg` declarations or with an operand of another register
+(`registerError?`), and a gate statement whose operands repeat (`operandsDistinct`).
 
 The answer line reports the phase that relates the qelib1 matrices of input and output, the
 sum of the exact phases of the rounds (`QrunchRound.sumPhase`), the bound, the snap bound plus
@@ -63,6 +66,7 @@ one line, so a caller pays the start-up of the executable once.
 * `Level` — the levels the executable runs: `1`, `2`, `2r`.
 * `level2Stage` — the stage of Level 2 without phase folding.
 * `levelStage` — the stage of a round at a level.
+* `operandsDistinct`, `registerError?` — the checks of the reader.
 * `compileFile` — one file to the compiled program, its CNOT counts and times.
 -/
 
@@ -216,18 +220,77 @@ def roundsArg : List String → Option (ℕ × List String)
     let (r, l) ← roundsArg rest
     pure (r, a :: l)
 
+/-! ## Checks of the reader
+
+The importer `OpenQASMBytes.importQB` reads an operand `r[k]` as the qubit `k` whatever the
+register `r`, and `OpenQASMImport.qregSize` gives the size of the first `qreg` declaration. A
+source with several `qreg` declarations, or with an operand of a register other than the
+declared one, is refused (`registerError?`), and so is a gate statement whose operands repeat
+(`operandsDistinct`), which OpenQASM 2 does not allow. -/
+
+section Reader
+
+open OpenQASMImport (QGate isQasmIdentChar isSkipped stmtsGo)
+
+/-- The operands of a statement are pairwise distinct. `Qelib.Distinct`, which the rounds
+check, leaves out `cx`, `cz` and `swap`. -/
+def operandsDistinct {n : ℕ} : QGate n → Bool
+  | .cx a b | .cz a b | .swap a b | .cp a b _ => a != b
+  | .ccx a b c | .ccz a b c => a != b && a != c && b != c
+  | _ => true
+
+/-- The names followed by `[` in the characters `cs`, prepended in reverse order of occurrence
+to `acc`, with `cur` the reversed name read before `cs`. A name is a maximal run of letters,
+digits and `_` (`isQasmIdentChar`). -/
+def bracketNamesGo : List Char → List Char → List (List Char) → List (List Char)
+  | [], _, acc => acc
+  | c :: rest, cur, acc =>
+    if isQasmIdentChar c then bracketNamesGo rest (c :: cur) acc
+    else if c == '[' && !cur.isEmpty then bracketNamesGo rest [] (cur.reverse :: acc)
+    else bracketNamesGo rest [] acc
+
+/-- The names followed by `[` in a statement text: its register names. -/
+def bracketNames (t : List Char) : List (List Char) := bracketNamesGo t [] []
+
+/-- The operation name of a statement text, as `OpenQASMImport.parseQL` reads it. -/
+def stmtName (t : List Char) : String :=
+  String.ofList ((t.dropWhile Char.isWhitespace).takeWhile Char.isAlphanum)
+
+/-- A statement text is a `qreg` declaration, by the test of `OpenQASMImport.qregSize`. -/
+def isQregDecl (t : List Char) : Bool :=
+  (t.dropWhile Char.isWhitespace).take 4 == "qreg".toList
+
+/-- The refusal line of a source by the register checks, `none` when it passes them: a source
+with several `qreg` declarations is refused, and so is a source with one whose statements
+that the importer does not skip (`isSkipped`) name a register other than the declared one. -/
+def registerError? (src : String) : Option String :=
+  let ss := (stmtsGo src.toList [] true []).1
+  match ss.filter isQregDecl with
+  | [d] =>
+    let r := bracketNames d
+    if ss.all fun t => isSkipped (stmtName t) || (bracketNames t).all r.contains then none
+    else some "error an operand of a register other than the qreg declaration"
+  | [] => none
+  | _ => some "error several qreg declarations"
+
+end Reader
+
 /-- Compile the OpenQASM 2 file `inp` into the OpenQASM 2 file `outp` as `compileFile` does,
     with the resynthesis stage `stage` of a round in place of `levelStage`. The `<eps>`
     field is the bound when `bounded` and `unchecked` otherwise: `bounded` states that
-    `stage` satisfies `QrunchRound.StageBound`. The answer line is that of `compileFile`. -/
+    `stage` satisfies `QrunchRound.StageBound`. The answer line is that of `compileFile`; the
+    source is refused when `registerError?` gives a line, and so is a statement list that
+    `operandsDistinct` rejects. -/
 def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Resynth n)
     (bounded : Bool) (rounds : ℕ := 8) (elide snap : Bool := true)
     (cost : Dialect.Objective := .cx) : IO String := do
   let src ← IO.FS.readFile inp
+  if let some e := registerError? src then return e
   let some n := OpenQASMImport.qregSize src | pure "error no qreg declaration"
   -- The byte importer; `importQB_eq` equates it with `importQ` on ASCII sources.
   let (qs?, tI) ← timed fun _ => OpenQASMBytes.importQB n src.toUTF8
   let some qs := qs? | pure "error a line the importer does not recognise"
+  unless qs.all operandsDistinct do return "error a gate statement with repeated operands"
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
   let (o, tR) ← timed fun _ =>
     QrunchRound.compileQGates stage rounds elide snap
@@ -257,8 +320,8 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
     `<cx_in>` is the CNOT count (`cnotCount`, a gate-level counter) of the lowered
     input, `<cx_l2>` that of Level 2 in the first round,
     `<cx_out>` the number of `cx` statements of the output (`QrunchFuse.cxCount`, a
-    statement-level counter; it equals the CNOT count of the lowering on the output basis) and `<gates_out>` its
-    statement count; `<us_rounds>` is the time of elision,
+    statement-level counter; it equals the CNOT count of the lowering on the output basis) and
+    `<gates_out>` its statement count; `<us_rounds>` is the time of elision,
     snapping and all rounds, and `<us_kak>`, `<us_zyz>` are `0`. `<perm>` is the output
     permutation `π 0,π 1,…` (`permString`): the state of input qubit `q` at the end is on
     output wire `π q`.
