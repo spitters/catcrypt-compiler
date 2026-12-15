@@ -366,6 +366,7 @@ CatCrypt.Crypto.SecureCompilation.CtSelectLeak
 CatCrypt.Crypto.SecureCompilation.CtTableEmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.CubExtGeneric
 CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519BytesSpec
+CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Linked
 CatCrypt.Crypto.SecureCompilation.Dialects
 CatCrypt.Crypto.SecureCompilation.Dialects.ArithExportFaithful
 CatCrypt.Crypto.SecureCompilation.Dialects.ByteMemrefFrontPrototype

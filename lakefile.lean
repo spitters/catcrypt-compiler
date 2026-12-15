@@ -1041,6 +1041,8 @@ def pkgModules5 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CurveTemplate.MontLadder,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Bytes,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519BytesSpec,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519LinkedData,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Linked,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Spec,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Dialects,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Dialects.AndnSelect,
