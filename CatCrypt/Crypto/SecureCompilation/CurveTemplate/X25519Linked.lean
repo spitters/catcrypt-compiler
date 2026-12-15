@@ -9,6 +9,7 @@ public meta import CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519LinkedD
 public import CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519LinkedData
 public import CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519BytesSpec
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
+public import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernelAbi
 
 /-!
 # The X25519 byte kernel as a linked function
@@ -33,6 +34,8 @@ the object only when it holds.
 * `x25519KFrame`: the frame size of the code at the layout `x25519KAbi`.
 * `x25519KData`: the data of the template kernel at a frame size.
 * `x25519Kernel`: the linked function of the compiled kernel.
+* `x25519KernelAbi`: the same code at the System V convention, without the callee-saved
+  registers in its clobber set.
 
 ## Main results
 
@@ -42,6 +45,9 @@ the object only when it holds.
 * `x25519K_check`: the kernel passes its check where `x25519KCICheck` holds.
 * `x25519Kernel_meets`, `x25519Kernel_linked`: the code of the kernel meets the contract of
   its record, and the kernel is a linked kernel.
+* `x25519KernelAbi_clob`, `x25519KernelAbi_meets`, `x25519KernelAbi_linked`: the clobber set of
+  `x25519KernelAbi` has no callee-saved register, its code meets the contract, and it is a
+  linked kernel.
 -/
 
 @[expose] public section
@@ -287,6 +293,31 @@ theorem x25519Kernel_meets (hck : x25519KCICheck = true) : (x25519Kernel hck).Me
 theorem x25519Kernel_linked (hck : x25519KCICheck = true) :
     LinkedKernel (x25519Kernel hck) :=
   ProgKernelData.linked (po := "RDI") (x25519K_check hck)
+    ((layoutIns_redLayout _ _).trans x25519K_ins)
+    ((congrArg (List.map _) (redLayout_args _ _)).trans x25519K_args)
+    (by simp [x25519KData]) (by decide) rfl
+
+/-- **The X25519 byte kernel at the System V convention**: the code of `x25519Kernel` at the
+    clobber set `abiClob` of the kernel data. -/
+noncomputable def x25519KernelAbi (hck : x25519KCICheck = true) : LinkedFn :=
+  (x25519KData x25519KFrame (x25519KFrame_fit hck) (x25519KLevel_of_check hck)).abiKernel
+    (x25519K_check hck)
+
+/-- No register the X25519 byte kernel may change at the System V convention is
+    callee-saved. -/
+theorem x25519KernelAbi_clob (hck : x25519KCICheck = true) :
+    ∀ x ∈ (x25519KernelAbi hck).clob, x ∉ X86Backend.AsmPrinter.calleeSavedRegs :=
+  ProgKernelData.abiKernel_clob (x25519K_check hck)
+
+/-- **The code of the X25519 byte kernel meets the contract at the System V convention.** -/
+theorem x25519KernelAbi_meets (hck : x25519KCICheck = true) : (x25519KernelAbi hck).Meets :=
+  ProgKernelData.meets_abi (x25519K_check hck)
+
+/-- **The X25519 byte kernel at the System V convention is a linked kernel** of the out shape,
+    with the destination at `%rdi`. -/
+theorem x25519KernelAbi_linked (hck : x25519KCICheck = true) :
+    LinkedKernel (x25519KernelAbi hck) :=
+  ProgKernelData.linked_abi (po := "RDI") (x25519K_check hck)
     ((layoutIns_redLayout _ _).trans x25519K_ins)
     ((congrArg (List.map _) (redLayout_args _ _)).trans x25519K_args)
     (by simp [x25519KData]) (by decide) rfl
