@@ -55,8 +55,9 @@ block `q` it gives `RInstrSemantics.HaltsC` of the program linked with `q`
   bytes below the entry stack register.
 * `kstepWith`, `kTableBy`, `kFactsBy`, `kFlowOkBy`, `keepCheckWBy`, `keepCheck_invBy`,
   `keepCheck_soundBy`: the analysis, the keep check and its soundness at any transfer of
-  facts whose steps are sound; `kstep`, `keepCheckWB` and their theorems are the instances at
-  `slotKeepB`.
+  facts whose steps are sound; `kTableBy` iterates the forward pass `kTableGo` over a head map
+  at the targets of the backward branches (`kTableIter`) until it is stable; `kstep`,
+  `keepCheckWB` and their theorems are the instances at `slotKeepB`.
 * `winStoreB`, `slotKeepSB`, `kstepS`, `WinSep`, `kstepS_sound`, `keepCheckSWB`,
   `keepCheck_soundSW`: a store into an out window through a register holding the entry value
   of its base register keeps the facts of the frame slots, sound when the out windows are
@@ -546,34 +547,81 @@ def backTargets (q : List RInstr) : List Nat :=
     | .jcc _ t => if t ≤ p.2 then some t else none
     | _ => none
 
-/-- The forward pass computing the facts at each index from `k` on: the facts at an index are
-    the intersection of those of its fall-through predecessor (`cur`) and those of the forward
-    branches to it (`pend`), and `B0` at the target of a backward branch; an `op` moves the
-    facts by the transfer `stp`. -/
-def kTableGo (stp : List KFact → JInstr 64 → List KFact) (B0 : List KFact) (backs : List Nat) :
+/-- The backward branches of `q` as pairs `(t, j)`: a `jcc _ t` at an index `j ≥ t`. -/
+def backEdges (q : List RInstr) : List (Nat × Nat) :=
+  q.zipIdx.filterMap fun p => match p.1 with
+    | .jcc _ t => if t ≤ p.2 then some (t, p.2) else none
+    | _ => none
+
+/-- The forward pass computing the facts at each index from `k` on, with the head map `H`: the
+    facts `fwd` at an index are the intersection of those of its fall-through predecessor
+    (`cur`) and those of the forward branches to it (`pend`); at the target of a backward branch
+    they are `fwd` met with the entry of `H` there, and `fwd` when `H` has none; an `op` moves
+    the facts by the transfer `stp`. -/
+def kTableGo (stp : List KFact → JInstr 64 → List KFact) (H : List (Nat × List KFact))
+    (backs : List Nat) :
     Nat → List RInstr → Option (List KFact) → List (Nat × List KFact) → List (List KFact)
   | _, [], _, _ => []
   | k, ri :: l, cur, pend =>
     let ins := (pend.filter (·.1 == k)).map (·.2)
+    let fwd : List KFact := match cur, ins with
+      | some c, _ => ins.foldl kMeet c
+      | none, a :: r => r.foldl kMeet a
+      | none, [] => []
     let st : List KFact :=
-      if backs.contains k then B0
-      else match cur, ins with
-        | some c, _ => ins.foldl kMeet c
-        | none, a :: r => r.foldl kMeet a
-        | none, [] => []
+      if backs.contains k then
+        match H.find? (·.1 == k) with
+        | some (_, h) => kMeet fwd h
+        | none => fwd
+      else fwd
     match ri with
-    | .op i => st :: kTableGo stp B0 backs (k + 1) l (some (stp st i)) pend
+    | .op i => st :: kTableGo stp H backs (k + 1) l (some (stp st i)) pend
     | .jcc _ t =>
-      st :: kTableGo stp B0 backs (k + 1) l (some st) (if k < t then (t, st) :: pend else pend)
-    | _ => st :: kTableGo stp B0 backs (k + 1) l none pend
+      st :: kTableGo stp H backs (k + 1) l (some st) (if k < t then (t, st) :: pend else pend)
+    | _ => st :: kTableGo stp H backs (k + 1) l none pend
+
+/-- The head map after a pass with the table `T`: at the target `t` of each backward branch
+    `(t, j)` of `edges`, the meet of the facts `T[j]` at the sources of the branches to `t` with
+    the entry of `H` at `t`, or with `T[t]` when `H` has none. -/
+def kHeadNext (edges : List (Nat × Nat)) (H : List (Nat × List KFact))
+    (T : Array (List KFact)) : List (Nat × List KFact) :=
+  edges.foldl (fun acc e =>
+    let src := T.getD e.2 []
+    match acc.find? (·.1 == e.1) with
+    | some (_, h) => (e.1, kMeet h src) :: acc.filter (·.1 != e.1)
+    | none =>
+      match H.find? (·.1 == e.1) with
+      | some (_, h0) => (e.1, kMeet h0 src) :: acc
+      | none => (e.1, kMeet (T.getD e.1 []) src) :: acc) []
+
+/-- The head map `H'` has the targets of `H`, and at each of them as many facts as `H`. -/
+def kHeadSame (H H' : List (Nat × List KFact)) : Bool :=
+  H'.length == H.length && H'.all fun p => match H.find? (·.1 == p.1) with
+    | some (_, h) => h.length == p.2.length
+    | none => false
+
+/-- The iterated forward pass from the facts `E0` at index `0`, the backward branches `edges`
+    and their targets `backs`: each pass computes the table `T` with the head map `H` and the
+    next head map `kHeadNext edges H T`; it stops when the head map is stable (`kHeadSame`) or
+    after `fuel` passes, and returns the last table. -/
+def kTableIter (stp : List KFact → JInstr 64 → List KFact) (q : List RInstr) (E0 : List KFact)
+    (edges : List (Nat × Nat)) (backs : List Nat) :
+    Nat → List (Nat × List KFact) → List (List KFact)
+  | 0, H => kTableGo stp H backs 0 q (some E0) []
+  | fuel + 1, H =>
+    let T := kTableGo stp H backs 0 q (some E0) []
+    let H' := kHeadNext edges H T.toArray
+    if kHeadSame H H' then T else kTableIter stp q E0 edges backs fuel H'
 
 /-- The facts at each index of the block `q` under the policy `P` and the transfer `stp`: at
-    index `0` each window base register holds its own entry value, and at the target of a
-    backward branch only the window base registers outside `clob` are known to. -/
+    index `0` each window base register holds its own entry value, and the facts at the target
+    of a backward branch are those that hold on every branch to it, iterated by `kTableIter`
+    with `q.length + 1` passes from the empty head map. The table is a proposal that
+    `kFlowOkBy` checks, so the clobber set is not used. -/
 def kTableBy (stp : List KFact → JInstr 64 → List KFact) (q : List RInstr)
-    (clob : String → Bool) (P : StorePol) : List (List KFact) :=
+    (_clob : String → Bool) (P : StorePol) : List (List KFact) :=
   let E0 : List KFact := P.wins.map fun w => (.reg w.1, w.1)
-  kTableGo stp (E0.filter fun f => !clob f.2) (backTargets q) 0 q (some E0) []
+  kTableIter stp q E0 (backEdges q) (backTargets q) (q.length + 1) []
 
 /-- The facts at each index of the block `q` under the policy `P`: `kTableBy` at `kstep`. -/
 def kTable (q : List RInstr) (clob : String → Bool) (P : StorePol) : List (List KFact) :=

@@ -427,11 +427,13 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   table. `calleeAA`, `calleeAO`, `calleeOuts`, `callParamsB`, `calleeImgB` are applications
   of these forms at one function; `calleeImgT_one`, `calleeCodeT_one`, `calleeDeadBT_one`,
   `calleeCodeBT_one` relate the others.
+* `CalleeData.codeClob`: the clobber set of a callee with the callee-saved registers, at which
+  its code is checked.
 * `calleeCodeBT_keep`, `calleeCodeBT_sound`: the code of each function of a table passes the
-  keep check `Callee.keepCheckAtB` at its clobber set, its frame and its declared store policy
-  (`CalleeData.pol`), so it holds no `call` and, from an entry state whose out windows are
-  separate from its frame, keeps the stack register, the registers outside its clobber set and
-  the bytes outside its frame and its out windows.
+  keep check `Callee.keepCheckAtB` at `CalleeData.codeClob`, its frame and its declared store
+  policy (`CalleeData.pol`), so it holds no `call` and, from an entry state whose out windows
+  are separate from its frame, keeps the stack register, the registers outside its clobber set
+  and the callee-saved registers, and the bytes outside its frame and its out windows.
 * `CalleeTab.bytes`, `.symPos`, `.entryOff`, `.entryIdx`, `.linkMap`: the code of a table, the
   position of a symbol, the byte offset and the instruction index of the entry of a function
   in that code, and the target map of the symbols of a table behind a caller; the entry of the
@@ -5711,26 +5713,35 @@ theorem calleeCutB_soundK {T : LprogIsa.ProcTable} {ref img : List LinstrRM}
 def insTab (B : List LinstrRM) (outs : List String) : Option Nat → List String :=
   fun e => tabAt (liveRegTab B outs) (LprogCallCut.entryPos e)
 
+/-- **The clobber set at which the code of a callee is checked**: the clobber set of `c` with
+    the callee-saved registers `DecodedCT.calleeSaved` of the System V convention. A System V
+    callee saves and restores these registers in its frame, so its code writes them; the keep
+    clause of its contract at them comes from its `Meets` proof, not from the code check. -/
+abbrev CalleeData.codeClob (c : CalleeData) : String → Bool :=
+  fun x => c.sig.clob x || X86Backend.DecodedCT.calleeSaved.contains x
+
 /-- **The check of the code of a callee** `c` at the calls of a printed body `body` at the
     slot map `sl`: when the code of `c` decodes (a scalar callee), the decoded block passes
-    `Callee.keepCheckAtB` at the clobber set, the frame and the store policy of `c`: the keep
-    check at the frame of the code (`Callee.blockFrame`) and the declared policy, with that
-    frame and the red zone of the policy within the frame of `c`; when it does not decode (a
-    vector kernel, whose contract is a hypothesis of its link theorem), the operands
-    `c.siteArgs sl body p` of the call at each position `p` are pairwise distinct. -/
+    `Callee.keepCheckAtB` at the clobber set `c.codeClob` (the clobber set of `c` with the
+    callee-saved registers), the frame and the store policy of `c`: the keep check at the
+    frame of the code (`Callee.blockFrame`) and the declared policy, with that frame and the
+    red zone of the policy within the frame of `c`; when it does not decode (a vector kernel,
+    whose contract is a hypothesis of its link theorem), the operands `c.siteArgs sl body p`
+    of the call at each position `p` are pairwise distinct. -/
 def calleeCodeB (c : CalleeData) (sl : String → Option (String × Nat)) (body : Lcmd) : Bool :=
   match decodeLprog c.bytes with
-  | some q => X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol
+  | some q => X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol
   | none => (List.range body.length).all fun p => (body[p]?).all fun bi =>
       !X86Backend.ImageAddrCall.isCallB bi.li_i || decide (c.siteArgs sl body p).Nodup
 
 /-- **The check of the code of the functions of a table** at the calls of a printed body: the
     decoded block of each function whose code decodes passes `Callee.keepCheckAtB` at its
-    clobber set, its frame and its store policy, and at each call of a function whose code
-    does not decode the operands of the call are pairwise distinct. -/
+    clobber set with the callee-saved registers (`CalleeData.codeClob`), its frame and its
+    store policy, and at each call of a function whose code does not decode the operands of
+    the call are pairwise distinct. -/
 def calleeCodeBT (T : CalleeTab) (sl : String → Option (String × Nat)) (body : Lcmd) : Bool :=
   T.fns.all (fun c => (decodeLprog c.bytes).all fun q =>
-      X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol)
+      X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol)
     && (List.range body.length).all fun p => (body[p]?).all fun bi =>
       !X86Backend.ImageAddrCall.isCallB bi.li_i
         || ((callSymAt body p).bind T.lookup).all fun c =>
@@ -5758,19 +5769,20 @@ theorem calleeCodeBT_one {c : CalleeData} {sl : String → Option (String × Nat
             obtain ⟨ra, f, l, e⟩ := X86Backend.ImageAddrCall.exists_lcall_of_isCallB hc
             simp only [callSym_lookup_one hb e (hsym hb e), Option.all_some]
   have hall : (CalleeTab.one c).fns.all (fun d => (decodeLprog d.bytes).all fun q =>
-        X86Backend.Callee.keepCheckAtB q d.sig.clob d.frame d.pol)
+        X86Backend.Callee.keepCheckAtB q d.codeClob d.frame d.pol)
       = (decodeLprog c.bytes).all fun q =>
-          X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol := by
+          X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol := by
     simp [CalleeTab.one]
   simp only [calleeCodeBT, calleeCodeB, hall, hcall]
   cases hq : decodeLprog c.bytes <;> simp
 
 /-- The block the code of a function of a table decodes to passes `Callee.keepCheckAtB` at the
-    clobber set, the frame and the store policy of the function, under `calleeCodeBT`. -/
+    clobber set of the function with the callee-saved registers (`CalleeData.codeClob`), its
+    frame and its store policy, under `calleeCodeBT`. -/
 theorem calleeCodeBT_keep {T : CalleeTab} {sl : String → Option (String × Nat)} {body : Lcmd}
     (h : calleeCodeBT T sl body = true) {c : CalleeData} (hc : c ∈ T.fns)
     {q : List X86Backend.LprogBytesDecode.RInstr} (hq : decodeLprog c.bytes = some q) :
-    X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol = true := by
+    X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol = true := by
   simp only [calleeCodeBT, Bool.and_eq_true, List.all_eq_true] at h
   have hkc := h.1 c hc
   simp only [hq, Option.all_some] at hkc
@@ -5780,15 +5792,16 @@ theorem calleeCodeBT_keep {T : CalleeTab} {sl : String → Option (String × Nat
     of a function `c` of the table decodes to holds no `call`, and every leaky run of it from
     its first index to its `ret`, from an entry state whose out windows of the store policy of
     `c` are disjoint from the frame of `c` below its stack register, restores the stack
-    register, keeps every register outside the clobber set of `c`, and keeps every byte outside
-    that frame and those out windows (`Callee.keepCheckAtB_sound`). -/
+    register, keeps every register outside the clobber set of `c` and the callee-saved
+    registers (`CalleeData.codeClob`), and keeps every byte outside that frame and those out
+    windows (`Callee.keepCheckAtB_sound`). -/
 theorem calleeCodeBT_sound {T : CalleeTab} {sl : String → Option (String × Nat)} {body : Lcmd}
     (h : calleeCodeBT T sl body = true) {c : CalleeData} (hc : c ∈ T.fns)
     {q : List X86Backend.LprogBytesDecode.RInstr} (hq : decodeLprog c.bytes = some q) :
     (∀ tg, X86Backend.LprogBytesDecode.RInstr.call tg ∉ q)
       ∧ ∀ {r ok s t s'}, X86Backend.DecodedCT.RunL r ok q 0 s t s' →
         X86Backend.Callee.WinSep c.pol c.frame s.regs →
-        s'.regs "%rsp" = s.regs "%rsp" ∧ (∀ r', c.sig.clob r' = false → s'.regs r' = s.regs r')
+        s'.regs "%rsp" = s.regs "%rsp" ∧ (∀ r', c.codeClob r' = false → s'.regs r' = s.regs r')
           ∧ ∀ x, ¬ X86Backend.Callee.KeepFoot ⟨0, c.pol.wins⟩ c.frame s.regs x →
             s'.mem x = s.mem x :=
   X86Backend.Callee.keepCheckAtB_sound (calleeCodeBT_keep h hc hq)
