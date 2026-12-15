@@ -226,6 +226,24 @@ def condUseB (d : String) : LinstrR → Bool
       stripWidthTag o == "CMOV" && c == d && x != d && !opNamesB d a && !opNamesB d b
   | _ => false
 
+/-- The instruction reads `d` only as a value of a select `CMOV:64 x, [c, a, b]` on register
+    names, where `d` is the second reload scratch `R14` (`X86IsaData.reloadScratch2`) and names
+    neither the destination, the condition nor the other value. The legalisation loads a spilled
+    value of a one-bit select into `R14`; no other instruction reads `R14` as a select value. -/
+def valUseB (d : String) : LinstrR → Bool
+  | .Lopn [.reg x] o [.reg c, .reg a, .reg b] =>
+      o == "CMOV:64" && d == "R14" && x != d && c != d
+        && ((a == d && b != d) || (b == d && a != d))
+  | _ => false
+
+/-- The instruction reads `d` only as a value of a select `CMOV:64 x, [c, a, b]` on register
+    names, and names it nowhere else. The select of a one-bit word holds its one-bit values as
+    zero-extended words (`Export.selTagW`). -/
+def slotValUseB (d : String) : LinstrR → Bool
+  | .Lopn [.reg x] o [.reg c, .reg a, .reg b] =>
+      o == "CMOV:64" && x != d && c != d && ((a == d && b != d) || (b == d && a != d))
+  | _ => false
+
 /-- The instruction reads `d` only as a one-bit value: as a carry-in (`carryUseB`) or as the
     condition of a select (`condUseB`). -/
 def bitUseB (d : String) (i : LinstrR) : Bool := carryUseB d i || condUseB d i

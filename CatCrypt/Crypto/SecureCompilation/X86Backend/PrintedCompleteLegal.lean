@@ -172,11 +172,12 @@ theorem carryPrevB_of_carryAdjacent {body : Lcmd} (h : CarryAdjacent body) (k : 
 
 /-- **`printedAddrWB` from its conjuncts on covered bodies**: a decodable body ending in the
     return, each of whose instructions before the return is covered, and which satisfies
-    `condPrevB`, `carryPrevB` and `castPosB` at every position, passes `printedAddrWB`. -/
+    `condPrevW`, `carryPrevB` and `castPosB` at every position, passes `printedAddrWB`. -/
 theorem printedAddrWB_of_covered {body : Lcmd} (hdec : decodableLcmd body = true)
     (hret : body.getLast?.any (fun r => isRetB r.li_i) = true)
     (hcov : ∀ i ∈ body.dropLast, Covered body i.li_i)
-    (hcond : ∀ k, condPrevB body k = true) (hcarry : ∀ k, carryPrevB body k = true)
+    (hcond : ∀ k, DecodePrintedAddrW.condPrevW body k = true)
+    (hcarry : ∀ k, carryPrevB body k = true)
     (hcast : ∀ k, castPosB body k = true) :
     printedAddrWB body = true := by
   simp [printedAddrWB, hdec, hret, instrOKWB_all_of_covered hcov, List.all_eq_true, hcond,
@@ -190,7 +191,8 @@ theorem printedAddrWB_of_straight {body : Lcmd} (hdec : decodableLcmd body = tru
     (hcov : ∀ i ∈ body.dropLast, Covered body i.li_i) (hs : StraightPrinted body)
     (hc : CarryAdjacent body) :
     printedAddrWB body = true :=
-  printedAddrWB_of_covered hdec hret hcov (condPrevB_of_straight hs)
+  printedAddrWB_of_covered hdec hret hcov
+    (fun k => DecodePrintedAddrW.condPrevW_of_condPrevB (condPrevB_of_straight hs k))
     (carryPrevB_of_carryAdjacent hc) (castPosB_of_straight hs)
 
 /-! ## 4. The reload of spilled compare operands -/

@@ -610,13 +610,21 @@ def encodeCallW (pfx name : String) (retW : Nat) (argWs : List Nat) : String :=
 def callHasWide (retW : Nat) (argWs : List Nat) : Bool :=
   retW > 64 || argWs.any (· > 64)
 
+/-- The width of the mnemonic tag of a select of width `w`: `64` for a select of one-bit values,
+    `w` otherwise. The select reads its data width from its operands (`lsemStepN`) and its
+    symbolic step reads the stripped mnemonic (`OwnedLprogTV.symN`), so the tag does not change
+    the meaning; the machine code of a select is the 64-bit conditional move, the only one the
+    decoder and the address machine model, which a select over one-bit words holds as
+    zero-extended words. -/
+def selTagW (w : Nat) : Nat := if w = 1 then 64 else w
+
 /-- Map a single `JasminOp` (with its source operand names and destination
     register name) to the corresponding `linstr_r`. Every op lowers to an
     `Lopn` (the word-level two-address fragment is straight-line). -/
 def opToLinstrR (op : JasminOp) (dst : String) (srcs : List LOperand) : LinstrR :=
   match op with
   | .regArith bop w => .Lopn [.reg dst] (withWidthTag w (binOpName bop)) srcs
-  | .select w => .Lopn [.reg dst] (withWidthTag w "CMOV") srcs
+  | .select w => .Lopn [.reg dst] (withWidthTag (selTagW w) "CMOV") srcs
   -- `stackLoad w n`: sources are `[arr, idx]` (the array operand and the
   -- *runtime* index register). When the index resolves to a register, fold the
   -- two into one register-indexed (SIB) memory operand `base[idx*scale]` with

@@ -410,7 +410,11 @@ def blockWhy (outs : List String) (L : Nat → List String × Bool) (B B' : List
           match r.2.1, r.2.2 with
           | .ok ss gs, .ok ss' gs' =>
               if guardsT r.1.ents (L k) gs gs' = false then
-                some (guardsWhy r.1.ents (L k) gs gs')
+                some (guardsWhy r.1.ents (L k) gs gs' ++
+                  " || reference block: " ++
+                  boundedStr 64 "; " ((bodyAt B b T).map fun i => instrStr i.1) ++
+                  " || allocated block: " ++
+                  boundedStr 64 "; " ((bodyAt B' b' T).map fun i => instrStr i.1))
               else if termAgreeT r.1.ents T (L k) ss ss' B[b.stop - 1]? B'[b'.stop - 1]?
                   = false then
                 some (s!"termAgreeT: reference " ++
@@ -646,7 +650,7 @@ def decodeWhy (body : Lcmd) : String :=
 /-- The first conjunct of `printedAddrWB body` that is `false`, in the order of its
     definition, or, when all hold, the first cell access of `body` (`cellA?`). For the
     conjunct on `instrOKWB`: the index and the rendering of the first instruction refused.
-    For the conjuncts on `condPrevB`, `carryPrevB` and `castPosB`: the index of the first
+    For the conjuncts on `condPrevW`, `carryPrevB` and `castPosB`: the index of the first
     position refused. The empty string when `printedAddrWB body` holds and `body` has no
     cell access. -/
 def wideWhy (body : Lcmd) : String :=
@@ -657,10 +661,11 @@ def wideWhy (body : Lcmd) : String :=
     match body.dropLast.zipIdx.find? fun p => !instrOKWB body P p.1.li_i with
     | some (i, k) => s!"instrOKWB at instruction {k} of {body.length}: {instrStr i.li_i}"
     | none =>
-        match (List.range body.length).find? fun k => !condPrevB body k with
+        match (List.range body.length).find? fun k => !X86Backend.DecodePrintedAddrW.condPrevW body k with
         | some k =>
-            s!"condPrevB at instruction {k}: preceded by " ++
-              ((body[k - 1]?).map fun j => instrStr j.li_i).getD "none"
+            s!"condPrevW at instruction {k}: preceded by " ++
+              ((body[k - 1]?).map fun j => instrStr j.li_i).getD "none" ++ ", before that " ++
+              ((body[k - 2]?).map fun j => instrStr j.li_i).getD "none"
         | none =>
             match (List.range body.length).find? fun k => !carryPrevB body k with
             | some k => s!"carryPrevB at instruction {k}"

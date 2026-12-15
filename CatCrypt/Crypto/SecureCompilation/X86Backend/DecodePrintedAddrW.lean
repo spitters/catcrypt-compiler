@@ -104,6 +104,11 @@ arms to the bodies of `DecodePrintedCFG`.
   `0 < k < 64` is printed as `sar $k`, whose run writes the arithmetic shift the address step
   writes; `instrOKWB` accepts every such instruction.
 * `narrowInv_step`, `runSafe_narrow`: every step of the address machine keeps `NarrowInv`.
+* `condPrevW`, `needB`, `skipStB`, `step_simW_skip`, `BodyFactsCW2`, `step_simWN2`: a conditional
+  branch may follow its compare after one frame-word store of a general-purpose name; the store
+  keeps the flags of the machine and the flag of the address machine, so the flag agreement is
+  carried over it (`condPrevW_of_condPrevB`: the gate weakens `condPrevB`; `step_simWN` is
+  `step_simWN2` on bodies that pass `condPrevB`).
 * `BodyFactsCW`, `step_simWN`: one step of the address machine at a covered instruction is
   matched by a path on any program holding the decoded instructions of the position
   (`blkOf`), in a body that may hold remote transfers.
@@ -4690,6 +4695,286 @@ def instrOKWB (body : Lcmd) (P : Params) : LinstrR → Bool
   | .Lcond (.reg cc) l => (condPol cc).isSome && (labelAt body l).isSome
   | _ => false
 
+/-! ## The spill store between a compare and its branch
+
+A branch on the zero flag may follow its compare after one frame-word store of a
+general-purpose name. The store changes no flag, so the flag at the branch is the flag of the
+compare. The gate `condPrevW` accepts a branch whose predecessor is a compare arm, or a
+store `skipStB` whose predecessor is a compare arm; `needB` marks the positions at which the
+machine zero flag must agree with the flag of the address machine: a branch, and a store
+directly before a branch. -/
+
+/-- **A skippable store**: `m q, S` with `m` one of `MOVQ` and `MOV:64`, `q` a name that is
+    neither a general-purpose name nor a cell name, and `S` a general-purpose name. -/
+def skipStB : LinstrR → Bool
+  | .Lopn [.reg q] m [.reg S] =>
+      (m == "MOVQ" || m == "MOV:64") && !gpOk q && gpOk S && !hasPrefix q "mem."
+  | _ => false
+
+theorem skipStB_spec {li : LinstrR} (h : skipStB li = true) :
+    ∃ m q S, li = .Lopn [.reg q] m [.reg S] ∧ (m = "MOVQ" ∨ m = "MOV:64")
+      ∧ gpOk q = false ∧ gpOk S = true ∧ hasPrefix q "mem." = false := by
+  unfold skipStB at h
+  split at h
+  · rename_i q m S
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at h
+    obtain ⟨⟨⟨hm, hq⟩, hS⟩, hp⟩ := h
+    exact ⟨m, q, S, rfl, hm, hq, hS, hp⟩
+  · simp at h
+
+/-- A skippable store classifies as the frame-word store arm. -/
+theorem classifyA_skip {m q S : String} (hm : m = "MOVQ" ∨ m = "MOV:64") (hq : gpOk q = false) :
+    classifyA (.Lopn [.reg q] m [.reg S]) = some (.st m q S) := by
+  rcases hm with rfl | rfl <;> simp [classifyA, isMovM, hq]
+
+/-- A skippable store is no compare arm. -/
+theorem skipStB_not_cmp {li : LinstrR} (h : skipStB li = true) :
+    (classifyA li).any cmpArmB = false := by
+  obtain ⟨m, q, S, rfl, hm, hq, -, -⟩ := skipStB_spec h
+  rw [classifyA_skip hm hq]
+  simp [cmpArmB]
+
+/-- Position `j` of the body holds a compare arm. -/
+def isCmpAt (body : Lcmd) (j : Nat) : Bool :=
+  match body[j]? with
+  | some i => (classifyA i.li_i).any cmpArmB
+  | none => false
+
+/-- Position `j` of the body holds a skippable store. -/
+def isSkipAt (body : Lcmd) (j : Nat) : Bool :=
+  match body[j]? with
+  | some i => skipStB i.li_i
+  | none => false
+
+/-- Position `j` of the body holds a conditional branch. -/
+def isCondAt (body : Lcmd) (j : Nat) : Bool :=
+  match body[j]? with
+  | some i => isCondB i.li_i
+  | none => false
+
+/-- **A conditional branch at position `k` follows a compare**, directly or after one
+    skippable store. -/
+def condPrevW (body : Lcmd) (k : Nat) : Bool :=
+  match body[k]? with
+  | some ⟨_, .Lcond _ _⟩ =>
+      k != 0 && (isCmpAt body (k - 1) || (isSkipAt body (k - 1) && isCmpAt body (k - 2)))
+  | _ => true
+
+/-- `isCmpAt` over a body held as an array. -/
+def isCmpAtA (body : Array Linstr) (j : Nat) : Bool :=
+  match body[j]? with
+  | some i => (classifyA i.li_i).any cmpArmB
+  | none => false
+
+/-- `isSkipAt` over a body held as an array. -/
+def isSkipAtA (body : Array Linstr) (j : Nat) : Bool :=
+  match body[j]? with
+  | some i => skipStB i.li_i
+  | none => false
+
+/-- `condPrevW` over a body held as an array, indexed in constant time. -/
+def condPrevWA (body : Array Linstr) (k : Nat) : Bool :=
+  match body[k]? with
+  | some ⟨_, .Lcond _ _⟩ =>
+      k != 0 && (isCmpAtA body (k - 1) || (isSkipAtA body (k - 1) && isCmpAtA body (k - 2)))
+  | _ => true
+
+/-- `condPrevWA` at the array of a body is `condPrevW`. -/
+theorem condPrevWA_toArray (body : Lcmd) : condPrevWA body.toArray = condPrevW body := by
+  funext k
+  simp only [condPrevWA, condPrevW, isCmpAtA, isCmpAt, isSkipAtA, isSkipAt, List.getElem?_toArray]
+
+/-- **The gate `condPrevW` weakens `condPrevB`.** -/
+theorem condPrevW_of_condPrevB {body : Lcmd} {k : Nat} (h : condPrevB body k = true) :
+    condPrevW body k = true := by
+  rcases hb : body[k]? with _ | ⟨ii, li⟩
+  · simp [condPrevW, hb]
+  · cases li with
+    | Lcond c l =>
+      simp only [condPrevB, condPrevW, hb, Bool.and_eq_true, Bool.or_eq_true] at h ⊢
+      exact ⟨h.1, Or.inl h.2⟩
+    | _ => simp [condPrevW, hb]
+
+theorem condPrevB_spec {body : Lcmd} {k : Nat} (h : condPrevB body k = true) {ii : Nat}
+    {c : LOperand} {l : LLabel} (hb : body[k]? = some ⟨ii, .Lcond c l⟩) :
+    ∃ j, body[k - 1]? = some j ∧ (classifyA j.li_i).any cmpArmB = true := by
+  simp only [condPrevB, hb, Bool.and_eq_true] at h
+  cases hj : body[k - 1]? with
+  | none => rw [hj] at h; simp at h
+  | some j => rw [hj] at h; exact ⟨j, rfl, h.2⟩
+
+theorem condPrevW_spec {body : Lcmd} {k : Nat} (h : condPrevW body k = true) {ii : Nat}
+    {c : LOperand} {l : LLabel} (hb : body[k]? = some ⟨ii, .Lcond c l⟩) :
+    k ≠ 0 ∧ ((∃ j, body[k - 1]? = some j ∧ (classifyA j.li_i).any cmpArmB = true)
+      ∨ (∃ j j2, body[k - 1]? = some j ∧ skipStB j.li_i = true ∧ body[k - 2]? = some j2
+          ∧ (classifyA j2.li_i).any cmpArmB = true)) := by
+  simp only [condPrevW, hb, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨hk0, hcmp | ⟨hsk, hcmp2⟩⟩ := h
+  · refine ⟨hk0, Or.inl ?_⟩
+    unfold isCmpAt at hcmp
+    cases hj : body[k - 1]? with
+    | none => rw [hj] at hcmp; simp at hcmp
+    | some j => rw [hj] at hcmp; exact ⟨j, rfl, hcmp⟩
+  · refine ⟨hk0, Or.inr ?_⟩
+    unfold isSkipAt at hsk
+    unfold isCmpAt at hcmp2
+    cases hj : body[k - 1]? with
+    | none => rw [hj] at hsk; simp at hsk
+    | some j =>
+      cases hj2 : body[k - 2]? with
+      | none => rw [hj2] at hcmp2; simp at hcmp2
+      | some j2 =>
+        rw [hj] at hsk
+        rw [hj2] at hcmp2
+        exact ⟨j, j2, rfl, hsk, rfl, hcmp2⟩
+
+/-- **The positions at which the machine zero flag must be the flag of the address machine**:
+    a conditional branch, and a skippable store directly before a conditional branch. -/
+def needB (body : Lcmd) (k : Nat) : Bool :=
+  match body[k]? with
+  | some j => isCondB j.li_i || (skipStB j.li_i && isCondAt body (k + 1))
+  | none => false
+
+theorem isCondAt_spec {body : Lcmd} {j : Nat} (h : isCondAt body j = true) :
+    ∃ ii c l, body[j]? = some ⟨ii, .Lcond c l⟩ := by
+  unfold isCondAt at h
+  cases hb : body[j]? with
+  | none => rw [hb] at h; simp at h
+  | some i =>
+    rw [hb] at h
+    rcases i with ⟨ii, li⟩
+    cases li with
+    | Lcond c l => exact ⟨ii, c, l, rfl⟩
+    | _ => simp [isCondB] at h
+
+theorem needB_of_isCondB {body : Lcmd} {k : Nat} {j : Linstr} (hj : body[k]? = some j)
+    (h : isCondB j.li_i = true) : needB body k = true := by
+  simp [needB, hj, h]
+
+theorem cmp_of_cond_succ {body : Lcmd}
+    (hg : ∀ j, j < body.length → condPrevW body j = true) {k : Nat} {j : Linstr} {ii : Nat}
+    {c : LOperand} {l : LLabel} (hj : body[k]? = some j) (hns : skipStB j.li_i = false)
+    (hb : body[k + 1]? = some ⟨ii, .Lcond c l⟩) : (classifyA j.li_i).any cmpArmB = true := by
+  have hkn : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hb).1
+  rcases (condPrevW_spec (hg (k + 1) hkn) hb).2 with ⟨j', hj', hc⟩ | ⟨j', j2, hj', hs, -, -⟩
+  · rw [Nat.add_sub_cancel, hj] at hj'
+    obtain rfl := Option.some.inj hj'
+    exact hc
+  · rw [Nat.add_sub_cancel, hj] at hj'
+    obtain rfl := Option.some.inj hj'
+    rw [hns] at hs
+    exact absurd hs (by simp)
+
+/-- A position that needs the flag after `k` is a branch, or follows a compare at `k`. -/
+theorem needB_succ_spec {body : Lcmd}
+    (hg : ∀ j, j < body.length → condPrevW body j = true) {k : Nat} {j : Linstr}
+    (hj : body[k]? = some j) (hn : needB body (k + 1) = true) :
+    isCondAt body (k + 1) = true ∨ (classifyA j.li_i).any cmpArmB = true := by
+  unfold needB at hn
+  cases hb : body[k + 1]? with
+  | none => rw [hb] at hn; simp at hn
+  | some j1 =>
+    rw [hb] at hn
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at hn
+    rcases hn with hc | ⟨hs1, hcn⟩
+    · left
+      unfold isCondAt
+      rw [hb]
+      exact hc
+    · right
+      obtain ⟨ii2, c, l, hb2⟩ := isCondAt_spec hcn
+      have hk2 : k + 1 + 1 < body.length := (List.getElem?_eq_some_iff.mp hb2).1
+      rcases (condPrevW_spec (hg (k + 1 + 1) hk2) hb2).2 with
+        ⟨j', hj', hc⟩ | ⟨j', j2', hj', hs', hj2', hc2⟩
+      · rw [Nat.add_sub_cancel, hb] at hj'
+        obtain rfl := Option.some.inj hj'
+        rw [skipStB_not_cmp hs1] at hc
+        exact absurd hc (by simp)
+      · have h2 : k + 1 + 1 - 2 = k := by omega
+        rw [h2, hj] at hj2'
+        obtain rfl := Option.some.inj hj2'
+        exact hc2
+
+/-- **After an instruction that is no skippable store, a position that needs the flag follows a
+    compare.** -/
+theorem cmp_of_needB_succ {body : Lcmd}
+    (hg : ∀ j, j < body.length → condPrevW body j = true) {k : Nat} {j : Linstr}
+    (hj : body[k]? = some j) (hns : skipStB j.li_i = false)
+    (hn : needB body (k + 1) = true) : (classifyA j.li_i).any cmpArmB = true := by
+  rcases needB_succ_spec hg hj hn with hc | hc
+  · obtain ⟨ii, c, l, hb⟩ := isCondAt_spec hc
+    exact cmp_of_cond_succ hg hj hns hb
+  · exact hc
+
+/-- A skippable store before a position that needs the flag needs the flag itself. -/
+theorem needB_of_skip_succ {body : Lcmd}
+    (hg : ∀ j, j < body.length → condPrevW body j = true) {k : Nat} {j : Linstr}
+    (hj : body[k]? = some j) (hs : skipStB j.li_i = true)
+    (hn : needB body (k + 1) = true) : needB body k = true := by
+  rcases needB_succ_spec hg hj hn with hc | hc
+  · simp [needB, hj, hs, hc]
+  · rw [skipStB_not_cmp hs] at hc
+    exact absurd hc (by simp)
+
+/-- The first position needs no flag. -/
+theorem needB_zero_false {body : Lcmd}
+    (hg : ∀ j, j < body.length → condPrevW body j = true) (hpos : 0 < body.length) :
+    needB body 0 = false := by
+  cases hn : needB body 0 with
+  | false => rfl
+  | true =>
+  exfalso
+  have hj : body[0]? = some (body[0]'hpos) := List.getElem?_eq_getElem hpos
+  unfold needB at hn
+  rw [hj] at hn
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hn
+  rcases hn with hc | ⟨hs, hc1⟩
+  · rcases hb0 : body[0]'hpos with ⟨ii, li⟩
+    rw [hb0] at hc hj
+    cases li with
+    | Lcond c l => exact (condPrevW_spec (hg 0 hpos) hj).1 rfl
+    | _ => simp [isCondB] at hc
+  · obtain ⟨ii1, c, l, hb1⟩ := isCondAt_spec hc1
+    have hk1 : 0 + 1 < body.length := (List.getElem?_eq_some_iff.mp hb1).1
+    rcases (condPrevW_spec (hg (0 + 1) hk1) hb1).2 with
+      ⟨j', hj', hc⟩ | ⟨j', j2', hj', hs', hj2', hc2⟩
+    · rw [Nat.add_sub_cancel, hj] at hj'
+      obtain rfl := Option.some.inj hj'
+      rw [skipStB_not_cmp hs] at hc
+      exact absurd hc (by simp)
+    · have h2 : 0 + 1 - 2 = 0 := by omega
+      rw [h2, hj] at hj2'
+      obtain rfl := Option.some.inj hj2'
+      rw [skipStB_not_cmp hs] at hc2
+      exact absurd hc2 (by simp)
+
+/-- On a body whose branches directly follow a compare, a position that needs the flag is a
+    branch. -/
+theorem isCondB_of_needB_old {body : Lcmd}
+    (hg : ∀ j, j < body.length → condPrevB body j = true) {k : Nat} {j : Linstr}
+    (hj : body[k]? = some j) (hn : needB body k = true) : isCondB j.li_i = true := by
+  unfold needB at hn
+  rw [hj] at hn
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hn
+  rcases hn with hc | ⟨hs, hc1⟩
+  · exact hc
+  · obtain ⟨ii1, c, l, hb1⟩ := isCondAt_spec hc1
+    have hk1 : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hb1).1
+    obtain ⟨j', hj', hc⟩ := condPrevB_spec (hg (k + 1) hk1) hb1
+    rw [Nat.add_sub_cancel, hj] at hj'
+    obtain rfl := Option.some.inj hj'
+    rw [skipStB_not_cmp hs] at hc
+    exact absurd hc (by simp)
+
+/-- A label needs no flag. -/
+theorem needB_false_of_isLabelB {body : Lcmd} {p : Nat} {l : LLabel} (hp : p < body.length)
+    (h : isLabelB l (body[p]'hp).li_i = true) : needB body p = false := by
+  unfold needB
+  rw [List.getElem?_eq_getElem hp]
+  revert h
+  rcases body[p]'hp with ⟨ii, li⟩
+  cases li <;> simp [isLabelB, isCondB, skipStB]
+
 /-- A carry-out binding `ADCXHI:64 O, A, S, C` at position `k` directly follows the add
     `ADCX:64 D, A, S, C` on the same sources, whose destination is none of them and, as a
     slot, has a frame word disjoint from those of slot sources and of a slot carry-in. -/
@@ -4708,14 +4993,15 @@ def carryPrevB (body : Lcmd) (k : Nat) : Bool :=
 
 /-- **The covered printed bodies with carry chains**: decodable, ending in the return, every
     other instruction a carry arm, an untagged immediate move or in the fragment of
-    `DecodePrintedCFG`, every conditional branch directly after a compare, every carry-out
+    `DecodePrintedCFG`, every conditional branch directly after a compare or after one skippable store that follows a
+    compare (`condPrevW`), every carry-out
     binding directly after its add, and every cast keeping the low bits its source and
     destination widths give (`castPosB`). An untagged immediate move is a carry constant where
     `bitMovB` holds and a 32-bit constant otherwise. -/
 def printedAddrWB (body : Lcmd) : Bool :=
   decodableLcmd body && body.getLast?.any (fun r => isRetB r.li_i)
     && body.dropLast.all (fun i => instrOKWB body (Params.ofBody body) i.li_i)
-    && (List.range body.length).all (condPrevB body)
+    && (List.range body.length).all (condPrevW body)
     && (List.range body.length).all (carryPrevB body)
     && (List.range body.length).all (castPosB body)
 
@@ -4764,7 +5050,7 @@ def printedAddrWBImpl (body : Lcmd) : Bool :=
   let a := body.toArray
   decodableLcmd body && body.getLast?.any (fun r => isRetB r.li_i)
     && body.dropLast.all (fun i => instrOKWB body P i.li_i)
-    && (List.range a.size).all (condPrevBA a)
+    && (List.range a.size).all (condPrevWA a)
     && (List.range a.size).all (carryPrevBA P a)
     && (List.range a.size).all (castPosBA a (narrowTable body))
 
@@ -4772,7 +5058,7 @@ def printedAddrWBImpl (body : Lcmd) : Bool :=
 @[csimp] theorem printedAddrWB_eq_impl : @printedAddrWB = @printedAddrWBImpl := by
   funext body
   simp only [printedAddrWB, printedAddrWBImpl, List.size_toArray, carryPrevBA_toArray,
-    castPosBA_toArray, carryPrevB_eq_with, condPrevBA_toArray]
+    castPosBA_toArray, carryPrevB_eq_with, condPrevWA_toArray]
 
 /-- **The count-`0` shift of a general-purpose name in place is covered**: `instrOKWB`
     accepts `SHL:64 R, R, #0`, the copy of `R` to itself, for every general-purpose name `R`,
@@ -4946,8 +5232,8 @@ structure BodyFactsW (body : Lcmd) (shs : List DShape) : Prop where
   /-- Every other instruction is covered. -/
   instr : ∀ k (hk : k + 1 < body.length),
     instrOKWB body (Params.ofBody body) (body[k]'(by omega)).li_i = true
-  /-- Every conditional branch follows a compare. -/
-  cond : ∀ k, k < body.length → condPrevB body k = true
+  /-- Every conditional branch follows a compare, directly or after one skippable store. -/
+  cond : ∀ k, k < body.length → condPrevW body k = true
   /-- Every carry-out binding follows its add. -/
   carry : ∀ k, k < body.length → carryPrevB body k = true
   /-- Every cast keeps the low bits its source and destination widths give. -/
@@ -4974,10 +5260,37 @@ structure BodyFactsCW (body : Lcmd) (shs : List DShape) : Prop where
   /-- Every cast keeps the low bits its source and destination widths give. -/
   cast : ∀ k, k < body.length → castPosB body k = true
 
-/-- A body with the facts `BodyFactsW` has the facts `BodyFactsCW`. -/
-theorem BodyFactsW.toCW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) :
-    BodyFactsCW body shs :=
+/-- The facts of a printed body with carry chains that may hold remote transfers, with the
+    gate `condPrevW` at the conditional branches: a branch follows a compare, directly or after
+    one skippable store. The per-step simulation `step_simWN2` reads these facts. -/
+structure BodyFactsCW2 (body : Lcmd) (shs : List DShape) : Prop where
+  /-- The shapes of the body. -/
+  shapes : shapesOf (Params.ofBody body) body = some shs
+  /-- The body is not empty. -/
+  pos : 0 < body.length
+  /-- The last instruction is the return. -/
+  last : (body[body.length - 1]'(by omega)).li_i = .Lret
+  /-- Every other instruction is a remote transfer or covered. -/
+  instr : ∀ k (hk : k + 1 < body.length),
+    remoteSym (body[k]'(by omega)).li_i ≠ none
+      ∨ instrOKWB body (Params.ofBody body) (body[k]'(by omega)).li_i = true
+  /-- Every conditional branch follows a compare, directly or after one skippable store. -/
+  cond : ∀ k, k < body.length → condPrevW body k = true
+  /-- Every carry-out binding follows its add. -/
+  carry : ∀ k, k < body.length → carryPrevB body k = true
+  /-- Every cast keeps the low bits its source and destination widths give. -/
+  cast : ∀ k, k < body.length → castPosB body k = true
+
+/-- A body with the facts `BodyFactsW` has the facts `BodyFactsCW2`. -/
+theorem BodyFactsW.toCW2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) :
+    BodyFactsCW2 body shs :=
   ⟨hF.shapes, hF.pos, hF.last, fun k hk => .inr (hF.instr k hk), hF.cond, hF.carry, hF.cast⟩
+
+/-- A body with the facts `BodyFactsCW` has the facts `BodyFactsCW2`. -/
+theorem BodyFactsCW.toCW2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs) :
+    BodyFactsCW2 body shs :=
+  ⟨hF.shapes, hF.pos, hF.last, hF.instr, fun k hk => condPrevW_of_condPrevB (hF.cond k hk),
+    hF.carry, hF.cast⟩
 
 theorem acorrW_setLpc {rsp : BitVec 64} {sa : AState} {s : LstateA} (h : ACorrW rsp sa s)
     (p : Nat) : ACorrW rsp sa (s.setLpc p) :=
@@ -4995,13 +5308,14 @@ theorem haltedA_eq_falseW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW bod
 
 /-- The instruction after one that is no add is no carry-out binding, in a body that may hold
     remote transfers. -/
-theorem no_carryReqC {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs) {k : Nat}
+theorem no_carryReq_of_carryPrevB {body : Lcmd}
+    (hcar : ∀ k, k < body.length → carryPrevB body k = true) {k : Nat}
     (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
     (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
     CarryReq frame body (k + 1) sa s := by
   intro ii O A S C hb
-  have hc := hF.carry (k + 1) hk
+  have hc := hcar (k + 1) hk
   unfold carryPrevB at hc
   rw [hb] at hc
   simp only [ite_true, Nat.add_sub_cancel] at hc
@@ -5013,13 +5327,30 @@ theorem no_carryReqC {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body sh
     exact absurd heq (h ii' d a' s' c')
   · simp at hc
 
+/-- The instruction after one that is no add is no carry-out binding, in a body that may hold
+    remote transfers. -/
+theorem no_carryReqC {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs) {k : Nat}
+    (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
+      some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
+    CarryReq frame body (k + 1) sa s :=
+  no_carryReq_of_carryPrevB hF.carry hk h frame sa s
+
+/-- `no_carryReqC` at the facts `BodyFactsCW2`. -/
+theorem no_carryReqC2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body shs) {k : Nat}
+    (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
+      some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
+    CarryReq frame body (k + 1) sa s :=
+  no_carryReq_of_carryPrevB hF.carry hk h frame sa s
+
 /-- The instruction after one that is no add is no carry-out binding. -/
 theorem no_carryReq {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) {k : Nat}
     (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
     (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
     CarryReq frame body (k + 1) sa s :=
-  no_carryReqC hF.toCW hk h frame sa s
+  no_carryReq_of_carryPrevB hF.carry hk h frame sa s
 
 /-- A carry-out binding is required at a label. -/
 theorem carryReq_label {body : Lcmd} {k : Nat} {ii : Nat} {kd : LabelKind} {l : LLabel}
@@ -5193,29 +5524,172 @@ theorem AArm.simW_copy1 (P : Params) (rsp : BitVec 64) (a : AArm) (h : a.ok P = 
   · rw [← h2.mem x hx]
     rfl
 
-/-- **One step on both machines, with carry chains.** Let `prog` hold the decoded instructions
-    of position `k` of a body with the facts `BodyFactsCW` from the decoded index of `k`. A
-    step of the address machine at `k`, from states related by `ACorrW`, with the machine zero
-    flag equal to the flag at a conditional branch, the machine carry flag holding the
-    carry-out at a carry-out binding, and the safety `SafeWN` of the start state, is matched by
-    a path of the machine on `prog` from the index of `k` to the index of the reached position.
-    The reached states are related by `ACorrW`, and the zero and carry conditions hold at the
-    reached position. A remote transfer takes no step of the address machine. -/
-theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
+/-- The address machine keeps the zero flag when it steps a frame-word store. -/
+theorem fstepA_st_zf (frame : String → Option (BitVec 64)) {x : LinstrR} {q S : String}
+    (h : slotMov? x = some (q, S)) (hS : frame S = none) {a : BitVec 64} (ha : frame q = some a)
+    (sa : LstateA) (zf : Bool) (s' : LstateA) (zf' : Bool)
+    (hst : fstepA frame (x, .reg none) sa zf = some (s', zf')) : zf' = zf := by
+  simp only [fstepA, h, ha, hS] at hst
+  split at hst
+  · exact (Prod.mk.inj (Option.some.inj hst)).2.symm
+  · split at hst
+    · exact (Prod.mk.inj (Option.some.inj hst)).2.symm
+    · cases hst
+
+/-- **A frame-word store keeps the zero flag of the address machine.** -/
+theorem AArm.st_zf (P : Params) (rsp : BitVec 64) (m q S : String)
+    (h : (AArm.st m q S).ok P = true) (s : LstateA) (zf : Bool) (s' : LstateA) (zf' : Bool)
+    (hst : fstepA (frameP P rsp) (AArm.st m q S).li s zf = some (s', zf')) : zf' = zf := by
+  have hok := h
+  simp only [AArm.ok, Bool.and_eq_true, Bool.not_eq_true'] at hok
+  obtain ⟨⟨⟨⟨hS, -⟩, hsome⟩, -⟩, hm⟩ := hok
+  have hm' : m = "MOVQ" ∨ m = "MOV:64" := by
+    simp only [isMovM, Bool.or_eq_true, beq_iff_eq] at hm; exact hm.symm
+  obtain ⟨off, hoff⟩ := Option.isSome_iff_exists.mp hsome
+  have hfq : frameP P rsp q = some (rsp + BitVec.ofInt 64 off) := by simp [frameP, hoff]
+  have hmv : slotMov? (AArm.st m q S).li.fst = some (q, S) := by
+    rcases hm' with rfl | rfl <;>
+      simp (config := { decide := true }) [AArm.li, AArm.instr, slotMov?,
+        cellParts?_of_spillOff hsome, cellParts?_gp hS]
+  have htag : (AArm.st m q S).li = ((AArm.st m q S).li.fst, .reg none) := by
+    rcases hm' with rfl | rfl <;> rfl
+  rw [htag] at hst
+  exact fstepA_st_zf (frameP P rsp) hmv (frameP_gp hS) hfq s zf s' zf' hst
+
+/-- **The machine keeps its flags across a frame-word store**: the decoded instruction of the
+    store arm is a store to the frame, which changes no flag. -/
+theorem runBlock_st_flags (P : Params) (m q S : String) (sa : AState) :
+    (aMachine.runBlock sa ((AArm.st m q S).js P)).flags = sa.flags := rfl
+
+/-- **One step at a skippable store.** The statement of `step_simWN2` at an instruction
+    `skipStB`: the store keeps the flag of the address machine and the flags of the machine, so
+    the zero flag at the branch after it is the flag of the compare before the store. -/
+theorem step_simW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body shs)
     (rsp : BitVec 64) {prog : List RInstr} {k : Nat}
     (hprog : ∀ hs : k < shs.length,
       ∃ A B, prog = A ++ blkOf body shs shs[k] ++ B ∧ A.length = posOf shs k)
     (sa : AState) (s : LstateA) (zf : Bool) (s' : LstateA) (zf' : Bool)
     (hpc : s.reg.lpc = k) (hk : k < body.length) (hkn : k + 1 < body.length)
     (hc : ACorrW rsp sa s)
-    (hz : isCondB (body[k]'hk).li_i = true → sa.flags.zf.getD false = zf)
+    (hz : needB body k = true → sa.flags.zf.getD false = zf)
+    (hcy : CarryReq (frameP (Params.ofBody body) rsp) body k sa s)
+    (hsafe : SafeWN rsp body s)
+    (hst : stepA (frameP (Params.ofBody body) rsp) body s zf = some (s', zf'))
+    (hskip : skipStB (body[k]'hk).li_i = true) :
+    ∃ sb, Reaches aMachine prog (posOf shs k) sa (posOf shs s'.reg.lpc) sb ∧ ACorrW rsp sb s'
+      ∧ ∃ hl : s'.reg.lpc < body.length,
+        (needB body s'.reg.lpc = true → sb.flags.zf.getD false = zf')
+          ∧ CarryReq (frameP (Params.ofBody body) rsp) body s'.reg.lpc sb s' := by
+  set P := Params.ofBody body with hP
+  set frame := frameP P rsp
+  obtain ⟨hl, hsh⟩ := shapesOf_spec P body shs hF.shapes
+  have hok0 := hF.instr k hkn
+  have hget : body[s.reg.lpc]? = some (body[k]'hk) := by
+    rw [hpc]; exact List.getElem?_eq_getElem hk
+  have hks : k < shs.length := by omega
+  have hshk := hsh k hk hks
+  have hblk := hprog hks
+  rcases hbk : body[k]'hk with ⟨ii, li⟩
+  rw [hbk] at hok0 hget hshk hskip
+  simp only at hok0 hshk hskip
+  have hbk? : body[k]? = some ⟨ii, li⟩ := by rw [body_get hk, hbk]
+  obtain ⟨m, q, S, rfl, hm, hq, hgS, hpre⟩ := skipStB_spec hskip
+  have hok : instrOKWB body P (.Lopn [.reg q] m [.reg S]) = true :=
+    hok0.resolve_left (fun h => h rfl)
+  have hclK : classifyK (.Lopn [.reg q] m [.reg S]) = none := by
+    rcases hm with rfl | rfl <;>
+      simp (config := { decide := true }) [classifyK, castTagW, castMovBits]
+  have hcl : classifyA (.Lopn [.reg q] m [.reg S]) = some (.st m q S) := classifyA_skip hm hq
+  have hcq : cellParts? q = none := by simp [cellParts?, hpre]
+  have hcS : m = "MOV:64" → cellParts? S = none := fun _ => cellParts?_gp hgS
+  have hok' : (AArm.st m q S).ok P = true := by
+    simp only [instrOKWB] at hok
+    rw [hclK] at hok
+    rcases hm with rfl | rfl <;>
+      simpa (config := { decide := true }) [movImmStruct?, classifyS, classifyC,
+        classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
+        classifyR, hcl, hcq, hcS] using hok
+  have hli := AArm.li_eq hok'
+  have hstepEq : stepA frame body s zf
+      = fstepA frame (normA (.Lopn [.reg q] m [.reg S]),
+          tagAt body k (.Lopn [.reg q] m [.reg S])) s zf := by
+    simp only [stepA, hget]
+    rw [hpc]
+  rw [hstepEq] at hst
+  rw [tagAt_of_not (bitMovB_of_ne (by rcases hm with rfl | rfl <;> rfl))] at hst
+  rw [show LinstrR.Lopn [.reg q] m [.reg S] = (AArm.st m q S).instr from rfl, hli] at hst
+  have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
+  have hzf : zf' = zf := AArm.st_zf P rsp m q S hok' s zf s' zf' hst
+  have hz' : needB body (k + 1) = true →
+      (aMachine.runBlock sa ((AArm.st m q S).js P)).flags.zf.getD false = zf' := by
+    intro hcnd
+    have hnk : needB body k = true := needB_of_skip_succ hF.cond hbk? hskip hcnd
+    rw [runBlock_st_flags]
+    exact (hz hnk).trans hzf.symm
+  have hna : ∀ ii' d a s c, body[k]? ≠
+      some ⟨ii', .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩ := by
+    intro ii' d a s c h
+    rw [hbk?] at h
+    simp only [Option.some.injEq, Linstr.mk.injEq, LinstrR.Lopn.injEq] at h
+    rcases hm with rfl | rfl <;> simp at h
+  have hcy' : CarryReq frame body (k + 1) (aMachine.runBlock sa ((AArm.st m q S).js P)) s' :=
+    no_carryReqC2 hF hkn hna frame _ _
+  have hops : shs[k].ops' = (AArm.st m q S).js P := AArm.shape_ops hok' hshk
+  have hc' : ACorrW rsp (aMachine.runBlock sa ((AArm.st m q S).js P)) s' := by
+    by_cases h1b : bitSrc body s = []
+    · -- a store of a name at the width 64
+      have hws : ∀ r, readsI (.Lopn [.reg q] m [.reg S]) r → gpOk r = true →
+          r ∉ carryIns (.Lopn [.reg q] m [.reg S]) → (s.reg.lvm r).1 = 64 :=
+        fun r h1 h2 h3 => hsafe.2.1 ii [.reg q] m [.reg S] (by rw [hget]) r h1 h2 h3
+          (by simp [narrowSrc, hget, hclK, h1b])
+      have hw : WideAt s (AArm.st m q S).li.fst := by
+        intro r hr hg
+        have hfst : (AArm.st m q S).li.fst = normA (AArm.st m q S).instr := by rw [← hli]
+        rw [hfst, readsI_normA] at hr
+        exact hws r hr hg (by rcases hm with rfl | rfl <;> simp [carryIns])
+      exact (AArm.simW P rsp (AArm.st m q S) hok' sa s zf hc hw trivial s' zf' hst).1
+    · -- a store of a one-bit name
+      obtain ⟨S1, hS1⟩ := List.exists_mem_of_ne_nil _ h1b
+      obtain ⟨i, q1, b1, hi, hmv, -, -, hb1⟩ := bitSrc_spec hS1
+      rw [hget] at hi
+      obtain rfl := Option.some.inj hi
+      have hmv0 : slotMov? (.Lopn [.reg q] m [.reg S]) = some (q, S) := by
+        have hcS2 : cellParts? S = none := cellParts?_gp hgS
+        rcases hm with rfl | rfl <;> simp [slotMov?, hcq, hcS2]
+      have hmv' : slotMov? (.Lopn [.reg q] m [.reg S]) = some (q1, S1) := hmv
+      rw [hmv0] at hmv'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hmv')
+      exact AArm.simW_st1 P rsp m q S hok' sa s zf hc hb1 s' zf' hst
+  simp only [hpc']
+  exact ⟨_, reaches_blockP hks hblk hshk hops sa, hc', hkn, hz', hcy'⟩
+
+/-- **One step on both machines, with carry chains.** Let `prog` hold the decoded instructions
+    of position `k` of a body with the facts `BodyFactsCW2` from the decoded index of `k`. A
+    step of the address machine at `k`, from states related by `ACorrW`, with the machine zero
+    flag equal to the flag at a conditional branch and at a skippable store directly before one
+    (`needB`), the machine carry flag holding the
+    carry-out at a carry-out binding, and the safety `SafeWN` of the start state, is matched by
+    a path of the machine on `prog` from the index of `k` to the index of the reached position.
+    The reached states are related by `ACorrW`, and the zero and carry conditions hold at the
+    reached position. A remote transfer takes no step of the address machine. -/
+theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body shs)
+    (rsp : BitVec 64) {prog : List RInstr} {k : Nat}
+    (hprog : ∀ hs : k < shs.length,
+      ∃ A B, prog = A ++ blkOf body shs shs[k] ++ B ∧ A.length = posOf shs k)
+    (sa : AState) (s : LstateA) (zf : Bool) (s' : LstateA) (zf' : Bool)
+    (hpc : s.reg.lpc = k) (hk : k < body.length) (hkn : k + 1 < body.length)
+    (hc : ACorrW rsp sa s)
+    (hz : needB body k = true → sa.flags.zf.getD false = zf)
     (hcy : CarryReq (frameP (Params.ofBody body) rsp) body k sa s)
     (hsafe : SafeWN rsp body s)
     (hst : stepA (frameP (Params.ofBody body) rsp) body s zf = some (s', zf')) :
     ∃ sb, Reaches aMachine prog (posOf shs k) sa (posOf shs s'.reg.lpc) sb ∧ ACorrW rsp sb s'
       ∧ ∃ hl : s'.reg.lpc < body.length,
-        (isCondB (body[s'.reg.lpc]'hl).li_i = true → sb.flags.zf.getD false = zf')
+        (needB body s'.reg.lpc = true → sb.flags.zf.getD false = zf')
           ∧ CarryReq (frameP (Params.ofBody body) rsp) body s'.reg.lpc sb s' := by
+  by_cases hskip : skipStB (body[k]'hk).li_i = true
+  · exact step_simW_skip hF rsp hprog sa s zf s' zf' hpc hk hkn hc hz hcy hsafe hst hskip
+  have hskip' : skipStB (body[k]'hk).li_i = false := by simpa using hskip
   set P := Params.ofBody body with hP
   set frame := frameP P rsp
   obtain ⟨hl, hsh⟩ := shapesOf_spec P body shs hF.shapes
@@ -5229,20 +5703,16 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
   have hnoadd : (∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩) →
       ∀ sa s, CarryReq frame body (k + 1) sa s :=
-    fun h sa s => no_carryReqC hF hkn h frame sa s
-  -- a conditional branch next follows a compare arm
-  have hcondNext : isCondB (body[k + 1]'hkn).li_i = true →
+    fun h sa s => no_carryReqC2 hF hkn h frame sa s
+  -- a position that needs the flag next follows a compare arm, as the instruction at `k` is no
+  -- skippable store
+  have hcondNext : needB body (k + 1) = true →
       ((classifyA (body[k]'hk).li_i).any cmpArmB) = true := by
     intro hcnd
-    have hc2 := hF.cond (k + 1) hkn
-    unfold condPrevB at hc2
-    rw [List.getElem?_eq_getElem hkn] at hc2
-    revert hc2 hcnd
-    rcases body[k + 1] with ⟨ii', li'⟩
-    cases li' <;> simp [isCondB, List.getElem?_eq_getElem hk]
+    exact cmp_of_needB_succ hF.cond (List.getElem?_eq_getElem hk) hskip' hcnd
   rcases hbk : body[k]'hk with ⟨ii, li⟩
-  rw [hbk] at hok0 hget hshk hz hcondNext
-  simp only at hok0 hshk hz hcondNext
+  rw [hbk] at hok0 hget hshk hcondNext
+  simp only at hok0 hshk hcondNext
   have hbk? : body[k]? = some ⟨ii, li⟩ := by rw [body_get hk, hbk]
   cases li with
     | Lopn ds o ss =>
@@ -5250,12 +5720,12 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
       -- the decoded block of the instruction and the conditions at the next position
       have hnext : ∀ js : List (JInstr 64), shs[k].ops' = js → s'.reg.lpc = k + 1 →
           ACorrW rsp (aMachine.runBlock sa js) s' →
-          (isCondB (body[k + 1]'hkn).li_i = true →
+          (needB body (k + 1) = true →
             (aMachine.runBlock sa js).flags.zf.getD false = zf') →
           CarryReq frame body (k + 1) (aMachine.runBlock sa js) s' →
           ∃ sb, Reaches aMachine prog (posOf shs k) sa (posOf shs s'.reg.lpc) sb
             ∧ ACorrW rsp sb s' ∧ ∃ hl : s'.reg.lpc < body.length,
-              (isCondB (body[s'.reg.lpc]'hl).li_i = true → sb.flags.zf.getD false = zf')
+              (needB body s'.reg.lpc = true → sb.flags.zf.getD false = zf')
                 ∧ CarryReq frame body s'.reg.lpc sb s' := by
         intro js hops hp' hc' hz' hcy'
         simp only [hp']
@@ -5299,7 +5769,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
         obtain ⟨hc', -⟩ := sim_castW_bytes P rsp o D A w' m hm hok.1 hok.2 (castTagW_width hw)
           sa s zf hc hmin s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((castPieces m D A).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -5370,7 +5840,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
           have hc' := AArm.simW_copy1 P rsp (.reg arm) hok' hli' hmv' hgq hgS sa s zf trivial hc
             hbS s' zf' hst
           have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-          have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+          have hz' : needB body (k + 1) = true →
               (aMachine.runBlock sa ((AArm.reg arm).js P)).flags.zf.getD false = zf' := by
             intro hcnd
             have hcm := hcondNext hcnd
@@ -5404,7 +5874,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
         rw [show LinstrR.Lopn [.reg q] o [.reg S] = (AArm.st o q S).instr from rfl, hli] at hst
         have hc' := AArm.simW_st1 P rsp o q S hok' sa s zf hc hbS s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((AArm.st o q S).js P)).flags.zf.getD false = zf' := by
           intro hcnd
           have hcm := hcondNext hcnd
@@ -5466,7 +5936,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
               rw [tagAt_of_not hbit, hia, hnA, htA]
             rw [hli] at hst
             exact (sim_imov P rsp D n hok sa s zf hc s' zf' hst).1
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((zPieces D n).map Prod.snd)).flags.zf.getD false = zf' := by
           intro hcnd
           have hcm := hcondNext hcnd
@@ -5493,7 +5963,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
           cases c <;> simp (config := { decide := true }) [normA, tagA, SArm.instr]
         rw [hli] at hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : ∀ sa' : AState, isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : ∀ sa' : AState, needB body (k + 1) = true →
             sa'.flags.zf.getD false = zf' := by
           intro sa' hcnd
           have hcm := hcondNext hcnd
@@ -5587,7 +6057,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
           subst zf'
           have hpc' : s'.reg.lpc = k + 1 := by
             rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-          have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+          have hz' : needB body (k + 1) = true →
               (aMachine.runBlock sa (CArm.adcx D A S C).js).flags.zf.getD false = zf := by
             intro hcnd
             have := hcondNext hcnd
@@ -5628,7 +6098,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
           subst zf'
           have hpc' : s'.reg.lpc = k + 1 := by
             rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-          have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+          have hz' : needB body (k + 1) = true →
               (aMachine.runBlock sa (CArm.adcxhi O A S C).js).flags.zf.getD false = zf := by
             intro hcnd
             have := hcondNext hcnd
@@ -5658,7 +6128,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
             rw [← hia]
             cases m <;> simp (config := { decide := true }) [normA, tagA, MArm.instr]
           rw [hli] at hst
-          have hz' : ∀ sa' : AState, isCondB (body[k + 1]'hkn).li_i = true →
+          have hz' : ∀ sa' : AState, needB body (k + 1) = true →
               sa'.flags.zf.getD false = zf' := by
             intro sa' hcnd
             have hcm := hcondNext hcnd
@@ -5732,7 +6202,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
             rw [hli] at hst
             obtain ⟨hc', -⟩ := sim_sti P rsp q v hok sa s zf hc s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa ((iPieces P q v).map Prod.snd)).flags.zf.getD false
                   = zf' := by
               intro hcnd
@@ -5753,7 +6223,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
             rw [hli] at hst
             obtain ⟨hc', -⟩ := sim_lmov P rsp D v hok sa s zf hc s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa ((lPieces D v).map Prod.snd)).flags.zf.getD false
                   = zf' := by
               intro hcnd
@@ -5774,7 +6244,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
             rw [hli] at hst
             rw [hia] at hws
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : ∀ sa' : AState, isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : ∀ sa' : AState, needB body (k + 1) = true →
                 sa'.flags.zf.getD false = zf' := by
               intro sa' hcnd
               have hcm := hcondNext hcnd
@@ -5842,7 +6312,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
               (by simp [eInstr, carryIns])
             obtain ⟨hc', -⟩ := sim_sete P rsp n D A B hok sa s zf hc hwA hwB s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa ((ePieces n D A B).map Prod.snd)).flags.zf.getD false
                   = zf' := by
               intro hcnd
@@ -5873,7 +6343,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
               (by simp [xInstr, carryIns])
             obtain ⟨hc', -⟩ := sim_shrx P rsp l D A B hok sa s zf hc hwA hwB s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa ((xPieces l D A B).map Prod.snd)).flags.zf.getD false
                   = zf' := by
               intro hcnd
@@ -5903,7 +6373,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
               (by simp [eiInstr, carryIns])
             obtain ⟨hc', -⟩ := sim_seteImm P rsp n D A v hok sa s zf hc hwA s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa ((eiPieces n D A v).map Prod.snd)).flags.zf.getD false
                   = zf' := by
               intro hcnd
@@ -5932,7 +6402,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
               (by simp [rInstr, carryIns])
             obtain ⟨hc', -⟩ := sim_sarImm P rsp D kc hok sa s zf hc hwD s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa ((rPieces D kc).map Prod.snd)).flags.zf.getD false
                   = zf' := by
               intro hcnd
@@ -5965,7 +6435,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
               exact hws r hr hg (by rw [carryIns_of_classifyC hclC hclV]; simp)
             obtain ⟨hc', hzf'⟩ := AArm.simW P rsp ar hok sa s zf hc hw hsafeA s' zf' hst
             have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-            have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+            have hz' : needB body (k + 1) = true →
                 (aMachine.runBlock sa (ar.js P)).flags.zf.getD false = zf' := by
               intro hcnd
               have hcm := hcondNext hcnd
@@ -5981,7 +6451,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
         simp only [hpc]
       rw [hstep] at hst
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hst)
-      have hz' : isCondB (body[k + 1]'hkn).li_i = true → sa.flags.zf.getD false = zf := by
+      have hz' : needB body (k + 1) = true → sa.flags.zf.getD false = zf := by
         intro hcnd
         have := hcondNext hcnd
         simp [classifyA, cmpArmB, Option.any_map] at this
@@ -6010,7 +6480,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
         have hj : prog[posOf shs k]? = some (.jcc (ccNibble cc) (posOf shs p)) := by
           rw [hsplit, hsk, ← hA, List.append_assoc, List.getElem?_append_right (by omega)]
           simp [blkOf, hp]
-        have hzf : sa.flags.zf.getD false = zf := hz rfl
+        have hzf : sa.flags.zf.getD false = zf := hz (needB_of_isCondB hbk? rfl)
         have hms := step_jcc_pol prog (posOf shs k) (posOf shs p) sa cc pol hpol hj
         rw [hzf] at hms
         by_cases hzp : zf = pol
@@ -6020,11 +6490,10 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
             simp [hpol, hzp, hp]
           rw [hstep] at hst
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hst)
-          have hz' : isCondB (body[p]'hpl).li_i = true → sa.flags.zf.getD false = zf := by
+          have hz' : needB body p = true → sa.flags.zf.getD false = zf := by
             intro hcnd
-            revert hlabp hcnd
-            rcases body[p] with ⟨ii', li'⟩
-            cases li' <;> simp [isCondB, isLabelB]
+            rw [needB_false_of_isLabelB hpl hlabp] at hcnd
+            exact absurd hcnd (by simp)
           have hcy' : CarryReq frame body p sa (s.setLpc p) := by
             intro ii' O A' S' C' hb
             rw [List.getElem?_eq_getElem hpl] at hb
@@ -6038,7 +6507,7 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
             simp [hpol, hzp, hpc]
           rw [hstep] at hst
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hst)
-          have hz' : isCondB (body[k + 1]'hkn).li_i = true → sa.flags.zf.getD false = zf := by
+          have hz' : needB body (k + 1) = true → sa.flags.zf.getD false = zf := by
             intro hcnd
             have := hcondNext hcnd
             simp [classifyA, cmpArmB, Option.any_map] at this
@@ -6052,6 +6521,30 @@ theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
       | _ => simp [stepA, hget] at hst
     | _ => simp [stepA, hget] at hst
 
+/-- **One step on both machines, with carry chains**, at the facts `BodyFactsCW` of a body whose
+    conditional branches directly follow a compare: `step_simWN2` with the flag read at a
+    conditional branch alone. On such a body a position needs the flag only at a conditional
+    branch. -/
+theorem step_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs)
+    (rsp : BitVec 64) {prog : List RInstr} {k : Nat}
+    (hprog : ∀ hs : k < shs.length,
+      ∃ A B, prog = A ++ blkOf body shs shs[k] ++ B ∧ A.length = posOf shs k)
+    (sa : AState) (s : LstateA) (zf : Bool) (s' : LstateA) (zf' : Bool)
+    (hpc : s.reg.lpc = k) (hk : k < body.length) (hkn : k + 1 < body.length)
+    (hc : ACorrW rsp sa s)
+    (hz : isCondB (body[k]'hk).li_i = true → sa.flags.zf.getD false = zf)
+    (hcy : CarryReq (frameP (Params.ofBody body) rsp) body k sa s)
+    (hsafe : SafeWN rsp body s)
+    (hst : stepA (frameP (Params.ofBody body) rsp) body s zf = some (s', zf')) :
+    ∃ sb, Reaches aMachine prog (posOf shs k) sa (posOf shs s'.reg.lpc) sb ∧ ACorrW rsp sb s'
+      ∧ ∃ hl : s'.reg.lpc < body.length,
+        (isCondB (body[s'.reg.lpc]'hl).li_i = true → sb.flags.zf.getD false = zf')
+          ∧ CarryReq (frameP (Params.ofBody body) rsp) body s'.reg.lpc sb s' := by
+  obtain ⟨sb, hR, hc', hl, hz', hcy'⟩ := step_simWN2 hF.toCW2 rsp hprog sa s zf s' zf' hpc hk hkn
+    hc (fun hn => hz (isCondB_of_needB_old hF.cond (List.getElem?_eq_getElem hk) hn)) hcy hsafe hst
+  exact ⟨sb, hR, hc', hl, fun hcd => hz' (needB_of_isCondB (List.getElem?_eq_getElem hl) hcd),
+    hcy'⟩
+
 /-- **The run on both machines, with carry chains.** From states related by `ACorrW` at
     instruction `k` of a body in `printedAddrWB`, with the machine zero flag equal to the
     flag at a conditional branch and the machine carry flag holding the carry-out at a
@@ -6064,7 +6557,7 @@ theorem run_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) (
     (a b : JInstr 64) :
     ∀ (fuel k : Nat) (sa : AState) (s : LstateA) (zf : Bool) (t : LstateA × Bool),
       s.reg.lpc = k → (hk : k < body.length) → ACorrW rsp sa s →
-      (isCondB (body[k]'hk).li_i = true → sa.flags.zf.getD false = zf) →
+      (needB body k = true → sa.flags.zf.getD false = zf) →
       CarryReq (frameP (Params.ofBody body) rsp) body k sa s →
       runA (frameP (Params.ofBody body) rsp) body fuel s zf = some t →
       RunSafe (frameP (Params.ofBody body) rsp) body
@@ -6116,7 +6609,7 @@ theorem run_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) (
     | some p =>
     obtain ⟨s', zf'⟩ := p
     rw [hst, Option.bind_some] at hrun
-    obtain ⟨sb, hR, hc', hl, hz', hcy'⟩ := step_simWN hF.toCW rsp
+    obtain ⟨sb, hR, hc', hl, hz', hcy'⟩ := step_simWN2 hF.toCW2 rsp
       (fun hs => prog_split body shs a b k hs) sa s zf s' zf' hpc hk hkn hc hz hcy hsafe.1 hst
     obtain ⟨sa', hR', hC⟩ := ih s'.reg.lpc sb s' zf' t rfl hl hc' hz' hcy' hrun
       (hsafe.2 s' zf' hst)
@@ -6128,7 +6621,7 @@ theorem run_simWN {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) (
 theorem run_simW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) (rsp : BitVec 64)
     (a b : JInstr 64) (fuel k : Nat) (sa : AState) (s : LstateA) (zf : Bool)
     (t : LstateA × Bool) (hpc : s.reg.lpc = k) (hk : k < body.length) (hc : ACorrW rsp sa s)
-    (hz : isCondB (body[k]'hk).li_i = true → sa.flags.zf.getD false = zf)
+    (hz : needB body k = true → sa.flags.zf.getD false = zf)
     (hcy : CarryReq (frameP (Params.ofBody body) rsp) body k sa s)
     (hrun : runA (frameP (Params.ofBody body) rsp) body fuel s zf = some t)
     (hsafe : RunSafe (frameP (Params.ofBody body) rsp) body (SafeW rsp body) fuel s zf)
@@ -6274,14 +6767,10 @@ theorem printedAddr_simW_noCall (body : Lcmd) (h : printedAddrWB body = true) (s
         exact (hent R hR).elim Or.inl fun hb => Or.inr (Or.inl hb)
       sp := by rw [hl1, ite_eq_left rfl, hrsp]; rfl
       mem := fun x _ => by rw [hmem, hm1] }
-  have hz0 : isCondB (body[0]'hF.pos).li_i = true → sa1.flags.zf.getD false = zf := by
+  have hz0 : needB body 0 = true → sa1.flags.zf.getD false = zf := by
     intro hcnd
-    have hc := hF.cond 0 hF.pos
-    revert hc hcnd
-    unfold condPrevB
-    rw [List.getElem?_eq_getElem hF.pos]
-    rcases body[0]'hF.pos with ⟨ii, li⟩
-    cases li <;> simp [isCondB]
+    rw [needB_zero_false hF.cond hF.pos] at hcnd
+    exact absurd hcnd (by simp)
   have hcy0 : CarryReq (frameP P rsp) body 0 sa1 s := by
     intro ii O A S C hb
     have hc := hF.carry 0 hF.pos

@@ -114,8 +114,7 @@ stage is a function of the optional table that is the stage above without one:
 The callee of these stages is an optional table `CalleeTab` (`regionCallee_tab`). Without a
 table each
 reduces by `rfl` (`calleeImgT_none`, `calleeCodeT_none`, `calleeAlloc_none`, `calleeBytes_none`, `calleeCtB_none`,
-`regionCoB_none`), except the image check, which is `regionImgB` by `calleeImgBT_none`
-(`regionImgCB_nil`), and a program without `call` has no callee at every list
+`regionCoB_none`), except the image check, which is `regionImgB` by `calleeImgBT_none`, and a program without `call` has no callee at every list
 (`compileRegion_of_callFree`). The result of a calling body is gated; no correctness
 theorem of this module covers it.
 
@@ -339,10 +338,6 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   that passes `imgGateB`, and whose indexed stores write to no frame-array name, passes
   `regionImgCoreB` at no cell array.
 * `callsTabB_iff`: `callsTabB` holds exactly when every call names a symbol of the list.
-* `printedAddrWB_eq`: `printedAddrWB` is `callsTabB []` with `decodableLcmd` and the calling
-  class `printedAddrCWB` at every frame.
-* `regionImgCB_nil`: at no symbol the image check `regionImgCB` is `regionImgB`, at every
-  frame.
 * `halts_det`: a halting run of a decoded program has one final state.
 * `imgStores_export`: the accesses of the image simulation lie in `layoutMem`, the stack
   words and the pointer regions of the layout.
@@ -1494,33 +1489,6 @@ theorem remoteCallB_of_callFreeB {body : Lcmd}
   cases hx : i.li_i <;> simp_all [X86Backend.ImageAddrCall.remoteCallB,
     X86Backend.ImageAddrCall.isCallB]
 
-/-- **The class `printedAddrWB` is the calling class at no call**: a body is in
-    `printedAddrWB` exactly when it has no call, is decodable and is in
-    `ImageAddrCallW.printedAddrCWB` at any frame `G`. -/
-theorem printedAddrWB_eq (G : Nat) (body : Lcmd) :
-    printedAddrWB body = (callsTabB [] body && X86Backend.DecodeLayout.decodableLcmd body
-      && X86Backend.ImageAddrCallW.printedAddrCWB G body) := by
-  cases hc : callsTabB [] body
-  · cases hp : printedAddrWB body
-    · rfl
-    · rw [callsTabB_nil_of_printedAddrWB hp] at hc
-      cases hc
-  · have hcf := callFreeB_of_callsTabB_nil hc
-    have hnr := fun i (hi : i ∈ body) => remoteCallB_of_callFreeB hcf hi
-    apply Bool.eq_iff_iff.mpr
-    simp only [printedAddrWB, X86Backend.ImageAddrCallW.printedAddrCWB, Bool.and_eq_true,
-      Bool.true_and, List.all_eq_true, hcf, Bool.true_or, Bool.and_true]
-    constructor
-    · rintro ⟨⟨⟨⟨⟨hd, hl⟩, ho⟩, h1⟩, h2⟩, h3⟩
-      refine ⟨hd, ⟨⟨relocFrameB_of_decodableLcmd hd, hl⟩, fun i hi => ?_⟩, fun k hk => ?_⟩
-      · simp [ho i hi]
-      · simp [h1 k hk, h2 k hk, h3 k hk]
-    · rintro ⟨hd, ⟨⟨-, hl⟩, ho⟩, h⟩
-      refine ⟨⟨⟨⟨⟨hd, hl⟩, fun i hi => ?_⟩, fun k hk => (h k hk).1.1⟩,
-        fun k hk => (h k hk).1.2⟩, fun k hk => (h k hk).2⟩
-      have := ho i hi
-      rwa [hnr i (List.mem_of_mem_dropLast hi), Bool.false_or] at this
-
 /-- The cell body of a call-free body is call-free. -/
 theorem callFreeB_cellBody (sl : String → Option (String × Nat)) {body : Lcmd}
     (h : X86Backend.ImageAddrCall.callFreeB body = true) :
@@ -1562,8 +1530,9 @@ theorem imgGateCBW_of_callFreeB (frame : String → Option (BitVec 64))
     `ImageAddrCallW.printedAddrCWB` at `G`, its cell accesses pass `cellAccB` and
     `cellNoSlotB`, its cell body passes the gate of a calling body `ImageAddrCallW.imgGateCBW`
     and `retOutsB` at the frame marks with the cells, the wire passes the restoration check,
-    and no observed name is a frame-array name. At no symbol and the wire of the image
-    `virtImg` it is `regionImgB` (`regionImgCB_nil`). -/
+    and no observed name is a frame-array name. It is the check of `calleeImgBT` at a table; its
+    class `printedAddrCWB` keeps `condPrevB`, which `printedAddrWB` of `regionImgB` weakens to
+    `condPrevW`. -/
 def regionImgCB (G : Nat) (ns : List String) (w : List LinstrR)
     (sl : String → Option (String × Nat)) (R : Slots) (outs : List String) (body : Lcmd) :
     Bool :=
@@ -1573,18 +1542,6 @@ def regionImgCB (G : Nat) (ns : List String) (w : List LinstrR)
     && X86Backend.ImageAddrCallW.imgGateCBW (frameMarkC R body) sl (cellBody sl body)
     && retOutsB (frameMarkC R body) (cellBody sl body) outs
     && restoreB w && outs.all (fun r => !faB r)
-
-/-- **At no symbol the image check is `regionImgB`**, at every frame, on the wire of the image
-    `virtImg` of the cell body. -/
-theorem regionImgCB_nil (G : Nat) (sl : String → Option (String × Nat)) (R : Slots)
-    (outs : List String) (body : Lcmd) :
-    regionImgCB G [] ((virtImg sl (cellBody sl body)).map Prod.fst) sl R outs body
-      = regionImgB sl R outs body := by
-  unfold regionImgCB regionImgB regionImgCoreB
-  rw [printedAddrWB_eq G body]
-  cases hc : callsTabB [] body
-  · simp
-  · rw [imgGateCBW_of_callFreeB _ _ (callFreeB_cellBody sl (callFreeB_of_callsTabB_nil hc))]
 
 /-- **A halting run of a decoded program has one final state.** -/
 theorem halts_det {prog : List X86Backend.LprogBytesDecode.RInstr} {pc : Nat}
@@ -3347,22 +3304,24 @@ def calleeOuts (callee : Option CalleeData) : List (String × Nat) :=
 /-- Without a table there is no out symbol. -/
 @[simp] theorem calleeOutsT_none : calleeOutsT none = [] := rfl
 
-/-- **The image check of a body at an optional table**: the one image check
-    `regionImgCB` of both routes, at the frame of the table below the return word, the
-    symbols of the table and the wire of the image `calleeImgT` of the cell body at the table,
-    and at the frame `0`, no symbol and the wire of `virtImg` without a table. Without a
-    table it is `regionImgB` (`calleeImgBT_none`); at a table it gives the calling class and
+/-- **The image check of a body at an optional table**: at a table the image check
+    `regionImgCB`, at the frame of the table below the return word, the
+    symbols of the table and the wire of the image `calleeImgT` of the cell body at the table.
+    Without a table it is `regionImgB` (`calleeImgBT_none`), whose printed class `printedAddrWB`
+    admits a spill store between a compare and its branch; at a table it gives the calling class and
     the gate of a calling body (`calleeImgBT_some`). -/
 def calleeImgBT (callee : Option CalleeTab) (sl : String → Option (String × Nat))
     (R : Slots) (outs : List String) (body : Lcmd) : Bool :=
-  regionImgCB ((callee.map CalleeTab.frame).getD 0) ((callee.map CalleeTab.names).getD [])
-    ((calleeImgT callee sl (cellBody sl body)).map Prod.fst) sl R outs body
+  match callee with
+  | none => regionImgB sl R outs body
+  | some T =>
+      regionImgCB T.frame T.names ((calleeImgT (some T) sl (cellBody sl body)).map Prod.fst)
+        sl R outs body
 
 /-- Without a table the image check is `regionImgB`. -/
 @[simp] theorem calleeImgBT_none (sl : String → Option (String × Nat)) (R : Slots)
     (outs : List String) (body : Lcmd) :
-    calleeImgBT none sl R outs body = regionImgB sl R outs body :=
-  regionImgCB_nil 0 sl R outs body
+    calleeImgBT none sl R outs body = regionImgB sl R outs body := rfl
 
 /-- **The image check at a table**: every call of the body names a symbol of the table, the
     body is decodable and in the class `ImageAddrCallW.printedAddrCWB` at the frame of the

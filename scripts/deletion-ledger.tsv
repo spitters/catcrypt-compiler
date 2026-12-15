@@ -613,3 +613,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.x25519Linked	2026-12-15	Ca
 CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dhMod	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhX25519.dhModK	-	the module of dh at the stub; dhModK is the module at the kernel
 CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.linkBi_x25519	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhKernel.linkBi_x25519_of_name	-	the table leaf at the stub; the generic leaf at a linked function named x25519
 CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dh_fnCorres	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhKernel.dh_fnCorres_kernel	-	the correspondence at the stub; the generic one at a linked kernel
+CatCrypt.Crypto.SecureCompilation.Haxc.printedAddrWB_eq	2026-12-15	-	coord/viaduct-verihax.md	printedAddrWB uses condPrevW and printedAddrCWB keeps condPrevB, so the equality no longer holds; calleeImgBT matches on the callee
+CatCrypt.Crypto.SecureCompilation.Haxc.regionImgCB_nil	2026-12-15	-	coord/viaduct-verihax.md	its only user was printedAddrWB_eq; calleeImgBT_none is rfl
+CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW.BodyFactsW.toCW	2026-12-15	CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW.BodyFactsW.toCW2	-	the flag condition is condPrevW; toCW2 carries it

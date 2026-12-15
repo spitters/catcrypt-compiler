@@ -447,7 +447,7 @@ structure SelectBinding (w : Nat) (body : Lcmd) (tbl : Array Nat) where
     ρ nB` at width `w`. -/
 def SelectBinding.block {w : Nat} {body : Lcmd} {tbl : Array Nat}
     (b : SelectBinding w body tbl) : List LinstrR :=
-  [.Lopn [.reg (physRename body tbl b.nDst)] (withWidthTag w "CMOV")
+  [.Lopn [.reg (physRename body tbl b.nDst)] (withWidthTag (selTagW w) "CMOV")
     [.reg (physRename body tbl b.nCond), .reg (physRename body tbl b.nA),
      .reg (physRename body tbl b.nB)]]
 
@@ -464,7 +464,7 @@ theorem SelectBinding.maintains {w : Nat} {body : Lcmd} {tbl : Array Nat}
     (b : SelectBinding w body tbl) :
     BlockMaintains body tbl b.Lin b.Lout b.block b.vstep :=
   remapBlockMaintains3 body tbl b.Lin b.Lout b.nDst b.nCond b.nA b.nB
-    (withWidthTag w "CMOV")
+    (withWidthTag (selTagW w) "CMOV")
     (fun s => selectW (BitVec.setWidth 1 (s.lvm b.nCond)) (s.lvm b.nA) (s.lvm b.nB))
     b.hCondIn b.hAIn b.hBIn b.hinj b.hcarry
     (fun s => by rw [stripWidthTag_withWidthTag_CMOV]; exact applyOpn_select _ _ _)
@@ -937,12 +937,12 @@ theorem bindingHeads_select_eq {Γ : Ctxt jasminDialect} {s : JasminTy}
     (body : Com jasminDialect (JasminTy.reg w :: Γ) s) (curDepth : Nat) :
     bindingHeads nArgs argName (fun _ => none)
       (.var ⟨JasminOp.select w, heq, .cons a0 (.cons a1 (.cons a2 .nil))⟩ body) curDepth
-      = (⟨0, .Lopn [.reg (regName curDepth)] (withWidthTag w "CMOV")
+      = (⟨0, .Lopn [.reg (regName curDepth)] (withWidthTag (selTagW w) "CMOV")
           [.reg (resolveVarName curDepth nArgs a0),
            .reg (resolveVarName curDepth nArgs a1),
            .reg (resolveVarName curDepth nArgs a2)]⟩ : Linstr)
         :: bindingHeads nArgs argName (fun _ => none) body (curDepth + 1) := by
-  show (⟨0, .Lopn [.reg (regName curDepth)] (withWidthTag w "CMOV")
+  show (⟨0, .Lopn [.reg (regName curDepth)] (withWidthTag (selTagW w) "CMOV")
       [resolveVar curDepth nArgs argName (fun _ => none) a0,
        resolveVar curDepth nArgs argName (fun _ => none) a1,
        resolveVar curDepth nArgs argName (fun _ => none) a2]⟩ : Linstr) :: _ = _

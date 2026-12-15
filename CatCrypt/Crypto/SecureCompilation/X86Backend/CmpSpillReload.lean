@@ -453,12 +453,25 @@ theorem fstepF_cmov_eq (w : Nat) (D C T F : String) (cd : Option Nat) (m : Lstat
     fstepF (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F], .reg cd) m zf
       = (lsemStepN (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) m.reg).map
           (fun r => ({ m with reg := r }, zf)) := by
-  have hw : (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F] : LinstrR)
-      = opToLinstrR (JasminDialect.JasminOp.select w) D [.reg C, .reg T, .reg F] := rfl
-  obtain ⟨h1, h2, h3, h4, h5⟩ :=
-    JasminLsemMulCarry.struct?_select (w := w) D [.reg C, .reg T, .reg F]
-  have h6 := JasminLsemShift.sarStruct?_select (w := w) D [.reg C, .reg T, .reg F]
-  rw [← hw] at h1 h2 h3 h4 h5 h6
+  have hne : stripWidthTag (withWidthTag w "CMOV") = "CMOV" := stripWidthTag_cmov w
+  have h1 : JasminLsemMulCarry.mulhiStruct?
+      (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) = none :=
+    JasminLsemMulCarry.mulhiStruct?_of_ne (by rw [hne]; decide)
+  have h2 : JasminLsemMulCarry.adcxStruct?
+      (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) = none :=
+    JasminLsemMulCarry.adcxStruct?_of_ne (by rw [hne]; decide)
+  have h3 : JasminLsemMulCarry.adcxhiStruct?
+      (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) = none :=
+    JasminLsemMulCarry.adcxhiStruct?_of_ne (by rw [hne]; decide)
+  have h4 : JasminLsemMulCarry.sbbStruct?
+      (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) = none :=
+    JasminLsemMulCarry.sbbStruct?_of_ne (by rw [hne]; decide)
+  have h5 : JasminLsemMulCarry.sbbhiStruct?
+      (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) = none :=
+    JasminLsemMulCarry.sbbhiStruct?_of_ne (by rw [hne]; decide)
+  have h6 : JasminLsemShift.sarStruct?
+      (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]) = none :=
+    JasminLsemShift.sarStruct?_of_ne (by rw [hne]; decide)
   unfold fstepF
   have hc : cmpArgs? (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F], .reg cd)
       = none := rfl

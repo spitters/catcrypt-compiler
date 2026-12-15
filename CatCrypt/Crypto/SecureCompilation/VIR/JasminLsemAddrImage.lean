@@ -341,7 +341,8 @@ theorem accArr_faLoad {slotArr : String → Option (String × Nat)} {body : Lcmd
 /-- The instruction is a 64-bit copy `MOV:64 R, d` of `d` into a name `R ≠ d` such that the
     first instruction of `js` that names `R` reads it only as a one-bit value (`bitUseB`). -/
 def bitCopyB (d : String) (js : List Linstr) : LinstrR → Bool
-  | .Lopn [.reg R] o [.reg s] => o == "MOV:64" && s == d && R != d && useFirst bitUseB R js
+  | .Lopn [.reg R] o [.reg s] =>
+      o == "MOV:64" && s == d && R != d && (useFirst bitUseB R js || useFirst valUseB R js)
   | _ => false
 
 /-- The first instruction of a list that names `d` is a copy of `d` whose destination is next
@@ -360,12 +361,60 @@ def copyBitNext (body : Lcmd) (k : Nat) (d : String) : Bool :=
 def condInNext (body : Lcmd) (k : Nat) (d : String) : Bool :=
   useFirst condUseB d (body.drop (k + 1))
 
+/-- The first instruction after position `k` of `body` that names `d` reads it only as a value of
+    a select on the second reload scratch (`valUseB`). -/
+def valInNext (body : Lcmd) (k : Nat) (d : String) : Bool :=
+  useFirst valUseB d (body.drop (k + 1))
+
+/-- The instruction writes the name `o` among its destinations. -/
+def writesB (o : String) : LinstrR → Bool
+  | .Lopn ds _ _ => ds.any (opNamesB o)
+  | _ => false
+
+/-- The name `o` is last written, among the instructions of `rev` (the earlier instructions of
+    the body, last first), by one that is not 64-bit-tagged: the value of a one-bit operation,
+    whose mnemonic is untagged or carries a narrower width tag (`MOV` from `MOV^1`), as against
+    a 64-bit word (`MOV:64`, `ADD:64`, ...). Reads of `o` in between are skipped, and the
+    write may lie in an earlier block of the body. -/
+def bitWriterB (rev : List Linstr) (o : String) : Bool :=
+  match rev.find? (fun j => writesB o j.li_i) with
+  | some j =>
+      match j.li_i with
+      | .Lopn [.reg o'] opn _ => o' == o && !opn.endsWith ":64"
+      | _ => false
+  | none => false
+
+/-- The select `CMOV:64 x, [c, a, b]` reads `d` as one value; its other value is a one-bit
+    word written by `bitWriterB` over `rev`. A select of two 64-bit words over a constant slot
+    has a 64-bit writer for the other value and is not a one-bit select. -/
+def otherBitB (rev : List Linstr) (d : String) : LinstrR → Bool
+  | .Lopn [.reg _] _ [.reg _, .reg a, .reg b] =>
+      if a == d then bitWriterB rev b else bitWriterB rev a
+  | _ => false
+
+/-- The first instruction of a list that names `d` reads it only as a value of a select whose
+    other value is a one-bit word (`slotValUseB`, `otherBitB`); `rev` holds the earlier
+    instructions, last first. -/
+def slotValFirst (rev : List Linstr) (d : String) : List Linstr → Bool
+  | [] => false
+  | j :: js =>
+      (slotValUseB d j.li_i && otherBitB rev d j.li_i)
+        || (!namesB d j.li_i && slotValFirst (j :: rev) d js)
+
+/-- The first instruction after position `k` of `body` that names `d` reads it only as a value
+    of a select whose other value is a one-bit word (`slotValFirst`). -/
+def slotValInNext (body : Lcmd) (k : Nat) (d : String) : Bool :=
+  slotValFirst (body.take (k + 1)).reverse d (body.drop (k + 1))
+
 /-- The next use of the destination `d` of a move at position `k` of `body` reads only one bit
-    of it: for a general-purpose name, the condition of a select (`condInNext`); for any other
-    name, a carry-in (`carryInNext`) or a copy whose destination is next read only as a one-bit
-    value (`copyBitNext`). -/
+    of it: for a general-purpose name, the condition of a select (`condInNext`) or a value of a
+    select on the second reload scratch (`valInNext`); for any other name, a carry-in
+    (`carryInNext`), a copy whose destination is next read only as a one-bit value, as a
+    carry-in, a condition or a scratch select value (`copyBitNext`), or a value of a select
+    (`slotValInNext`). -/
 def bitStoreUseB (body : Lcmd) (k : Nat) (d : String) : Bool :=
-  if gpNameB d then condInNext body k d else carryInNext body k d || copyBitNext body k d
+  if gpNameB d then condInNext body k d || valInNext body k d
+  else carryInNext body k d || copyBitNext body k d || slotValInNext body k d
 
 /-- The instruction at position `k` of `body` is a stored bit constant: a 64-bit immediate
     move `MOV:64 d, #n` with `n < 2` into a name `d` that is no cell name, whose next use reads
@@ -388,8 +437,9 @@ def bitStoreB (body : Lcmd) (k : Nat) (i : LinstrR) : Bool := (bitStore? body k 
 theorem bitStore?_spec {body : Lcmd} {k : Nat} {i : LinstrR} {d : String} {n : Nat}
     (h : bitStore? body k i = some (d, n)) :
     i = .Lopn [.reg d] "MOV:64" [.imm n] ∧ n < 2 ∧ hasPrefix d "mem." = false
-      ∧ (gpNameB d = true ∧ condInNext body k d = true
-        ∨ gpNameB d = false ∧ (carryInNext body k d = true ∨ copyBitNext body k d = true)) := by
+      ∧ (gpNameB d = true ∧ (condInNext body k d = true ∨ valInNext body k d = true)
+        ∨ gpNameB d = false ∧ (carryInNext body k d = true ∨ copyBitNext body k d = true
+          ∨ slotValInNext body k d = true)) := by
   unfold bitStore? at h
   split at h
   · split_ifs at h with hc
@@ -397,7 +447,7 @@ theorem bitStore?_spec {body : Lcmd} {k : Nat} {i : LinstrR} {d : String} {n : N
     obtain ⟨rfl, h1, h2, h3⟩ := hc
     refine ⟨rfl, h1, h2, ?_⟩
     unfold bitStoreUseB at h3
-    cases hg : gpNameB d <;> simp_all
+    cases hg : gpNameB d <;> simp_all [or_assoc]
   · cases h
 
 /-- `useFirst u d` holds after position `k` when the instruction at `k + 1` has the use
@@ -426,6 +476,36 @@ theorem copyBitNext_of_next {body : Lcmd} {k : Nat} {d R : String} {l : Linstr}
   have hlt : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hl).1
   have e : body[k + 1] = l := (List.getElem?_eq_some_iff.mp hl).2
   simp [copyBitNext, List.drop_eq_getElem_cons hlt, e, copyBitFirst, bitCopyB, hli, hR, hu]
+
+/-- A copy `MOV:64 R, d` at `k + 1` into `R ≠ d`, with `R` next read only as a value of a select
+    on the second reload scratch, gives `copyBitNext` at `k`. -/
+theorem copyBitNext_of_next_val {body : Lcmd} {k : Nat} {d R : String} {l : Linstr}
+    (hl : body[k + 1]? = some l) (hli : l.li_i = .Lopn [.reg R] "MOV:64" [.reg d])
+    (hR : R ≠ d) (hu : useFirst valUseB R (body.drop (k + 2)) = true) :
+    copyBitNext body k d = true := by
+  have hlt : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hl).1
+  have e : body[k + 1] = l := (List.getElem?_eq_some_iff.mp hl).2
+  simp [copyBitNext, List.drop_eq_getElem_cons hlt, e, copyBitFirst, bitCopyB, hli, hR, hu]
+
+/-- A 64-bit immediate move of `0` or `1` into a general-purpose name that is no cell name,
+    followed by a select reading the name only as a value (`valUseB`), is a stored bit constant. -/
+theorem bitStore?_of_val {body : Lcmd} {k : Nat} {d : String} {n : Nat} {l : Linstr}
+    (hn : n < 2) (hd : hasPrefix d "mem." = false) (hg : gpNameB d = true)
+    (hl : body[k + 1]? = some l) (hc : valUseB d l.li_i = true) :
+    bitStore? body k (.Lopn [.reg d] "MOV:64" [.imm n]) = some (d, n) := by
+  simp [bitStore?, hn, hd, bitStoreUseB, hg, valInNext, useFirst_of_next valUseB hl hc]
+
+/-- A 64-bit immediate move of `0` or `1` into a name that is neither a cell name nor a
+    general-purpose name, followed by its copy `MOV:64 R, d` into `R ≠ d` and then an
+    instruction reading `R` only as a select value on the second reload scratch, is a stored bit
+    constant. -/
+theorem bitStore?_of_copy_val {body : Lcmd} {k : Nat} {d R : String} {n : Nat} {l l2 : Linstr}
+    (hn : n < 2) (hd : hasPrefix d "mem." = false) (hg : gpNameB d = false)
+    (hl : body[k + 1]? = some l) (hli : l.li_i = .Lopn [.reg R] "MOV:64" [.reg d])
+    (hR : R ≠ d) (hl2 : body[k + 2]? = some l2) (hu : valUseB R l2.li_i = true) :
+    bitStore? body k (.Lopn [.reg d] "MOV:64" [.imm n]) = some (d, n) := by
+  simp [bitStore?, hn, hd, bitStoreUseB, hg,
+    copyBitNext_of_next_val hl hli hR (useFirst_of_next valUseB hl2 hu)]
 
 /-- A 64-bit immediate move of `0` or `1` into a name that is neither a cell name nor a
     general-purpose name, followed by its copy `MOV:64 R, d` into `R ≠ d` and then an

@@ -285,14 +285,16 @@ theorem imgGateCBW_of_callFree {frame : String → Option (BitVec 64)}
     | some i => simp [remoteCallB_of_callFree h (List.mem_of_getElem? hb)]
   simp only [imgGateCBW, imgGateCW, hk]
 
-/-- **A body of the wide class without a call is in the wide calling class**: the decodable
+/-- **A body of the wide class without a call is in the wide calling class** when every
+    conditional branch directly follows a compare (`condPrevB`): the decodable
     class `decodableLcmd` gives the frame conditions of the relocating encoder (`relocFrameB`),
     and a body without a call needs no frame check below the return word. -/
 theorem printedAddrCWB_of_printedAddrWB (G : Nat) {body : Lcmd}
-    (h : DecodePrintedAddrW.printedAddrWB body = true) (hcf : callFreeB body = true) :
+    (h : DecodePrintedAddrW.printedAddrWB body = true) (hcf : callFreeB body = true)
+    (hcb : ∀ k, condPrevB body k = true) :
     printedAddrCWB G body = true := by
   simp only [DecodePrintedAddrW.printedAddrWB, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨hd, hl⟩, ho⟩, hc⟩, hy⟩, hp⟩ := h
+  obtain ⟨⟨⟨⟨⟨hd, hl⟩, ho⟩, -⟩, hy⟩, hp⟩ := h
   have hr : relocFrameB body = true := by
     simp only [DecodeLayout.decodableLcmd, Bool.and_eq_true] at hd
     obtain ⟨⟨⟨⟨⟨-, h1⟩, h2⟩, h3⟩, -⟩, -⟩ := hd
@@ -308,7 +310,7 @@ theorem printedAddrCWB_of_printedAddrWB (G : Nat) {body : Lcmd}
     Bool.and_eq_true, List.all_eq_true]
   refine ⟨fun i hi => ?_, fun k hk => ?_⟩
   · simp [List.all_eq_true.mp ho i hi]
-  · simp [List.all_eq_true.mp hc k hk, List.all_eq_true.mp hy k hk, List.all_eq_true.mp hp k hk]
+  · simp [hcb k, List.all_eq_true.mp hy k hk, List.all_eq_true.mp hp k hk]
 
 /-- **At a body without a call the image of a calling body is the image `virtImg`.** -/
 theorem callImg_of_callFree (slotArr : String → Option (String × Nat))
@@ -1834,7 +1836,8 @@ theorem printedAddrWB_of_printedAddrB {body : Lcmd}
   simp only [DecodePrintedCFG.printedAddrB, Bool.and_eq_true, List.all_eq_true] at hc
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hc
   simp only [DecodePrintedAddrW.printedAddrWB, Bool.and_eq_true, List.all_eq_true]
-  exact ⟨⟨⟨⟨⟨h1, h2⟩, fun i hi => instrOKWB_of_instrOKB (h3 i hi)⟩, h4⟩,
+  exact ⟨⟨⟨⟨⟨h1, h2⟩, fun i hi => instrOKWB_of_instrOKB (h3 i hi)⟩,
+    fun k hk => DecodePrintedAddrW.condPrevW_of_condPrevB (h4 k hk)⟩,
     fun k _ => carryPrevB_of_narrowB h k⟩, fun k _ => castPosB_of_narrowB h k⟩
 
 /-- The analysis without a join at the next instruction: one step of `oneBitStepAt0`. -/
