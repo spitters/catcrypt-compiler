@@ -22,6 +22,7 @@ angle negated. Passing an `X` costs a global phase: `D_p(θ) X_q = e^{iθ} X_q D
 * `rotAngle` — the wire and exact angle of a diagonal rotation.
 * `absorbX` — a rotation carried backwards and merged, with the global phase it costs.
 * `foldPhasesX` — phase folding on a gate list, with its global phase.
+* `foldStageX` — a stage behind the fold, the merged rotations emitted as `Z`, `S`, `T` gates.
 
 ## Main statements
 
@@ -31,6 +32,11 @@ angle negated. Passing an `X` costs a global phase: `D_p(θ) X_q = e^{iθ} X_q D
 * `listMatrix_foldPhasesX` — phase folding keeps the matrix up to the returned phase.
 * `filter_notRot_foldPhasesX`, `cnotCount_foldPhasesX` — phase folding changes diagonal
   rotations only, and keeps the CNOT count.
+* `stageBound_foldStageX` — a stage keeps its bound behind the fold.
+* `filter_notRot_emitRotsQ_foldPhasesX`, `cnotCount_emitRotsQ_foldPhasesX` — the same for the
+  stage input.
+* `angleTCost_add_le`, `tCostG_foldPhasesX`, `tCostG_emitRotsQ_foldPhasesX` — the T-cost of
+  angles is subadditive, so phase folding and the emission do not raise the T-cost.
 
 ## References
 
@@ -57,7 +63,12 @@ open CatCrypt.Quantum.Optimization.PhasePolynomial (Parity)
 open CatCrypt.Quantum.Programs.Qubit
 open CatCrypt.Quantum.Optimization.CommutationRules (targetQubits)
 open CatCrypt.Quantum.Synthesis.KAKPass (cnotCount isCNOT)
-open CatCrypt.Quantum.QrunchPhaseFold (notRot notRot_of_isCNOT cnotCount_filter_notRot)
+open CatCrypt.Quantum.QrunchPhaseFold (notRot notRot_of_isCNOT cnotCount_filter_notRot
+  filter_notRot_emitRotsQ)
+open CatCrypt.Quantum.Optimization.ResynthLevel (Resynth gateTCostG tCostG tCostG_nil tCostG_cons
+  tCostG_append)
+open CatCrypt.Quantum.QrunchRound (StageBound)
+open CatCrypt.Quantum.Dialect (angleTCost angleTCost_eq angleTCost_neg)
 
 namespace CatCrypt.Quantum.QrunchPhaseFoldX
 
@@ -404,5 +415,224 @@ theorem filter_notRot_foldPhasesX (gs : List (Gate n)) :
 theorem cnotCount_foldPhasesX (gs : List (Gate n)) :
     cnotCount (foldPhasesX gs).1 = cnotCount gs := by
   rw [← cnotCount_filter_notRot, filter_notRot_foldPhasesX, cnotCount_filter_notRot]
+
+/-! ## The stage behind the fold -/
+
+/-- Phase folding keeps the gates that are not diagonal rotations, with its merged rotations
+emitted as `Z`, `S`, `T` gates. -/
+theorem filter_notRot_emitRotsQ_foldPhasesX (gs : List (Gate n)) :
+    (emitRotsQ (foldPhasesX gs).1).filter notRot = gs.filter notRot := by
+  rw [filter_notRot_emitRotsQ, filter_notRot_foldPhasesX]
+
+/-- Phase folding keeps the CNOT count, with its merged rotations emitted as `Z`, `S`, `T`
+gates. -/
+theorem cnotCount_emitRotsQ_foldPhasesX (gs : List (Gate n)) :
+    cnotCount (emitRotsQ (foldPhasesX gs).1) = cnotCount gs := by
+  rw [← cnotCount_filter_notRot, filter_notRot_emitRotsQ_foldPhasesX, cnotCount_filter_notRot]
+
+/-- A stage behind the fold: the stage runs on the folded gates, the merged rotations emitted as
+`Z`, `S`, `T` gates where their angles are whole quarter turns (`emitRotsQ`), and the phase
+of the fold enters as a payload of bound `0`. -/
+def foldStageX (stage : Circuit n → Resynth n) (c : Circuit n) : Resynth n :=
+  let f := foldPhasesX (circuitToList c)
+  let r := stage (Circuit.ofList (emitRotsQ f.1))
+  { r with kakPay := ((0 : Float), -f.2, (0 : ℚ)) :: r.kakPay }
+
+/-- The output of a stage behind the fold is that of the stage on the folded gates (an unfolding
+lemma of `foldStageX`). -/
+theorem out_foldStageX (stage : Circuit n → Resynth n) (c : Circuit n) :
+    (foldStageX stage c).out =
+      (stage (Circuit.ofList (emitRotsQ (foldPhasesX (circuitToList c)).1))).out := rfl
+
+/-- The phase of a stage behind the fold adds the negated phase of the fold. -/
+theorem phase_foldStageX (stage : Circuit n → Resynth n) (c : Circuit n) :
+    (foldStageX stage c).phase = -(foldPhasesX (circuitToList c)).2.toReal +
+      (stage (Circuit.ofList (emitRotsQ (foldPhasesX (circuitToList c)).1))).phase := by
+  simp [foldStageX, Resynth.phase, Resynth.payloads]
+
+/-- The bound of a stage behind the fold is that of the stage on the folded gates. -/
+theorem eps_foldStageX (stage : Circuit n → Resynth n) (c : Circuit n) :
+    (foldStageX stage c).eps =
+      (stage (Circuit.ofList (emitRotsQ (foldPhasesX (circuitToList c)).1))).eps := by
+  simp [foldStageX, Resynth.eps, Resynth.payloads]
+
+/-- The unitary of the folded gates is that of the circuit, up to the phase of the fold. -/
+theorem circuitUnitary_emitRotsQ_foldPhasesX (c : Circuit n) :
+    (Optimization.RoutingPerm.circuitUnitary
+        (Circuit.ofList (emitRotsQ (foldPhasesX (circuitToList c)).1))).val =
+      Complex.exp (-(Complex.I * ((foldPhasesX (circuitToList c)).2.toReal : ℂ))) •
+        (Optimization.RoutingPerm.circuitUnitary c).val := by
+  rw [emitRotsQ_circuitUnitary]
+  change listMatrix _ = _
+  rw [listMatrix_foldPhasesX, ← Optimization.MatrixSound.circuitUnitary_ofList_circuitToList c]
+  rfl
+
+/-- **A stage keeps its bound behind the fold.** -/
+theorem stageBound_foldStageX {stage : Circuit n → Resynth n} (hS : StageBound stage) :
+    StageBound (foldStageX stage) := by
+  intro c
+  have h := hS (Circuit.ofList (emitRotsQ (foldPhasesX (circuitToList c)).1))
+  rw [circuitUnitary_emitRotsQ_foldPhasesX, smul_smul, ← Complex.exp_add] at h
+  rw [out_foldStageX, phase_foldStageX, eps_foldStageX]
+  convert h using 5
+  push_cast
+  ring
+
+/-! ## The fold does not raise the T-cost -/
+
+/-- The T-cost of a rotation `RzQ` is the T-cost of its angle. -/
+theorem gateTCostG_RzQ (q : Fin n) (p : PiLin) : gateTCostG (Gate.RzQ q p) = angleTCost p := by
+  rw [angleTCost_eq]
+  simp only [gateTCostG, Optimization.TCountOpt.gateTCost]
+  split <;> rfl
+
+/-- The T-cost of a gate read by `rotAngle` is the T-cost of its angle. -/
+theorem gateTCostG_of_rotAngle {g : Gate n} {q : Fin n} {b : PiLin}
+    (h : rotAngle g = some (q, b)) : gateTCostG g = angleTCost b := by
+  cases g <;> simp only [rotAngle, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h <;>
+    obtain ⟨rfl, rfl⟩ := h <;>
+    first
+      | exact gateTCostG_RzQ _ _
+      | (simp [gateTCostG, Optimization.TCountOpt.gateTCost, angleTCost]; done)
+      | (simp [gateTCostG, Optimization.TCountOpt.gateTCost, angleTCost]; norm_num)
+
+/-- The T-cost of an angle is at most `100`. -/
+theorem angleTCost_le_hundred (p : PiLin) : angleTCost p ≤ 100 := by
+  simp only [angleTCost]
+  split_ifs <;> omega
+
+/-- **The T-cost of angles is subadditive**: a merged rotation costs at most its two parts. -/
+theorem angleTCost_add_le (a b : PiLin) : angleTCost (a + b) ≤ angleTCost a + angleTCost b := by
+  by_cases ha : a.a = 0 ∧ (4 * a.b).den = 1
+  · by_cases hb : b.a = 0 ∧ (4 * b.b).den = 1
+    · have hk := Rat.intCast_num_of_den_eq_one ha.2
+      have hm := Rat.intCast_num_of_den_eq_one hb.2
+      generalize (4 * a.b).num = k at hk
+      generalize (4 * b.b).num = m at hm
+      have hs : 4 * (a + b).b = ((k + m : ℤ) : ℚ) := by
+        rw [PiLin.add_b]; push_cast; linarith
+      unfold angleTCost
+      simp only [PiLin.add_a, ha.1, hb.1, hs, ← hk, ← hm, Rat.den_intCast, Rat.num_intCast,
+        add_zero, true_and]
+      split_ifs <;> omega
+    · have h1 : angleTCost b = 100 := by simp only [angleTCost]; simp [hb]
+      have := angleTCost_le_hundred (a + b)
+      omega
+  · have h1 : angleTCost a = 100 := by simp only [angleTCost]; simp [ha]
+    have := angleTCost_le_hundred (a + b)
+    omega
+
+/-- Absorbing a rotation by `a` raises the T-cost of the list by at most that of `a`. -/
+theorem tCostG_absorbX (acc : List (Gate n)) (p : Parity n) (a : PiLin)
+    (acc' : List (Gate n)) (φ : PiLin) (h : absorbX p a acc = some (acc', φ)) :
+    tCostG acc' ≤ tCostG acc + angleTCost a := by
+  induction acc generalizing p a acc' φ with
+  | nil => simp [absorbX] at h
+  | cons g rest ih =>
+    have key : ∀ (p' : Parity n) (a' : PiLin), angleTCost a' = angleTCost a →
+        ∀ (F : List (Gate n) × PiLin → List (Gate n) × PiLin), (∀ r, (F r).1 = g :: r.1) →
+        Option.map F (absorbX p' a' rest) = some (acc', φ) →
+        tCostG acc' ≤ tCostG (g :: rest) + angleTCost a := by
+      intro p' a' ha F hF h'
+      obtain ⟨r, hr, he⟩ := Option.map_eq_some_iff.1 h'
+      have h1 : acc' = g :: r.1 := by rw [← hF r, he]
+      have h2 := ih p' a' r.1 r.2 hr
+      rw [h1, tCostG_cons, tCostG_cons]
+      omega
+    simp only [absorbX] at h
+    split at h
+    · next q b hrot =>
+      split at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        rw [tCostG_cons, tCostG_cons, gateTCostG_RzQ, gateTCostG_of_rotAngle hrot]
+        have := angleTCost_add_le b a
+        omega
+      · exact key p a rfl _ (fun _ => rfl) h
+    · split at h <;> (try split at h) <;>
+        first
+          | exact key _ _ rfl _ (fun _ => rfl) h
+          | exact key _ _ (angleTCost_neg a) _ (fun _ => rfl) h
+          | simp at h
+
+/-- One step of the fold does not raise the T-cost. -/
+theorem tCostG_foldStepX (s : List (Gate n) × PiLin) (g : Gate n) :
+    tCostG (foldStepX s g).1 ≤ tCostG (g :: s.1) := by
+  unfold foldStepX
+  split
+  · next q a hg =>
+    split
+    · next r hr =>
+      dsimp only
+      rw [tCostG_cons, gateTCostG_of_rotAngle hg]
+      have := tCostG_absorbX _ _ _ r.1 r.2 hr
+      omega
+    · exact le_rfl
+  · exact le_rfl
+
+/-- **Phase folding does not raise the T-cost.** -/
+theorem tCostG_foldPhasesX (gs : List (Gate n)) : tCostG (foldPhasesX gs).1 ≤ tCostG gs := by
+  have key : ∀ (gs : List (Gate n)) (s : List (Gate n) × PiLin),
+      tCostG (gs.foldl foldStepX s).1 ≤ tCostG gs + tCostG s.1 := by
+    intro gs
+    induction gs with
+    | nil => intro s; simp [tCostG_nil]
+    | cons g gs ih =>
+      intro s
+      rw [List.foldl_cons]
+      have h1 := ih (foldStepX s g)
+      have h2 := tCostG_foldStepX s g
+      rw [tCostG_cons] at h2 ⊢
+      omega
+  have hrev : ∀ l : List (Gate n), tCostG l.reverse = tCostG l := by
+    intro l
+    simp [tCostG, List.map_reverse, List.sum_reverse]
+  have h := key gs ([], 0)
+  rw [foldPhasesX, hrev]
+  simpa [tCostG_nil] using h
+
+/-- The T-cost of the gates of a rotation by `k` quarter turns is `1` when `k` is odd and `0`
+when it is even. -/
+theorem tCostG_quarterGates (q : Fin n) (k : ℤ) :
+    tCostG (RzQGates.quarterGates q k) = (k % 8).toNat % 2 := by
+  unfold RzQGates.quarterGates
+  have hk : (k % 8).toNat < 8 := by omega
+  generalize (k % 8).toNat = r at hk ⊢
+  interval_cases r <;> simp [tCostG, gateTCostG, Optimization.TCountOpt.gateTCost]
+
+/-- Emitting a rotation as `Z`, `S`, `T` gates does not raise its T-cost. -/
+theorem tCostG_emitRotQ_le (g : Gate n) : tCostG (emitRotQ g) ≤ gateTCostG g := by
+  cases g with
+  | RzQ q a =>
+    simp only [emitRotQ]
+    split
+    · next ha =>
+      rw [gateTCostG_RzQ]
+      unfold RzQGates.rzqGatesTotal RzQGates.rzqGates RzQGates.quarterTurns
+      by_cases h4 : (4 * a.b).den = 1
+      · have hc : angleTCost a = if (4 * a.b).num % 2 = 0 then 0 else 1 := by
+          simp [angleTCost, ha, h4]
+        simp only [h4, ite_true, Option.map_some, Option.getD_some]
+        rw [tCostG_quarterGates, hc]
+        split <;> omega
+      · simp only [h4, ite_false, Option.map_none, Option.getD_none]
+        rw [tCostG_cons, tCostG_nil, gateTCostG_RzQ]
+        simp [angleTCost, ha, h4]
+    · simp [tCostG]
+  | _ => simp [emitRotQ, tCostG]
+
+/-- Emitting the rotations as `Z`, `S`, `T` gates does not raise the T-cost. -/
+theorem tCostG_emitRotsQ_le : ∀ gs : List (Gate n), tCostG (emitRotsQ gs) ≤ tCostG gs
+  | [] => le_rfl
+  | g :: gs => by
+    rw [emitRotsQ, tCostG_append, tCostG_cons]
+    have := tCostG_emitRotQ_le g
+    have := tCostG_emitRotsQ_le gs
+    omega
+
+/-- **The stage input behind the fold has at most the T-cost of the circuit.** -/
+theorem tCostG_emitRotsQ_foldPhasesX (gs : List (Gate n)) :
+    tCostG (emitRotsQ (foldPhasesX gs).1) ≤ tCostG gs :=
+  (tCostG_emitRotsQ_le _).trans (tCostG_foldPhasesX gs)
 
 end CatCrypt.Quantum.QrunchPhaseFoldX
