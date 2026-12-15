@@ -8,6 +8,7 @@ module
 public import CatCrypt.Quantum.Optimization.ResynthLevel
 public import CatCrypt.Quantum.QrunchRaise
 public import CatCrypt.Quantum.QrunchPhaseFold
+public import CatCrypt.Quantum.QrunchSwapRaise
 
 /-!
 # The compiler executable of the Qrunch bridge
@@ -15,7 +16,8 @@ public import CatCrypt.Quantum.QrunchPhaseFold
 `lake exe catq-compile` reads an OpenQASM 2 file as qelib1 statements
 (`OpenQASMBytes.importQB`), raises each expanded Toffoli and controlled phase to its statement
 (`QrunchRaise.raiseQ`), cancels its Toffoli and controlled-phase statements as blocks
-(`QrunchBlock.blockCancelQ`), elides its `swap` statements into an output permutation
+(`QrunchBlock.blockCancelQ`), raises each `cx a b; cx b a; cx a b` to `swap a b` when it elides
+swaps (`QrunchSwapRaise.raiseSwapWhen`), elides its `swap` statements into an output permutation
 (`SwapElide.elideQ`), snaps its angles (`AngleSnap.snapQ`) and iterates the round
 `QrunchRound.round` of the pipeline to a fixed point (`QrunchRound.compileQGates`). A round
 lowers the statements
@@ -194,14 +196,14 @@ theorem stagePairs_foldStage {n : ℕ} {stage : Circuit n → Resynth n} (hS : S
 theorem stagePairs_level2Stage {n : ℕ} : StagePairs (level2Stage (n := n)) :=
   fun c => gPairs_level2Gates_subset c
 
-/-- The stage of level `2` keeps connectivity, so `QrunchRaise.routed_compileQGates_raiseQ`
-applies to it. -/
+/-- The stage of level `2` keeps connectivity, so
+`QrunchSwapRaise.routed_compileQGates_raiseSwapQ` applies to it. -/
 theorem stagePairs_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2 check tSafe) :=
   stagePairs_foldStage stagePairs_level2Stage
 
 /-- The stage of level `2r` keeps connectivity at every pair of fits, so
-`QrunchRaise.routed_compileQGates_raiseQ` applies to it. -/
+`QrunchSwapRaise.routed_compileQGates_raiseSwapQ` applies to it. -/
 theorem stagePairs_levelStage_l2r {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2r check tSafe) :=
   stagePairs_foldStage (stagePairs_resynthAt _ _)
@@ -294,7 +296,7 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
   let (o, tR) ← timed fun _ =>
     QrunchRound.compileQGates stage rounds elide snap
-      (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)) cost
+      (QrunchSwapRaise.raiseSwapWhen elide (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs))) cost
   let rs := o.rounds
   let some o₁ := rs.head? |
     pure "error a statement with repeated operands or a real-valued Rz in the output"
@@ -312,7 +314,8 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
 /-- Compile the OpenQASM 2 file `inp` at `level` into the OpenQASM 2 file `outp` over the
     Qrunch basis `{rx, ry, cx, p}` by the raising of expanded Toffoli and controlled-phase
     statements (`QrunchRaise.raiseQ`), their cancellation as blocks
-    (`QrunchBlock.blockCancelQ`), swap elision (when `elide`), angle snapping (when
+    (`QrunchBlock.blockCancelQ`), swap raising and swap elision (when `elide`,
+    `QrunchSwapRaise.raiseSwapWhen`), angle snapping (when
     `snap`) and at most `rounds` rounds (`QrunchRound.compileQGates` at the stage
     `levelStage level check cost.tFirst`, `printQelib`), and return the answer line
     `ok <qubits> <cx_in> <cx_l2> <cx_out> <gates_out> <us> <us_import> <us_rounds> <us_kak>
@@ -332,10 +335,9 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
     floating point, reduced to `[-π, π]` and printed as the rational `roundQ` gives.
 
     With `check`, or at `1` and `2`, `<eps>` is the snap bound plus `QrunchRound.sumEps`
-    (`epsString`): by `QrunchRaise.norm_compileQGates_raiseQ_sub_le` the qelib1 matrix of the
-    input is
-    within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the `ℓ²` operator
-    norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
+    (`epsString`): by `QrunchSwapRaise.norm_compileQGates_raiseSwapQ_sub_le` the qelib1 matrix of
+    the input is within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the
+    `ℓ²` operator norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
 def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := false)
     (rounds : ℕ := 8) (elide snap : Bool := true) (cost : Dialect.Objective := .cx) :
     IO String :=
