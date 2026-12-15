@@ -68,9 +68,9 @@ def KeyBytes (a : Array Int) : Prop :=
   a.size = 32 ∧ ∀ x ∈ a, 0 ≤ x ∧ x < 256
 
 /-- **The module of `dh` at the byte kernel**: the entry `Doubleratchet.dh`, no callee, and
-    the linked function `x25519Kernel hck`. -/
+    the linked function `x25519KernelAbi hck`, the byte kernel at the System V convention. -/
 noncomputable def dhModK (hck : x25519KCICheck = true) : HaxModule :=
-  ⟨Doubleratchet.dh_texpr, [], 0, [x25519Kernel hck]⟩
+  ⟨Doubleratchet.dh_texpr, [], 0, [x25519KernelAbi hck]⟩
 
 /-- **A key array decodes as 32 bytes**: the source value of a key array decodes as `32`
     words below `256` whose low bytes are `decodeKey` of the array. -/
@@ -128,7 +128,7 @@ theorem x25519KRef_enc (sk pk : Array Int) (hs : KeyBytes sk) (hp : KeyBytes pk)
     u-coordinate `pk`, the encoding of the method `x25519` of `DrSpec` at `sk` and `pk`. -/
 theorem x25519Kernel_sem (hck : x25519KCICheck = true) :
     ∀ sk pk, KeyBytes sk ∧ KeyBytes pk →
-      (x25519Kernel hck).sem [enc sk, enc pk]
+      (x25519KernelAbi hck).sem [enc sk, enc pk]
         = some (enc (DoubleRatchetDeps.x25519 (Self := DrSpec) sk pk)) :=
   kernel_sem_of_ref (x25519KData x25519KFrame (x25519KFrame_fit hck) (x25519KLevel_of_check hck))
     (x25519K_check hck) (fun s p => DoubleRatchetDeps.x25519 (Self := DrSpec) s p)
@@ -152,7 +152,7 @@ theorem dh_correct_spec (hck : x25519KCICheck = true) (σ : AbiLayout) (P : Lpro
           ∧ σ.ResultOf sa sa' (enc (Doubleratchet.dh (D := DrSpec) sk pk)))
         ∨ ∃ sa', HaltsC aMachine prog 0 sa sa'
           ∧ σ.ResultOf sa sa' (enc (Doubleratchet.dh (D := DrSpec) sk pk))) :=
-  dh_correct_of_kernel DrSpec (x25519Kernel hck) rfl (x25519Kernel_linked hck)
+  dh_correct_of_kernel DrSpec (x25519KernelAbi hck) rfl (x25519KernelAbi_linked hck)
     (fun s p => KeyBytes s ∧ KeyBytes p) (x25519Kernel_sem hck) σ P bytes hc hnd sa hsep sk pk
     hG hcanon hn
 
