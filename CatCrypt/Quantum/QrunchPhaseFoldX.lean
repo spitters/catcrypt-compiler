@@ -306,6 +306,52 @@ def foldStepX (s : List (Gate n) × PiLin) (g : Gate n) : List (Gate n) × PiLin
     | none => (g :: s.1, s.2)
   | none => (g :: s.1, s.2)
 
+/-- `absorbX` with the parity carried as a bit set (`bitsParity`): each step reads a bit, where
+`absorbX` evaluates a chain of `cnotParity` closures whose cost doubles with every `CNOT` passed
+whose control is read. -/
+def absorbXBits (r : ℕ) (a : PiLin) : List (Gate n) → Option (List (Gate n) × PiLin)
+  | [] => none
+  | g :: rest =>
+    match rotAngle g with
+    | some (q, b) =>
+      if isSingletonAt (bitsParity r) q then some (Gate.RzQ q (b + a) :: rest, 0)
+      else (absorbXBits r a rest).map fun r' => (g :: r'.1, r'.2)
+    | none =>
+      match g with
+      | .CNOT c t =>
+        if c = t then (absorbXBits r a rest).map fun r' => (g :: r'.1, r'.2)
+        else (absorbXBits (cnotBits r c t) a rest).map fun r' => (g :: r'.1, r'.2)
+      | .CZ _ _ | .Rz _ _ => (absorbXBits r a rest).map fun r' => (g :: r'.1, r'.2)
+      | .X q | .Y q =>
+        if bitsParity r q then (absorbXBits r (-a) rest).map fun r' => (g :: r'.1, r'.2 + a)
+        else (absorbXBits r a rest).map fun r' => (g :: r'.1, r'.2)
+      | _ =>
+        if (targetQubits g).all (fun q => !bitsParity r q) then
+          (absorbXBits r a rest).map fun r' => (g :: r'.1, r'.2)
+        else none
+
+/-- **The bit-set walk is `absorbX`.** -/
+theorem absorbXBits_eq (acc : List (Gate n)) (r : ℕ) (a : PiLin) :
+    absorbXBits r a acc = absorbX (bitsParity r) a acc := by
+  induction acc generalizing r a with
+  | nil => rfl
+  | cons g rest ih => simp only [absorbXBits, absorbX, ih, bitsParity_cnotBits]
+
+/-- `foldStepX` with the walk on the bit-set parity of the rotation's wire. -/
+def foldStepXBits (s : List (Gate n) × PiLin) (g : Gate n) : List (Gate n) × PiLin :=
+  match rotAngle g with
+  | some (q, a) =>
+    match absorbXBits (2 ^ q.val) a s.1 with
+    | some r => (r.1, s.2 + r.2)
+    | none => (g :: s.1, s.2)
+  | none => (g :: s.1, s.2)
+
+/-- The compiled fold step walks on bit sets: `foldStepX` is `foldStepXBits`. -/
+@[csimp]
+theorem foldStepX_eq_foldStepXBits : @foldStepX = @foldStepXBits := by
+  funext n s g
+  simp only [foldStepX, foldStepXBits, absorbXBits_eq, bitsParity_two_pow]
+
 /-- Phase folding on a gate list, with its global phase. -/
 def foldPhasesX (gs : List (Gate n)) : List (Gate n) × PiLin :=
   let s := gs.foldl foldStepX ([], 0)
