@@ -634,8 +634,8 @@ theorem touches_allocPrep (keep : List String) (A : List LinstrRM) :
       ∧ ∀ j i n, A[j]? = some i → TouchW n i.1 → localOkK keep (carrySplit A) n = false →
         ∃ q i', lo j ≤ q ∧ q < lo (j + 1) ∧ (allocPrep keep A)[q]? = some i'
           ∧ TouchW n i'.1 := by
-  set S1 := carrySplitSegs A 16 with hS1
-  have h1 : List.Forall₂ CarrySeg A S1 := RegionRemat.forall₂_carrySplitSegs A 16
+  set S1 := carrySplitSegs A 0 with hS1
+  have h1 : List.Forall₂ CarrySeg A S1 := RegionRemat.forall₂_carrySplitSegs A 0
   set C1 := carrySplit A with hC1def
   have hC1 : C1 = S1.flatten := rfl
   set L := localNames keep C1 with hLdef
@@ -1049,7 +1049,7 @@ theorem expoP_carrySplit {C : List LinstrRM} {y : String} (h : ExpoP C y) :
       omega
     | _ => simp [Haxc.regReads] at hr
   unfold carrySplit carrySplitSegs
-  refine expoP_flatten (forall₂_carrySplitGoB _ 16 0 C) (fun i s _ hR => ?_) h
+  refine expoP_flatten (forall₂_carrySplitGoB _ 0 0 C) (fun i s _ hR => ?_) h
   rcases hR with rfl | ⟨x, ss, m, hm, he, rfl⟩
   · exact segOK_of_pre (pre := []) (by simp)
   refine ⟨by simp, fun hnl => absurd ⟨_, _, _, he⟩ hnl, ?_, fun hr => ?_⟩

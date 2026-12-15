@@ -553,7 +553,7 @@ theorem cmpRefines_of_forall₂_mn {l l' : List LinstrRM}
 theorem cmpRefines_carrySplit (C : List LinstrRM) :
     CmpRefines ((carrySplit C).map toL) (C.map toL) := by
   refine cmpRefines_flatten_of_forall₂ (R := CarrySeg) (fun i s h => ?_)
-    (forall₂_carrySplitSegs C 16)
+    (forall₂_carrySplitSegs C 0)
   rcases h with rfl | ⟨x, ss, m, hi, rfl⟩
   · exact CmpRefines.refl _
   · have hm : isMemB (toL (carryMov x (bodyName m))).li_i = false :=

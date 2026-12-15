@@ -2609,12 +2609,12 @@ theorem allocPrep_chain {keep : List String} {E : String → Prop} {A : List Lin
     (∃ D', Cert E (allocPrep keep A) D') ∧
       (∀ k, k ≤ (allocPrep keep A).length → FwdPath (allocPrep keep A) k)
       ∧ ∀ k q, BackEdge (allocPrep keep A) k q → LoopHeader (allocPrep keep A) q k := by
-  have h1 := segSpec_flatten carrySeg_segR (forall₂_carrySplitSegs A 16)
+  have h1 := segSpec_flatten carrySeg_segR (forall₂_carrySplitSegs A 0)
   have h2 := segSpec_of_forall₂_instrRen (forall₂_localNames keep (RegionRemat.carrySplit A))
   have h3 := segSpec_flatten (reachSeg_segR _)
     (forall₂_rematReachSegs (RegionRemat.localNames keep (RegionRemat.carrySplit A)))
   have hS : SegSpec A (allocPrep keep A) _ := (h1.comp h2).comp h3
-  obtain ⟨D1, hC1⟩ := Cert.carrySplit hC 16
+  obtain ⟨D1, hC1⟩ := Cert.carrySplit hC 0
   obtain ⟨D2, hC2⟩ := Cert.localNames (keep := keep) hC1
   obtain ⟨D3, hC3⟩ := Cert.rematReach hC2
   exact ⟨⟨D3, hC3⟩, fwdPath_of_noGoto (hS.noGoto hG),
@@ -2674,7 +2674,7 @@ theorem SegSpec.segInv_length (hS : SegSpec A A' e) :
 /-- **`allocPrep` is a segmented rewrite** with the position map `prepMap`. -/
 theorem segSpec_allocPrep (keep : List String) (A : List LinstrRM) :
     SegSpec A (allocPrep keep A) (prepMap keep A) :=
-  ((segSpec_flatten carrySeg_segR (forall₂_carrySplitSegs A 16)).comp
+  ((segSpec_flatten carrySeg_segR (forall₂_carrySplitSegs A 0)).comp
     (segSpec_of_forall₂_instrRen (forall₂_localNames keep (RegionRemat.carrySplit A)))).comp
     (segSpec_flatten (reachSeg_segR _)
       (forall₂_rematReachSegs (RegionRemat.localNames keep (RegionRemat.carrySplit A))))

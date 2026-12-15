@@ -490,20 +490,22 @@ def carrySplitGo (base g : Nat) : Nat → List LinstrRM → List (List LinstrRM)
       | none => [i] :: carrySplitGo base g n rest
 
 /-- The segments of `carrySplit`, one per instruction of the code. -/
-def carrySplitSegs (code : List LinstrRM) (g : Nat := 16) : List (List LinstrRM) :=
+def carrySplitSegs (code : List LinstrRM) (g : Nat := 0) : List (List LinstrRM) :=
   carrySplitGo (freshBase code) g 0 code
 
 /-- **The carry-out binding through a short-lived name.** A carry-out binding
     `ADCXHI:64 x, a, s, c` whose destination none of the next `g` instructions names
-    (`farUse`; `g` is the gap `splitGap = 16` of the interval split) becomes
-    `ADCXHI:64 r<m>, a, s, c ; MOV:64 x, r<m>` at a fresh body register
-    `r<m>` (`m = freshBase code + n`, `n` the number of sites before it). -/
-def carrySplit (code : List LinstrRM) (g : Nat := 16) : List LinstrRM :=
+    (`farUse`) becomes `ADCXHI:64 r<m>, a, s, c ; MOV:64 x, r<m>` at a fresh body register
+    `r<m>` (`m = freshBase code + n`, `n` the number of sites before it). The default gap
+    `g = 0` splits every carry-out binding: a destination read within the gap
+    `splitGap = 16` of the interval split may still be given a frame slot, which the
+    printed-body check `instrOKWB` refuses as the destination of a carry-out. -/
+def carrySplit (code : List LinstrRM) (g : Nat := 0) : List LinstrRM :=
   (carrySplitSegs code g).flatten
 
 /-- The position map of `carrySplit`: the position in the code of each output
     instruction. -/
-def carrySplitPos (code : List LinstrRM) (g : Nat := 16) : List Nat :=
+def carrySplitPos (code : List LinstrRM) (g : Nat := 0) : List Nat :=
   segPos (carrySplitSegs code g)
 
 /-- The segment of `carrySplit` at the instruction `i`: `i` itself, or the binding with the
@@ -1933,7 +1935,7 @@ theorem forall_allocPrep {P : LinstrRM → Prop} {keep : List String} {code : Li
     (hd : ∀ d m, P d → (immMovDst? d.1).isSome → P (renameDst (bodyName m) d))
     (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
     (hp : ∀ x, P (idxPin x)) : ∀ i ∈ allocPrep keep code, P i :=
-  forall_rematReach (forall_localNames (forall_carrySplit 16 h hc) hr) hd ha hp
+  forall_rematReach (forall_localNames (forall_carrySplit 0 h hc) hr) hd ha hp
 
 /-- **`allocPrep` preserves an instruction-wise property** stable under the rewrites of its
     three passes, with the renaming of `localNames` as a `LocalRen` (tied destinations and
@@ -1948,7 +1950,7 @@ theorem forall_allocPrep' {P : LinstrRM → Prop} {keep : List String} {code : L
     (ha : ∀ j x m, P j → idxReg? j.1 = some x → P (withIdxReg (bodyName m) j.1, j.2))
     (hp : ∀ j x, P j → idxReg? j.1 = some x → x ∉ regWrites j.1 → P (idxPin x)) :
     ∀ i ∈ allocPrep keep code, P i :=
-  forall_rematReach' (forall_localNames' (forall_carrySplit 16 h hc) hr) hd ha hp
+  forall_rematReach' (forall_localNames' (forall_carrySplit 0 h hc) hr) hd ha hp
 
 /-- The position map of `allocPrep` as a function: the position in the code of each output
     position, and the end of the code at the end. -/
