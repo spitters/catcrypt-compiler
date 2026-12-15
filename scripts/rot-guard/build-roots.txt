@@ -15,6 +15,7 @@ CatCrypt.Crypto.Advantage
 CatCrypt.Crypto.BadEvent
 CatCrypt.Crypto.Bridges.CoqEAL.GaussPivotStep
 CatCrypt.Crypto.Bridges.CoqEAL.KaratsubaBenchTest
+CatCrypt.Crypto.Bridges.IrisBridge.QuantumPathWPTotal
 CatCrypt.Crypto.Bridges.ReprTransferCompute
 CatCrypt.Crypto.Bridges.ReprTransferInstancesCircleSTARKField
 CatCrypt.Crypto.Bridges.Transfer.CompilerRegistryExt
@@ -365,7 +366,6 @@ CatCrypt.Crypto.SecureCompilation.CrateGen
 CatCrypt.Crypto.SecureCompilation.CtSelectLeak
 CatCrypt.Crypto.SecureCompilation.CtTableEmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.CubExtGeneric
-CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519BytesSpec
 CatCrypt.Crypto.SecureCompilation.Dialects
 CatCrypt.Crypto.SecureCompilation.Dialects.ArithExportFaithful
 CatCrypt.Crypto.SecureCompilation.Dialects.ByteMemrefFrontPrototype
@@ -435,7 +435,7 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
 CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree
-CatCrypt.Crypto.SecureCompilation.Haxc.CompileSquares
+CatCrypt.Crypto.SecureCompilation.Haxc.CompileSquaresLinked
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTDeclass
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeJazz
 CatCrypt.Crypto.SecureCompilation.Haxc.DecompilePropose
@@ -476,7 +476,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.RegionLprogComplete
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionLprogSplit
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgLoad
 CatCrypt.Crypto.SecureCompilation.Haxc.RegionPrintedFuelBr
-CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
 CatCrypt.Crypto.SecureCompilation.Haxc.RoundCodecSpec
 CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhX25519
 CatCrypt.Crypto.SecureCompilation.Haxc.TraitLinkAccept
@@ -608,6 +607,7 @@ CatCrypt.Crypto.SecureCompilation.VIR.EcEdwardsAffineDialect
 CatCrypt.Crypto.SecureCompilation.VIR.EcOnCurveGroup
 CatCrypt.Crypto.SecureCompilation.VIR.EcPairingCheckComplete
 CatCrypt.Crypto.SecureCompilation.VIR.EcPairingCheckLowering
+CatCrypt.Crypto.SecureCompilation.VIR.EffTickExample
 CatCrypt.Crypto.SecureCompilation.VIR.ExtBinomial
 CatCrypt.Crypto.SecureCompilation.VIR.FaestByteCombineVsimdCovered
 CatCrypt.Crypto.SecureCompilation.VIR.FalconNttWord
@@ -675,7 +675,6 @@ CatCrypt.Crypto.SecureCompilation.VIR.LinMapSLP
 CatCrypt.Crypto.SecureCompilation.VIR.LoopInvariantHoist
 CatCrypt.Crypto.SecureCompilation.VIR.LoopInvariantHoistReal
 CatCrypt.Crypto.SecureCompilation.VIR.LowCTMirrorCorres
-CatCrypt.Crypto.SecureCompilation.VIR.LoweringDataComp
 CatCrypt.Crypto.SecureCompilation.VIR.LprogJasminWellFormed
 CatCrypt.Crypto.SecureCompilation.VIR.LsemPortAll
 CatCrypt.Crypto.SecureCompilation.VIR.MLKEMFactorization
@@ -1071,12 +1070,16 @@ CatCrypt.Quantum.AffAngle
 CatCrypt.Quantum.Benchmark.NamBench
 CatCrypt.Quantum.Benchmark.QFT4Exact
 CatCrypt.Quantum.Benchmark.QrispProgramsExport
-CatCrypt.Quantum.Benchmark.QrunchCompile
 CatCrypt.Quantum.Benchmark.QrunchCompileMain
 CatCrypt.Quantum.Benchmark.QrunchExportMain
 CatCrypt.Quantum.Benchmark.SKMeasure
+CatCrypt.Quantum.Benchmark.ZXCompileMain
 CatCrypt.Quantum.CSSCodeKL
+CatCrypt.Quantum.Cost.Depth
+CatCrypt.Quantum.Cost.Select
 CatCrypt.Quantum.DeferredCircuit
+CatCrypt.Quantum.Dialect.Cancel
+CatCrypt.Quantum.Dialect.OfVIR
 CatCrypt.Quantum.DynCircuitCheckWP
 CatCrypt.Quantum.DynCircuitLoopOpt
 CatCrypt.Quantum.DynCircuitRelLoopLeft
@@ -1095,6 +1098,7 @@ CatCrypt.Quantum.Optimization.CZBasis
 CatCrypt.Quantum.Optimization.QASMRefinesWP
 CatCrypt.Quantum.Optimization.QSSARefinesWP
 CatCrypt.Quantum.Optimization.ZXRefinesWP
+CatCrypt.Quantum.Optimization.ZXStagePhase
 CatCrypt.Quantum.PhasePacked
 CatCrypt.Quantum.PhaseRingMathlib
 CatCrypt.Quantum.Programs.BellCHSH
@@ -1106,7 +1110,6 @@ CatCrypt.Quantum.Programs.SuperdenseCoding
 CatCrypt.Quantum.Programs.TiltedCHSH
 CatCrypt.Quantum.PurificationFreedom
 CatCrypt.Quantum.QPLLoopInv
-CatCrypt.Quantum.QPLTotal
 CatCrypt.Quantum.QPLWPReset
 CatCrypt.Quantum.QPredAuto
 CatCrypt.Quantum.QPredSatMathlib
@@ -1114,6 +1117,8 @@ CatCrypt.Quantum.QSparseApply
 CatCrypt.Quantum.QTree
 CatCrypt.Quantum.QrispLangFrame
 CatCrypt.Quantum.QrispLangLadder
+CatCrypt.Quantum.QrunchGather
+CatCrypt.Quantum.QuantumSWRP
 CatCrypt.Quantum.RelationalOutcomeTensor
 CatCrypt.Quantum.RelationalRules
 CatCrypt.Quantum.RelationalWP
