@@ -608,3 +608,4 @@ CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.linkBi_x25519	2026-12-15	C
 CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dh_fnCorres	2026-12-15	CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhKernel.dh_fnCorres_kernel	-	the correspondence at the stub; the generic one at a linked kernel
 CatCrypt.Quantum.Dialect.narrowReads	2026-12-16	CatCrypt.Quantum.Dialect.Prog.reads	-	moved to Passes/Basic and generalised to every alphabet
 CatCrypt.Quantum.Dialect.relNext	2026-12-16	CatCrypt.Quantum.Dialect.muGo	-	muGo no longer requires a release after the uncomputing Toffoli; the gadget ends in a reset
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constAnnotArr_eq_fast	2026-12-16	CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constAnnotArr	-	the worklist definition is the compiled table; the fast round version is replaced

@@ -95,6 +95,25 @@ theorem subB_spec {A B : List String} (h : subB A B = true) : ∀ r ∈ A, r ∈
   intro r hr
   simpa using (List.all_eq_true.mp h) r hr
 
+/-- `subB` with the names of `B` in a hash set when `A` is long: linear and not quadratic
+    in the live sets. -/
+def subBFast (A B : List String) : Bool :=
+  if A.length ≤ 4 then A.all fun r => B.contains r
+  else
+    let s : Std.HashSet String := Std.HashSet.ofList B
+    A.all fun r => s.contains r
+
+theorem subBFast_eq (A B : List String) : subBFast A B = subB A B := by
+  unfold subBFast subB
+  split
+  · rfl
+  · simp only [Std.HashSet.contains_ofList]
+
+/-- The compiled checks run `subBFast`; the proofs read `subB`. -/
+@[csimp] theorem subB_eq_fast : @subB = @subBFast := by
+  funext A B
+  exact (subBFast_eq A B).symm
+
 /-- The liveness condition of a jump from position `k` to the label `lbl`: when the label
     is at position `p` of `body`, the position `p + 1` after it is at most the length of
     the body, and the names live there are live at `k`. -/

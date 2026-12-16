@@ -377,13 +377,13 @@ theorem constFix_free {F : Array (List CFact) → Array (List CFact)}
 /-- **The must-constant facts of a body name no register the body keeps.** -/
 theorem constAnnot_free (hk : KeepsReg y B) (k : Nat) :
     ∀ f ∈ constAnnot B G symStep k, f.1 ≠ y := by
-  unfold constAnnot annotAt constAnnotArr
-  split
-  · simp
-  · intro f hf
-    refine constFix_free (fun _ ha => constPass_free ha) _ _
-      (constFix_free (fun _ ha => constGrow_free hk ha) _ _ (fun j f' hf' => ?_)) k f hf
-    simp [Array.getD] at hf'
+  refine constAnnotArr_inv (Q := fun f : CFact => f.1 ≠ y)
+    (good := fun ss : SSt => ss.regs y = .reg y) (B := B) (G := G) (sym := symStep)
+    (fun fs hfs k' ss g h => ?_) (fun ss hy f hf => constExit_free hy f hf) k
+  show ss.regs y = .reg y
+  unfold runFrom at h
+  rw [symRun_keeps hk _ (fun i hi => mem_of_mem_bodyAt hi) h]
+  exact startC_regs_of_free hfs
 
 end Facts
 

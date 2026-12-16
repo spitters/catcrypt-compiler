@@ -613,13 +613,13 @@ def constFix (f : Array (List CFact) → Array (List CFact)) :
       let a' := f a
       if a' == a then a else constFix f n a'
 
-/-- **The table of must-constant facts** of the graph `G` of `B`, one entry per block: no
+/-- The table of the synchronous rounds: no
     entry on a graph of at most one block; otherwise the candidates of `G.blocks.size + 1`
     widening rounds from no fact, restricted by `constPass` to a fixed point, both over the
     predecessors `predsOf G`. The table is untrusted: `factCheck` checks the facts it
     gives. -/
-def constAnnotArr (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut := symStep) :
-    Array (List CFact) :=
+def constAnnotArrSync (B : List LinstrRM) (G : CFG)
+    (sym : LinstrRM → SSt → SOut := symStep) : Array (List CFact) :=
   if G.blocks.size ≤ 1 then #[]
   else
     let P := predsOf G
@@ -679,7 +679,7 @@ theorem constFixE_eq (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → S
       · exact ⟨rfl, rfl⟩
       · exact constFixE_eq B G sym step n _ _ (exitsUpd_eq B G sym _ _ rfl)
 
-/-- The table of `constAnnotArr` computed with the runs of the blocks kept between rounds. -/
+/-- The table of `constAnnotArrSync` computed with the runs of the blocks kept between rounds. -/
 def constAnnotArrFast (B : List LinstrRM) (G : CFG)
     (sym : LinstrRM → SSt → SOut := symStep) : Array (List CFact) :=
   if G.blocks.size ≤ 1 then #[]
@@ -693,8 +693,8 @@ def constAnnotArrFast (B : List LinstrRM) (G : CFG)
 
 theorem constAnnotArrFast_eq (B : List LinstrRM) (G : CFG)
     (sym : LinstrRM → SSt → SOut) :
-    constAnnotArrFast B G sym = constAnnotArr B G sym := by
-  unfold constAnnotArrFast constAnnotArr
+    constAnnotArrFast B G sym = constAnnotArrSync B G sym := by
+  unfold constAnnotArrFast constAnnotArrSync
   split
   · rfl
   · have h0 := constFixE_eq B G sym (fun E a => constGrowE G (predsOf G) E a)
@@ -707,10 +707,296 @@ theorem constAnnotArrFast_eq (B : List LinstrRM) (G : CFG)
     rw [hg, hp]
     rw [(constFixE_eq B G sym (fun E a => constPassE G (predsOf G) E a) _ _ _ h0.2).1, h0.1]
 
-/-- The compiled checks run `constAnnotArrFast`; the proofs read `constAnnotArr`. -/
-@[csimp] theorem constAnnotArr_eq_fast : @constAnnotArr = @constAnnotArrFast := by
-  funext B G sym
-  exact (constAnnotArrFast_eq B G sym).symm
+abbrev FMap : Type := Std.HashMap String (Option (Nat × Nat))
+
+def FMap.merge (m : FMap) (f : CFact) : FMap × Bool :=
+  match m[f.1]? with
+  | none => (m.insert f.1 (some f.2), true)
+  | some none => (m, false)
+  | some (some p) => if p = f.2 then (m, false) else (m.insert f.1 none, true)
+
+def FMap.view (m : FMap) : List CFact :=
+  m.toList.filterMap fun e => e.2.map fun p => (e.1, p.1, p.2)
+
+def FMap.Ok (Q : CFact → Prop) (m : FMap) : Prop :=
+  ∀ r w n, m[r]? = some (some (w, n)) → Q (r, w, n)
+
+theorem FMap.merge_ok {Q : CFact → Prop} {m : FMap} {f : CFact} (hm : m.Ok Q) (hf : Q f) :
+    (m.merge f).1.Ok Q := by
+  unfold FMap.merge
+  split
+  · intro r w n h
+    rw [Std.HashMap.getElem?_insert] at h
+    split at h
+    · rename_i hr
+      simp only [beq_iff_eq] at hr
+      have h' := Option.some.inj (Option.some.inj h)
+      subst hr
+      rw [← h']
+      exact hf
+    · exact hm r w n h
+  · exact hm
+  · split
+    · exact hm
+    · intro r w n h
+      rw [Std.HashMap.getElem?_insert] at h
+      split at h
+      · cases h
+      · exact hm r w n h
+
+theorem FMap.view_ok {Q : CFact → Prop} {m : FMap} (hm : m.Ok Q) {f : CFact}
+    (hf : f ∈ m.view) : Q f := by
+  unfold FMap.view at hf
+  rw [List.mem_filterMap] at hf
+  obtain ⟨e, he, hf⟩ := hf
+  obtain ⟨r, v⟩ := e
+  cases v with
+  | none => simp at hf
+  | some p =>
+      simp only [Option.map_some, Option.some.injEq] at hf
+      subst hf
+      apply hm
+      rw [← Std.HashMap.mem_toList_iff_getElem?_eq_some]
+      exact he
+
+def FMap.mergeAll : FMap → List CFact → FMap × Bool
+  | m, [] => (m, false)
+  | m, f :: X =>
+      let q := m.merge f
+      let r := FMap.mergeAll q.1 X
+      (r.1, q.2 || r.2)
+
+theorem FMap.mergeAll_ok {Q : CFact → Prop} :
+    ∀ (X : List CFact) (m : FMap), m.Ok Q → (∀ f ∈ X, Q f) → (m.mergeAll X).1.Ok Q
+  | [], m, hm, _ => hm
+  | f :: X, m, hm, hX => by
+      simp only [FMap.mergeAll]
+      exact FMap.mergeAll_ok X _ (FMap.merge_ok hm (hX f List.mem_cons_self))
+        (fun g hg => hX g (List.mem_cons_of_mem _ hg))
+
+/-- The symbolic run of block `k` of `G` from the facts `fs`. -/
+def runFrom (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut) (fs : List CFact)
+    (k : Nat) : SOut :=
+  symRun (bodyAt B (G.blk k) (G.blk k).term) (startC fs) sym
+
+/-- The facts `X` flow into the successor `s` of a block: the queue, the flags of queued
+    blocks and the candidate maps after the merge. -/
+def growPush (G : CFG) (X : List CFact) (st : List Nat × Array Bool × Array FMap) (s : Nat) :
+    List Nat × Array Bool × Array FMap :=
+  if s = 0 ∨ G.blocks.size ≤ s then st
+  else
+    let p := (st.2.2.getD s {}).mergeAll X
+    if p.2 then
+      ((if st.2.1.getD s false then st.1 else s :: st.1),
+        st.2.1.setIfInBounds s true, st.2.2.setIfInBounds s p.1)
+    else st
+
+/-- The candidate facts by a worklist: a queued block is run from its candidates and the
+    constants it gives flow into its successors, where a register with two values becomes
+    unknown; a successor whose candidates changed is queued. The rounds end when the queue is
+    empty or the fuel is spent. -/
+def growWL (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut) :
+    Nat → List Nat → Array Bool → Array FMap → Array FMap
+  | 0, _, _, M => M
+  | _, [], _, M => M
+  | n + 1, k :: wl, q, M =>
+      match runFrom B G sym (M.getD k {}).view k with
+      | .ok ss _ =>
+          let r := (G.blk k).term.succs.foldl (growPush G (constExit ss))
+            (wl, q.setIfInBounds k false, M)
+          growWL B G sym n r.1 r.2.1 r.2.2
+      | _ => growWL B G sym n wl (q.setIfInBounds k false) M
+
+def MapsOk (Q : CFact → Prop) (M : Array FMap) : Prop := ∀ j, (M.getD j {}).Ok Q
+
+theorem mapsOk_set {Q : CFact → Prop} {M : Array FMap} {s : Nat} {m : FMap}
+    (hM : MapsOk Q M) (hm : m.Ok Q) : MapsOk Q (M.setIfInBounds s m) := by
+  intro j
+  by_cases h : s = j
+  · subst h
+    by_cases hs : s < M.size
+    · simpa [Array.getD, hs] using hm
+    · simpa [Array.getD, hs] using hM s
+  · simpa [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, h] using hM j
+
+theorem growPush_ok {Q : CFact → Prop} {G : CFG} {X : List CFact} (hX : ∀ f ∈ X, Q f)
+    {st : List Nat × Array Bool × Array FMap} (hst : MapsOk Q st.2.2) (s : Nat) :
+    MapsOk Q (growPush G X st s).2.2 := by
+  unfold growPush
+  by_cases h0 : s = 0 ∨ G.blocks.size ≤ s
+  · simp only [h0, ite_true]
+    exact hst
+  · simp only [h0, ite_false]
+    by_cases hp : ((st.2.2.getD s {}).mergeAll X).2 = true
+    · simp only [hp, ite_true]
+      exact mapsOk_set hst (FMap.mergeAll_ok X _ (hst s) hX)
+    · simp only [hp, ite_false]
+      exact hst
+
+theorem growPush_fold_ok {Q : CFact → Prop} {G : CFG} {X : List CFact} (hX : ∀ f ∈ X, Q f) :
+    ∀ (l : List Nat) (st : List Nat × Array Bool × Array FMap), MapsOk Q st.2.2 →
+      MapsOk Q (l.foldl (growPush G X) st).2.2
+  | [], _, h => h
+  | s :: l, st, h => growPush_fold_ok hX l _ (growPush_ok hX h s)
+
+theorem growWL_ok {Q : CFact → Prop} {good : SSt → Prop} {B : List LinstrRM} {G : CFG}
+    {sym : LinstrRM → SSt → SOut}
+    (hrun : ∀ fs : List CFact, (∀ f ∈ fs, Q f) → ∀ k ss g,
+      runFrom B G sym fs k = .ok ss g → good ss)
+    (hex : ∀ ss, good ss → ∀ f ∈ constExit ss, Q f) :
+    ∀ (n : Nat) (wl : List Nat) (q : Array Bool) (M : Array FMap), MapsOk Q M →
+      MapsOk Q (growWL B G sym n wl q M)
+  | 0, wl, q, M, h => by cases wl <;> exact h
+  | n + 1, [], q, M, h => h
+  | n + 1, k :: wl, q, M, h => by
+      unfold growWL
+      split
+      · rename_i ss g hr
+        refine growWL_ok hrun hex n _ _ _ ?_
+        exact growPush_fold_ok (fun f hf => hex ss (hrun _ (fun f hf => FMap.view_ok (h k) hf) k ss g hr) f hf) _ _ h
+      · exact growWL_ok hrun hex n _ _ _ h
+
+
+def passPush (G : CFG) (st : List Nat × Array Bool) (s : Nat) : List Nat × Array Bool :=
+  if G.blocks.size ≤ s ∨ st.2.getD s false then st
+  else (s :: st.1, st.2.setIfInBounds s true)
+
+def FactsOk (Q : CFact → Prop) (a : Array (List CFact)) : Prop :=
+  ∀ j, ∀ f ∈ a.getD j [], Q f
+
+def RunsGood (good : SSt → Prop) (E : Array SOut) : Prop :=
+  ∀ (k : Nat) (ss : SSt) (g : List SG), E[k]? = some (SOut.ok ss g) → good ss
+
+/-- The facts of block `j` that every predecessor's run gives. -/
+def passNew (P : Array (Array Nat)) (E : Array SOut) (a : Array (List CFact)) (j : Nat) :
+    List CFact :=
+  if j = 0 then [] else (a.getD j []).filter fun f =>
+    (P.getD j #[]).all fun k =>
+      match (E[k]? : Option SOut) with
+      | some (.ok ss _) => ss.regs f.1 == .immW f.2.1 f.2.2
+      | _ => true
+
+theorem passNew_ok {Q : CFact → Prop} {a : Array (List CFact)} (ha : FactsOk Q a)
+    (P : Array (Array Nat)) (E : Array SOut) (j : Nat) : ∀ f ∈ passNew P E a j, Q f := by
+  intro f hf
+  unfold passNew at hf
+  split at hf
+  · simp at hf
+  · exact ha j f (List.mem_of_mem_filter hf)
+
+/-- The restriction by a worklist: a queued block keeps the facts every predecessor's run
+    gives; when it loses a fact its run is renewed and its successors are queued. -/
+def passWL (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (P : Array (Array Nat)) :
+    Nat → List Nat → Array Bool → Array (List CFact) → Array SOut → Array (List CFact)
+  | 0, _, _, a, _ => a
+  | _, [], _, a, _ => a
+  | n + 1, j :: wl, q, a, E =>
+      let q := q.setIfInBounds j false
+      let old := a.getD j []
+      let new := passNew P E a j
+      if new.length = old.length then passWL B G sym P n wl q a E
+      else
+        let r := (G.blk j).term.succs.foldl (passPush G) (wl, q)
+        passWL B G sym P n r.1 r.2 (a.setIfInBounds j new)
+          (E.setIfInBounds j (runFrom B G sym new j))
+
+theorem passWL_ok {Q : CFact → Prop} {good : SSt → Prop} {B : List LinstrRM} {G : CFG}
+    {sym : LinstrRM → SSt → SOut} {P : Array (Array Nat)}
+    (hrun : ∀ fs : List CFact, (∀ f ∈ fs, Q f) → ∀ k ss g,
+      runFrom B G sym fs k = .ok ss g → good ss) :
+    ∀ (n : Nat) (wl : List Nat) (q : Array Bool) (a : Array (List CFact)) (E : Array SOut),
+      FactsOk Q a → RunsGood good E → FactsOk Q (passWL B G sym P n wl q a E)
+  | 0, wl, q, a, E, ha, _ => by cases wl <;> exact ha
+  | n + 1, [], q, a, E, ha, _ => ha
+  | n + 1, j :: wl, q, a, E, ha, hE => by
+      unfold passWL
+      dsimp only
+      split
+      · exact passWL_ok hrun n _ _ _ _ ha hE
+      · have hnew := passNew_ok ha P E j
+        refine passWL_ok hrun n _ _ _ _ ?_ ?_
+        · intro i
+          by_cases h : j = i
+          · subst h
+            by_cases hs : j < a.size
+            · simpa [Array.getD, hs] using hnew
+            · simpa [Array.getD, hs] using ha j
+          · simpa [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, h] using ha i
+        · unfold RunsGood
+          intro k ss g hk
+          by_cases hjk : j = k
+          · subst hjk
+            simp only [Array.getElem?_setIfInBounds, ite_true] at hk
+            by_cases hs : j < E.size
+            · simp only [hs, ite_true] at hk
+              exact hrun _ hnew j ss g (Option.some.inj hk)
+            · simp [hs] at hk
+          · simp only [Array.getElem?_setIfInBounds, hjk, ite_false] at hk
+            exact hE k ss g hk
+
+/-- **The table of must-constant facts** of the graph `G` of `B`, one entry per block: no
+    entry on a graph of at most one block; otherwise the candidates of `growWL` (a worklist
+    over the blocks whose candidates changed, a register with two values becoming unknown),
+    restricted to a fixed point by `passWL` (a worklist over the blocks whose predecessors
+    lost a fact). It computes the fixed point the rounds `constAnnotArrSync` iterate, in work
+    proportional to the changes and not to the rounds times the graph. The table is untrusted:
+    `factCheck` checks the facts it gives. The register facts `constAnnotArr_inv` keeps are
+    those a predicate `Q` holds of, when the runs from `Q`-facts give states in `good` and
+    the facts of a `good` state are `Q`. -/
+def constAnnotArr (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut := symStep) :
+    Array (List CFact) :=
+  if G.blocks.size ≤ 1 then #[]
+  else
+    let n := G.blocks.size
+    let M := growWL B G sym ((n + 1) * (B.length + 1) * 4 + 16) (List.range n).reverse
+      (Array.replicate n true) (Array.replicate n {})
+    let a0 := M.map FMap.view
+    let E0 := (Array.range n).map fun k => runFrom B G sym (a0.getD k []) k
+    passWL B G sym (predsOf G) (n + 4 * ((a0.toList.map List.length).sum + 1))
+      (List.range n) (Array.replicate n true) a0 E0
+
+theorem getD_replicate_self {α : Type} (n j : Nat) (x : α) :
+    (Array.replicate n x).getD j x = x := by
+  by_cases h : j < n <;> simp [Array.getD, h]
+
+theorem constAnnotArr_inv {Q : CFact → Prop} {good : SSt → Prop} {B : List LinstrRM}
+    {G : CFG} {sym : LinstrRM → SSt → SOut}
+    (hrun : ∀ fs : List CFact, (∀ f ∈ fs, Q f) → ∀ k ss g,
+      runFrom B G sym fs k = .ok ss g → good ss)
+    (hex : ∀ ss, good ss → ∀ f ∈ constExit ss, Q f) :
+    FactsOk Q (constAnnotArr B G sym) := by
+  unfold constAnnotArr
+  split
+  · intro j f hf
+    simp [Array.getD] at hf
+  · dsimp only
+    have h0 : MapsOk Q (Array.replicate G.blocks.size ({} : FMap)) := by
+      intro j
+      rw [getD_replicate_self]
+      intro r w n h
+      simp at h
+    have hM := growWL_ok hrun hex ((G.blocks.size + 1) * (B.length + 1) * 4 + 16)
+      (List.range G.blocks.size).reverse (Array.replicate G.blocks.size true) _ h0
+    have ha : FactsOk Q ((growWL B G sym ((G.blocks.size + 1) * (B.length + 1) * 4 + 16)
+        (List.range G.blocks.size).reverse (Array.replicate G.blocks.size true)
+        (Array.replicate G.blocks.size {})).map FMap.view) := by
+      intro j f hf
+      by_cases hj : j < (growWL B G sym ((G.blocks.size + 1) * (B.length + 1) * 4 + 16)
+        (List.range G.blocks.size).reverse (Array.replicate G.blocks.size true)
+        (Array.replicate G.blocks.size {})).size
+      · simp only [Array.getD, hj, Array.getElem_map, dite_true] at hf
+        refine FMap.view_ok (hM j) ?_
+        simpa [Array.getD, hj] using hf
+      · simp [Array.getD, hj] at hf
+    refine passWL_ok hrun _ _ _ _ _ ha ?_
+    intro k ss g hk
+    simp only [Array.getElem?_map, Array.getElem?_range] at hk
+    split at hk
+    · simp only [Option.map_some, Option.some.injEq] at hk
+      exact hrun _ (ha k) k ss g hk
+    · simp at hk
+
 
 /-- The facts of block `k` in the table `a`, none past its end. -/
 def annotAt (a : Array (List CFact)) (k : Nat) : List CFact := a.getD k []
