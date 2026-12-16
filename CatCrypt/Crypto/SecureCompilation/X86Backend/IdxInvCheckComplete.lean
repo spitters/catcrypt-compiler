@@ -1093,12 +1093,18 @@ theorem annWork_contains {P : Nat → List IdxFact} {E : Array (List (Nat × Lis
         · exact List.mem_append_left _ (startF_sub (hinv k) g hg)
         · exact List.mem_append_right _ hg
 
+/-- The entry of a mapped range array. -/
+theorem getD_range_map {α : Type} (nb : Nat) (g : Nat → α) {j : Nat} (hj : j < nb) (d : α) :
+    ((Array.range nb).map g).getD j d = g j := by
+  simp [Array.getD_eq_getD_getElem?, hj]
+
 /-- **The annotation contains every post-fixed annotation below the candidates**: an
-    annotation `P` of candidates whose block-`0` facts follow from the entry facts and whose
-    successor facts follow along every edge `annEdges` is contained in `idxAnnot`. -/
+    annotation `P` of candidates (the facts `idxInit` gives each block) whose block-`0` facts
+    follow from the entry facts and whose successor facts follow along every edge `annEdges` is
+    contained in `idxAnnot`. -/
 theorem idxAnnot_contains {entry : List IdxFact} {B : List LinstrRM} {G : CFG}
     (hG : cfgOf (B.map Prod.fst) = some G) {P : Nat → List IdxFact}
-    (hcand : ∀ j < G.blocks.size, ∀ f ∈ P j, f ∈ idxCands entry B G)
+    (hcand : ∀ j < G.blocks.size, ∀ f ∈ P j, f ∈ (idxInit entry B G).getD j [])
     (h0 : ∀ f ∈ P 0, entails (startF entry) (f.toS STerm.reg SArr.cell) = true)
     (hpost : ∀ k < G.blocks.size, ∀ e ∈ annEdges B G k, e.1 < G.blocks.size → ∀ f ∈ P e.1,
       entails (startF (P k) ++ e.2.1) (f.toS e.2.2.regs e.2.2.arrs) = true) :
@@ -1112,16 +1118,19 @@ theorem idxAnnot_contains {entry : List IdxFact} {B : List LinstrRM} {G : CFG}
     · exact ⟨by assumption, h⟩
     · simp at h
   have key := annWork_contains (P := P')
-    (E := (Array.range G.blocks.size).map (annEdges B G)) ?_ (G.blocks.size *
-      ((idxCands entry B G).length + 1) + 1)
-    ((Array.range G.blocks.size).map fun k =>
-        if k = 0 then (idxCands entry B G).filter fun f =>
+    (E := (Array.range G.blocks.size).map (annEdges B G)) ?_
+    (annFuel ((Array.range G.blocks.size).map fun k =>
+        if k = 0 then ((idxInit entry B G).getD k []).filter fun f =>
           entails (startF entry) (f.toS STerm.reg SArr.cell)
-        else idxCands entry B G,
+        else (idxInit entry B G).getD k []))
+    ((Array.range G.blocks.size).map fun k =>
+        if k = 0 then ((idxInit entry B G).getD k []).filter fun f =>
+          entails (startF entry) (f.toS STerm.reg SArr.cell)
+        else (idxInit entry B G).getD k [],
       Array.replicate G.blocks.size true,
       (List.range G.blocks.size).foldl (fun q k => q.enqueue k) Std.Queue.empty) ?_ j f
       (by simp only [P', hj, ite_true]; exact hf)
-  · simp only [annAt, idxAnnot]
+  · simp only [annAt, idxAnnot, annotWith]
     rw [hG]
     simpa [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD] using key
   · intro k e he f hf
@@ -1136,13 +1145,13 @@ theorem idxAnnot_contains {entry : List IdxFact} {B : List LinstrRM} {G : CFG}
     · simp at he
   · intro j f hf
     obtain ⟨hj, hf1⟩ := hP' hf
-    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_range, hj,
-      ite_true, Option.map_some, Option.getD_some]
+    have hc := hcand j hj f hf1
+    simp only [getD_range_map _ _ hj]
     split
     · rename_i h0j
       subst h0j
-      exact List.mem_filter.mpr ⟨hcand 0 hj f hf1, h0 f hf1⟩
-    · exact hcand j hj f hf1
+      exact List.mem_filter.mpr ⟨hc, h0 f hf1⟩
+    · exact hc
 
 /-! ## The check with the greedy forms
 
