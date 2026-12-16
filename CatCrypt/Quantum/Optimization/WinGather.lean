@@ -33,6 +33,8 @@ collected list and keeps `QrunchRound.StageBound` and `QrunchConnect.StagePairs`
 * `growG`, `gatherWins` — one window and the windows of a list.
 * `winGather` — the collected list, the concatenation of the windows.
 * `gatherStage` — a stage with collected output.
+* `minRes`, `minStage` — the better of two stage values and of two stages.
+* `minStageOn` — the better of two stage transformers on one value of a stage.
 
 ## Main statements
 
@@ -40,6 +42,9 @@ collected list and keeps `QrunchRound.StageBound` and `QrunchConnect.StagePairs`
 * `listMatrix_winGather`, `perm_winGather` — the collected list has the matrix of the input
   and is a permutation of it.
 * `stageBound_gatherStage`, `stagePairs_gatherStage` — the stage with collected output.
+* `stageBound_minStage`, `stagePairs_minStage` — the better of two stages.
+* `minStageOn_eq`, `stageBound_minStageOn`, `stagePairs_minStageOn` — the shared form at
+  local transformers (`LocalStage`).
 -/
 
 @[expose] public section
@@ -217,6 +222,71 @@ theorem stageBound_gatherStage (k : ℕ) {stage : Circuit n → Resynth n}
 theorem stagePairs_gatherStage (k : ℕ) {stage : Circuit n → Resynth n} (hS : StagePairs stage) :
     StagePairs (gatherStage k stage) :=
   fun c => List.Subset.trans (gPairs_winGather_subset k (stage c).out) (hS c)
+
+/-! ## The better of two stages -/
+
+/-- Of two stage values, the one whose output has fewer CNOT gates, then fewer gates; the first
+on a tie. -/
+def minRes (a b : Resynth n) : Resynth n :=
+  if cnotCount b.out < cnotCount a.out ∨
+      (cnotCount b.out = cnotCount a.out ∧ b.out.length < a.out.length) then b else a
+
+/-- The stage whose value on a circuit is the better (`minRes`) of the values of `s` and `t`. -/
+def minStage (s t : Circuit n → Resynth n) (c : Circuit n) : Resynth n := minRes (s c) (t c)
+
+/-- The better of two stages satisfies its bound when both stages do. -/
+theorem stageBound_minStage {s t : Circuit n → Resynth n} (hs : QrunchRound.StageBound s)
+    (ht : QrunchRound.StageBound t) : QrunchRound.StageBound (minStage s t) := by
+  intro c
+  unfold minStage minRes
+  split
+  · exact ht c
+  · exact hs c
+
+/-- The better of two stages keeps connectivity when both stages do. -/
+theorem stagePairs_minStage {s t : Circuit n → Resynth n} (hs : StagePairs s)
+    (ht : StagePairs t) : StagePairs (minStage s t) := by
+  intro c
+  unfold minStage minRes
+  split
+  · exact ht c
+  · exact hs c
+
+/-- The better (`minRes`) of the stage transformers `f` and `g` applied to one value of
+`stage`: `stage c` is computed once and given to both as a constant stage. -/
+def minStageOn (f g : (Circuit n → Resynth n) → Circuit n → Resynth n)
+    (stage : Circuit n → Resynth n) (c : Circuit n) : Resynth n :=
+  let r := stage c
+  minRes (f (fun _ => r) c) (g (fun _ => r) c)
+
+/-- A stage transformer is local when its value at `c` depends on the stage only through its
+value at `c`. -/
+def LocalStage (f : (Circuit n → Resynth n) → Circuit n → Resynth n) : Prop :=
+  ∀ stage c, f stage c = f (fun _ => stage c) c
+
+/-- At local stage transformers the shared form `minStageOn` is `minStage`. -/
+theorem minStageOn_eq {f g : (Circuit n → Resynth n) → Circuit n → Resynth n}
+    (hf : LocalStage f) (hg : LocalStage g) (stage : Circuit n → Resynth n) :
+    minStageOn f g stage = minStage (f stage) (g stage) := by
+  funext c
+  simp only [minStageOn, minStage]
+  rw [← hf, ← hg]
+
+/-- The shared form satisfies its bound when both transformed stages do. -/
+theorem stageBound_minStageOn {f g : (Circuit n → Resynth n) → Circuit n → Resynth n}
+    (hf : LocalStage f) (hg : LocalStage g) {stage : Circuit n → Resynth n}
+    (hs : QrunchRound.StageBound (f stage)) (ht : QrunchRound.StageBound (g stage)) :
+    QrunchRound.StageBound (minStageOn f g stage) := by
+  rw [minStageOn_eq hf hg]
+  exact stageBound_minStage hs ht
+
+/-- The shared form keeps connectivity when both transformed stages do. -/
+theorem stagePairs_minStageOn {f g : (Circuit n → Resynth n) → Circuit n → Resynth n}
+    (hf : LocalStage f) (hg : LocalStage g) {stage : Circuit n → Resynth n}
+    (hs : StagePairs (f stage)) (ht : StagePairs (g stage)) :
+    StagePairs (minStageOn f g stage) := by
+  rw [minStageOn_eq hf hg]
+  exact stagePairs_minStage hs ht
 
 /-! ## The collection fires
 

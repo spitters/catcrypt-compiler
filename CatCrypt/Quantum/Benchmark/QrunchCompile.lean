@@ -31,7 +31,10 @@ lowers the statements
 resynthesis level `ResynthLevel.resynthAt`: Level 2, then the KAK pass and the ZYZ pass at the
 fits of `QrunchFit`, then the three-wire pass `WinRunStage.runStage3`, which replaces each run
 of a window on three wires by its phase-polynomial resynthesis (`PhasePoly3.ppCand3With`) when
-the local ball checker bounds it and the pair and T-cost guards keep it. At `2` and `2r` the
+the local ball checker bounds it and the pair and T-cost guards keep it. The three-wire pass
+runs twice, on the gates gathered into windows (`WinGather.gatherStage`) and on the gates as
+they are, and the round keeps the result with fewer CX, then fewer gates
+(`WinGather.minStageOn`). At `2` and `2r` the
 level runs on the phase-folded circuit
 (`QrunchPhaseFoldX.foldStageX`, the fold `QrunchPhaseFoldX.foldPhasesX`, then
 `PhasePolyQ.emitRotsQ`): rotations of one parity that CNOTs, `CZ` gates, or `X` and `Y` gates
@@ -167,8 +170,9 @@ theorem stageBound_level2Stage {n : ℕ} : QrunchRound.StageBound (level2Stage (
 
 /-- The stage of a round at a level, as a `Resynth` record: at `1` the gates of
 `fullOptimize .Level1` in every stage and no payload; at `2` `level2Stage` and at `2r`
-`resynthAt` at `fits check tSafe`, the window collection `WinGather.gatherStage 3` and
-`WinRunStage.runStage3 tSafe`, all on the
+`resynthAt` at `fits check tSafe`, then the better (`WinGather.minStageOn`) of
+`WinRunStage.runStage3 tSafe` behind the window collection `WinGather.gatherStage 3` and
+`WinRunStage.runStage3 tSafe` alone, both on one value of `resynthAt`, all on the
 phase-folded circuit (`QrunchPhaseFoldX.foldStageX`). -/
 def levelStage {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : Resynth n :=
   match level with
@@ -177,38 +181,47 @@ def levelStage {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : 
     ⟨l, l, [], l, []⟩
   | .l2 => QrunchPhaseFoldX.foldStageX level2Stage c
   | .l2r => QrunchPhaseFoldX.foldStageX
-      (Optimization.WinRunStage.runStage3 tSafe
-        (Optimization.WinGather.gatherStage 3
-          (resynthAt (fits check tSafe).1 (fits check tSafe).2))) c
+      (Optimization.WinGather.minStageOn
+        (fun s => Optimization.WinRunStage.runStage3 tSafe (Optimization.WinGather.gatherStage 3 s))
+        (Optimization.WinRunStage.runStage3 tSafe)
+        (resynthAt (fits check tSafe).1 (fits check tSafe).2)) c
 
 /-- At the checked fits the resynthesis level satisfies its bound, guard on or off
 (`norm_listMatrix_resynthT_sub_le`, `WinRunStage.stageBound_runStage3`,
-`QrunchPhaseFoldX.stageBound_foldStageX`). -/
+`WinGather.stageBound_minStageOn`, `QrunchPhaseFoldX.stageBound_foldStageX`). -/
 theorem stageBound_levelStage_l2r {n : ℕ} (tSafe : Bool) :
     QrunchRound.StageBound (n := n) (levelStage .l2r true tSafe) :=
   QrunchPhaseFoldX.stageBound_foldStageX
-    (Optimization.WinRunStage.stageBound_runStage3 tSafe
-      (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe)))
+    (Optimization.WinGather.stageBound_minStageOn (fun _ _ => rfl) (fun _ _ => rfl)
+      (Optimization.WinRunStage.stageBound_runStage3 tSafe
+        (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe)))
+      (Optimization.WinRunStage.stageBound_runStage3 tSafe (norm_listMatrix_resynthT_sub_le tSafe)))
 
 /-- The stage of a round at a level with the window table `tbl`: at `2r` `resynthAt` at
-`fits check tSafe`, `WinGather.gatherStage 3` and `WinTable.tableStage3 tSafe tbl`, behind the
-phase fold; at `1`
-and `2` `levelStage`. -/
+`fits check tSafe`, then the better (`WinGather.minStageOn`) of `WinTable.tableStage3 tSafe tbl`
+behind `WinGather.gatherStage 3` and `WinTable.tableStage3 tSafe tbl` alone, both on one
+value of `resynthAt`, behind the phase fold; at `1` and `2` `levelStage`. -/
 def levelStageT {n : ℕ} (tbl : Optimization.WinTable.RunTable) (level : Level)
     (check tSafe : Bool) (c : Circuit n) : Resynth n :=
   match level with
   | .l2r => QrunchPhaseFoldX.foldStageX
-      (Optimization.WinTable.tableStage3 tSafe tbl
-        (Optimization.WinGather.gatherStage 3
-          (resynthAt (fits check tSafe).1 (fits check tSafe).2))) c
+      (Optimization.WinGather.minStageOn
+        (fun s =>
+          Optimization.WinTable.tableStage3 tSafe tbl (Optimization.WinGather.gatherStage 3 s))
+        (Optimization.WinTable.tableStage3 tSafe tbl)
+        (resynthAt (fits check tSafe).1 (fits check tSafe).2)) c
   | _ => levelStage level check tSafe c
 
 /-- At the checked fits the resynthesis level with a window table satisfies its bound, for every
-table (`WinTable.stageBound_foldStageX_tableStage3`). -/
+table (`WinTable.stageBound_tableStage3`, `WinGather.stageBound_minStageOn`). -/
 theorem stageBound_levelStageT_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTable)
     (tSafe : Bool) : QrunchRound.StageBound (n := n) (levelStageT tbl .l2r true tSafe) :=
-  Optimization.WinTable.stageBound_foldStageX_tableStage3 tSafe tbl
-    (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe))
+  QrunchPhaseFoldX.stageBound_foldStageX
+    (Optimization.WinGather.stageBound_minStageOn (fun _ _ => rfl) (fun _ _ => rfl)
+      (Optimization.WinTable.stageBound_tableStage3 tSafe tbl
+        (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe)))
+      (Optimization.WinTable.stageBound_tableStage3 tSafe tbl
+        (norm_listMatrix_resynthT_sub_le tSafe)))
 
 /-- The stage of Level 2 satisfies the bound `0` at the phase of the fold
 (`stageBound_level2Stage`, `QrunchPhaseFoldX.stageBound_foldStageX`). -/
@@ -269,15 +282,19 @@ theorem stagePairs_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
 theorem stagePairs_levelStage_l2r {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2r check tSafe) :=
   stagePairs_foldStageX
-    (Optimization.WinRunStage.stagePairs_runStage3 tSafe
-      (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+    (Optimization.WinGather.stagePairs_minStageOn (fun _ _ => rfl) (fun _ _ => rfl)
+      (Optimization.WinRunStage.stagePairs_runStage3 tSafe
+        (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+      (Optimization.WinRunStage.stagePairs_runStage3 tSafe (stagePairs_resynthAt _ _)))
 
 /-- The stage of level `2r` with a window table keeps connectivity, for every table. -/
 theorem stagePairs_levelStageT_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTable)
     (check tSafe : Bool) : StagePairs (n := n) (levelStageT tbl .l2r check tSafe) :=
   stagePairs_foldStageX
-    (Optimization.WinTable.stagePairs_tableStage3 tSafe tbl
-      (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+    (Optimization.WinGather.stagePairs_minStageOn (fun _ _ => rfl) (fun _ _ => rfl)
+      (Optimization.WinTable.stagePairs_tableStage3 tSafe tbl
+        (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+      (Optimization.WinTable.stagePairs_tableStage3 tSafe tbl (stagePairs_resynthAt _ _)))
 
 end Connectivity
 
