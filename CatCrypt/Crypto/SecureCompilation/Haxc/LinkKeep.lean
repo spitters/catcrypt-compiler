@@ -604,7 +604,10 @@ theorem callStack_mem_layoutMem {σ : AbiLayout} {body : Lcmd} {G : Nat}
     the body and the facts that the image simulation `haltsO_of_runChain_keep` takes: the
     separation, the gates, the checks of the body, the callee contracts `kind` at the call
     sites with their summaries, the image run of the body at the table and the decoding of the
-    linked bytes. -/
+    linked bytes. The witnesses are named: the export `r0`, its webs `r` and the allocation
+    `(P0, cert)` of `regionLprogC` give the printed program `P = regionPrinted P0` with first
+    body `b`, the parts `d = regionCoParts …` of the gate at `b` and the slot map
+    `sl = slotRen (slotArrR σ exportReg b) (renOf d.ps)`. -/
 theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
@@ -684,8 +687,18 @@ theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
         (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))
       ∧ prog[0]? = some (RInstr.op (X86Backend.PhysAbiShape.leaFrame
         (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))
-      ∧ 0 < prog.length := by
-  obtain ⟨T', r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
+      ∧ 0 < prog.length
+      ∧ ∃ (r0 : Exported) (r : Exported) (cert : List (String × String)) (P0 : Lprog),
+        exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
+        ∧ regionWebs (regionWebsEx σ exportReg) r0 (calleeAAT (some T)) (calleeAOT (some T)) = r
+        ∧ regionLprogC a (legalizeRegion p) (some T) (regionWebsEx σ exportReg)
+          = some (P0, cert)
+        ∧ P = regionPrinted P0 ∧ firstBody P = some b
+        ∧ d = regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert (some T)
+        ∧ sl = X86Backend.ImageAddrRoute.slotRen (FrameSlotMap.slotArrR σ exportReg b)
+          (VIR.JasminLsemRenameLoop.renOf d.ps) := by
+  obtain ⟨T', r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, P0, hP0, hPP, hfb⟩ :=
+    regionBack_spec_tab h hcf
   obtain ⟨r0', hr0', hcT'⟩ := hT0
   rw [hr0, Option.some.injEq] at hr0'
   subst hr0'
@@ -914,7 +927,7 @@ theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
     · simp
   exact ⟨b, d, sl, D, ds, prog, fuel', t', hbytes ▸ hdec, hsep, hphys, hgateW, hok, hDt, hCF,
     hLk, hmem, hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF,
-    hacorr, hRB, hp0, hlen0⟩
+    hacorr, hRB, hp0, hlen0, r0, r, cert, P0, hr0, hwb, hP0, hPP, hfb, hd.symm, hsl.symm⟩
 
 /-- **The linked bytes of a calling body restore the stack register and keep the memory
     outside the layout.** Under the hypotheses of `regionBack_correct_linked_multi` at the
@@ -946,7 +959,7 @@ theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
       ∧ ∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x := by
   obtain ⟨b, d, sl, D, ds, prog, fuel', t', hdec, hsep, hphys, hgateW, hok, hDt, hCF, hLk, hmem,
     hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF, hacorr, hRB,
-    hp0, hlen0⟩ := regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
+    hp0, hlen0, -⟩ := regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
   obtain ⟨sA', hhalt, hsp, hkeep⟩ := haltsO_of_runChain_keep hsep hphys hgateW hok.callSites
     hCF.carry (fun f hf => CalleeKind.calleeSpec_of_spec (hspec f hf))
     (O := X86Backend.Callee.oracleOf T.names

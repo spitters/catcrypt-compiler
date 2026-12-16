@@ -534,13 +534,26 @@ theorem regionCallee_fns_ne_nil {linked : List CalleeData} {Γ : Ctxt jasminDial
   obtain ⟨c, hc, rfl⟩ := hall f (by simp [hfs])
   exact List.ne_nil_of_mem (List.mem_filter.mpr ⟨hc, by simp [hfs]⟩)
 
+/-- A result of `regionEncode` at an optional table has the first body `b` of the printed
+    program `regionPrinted P`; the program of the result is `regionPrinted P`, the bytes
+    `calleeBytes` of `b` at the table are the bytes of the result and `b` passes the gate. -/
+theorem regionEncode_spec_body {P : Lprog} {gate : Lcmd → Bool}
+    {callee : Option CalleeTab} {out : Lprog × List (BitVec 8)}
+    (h : regionEncode P gate callee = some out) :
+    ∃ b, firstBody (regionPrinted P) = some b ∧ out.1 = regionPrinted P
+      ∧ calleeBytes callee b = some out.2 ∧ gate b = true := by
+  unfold regionEncode at h
+  grind
+
 /-- **A result of the back half on a program with `call`, at its table.** For a result of
     `regionBack σ a p linked` on a program `p` with a `call`, the legalised program has an
     export `r0` at whose code `regionCallee` finds the table `T`, the program passes
     `regionExportableB`, and a printed body `b` has the bytes
     `calleeBytes` at `T`, passes the gate `regionCoB` at `T` and the function name `a.fname`
     at the code and returned operands of the webs `r` and the allocation certificate `cert` of
-    `regionLprogC`, and passes the constant-time check `calleeCtB` at `T`. -/
+    `regionLprogC`, and passes the constant-time check `calleeCtB` at `T`. The allocated program
+    `P0` of `regionLprogC` has the printed program `P = regionPrinted P0`, whose first body is
+    `b`. -/
 theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {linked : List CalleeData} {P : Lprog}
     {bytes : List (BitVec 8)} (h : regionBack σ a p linked = some (P, bytes))
@@ -555,7 +568,8 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
         ∧ regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true
         ∧ calleeCtB σ exportReg (some T) b t r.code r.res cert = true
         ∧ ∃ P0, regionLprogC a (legalizeRegion p) (some T) (regionWebsEx σ exportReg)
-          = some (P0, cert) := by
+          = some (P0, cert)
+          ∧ P = regionPrinted P0 ∧ firstBody P = some b := by
   unfold regionBack at h
   split at h
   · rename_i hB
@@ -570,10 +584,11 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
         | some T =>
           split at h
           · rename_i P0 cert hP
-            obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
+            obtain ⟨b, hfb, hPP, hbs, hg⟩ := regionEncode_spec_body h
             simp only [regionGateOkB, Bool.true_and, Bool.and_eq_true] at hg
+            have hPP' : P = regionPrinted P0 := hPP
             exact ⟨T, r, hr, hc, hB, _, b, cert, rfl, hbs, hg.1,
-              hg.2, P0, hP⟩
+              hg.2, P0, hP, hPP', by rw [hPP']; exact hfb⟩
           · cases h
       · cases h
     · cases h

@@ -428,7 +428,9 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep (regionBack_linked_setup
     machine register of every general-purpose name `x` whose wire passes the keep check
     `wireKeepsRegB` on `b` and that the kind of no symbol of the table clobbers holds its
     value in `sa` at the return. A callee-saved register that the body saves to its slot
-    `qsave.x` and restores (`restoreRegAtB`) is outside this conjunct. -/
+    `qsave.x` and restores (`restoreRegAtB`) is outside this conjunct. The body `b` is the
+    first body of the printed program `P`, and the keep check is stated at every first body of
+    `P`. -/
 theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
@@ -457,12 +459,15 @@ theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
         pre.length sa sa'
       ∧ sa'.regs "%rsp" = sa.regs "%rsp"
       ∧ (∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x)
-      ∧ ∀ x, gpOk x = true → wireKeepsRegB (b.map Linstr.li_i) x = true →
+      ∧ firstBody P = some b
+      ∧ ∀ x, gpOk x = true →
+        (∀ b', firstBody P = some b' → wireKeepsRegB (b'.map Linstr.li_i) x = true) →
         (∀ f ∈ T.names, (kind f).sig.clob (phys x) = false) →
         sa'.regs (phys x) = sa.regs (phys x) := by
   obtain ⟨b, d, sl, D, ds, prog, fuel', t', hdec, hsep, hphys, hgateW, hok, hDt, hCF, hLk, hmem,
     hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF, hacorr, hRB,
-    hp0, hlen0⟩ := regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
+    hp0, hlen0, -, -, -, -, -, -, -, -, hfb, -, -⟩ :=
+    regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
   obtain ⟨sA', hhalt, hsp, hkeep, hregs⟩ := haltsO_of_runChain_keep_regs hsep hphys hgateW
     hok.callSites hCF.carry (fun f hf => CalleeKind.calleeSpec_of_spec (hspec f hf))
     (O := X86Backend.Callee.oracleOf T.names
@@ -511,7 +516,7 @@ theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
     simp [X86Backend.LprogBytesLink.shiftProg_append, X86Backend.LprogBytesLink.shiftProg_shiftProg]
   refine ⟨b, ds, prog, sA', hdec, hLk, .go hs (X86Backend.Callee.haltsC_linked_of_haltsO_blocks
     aMachine pre _ post (fun t s sc ho => ?_) (by rw [e]; exact hhalt)), ?_, fun x hx => ?_,
-    fun x hx hw hcl => ?_⟩
+    hfb, fun x hx hw hcl => ?_⟩
   · obtain ⟨f, hf, rfl, tr, hrunf⟩ := ho
     obtain ⟨A, B, hQ, hA⟩ := hRB.block f hf
     refine ⟨prog ++ X86Backend.LprogBytesLink.shiftProg prog.length A, _,
@@ -525,7 +530,7 @@ theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
     simp only [X86Backend.DecodePrintedCFG.frameRsp, BitVec.add_assoc, ← BitVec.ofInt_add]
     simp
   · rw [hkeep x hx, (X86Backend.DecodePrinted.evalInstrA_leaFrame sa _).2]
-  · rw [hregs x hx (noWrite_of_wireKeepsRegB hw) (fun f hf => hcl f (hmem f hf)),
+  · rw [hregs x hx (noWrite_of_wireKeepsRegB (hw b hfb)) (fun f hf => hcl f (hmem f hf)),
       (X86Backend.DecodePrinted.evalInstrA_leaFrame sa _).1, ite_eq_right (phys_ne_rsp hx)]
 
 /-- **The clobber set of a linked kernel at its kind** is the clobber list of the kernel. -/
