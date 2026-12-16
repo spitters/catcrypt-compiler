@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Relational.Approx
+public import CatCryptCore.Relational.Approx
 public import CatCryptCore.Prob.Support
 public import CatCryptCore.ForMathlib.TsumExchange
 

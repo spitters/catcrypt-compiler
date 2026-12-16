@@ -1582,7 +1582,7 @@ theorem mergeSep_regionLprogC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Lis
     coalescing renaming `canonMemrefName (resAliasTab [] rr C)`. When the
     output array `a.outArg` is an argument name below `Γ.length`, `C` has a certificate of
     definite assignment at the argument names and symbol operands (`ExportE`); the input
-    `regionAllocCode C [] rr` of the allocation has definite assignment at the images under
+    `regionAllocCode kp C [] rr` of the allocation has definite assignment at the images under
     `untag σ` of the argument names in both namespaces and symbol operands (`ExportES`) and
     the `ArrOnly` names, and so has that input preceded by the entry pin; every one of its
     positions is forward reachable; and every one of its back edges targets a loop header.
@@ -1596,21 +1596,22 @@ theorem exportR_allocInput (fn : String) {Γ : Ctxt jasminDialect} {ts : List Ja
     let C := r.code ++ Haxc.regionLprogCopy a none ts r.code r.res
     let rr := resAliasOf none (some a.outArg) ts r.res
     let σ := canonMemrefName (resAliasTab [] rr C)
+    let kp := allocKeep ts r.res
     ∃ DC, Cert (ExportE Γ.length r.code) C DC ∧
       DefInit (fun x => img (untag σ)
             (ExportES Γ.length (r.code.map (X86Backend.ImageCoalesceCfg.renArr tagA))) x
           ∨ ArrOnly (Haxc.pinSelfMoves (C.map (X86Backend.ImageCoalesceCfg.renArr σ))) x)
-          (regionAllocCode C [] rr)
+          (regionAllocCode kp C [] rr)
         ∧ DefInit (fun x => (img (untag σ)
               (ExportES Γ.length (r.code.map (X86Backend.ImageCoalesceCfg.renArr tagA))) x
             ∨ ArrOnly (Haxc.pinSelfMoves (C.map (X86Backend.ImageCoalesceCfg.renArr σ))) x)
-            ∨ ArrOnly (regionAllocCode C [] rr) x
+            ∨ ArrOnly (regionAllocCode kp C [] rr) x
             ∨ x ∈ (argBasePairsPos (a.outArg :: a.inArgs) a.abiArgs).map Prod.fst)
-          (entryPinRM a (regionAllocCode C [] rr) ++ regionAllocCode C [] rr)
-        ∧ (∀ k, k ≤ (regionAllocCode C [] rr).length → FwdPath (regionAllocCode C [] rr) k)
-        ∧ ∀ k q, BackEdge (regionAllocCode C [] rr) k q →
-            LoopHeader (regionAllocCode C [] rr) q k := by
-  intro C rr σ
+          (entryPinRM a (regionAllocCode kp C [] rr) ++ regionAllocCode kp C [] rr)
+        ∧ (∀ k, k ≤ (regionAllocCode kp C [] rr).length → FwdPath (regionAllocCode kp C [] rr) k)
+        ∧ ∀ k q, BackEdge (regionAllocCode kp C [] rr) k q →
+            LoopHeader (regionAllocCode kp C [] rr) q k := by
+  intro C rr σ kp
   obtain ⟨D, hC, hres⟩ := exportR_cert fn p h
   obtain ⟨DC, hCC, -⟩ := hC.regionLprogCopy a none ts r.res
     (fun t src Dn m _ hts hcopy => exportR_resCopy_defined fn p h a hout hres t src Dn m hts hcopy)
@@ -1684,7 +1685,8 @@ theorem exportR_allocInput (fn : String) {Γ : Ctxt jasminDialect} {ts : List Ja
     · rcases List.mem_append.mp hi with hi | hi
       · exact hns i hi
       · exact (hcp i hi).1
-  obtain ⟨⟨D', hC', -⟩, hF, hL⟩ := regionAllocCode_chain hCS hT hNC hGC hRC [] rr
+  obtain ⟨⟨D', hC'⟩, hF, hL⟩ :=
+    regionAllocCode_chain (keep := allocKeep ts r.res) hCS hT hNC hGC hRC [] rr
   exact ⟨hC'.defInit, entryPin_defInit hC' a, hF, hL⟩
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapLive

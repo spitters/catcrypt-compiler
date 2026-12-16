@@ -14,10 +14,10 @@ public import CatCrypt.Crypto.Jasmin.LowCTBorrowCheck
 public import CatCrypt.Crypto.Jasmin.JasminVar
 public import CatCrypt.Crypto.Jasmin.JasminOps
 public import CatCrypt.Crypto.Jasmin.LowCTReflect
-public meta import CatCrypt.Deep.Eval
-public import CatCrypt.Deep.Eval
-public meta import CatCrypt.Core.Heap
-public import CatCrypt.Core.Heap
+public meta import CatCryptCore.Deep.Eval
+public import CatCryptCore.Deep.Eval
+public meta import CatCryptCore.Core.Heap
+public import CatCryptCore.Core.Heap
 
 /-!
 # LowCT → Jasmin AST Translation

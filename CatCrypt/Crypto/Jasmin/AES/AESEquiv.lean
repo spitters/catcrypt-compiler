@@ -8,8 +8,8 @@ module
 public import CatCrypt.Crypto.Jasmin.AES.AESSpec
 public import CatCrypt.Crypto.Jasmin.JasminVar
 public import CatCrypt.Crypto.Jasmin.JasminOps
-public import CatCrypt.Core.Code
-public import CatCrypt.Deep.Eval
+public import CatCryptCore.Core.Code
+public import CatCryptCore.Deep.Eval
 
 /-!
 # AES-128: instruction-level key expansion and decryption correctness

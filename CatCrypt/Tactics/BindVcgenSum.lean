@@ -14,3 +14,5 @@ bind-chains dispatching on a `Sum`-typed interface, live in the `CatCrypt.Tactic
 provided by the upstream module. `CatCrypt.Tactic.BindVcgen` re-exports the same module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

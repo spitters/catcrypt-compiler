@@ -67,17 +67,26 @@ structure RelW (rsp : BitVec 64) (body : Lcmd) (sa : AState) (s : LstateA) (zf :
   /-- At a carry-out binding the machine carry flag holds the carry-out of its add. -/
   carry : CarryReq (frameP (Params.ofBody body) rsp) body s.reg.lpc sa s
 
-/-- The instruction after one that is no compare arm is no conditional branch. -/
+/-- The instruction after one that is no compare arm and no skippable store is no conditional
+    branch. -/
 theorem next_not_cond {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) {k : Nat}
     {ii : Nat} {li : LinstrR} (hb : body[k]? = some ⟨ii, li⟩)
-    (hc : (classifyA li).any cmpArmB = false) (ii' : Nat) (c : LOperand) (l : LLabel) :
+    (hc : (classifyA li).any cmpArmB = false) (hs : skipStB li = false) (ii' : Nat)
+    (c : LOperand) (l : LLabel) :
     body[k + 1]? ≠ some ⟨ii', .Lcond c l⟩ := by
   intro h
   have hk : k + 1 < body.length := (List.getElem?_eq_some_iff.mp h).1
-  have hc2 := hF.cond (k + 1) hk
-  unfold condPrevB at hc2
-  rw [h] at hc2
-  simp [hb, hc] at hc2
+  rcases (condPrevW_spec (hF.cond (k + 1) hk) h).2 with ⟨j, hj, hcm⟩ | ⟨j, j2, hj, hsk, -, -⟩
+  · rw [Nat.add_sub_cancel, hb] at hj
+    obtain rfl := Option.some.inj hj
+    have hcm' : (classifyA li).any cmpArmB = true := hcm
+    rw [hc] at hcm'
+    exact absurd hcm' (by simp)
+  · rw [Nat.add_sub_cancel, hb] at hj
+    obtain rfl := Option.some.inj hj
+    have hsk' : skipStB li = true := hsk
+    rw [hs] at hsk'
+    exact absurd hsk' (by simp)
 
 /-- The instruction after one that is no `ADCX:64` finds no carry requirement. -/
 theorem next_no_carry {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) {k : Nat}
@@ -92,18 +101,18 @@ theorem next_no_carry {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body sh
   simp only [Option.some.injEq, Linstr.mk.injEq] at h₁
   exact hna d a₁ s₁ c₁ h₁.2
 
-/-- **The relation after an instruction that is no compare arm and no `ADCX:64`**, for every
+/-- **The relation after an instruction that is no compare arm, no skippable store and no `ADCX:64`**, for every
     flag and every pair of states related by `ACorrW` at the next instruction. -/
 theorem RelW.next {rsp : BitVec 64} {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     {s : LstateA} {ii : Nat} {li : LinstrR} (hb : body[s.reg.lpc]? = some ⟨ii, li⟩)
-    (hc : (classifyA li).any cmpArmB = false)
+    (hc : (classifyA li).any cmpArmB = false) (hs : skipStB li = false)
     (hna : ∀ d a s c, li ≠ .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c])
     {sa' : AState} {s' : LstateA} (hac : ACorrW rsp sa' s') (hpc : s'.reg.lpc = s.reg.lpc + 1)
     (zf' : Bool) : RelW rsp body sa' s' zf' := by
   refine ⟨hac, ?_, ?_⟩
   · intro ii' c l h
     rw [hpc] at h
-    exact absurd h (next_not_cond hF hb hc ii' c l)
+    exact absurd h (next_not_cond hF hb hc hs ii' c l)
   · rw [hpc]
     exact next_no_carry hF hb hna _ _ _
 
@@ -113,7 +122,7 @@ theorem RelW.label {rsp : BitVec 64} {body : Lcmd} {shs : List DShape}
     (hR : RelW rsp body sa s zf) {ii : Nat} {kd : LabelKind} {l : LLabel}
     (hb : body[s.reg.lpc]? = some ⟨ii, .Llabel kd l⟩) :
     RelW rsp body sa (s.setLpc (s.reg.lpc + 1)) zf :=
-  RelW.next hF hb (by rw [classifyA_label]; rfl) (by intro d a s c h; cases h)
+  RelW.next hF hb (by rw [classifyA_label]; rfl) rfl (by intro d a s c h; cases h)
     (acorrW_setLpc hR.acorr _) rfl zf
 
 /-- The relation after a fall-through branch. -/
@@ -122,7 +131,7 @@ theorem RelW.cond_fall {rsp : BitVec 64} {body : Lcmd} {shs : List DShape}
     (hR : RelW rsp body sa s zf) {ii : Nat} {c : LOperand} {l : LLabel}
     (hb : body[s.reg.lpc]? = some ⟨ii, .Lcond c l⟩) :
     RelW rsp body sa (s.setLpc (s.reg.lpc + 1)) zf :=
-  RelW.next hF hb (by rw [classifyA_cond]; rfl) (by intro d a s c h; cases h)
+  RelW.next hF hb (by rw [classifyA_cond]; rfl) rfl (by intro d a s c h; cases h)
     (acorrW_setLpc hR.acorr _) rfl zf
 
 /-- The relation after a taken branch to the label at position `p`. -/

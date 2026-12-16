@@ -10,12 +10,12 @@ module
 -- reduction needs the front closure imported with `all`, and `Nat.repr` (the
 -- front's slot names) exposed through `Init.Data.Repr`.
 import all Init.Data.Repr
-import all CatCrypt.Core.Code
-import all CatCrypt.Crypto.CryptoWord
+import CatCryptCore.Core.Code
+import CatCryptCore.Crypto.CryptoWord
 import all CatCrypt.Crypto.Jasmin.JasminAST
 import all CatCrypt.Crypto.Jasmin.JasminTypes
 import all CatCrypt.Crypto.Jasmin.LowCTExec
-import all CatCrypt.Crypto.SDist
+import CatCryptCore.Crypto.SDist
 import all CatCrypt.Crypto.SecureCompilation.CryptoSSA
 import all CatCrypt.Crypto.SecureCompilation.Dialects.TranslateDialectDirect
 import all CatCrypt.Crypto.SecureCompilation.Dialects.TranslateDialectDirectArms

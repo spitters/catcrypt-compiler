@@ -305,7 +305,8 @@ def castOut (W : List String) (x : LinstrR) : List String :=
     an untagged immediate move (a carry constant where the gate accepts it) enter the names
     possibly holding a one-bit value; the destination of `ADCX:64`, of an indexed load and
     of a load of a frame word outside the analysis, and the names a register instruction
-    writes, leave it; the frame word of a store of a name of the analysis enters it, and the
+    writes, leave it; the frame word of a store of a name of the analysis enters it, the frame
+    word of a store of a name outside the analysis (a 64-bit word) leaves it, and the
     destination of a load of a frame word of the analysis (the reload of a spilled bit) enters
     it. -/
 def oneBitStep (frame : String → Option (BitVec 64)) (W : List String) (x : LinstrR) :
@@ -317,7 +318,7 @@ def oneBitStep (frame : String → Option (BitVec 64)) (W : List String) (x : Li
       match icase frame x with
       | .ldx d _ _ => W.filter (· != d)
       | .sload d q => if W.contains q then d :: W else W.filter (· != d)
-      | .sstore q S => if W.contains S then q :: W else W
+      | .sstore q S => if W.contains S then q :: W else W.filter (· != q)
       | .reg =>
           match movImmStruct? x with
           | some (d, _) => d :: W
@@ -1420,8 +1421,8 @@ theorem faLoad?_of_names {slotArr : String → Option (String × Nat)} {x : Lins
     general-purpose name nor a cell name `mem.B.off`, an array zeroing or a constant-index
     store as in `instrGateB`, a carry constant (`bitMovB`) into a general-purpose name without
     a frame word or into a frame word without an array pointer, an immediate move into a frame word
-    without an array pointer (`sImmB`), which is the only form a stored carry constant
-    (`bitStore?`) takes, a select with a frame-word value or destination (`sCmovB`), or a
+    without an array pointer (`sImmB`), a stored bit constant (`bitStore?`) into such a
+    frame word or into a general-purpose name without a frame word, a select with a frame-word value or destination (`sCmovB`), or a
     register instruction other than an untagged immediate move passing `regGateBW`, whose
     select on a condition of `W` has general-purpose operands and values other than the
     condition (`cmovCondOkB`), or a copy between general-purpose names without a frame word
@@ -1457,7 +1458,7 @@ def gateAtW (frame : String → Option (BitVec 64)) (slotArr : String → Option
                     && (gpOk d && (frame d).isNone || (frame d).isSome && (slotArr d).isNone)
                 | none =>
                     match bitStore? body k x with
-                    | some _ => sImmB frame slotArr x
+                    | some (d, _) => sImmB frame slotArr x || (gpOk d && (frame d).isNone)
                     | none => sImmB frame slotArr x || sCmovB frame slotArr x
                         || (regGateBW frame W (normA x) && cmovCondOkB W x)
                         || copyInB frame body W x
@@ -2411,7 +2412,7 @@ theorem oneBitStep_noCarry {frame : String → Option (BitVec 64)} {W : List Str
     oneBitStep frame W x = match icase frame x with
       | .ldx d _ _ => W.filter (· != d)
       | .sload d q => if W.contains q then d :: W else W.filter (· != d)
-      | .sstore q S => if W.contains S then q :: W else W
+      | .sstore q S => if W.contains S then q :: W else W.filter (· != q)
       | .reg =>
           match movImmStruct? x with
           | some (d, _) => d :: W
@@ -2575,6 +2576,116 @@ theorem rel_bmovW {frame : String → Option (BitVec 64)}
     obtain ⟨ds, o, ss, hx', hnd, h'⟩ := reloadOf_succ_none_eq hb hnm b hbi
     have hbd : b ∉ dstNames bi.li_i := by rw [hx']; exact not_mem_dstNames_of_dstHit hnd
     have hbD : b ≠ D := fun e => hbd (by rw [hx]; simp [e, dstNames, JasminLsemExportRewrites.opNames])
+    have := hrel.reload b q a A m h' hq ha hbf
+    simpa [LstateN.setReg, LstateN.nextPc, hbD] using this
+
+/-- **The 64-bit immediate move into a register on the address machine.** `MOV:64 D, #n` into
+    a name `D` without a frame word writes the word `n` to `D`. -/
+theorem fstepA_mov64Imm (frame : String → Option (BitVec 64)) (D : String) (n : Nat)
+    (s : LstateA) (zf : Bool) (hD : frame D = none) :
+    fstepA frame (.Lopn [.reg D] "MOV:64" [.imm n], .reg none) s zf
+      = some ({ s with reg := (s.reg.setReg D (BitVec.ofNat 64 n)).nextPc }, zf) := by
+  simp (config := { decide := true }) [fstepA, slotMov?, slotCmp?, cellA?, slotCarry?,
+    slotImm?, slotCmov?, regStepA, hD, JasminLsemMemFlagNestJoin.fstepF, cmpArgs?,
+    movRegArgs?, stepMemF, lsemStepMem, lsemStepCast, castStruct?, movImmStruct?,
+    withALUFlags, aluFlagOp?, lsemStepMC, JasminLsemShift.lsemStepSh, lsemStepN, mulhiStruct?,
+    adcxStruct?, adcxhiStruct?, sbbStruct?, sbbhiStruct?, JasminLsemShift.sarStruct?,
+    carryArgs?, wideArgs?]
+  rfl
+
+/-- **A stored bit constant into a register keeps `ImgRelW`.** At a stored bit constant
+    `MOV:64 D, #n` (`bitStore?`) into a general-purpose name `D` without a frame word, the image
+    steps the one-bit move `MOV D, #n` by writing the bit `n` to `D`, which enters the width
+    analysis (`oneBitAt_succ_store`); the address machine writes the 64-bit word of `n`, the
+    zero-extension of the bit (`RegVal`). -/
+theorem rel_bstoreRegW {frame : String → Option (BitVec 64)}
+    {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {body : Lcmd}
+    (hphys : physImgB slotArr body = true) (P : LprogM) {s t : LstateMF} {sa : LstateA}
+    {zf : Bool} (hrel : ImgRelW frame slotArr base body s sa zf) {bi : Linstr}
+    (hb : body[sa.reg.lpc]? = some bi) {D : String} {n : Nat}
+    (hbs : bitStore? body sa.reg.lpc bi.li_i = some (D, n)) (hg : gpOk D = true)
+    (hD : frame D = none)
+    (hs : evalInstrPMemF P (.Lopn [.reg D] "MOV" [.imm n], .reg (some 1)) s = some t) :
+    ∃ sa', fstepA frame (normA bi.li_i, .reg none) sa zf = some (sa', t.zf)
+      ∧ ImgRelW frame slotArr base body t sa' t.zf := by
+  obtain ⟨hx, hn2, -⟩ := bitStore?_spec hbs
+  have hnA : normA bi.li_i = .Lopn [.reg D] "MOV:64" [.imm n] := by
+    rw [hx]; simp (config := { decide := true }) [normA]
+  have hl : IsLopn (LinstrR.Lopn [.reg D] "MOV" [.imm n], MemTag.reg (some 1)) :=
+    ⟨_, _, _, rfl⟩
+  rw [evalInstrPMemF_isLopn P _ s hl, fstepF_bitMov] at hs
+  obtain rfl := Option.some.inj hs
+  have hW1 := oneBitAt_succ_store (frame := frame) hb hbs
+  have hnm : slotMov? bi.li_i = none := by rw [hx]; simp [slotMov?]
+  have hpc : (sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc.lpc = sa.reg.lpc + 1 := by
+    simp [LstateN.setReg, LstateN.nextPc]
+  have hz : (BitVec.ofNat 1 n).setWidth 64 = BitVec.ofNat 64 n := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+    omega
+  refine ⟨{ sa with reg := (sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc }, ?_, ⟨?_, ?_, ?_, ?_,
+    hrel.cf, hrel.of, ?_, ?_, ?_, ?_, hrel.held,
+    bits_setReg hrel.bits D (BitVec.ofNat 64 n) (Or.inl rfl)⟩⟩
+  · rw [hnA, fstepA_mov64Imm frame D n sa zf hD, hrel.zf]
+  · simp [LstateM.setReg, LstateM.nextPc, LstateN.setReg, LstateN.nextPc, hrel.pc]
+  · intro r hr
+    by_cases hrD : r = D
+    · subst hrD
+      refine Or.inr ⟨?_, hg, BitVec.ofNat 1 n, ?_, ?_⟩
+      · change r ∈ oneBitAt frame body (sa.reg.setReg r (BitVec.ofNat 64 n)).nextPc.lpc
+        rw [hpc, hW1]
+        exact List.mem_cons_self
+      · simp [LstateM.setReg, LstateM.nextPc, LstateN.setReg, LstateN.nextPc]
+      · simp [LstateN.setReg, LstateN.nextPc, hz]
+    · refine (hrel.regs r hr).of_eq
+        (by simp [LstateM.setReg, LstateM.nextPc, LstateN.setReg, LstateN.nextPc, hrD])
+        (by simp [LstateN.setReg, LstateN.nextPc, hrD]) fun h => ?_
+      change r ∈ oneBitAt frame body (sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc.lpc
+      rw [hpc, hW1]
+      exact List.mem_cons_of_mem _ h
+  · intro q a ha
+    have hqD : q ≠ D := fun e => by rw [e, hD] at ha; cases ha
+    refine (hrel.slots q a ha).of_eq
+      (by simp [LstateM.setReg, LstateM.nextPc, LstateN.setReg, LstateN.nextPc, hqD]) rfl
+      fun h => ?_
+    change q ∈ oneBitAt frame body (sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc.lpc
+    rw [hpc, hW1]
+    exact List.mem_cons_of_mem _ h
+  · rfl
+  · intro r hr hW
+    rw [hpc, hW1] at hW
+    simp only [List.mem_cons, not_or] at hW
+    show ((sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc.lvm r).1 = 64
+    simp only [LstateN.setReg, LstateN.nextPc, ite_eq_right hW.1]
+    exact hrel.wid r hr hW.2
+  · intro q A m hq
+    obtain ⟨arr, h1, h2⟩ := hrel.cells q A m hq
+    exact ⟨arr, h1, h2⟩
+  · intro k R A m a hS hA ha
+    show (k < (sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc.lpc → _) ∧
+      ((sa.reg.setReg D (BitVec.ofNat 64 n)).nextPc.lpc ≤ k → _)
+    rw [hpc]
+    refine ⟨fun hk => ?_, fun hk => ?_⟩
+    · rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
+      · exact (hrel.saved k R A m a hS hA ha).1 hk
+      · exfalso
+        obtain ⟨i', hi', hm'⟩ := hS
+        rw [hb] at hi'
+        cases hi'
+        rw [hnm] at hm'
+        cases hm'
+    · exfalso
+      obtain ⟨i', hi', hm'⟩ := hS
+      have hent := (physImgB_slotStore hphys hi' hm' (by rw [hA]; rfl)).2
+      obtain ⟨d, src, hm, -⟩ := entryRegB_spec hent (show sa.reg.lpc < k by omega) hb
+      rw [hnm] at hm
+      cases hm
+  · intro b q a A m hbi hq ha hbf
+    rw [hpc] at hbi
+    obtain ⟨ds, o, ss, hx', hnd, h'⟩ := reloadOf_succ_none_eq hb hnm b hbi
+    have hbd : b ∉ dstNames bi.li_i := by rw [hx']; exact not_mem_dstNames_of_dstHit hnd
+    have hbD : b ≠ D := fun e =>
+      hbd (by rw [hx]; simp [e, dstNames, JasminLsemExportRewrites.opNames])
     have := hrel.reload b q a A m h' hq ha hbf
     simpa [LstateN.setReg, LstateN.nextPc, hbD] using this
 
@@ -2879,8 +2990,8 @@ theorem rel_sloadW1 {frame : String → Option (BitVec 64)}
 
 /-- **A store into a frame word keeps `ImgRelW`**, for a stored name outside the width
     analysis, or one that no cast of the body writes at a narrow width (`castDsts`): such a
-    name holds a 64-bit word, stored whole, or a bit, stored zero-extended, and the frame word
-    then enters the width analysis. -/
+    name holds a 64-bit word, stored whole, after which the frame word leaves the width
+    analysis, or a bit, stored zero-extended, after which the frame word enters it. -/
 theorem rel_sstoreW {frame : String → Option (BitVec 64)}
     {slotArr : String → Option (String × Nat)} {base : String → BitVec 64} {rsp : BitVec 64}
     {body : Lcmd} (hsep : ImgSep frame slotArr base rsp) (hphys : physImgB slotArr body = true)
@@ -2898,11 +3009,11 @@ theorem rel_sstoreW {frame : String → Option (BitVec 64)}
     (seedAt_of_slotMov hm)
   rw [oneBitStep_noCarry hci, hc] at hW1
   simp only at hW1
-  have hWsub : ∀ r, r ∈ oneBitAt frame body sa.reg.lpc →
+  have hWsub : ∀ r, r ≠ q → r ∈ oneBitAt frame body sa.reg.lpc →
       r ∈ oneBitAt frame body (sa.reg.lpc + 1) := by
-    intro r hr
+    intro r hrq hr
     rw [hW1]
-    split <;> simp [hr]
+    split <;> simp [hr, hrq]
   rw [normA_of_slotMov hm] at hs ⊢
   rw [eval_slotMov P hm] at hs
   cases hs
@@ -2958,7 +3069,7 @@ theorem rel_sstoreW {frame : String → Option (BitVec 64)}
   · intro r hr
     have e : r ≠ q := fun e => by rw [e, ha] at hr; cases hr
     exact (hrel.regs r hr).of_eq (by simp [LstateM.setReg, LstateM.nextPc, e]) (by simp)
-      (fun h => by simpa using hWsub r h)
+      (fun h => by simpa using hWsub r e h)
   · intro q' a' ha'
     by_cases e : q' = q
     · subst e
@@ -2971,10 +3082,11 @@ theorem rel_sstoreW {frame : String → Option (BitVec 64)}
         ite_false]
       rw [frameVal_congr fun _ =>
         read64_write64_of_disjoint _ _ _ _ (hsep.frames q q' a a' ha ha' (Ne.symm e))]
-      exact (hrel.slots q' a' ha').of_eq rfl rfl fun h => by simpa using hWsub q' h
+      exact (hrel.slots q' a' ha').of_eq rfl rfl fun h => by simpa using hWsub q' e h
   · intro r hr hW
     simp only [LstateN.lpc_nextPc] at hW
-    simpa using hrel.wid r hr fun h => hW (hWsub r h)
+    have e : r ≠ q := fun e => by subst e; rw [hsep.gp r hr] at ha; cases ha
+    simpa using hrel.wid r hr fun h => hW (hWsub r e h)
   · intro q' A n hq'
     obtain ⟨arr, h1, h2⟩ := hrel.cells q' A n hq'
     refine ⟨arr, by simpa using h1, fun j hj => ?_⟩
@@ -5286,21 +5398,31 @@ theorem ImgGateW.img_stepW {frame : String → Option (BitVec 64)}
           rw [hx] at h3
           cases hbs : bitStore? c sa.reg.lpc bi.li_i with
           | some p =>
-            -- a stored carry constant
+            -- a stored bit constant
             obtain ⟨q, n⟩ := p
             rw [hbs] at hg
-            obtain ⟨q', v, a, hx', hq, hA⟩ := sImmB_spec hg
-            have hqv := hx'.symm.trans (bitStore?_spec hbs).1
-            simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq,
-              LOperand.imm.injEq, and_true, true_and] at hqv
-            obtain ⟨rfl, rfl⟩ := hqv
             rw [imgInstr_bitStore slotArr hbs] at hstep
-            have hstep' : evalInstrPMemF P (.Lopn [.reg q'] "MOV" [.imm v], .reg (some 1)) s
+            have hstep' : evalInstrPMemF P (.Lopn [.reg q] "MOV" [.imm n], .reg (some 1)) s
                 = some t := by
               simpa [evalInstrPMemFk, idxOkB] using hstep
-            obtain ⟨sa', hst, hr⟩ := rel_bstoreW hsep P hrel hb hbs hq hA (hnf _ (by
-              rw [hx']; simp [JasminLsemExportRewrites.instrNames,
-                JasminLsemExportRewrites.opNames])) hstep'
+            obtain ⟨sa', hst, hr⟩ : ∃ sa', fstepA frame (normA bi.li_i, .reg none) sa s.zf
+                = some (sa', t.zf) ∧ ImgRelW frame slotArr base c t sa' t.zf := by
+              cases hsi : sImmB frame slotArr bi.li_i with
+              | true =>
+                -- into a frame word
+                obtain ⟨q', v, a, hx', hq, hA⟩ := sImmB_spec hsi
+                have hqv := hx'.symm.trans (bitStore?_spec hbs).1
+                simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq,
+                  LOperand.imm.injEq, and_true, true_and] at hqv
+                obtain ⟨rfl, rfl⟩ := hqv
+                exact rel_bstoreW hsep P hrel hb hbs hq hA (hnf _ (by
+                  rw [hx']; simp [JasminLsemExportRewrites.instrNames,
+                    JasminLsemExportRewrites.opNames])) hstep'
+              | false =>
+                -- into a general-purpose name
+                rw [hsi] at hg
+                simp only [Bool.false_or, Bool.and_eq_true, Option.isNone_iff_eq_none] at hg
+                exact rel_bstoreRegW hphys P hrel hb hbs hg.1 hg.2 hstep'
             refine ⟨haltedA_of hb (by rw [hx]; simp), hsafe, sa', ?_, hr⟩
             rw [stepA_lopn frame hb hx, ← hst, hx, tagAt_reg ho1 ho2 hko h3 hz1 hz2]
           | none =>

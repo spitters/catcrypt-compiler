@@ -763,7 +763,8 @@ theorem untagP_renArr (ρ : String → String) {i : LinstrRM} (h : UntagP i.1) :
 theorem noCArr_regionAllocBody_of (a : AbiNames) (nArgs : Nat) {ts : List JasminTy}
     {r : Exported} (hN : ∀ i ∈ r.code, NoCArr i.1) (hts : ∀ w, ts ≠ [.reg w]) :
     ∀ i ∈ regionAllocBody a nArgs ts r, NoCArr i.li_i := by
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       NoCArr i.1 := by
     refine noCArr_regionAllocCode fun i hi => ?_

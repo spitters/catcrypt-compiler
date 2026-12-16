@@ -1825,10 +1825,15 @@ theorem encodeLopn_retag32_alu (frame spillW : Nat) (dsts : List LOperand) {w : 
     displacement from the **end of the LONG form** of this instruction, and the
     long-form-relative-to-short adjustment is folded in by `branchDisp`. Straight-line
     arms ignore `dispOf`; control-flow arms pick the short (`rel8`) form when the
-    displacement fits a signed byte (matching the assembler), else the long form.
+    displacement fits a signed byte (matching the assembler) and `forceLong` is false,
+    else the long form. `forceLong` is set by the body encoder for a branch whose
+    accounted length is the long one: the accounting measures the displacement from the
+    end of the SHORT form, so a forward branch whose displacement from the end of the
+    long form fits `rel8` still occupies the long form. The default leaves every
+    statement about the resolver-only encoder unchanged.
     Carry-out / MULX-high bindings and `Lret`/`Lalign`/`Llabel` produce no data bytes. -/
 def encodeLinstrR (frame spillW : Nat) (dispOf : LLabel → Int) (i : LinstrR)
-    (qsaveB : Nat := qsaveBytes) : List (BitVec 8) :=
+    (qsaveB : Nat := qsaveBytes) (forceLong : Bool := false) : List (BitVec 8) :=
   match i with
   | .Lopn dsts opn srcs => encodeLopn frame spillW (.Lopn dsts opn srcs) qsaveB
   | .Lret => []
@@ -1839,10 +1844,10 @@ def encodeLinstrR (frame spillW : Nat) (dispOf : LLabel → Int) (i : LinstrR)
   -- are single-function); it is encoded as a `jmp` to the in-table label offset.
   | .Lgoto (_, l) =>
       let d := dispOf l
-      if fitsRel8 d then encJmp8 d else encJmp32 d
+      if !forceLong && fitsRel8 d then encJmp8 d else encJmp32 d
   | .Lcond (.reg cc) l =>
       let d := dispOf l
-      if fitsRel8 d then encJcc8 cc d else encJcc32 cc d
+      if !forceLong && fitsRel8 d then encJcc8 cc d else encJcc32 cc d
   | .Lcond _ _ => []
   -- `call` is always rel32 (the assembler does not short-form a near call).
   | .Lcall _ (_, l) => encCall32 (dispOf l)
@@ -1866,6 +1871,14 @@ relaxation. -/
 def instrLenAt (frame spillW : Nat) (dispOf : LLabel → Int) (i : LinstrR)
     (qsaveB : Nat := qsaveBytes) : Nat :=
   (encodeLinstrR frame spillW dispOf i qsaveB).length
+
+/-- Whether the body encoder emits the long form of a branch whose accounted length is
+    `len`: exactly when `len` exceeds the length of the short form (the length under
+    the zero resolver). The accounted length is the one the label table was built from,
+    so emitting the long form then keeps every label offset exact; for an instruction that
+    has no short form the flag is irrelevant. -/
+def isLongForm (frame spillW qsaveB : Nat) (i : LinstrR) (len : Nat) : Bool :=
+  decide (instrLenAt frame spillW (fun _ => 0) i qsaveB < len)
 
 /-- One relaxation pass: given the *current* label-offset table `tbl`, fold over the
     body computing each instruction's length under the displacements `tbl` induces
@@ -1931,7 +1944,8 @@ def encodeLcmd (body : Lcmd) : List (BitVec 8) :=
       let len := instrLenAt frame spillW dispLong i qsaveB
       let instrEnd := off + len
       let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat instrEnd
-      (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB)) (0, [])).2
+      (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB
+        (isLongForm frame spillW qsaveB i len))) (0, [])).2
 
 /-- `encodeLcmd` with an array accumulator: the same fold, each instruction's bytes
     pushed onto an `Array` and the list produced once at the end, so the cost is
@@ -1951,7 +1965,8 @@ def encodeLcmdArr (body : Lcmd) : List (BitVec 8) :=
       let len := instrLenAt frame spillW dispLong i qsaveB
       let instrEnd := off + len
       let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat instrEnd
-      (instrEnd, bytes ++ (encodeLinstrR frame spillW dispOf i qsaveB).toArray)) (0, #[])).2.toList
+      (instrEnd, bytes ++ (encodeLinstrR frame spillW dispOf i qsaveB
+        (isLongForm frame spillW qsaveB i len)).toArray)) (0, #[])).2.toList
 
 /-- The two folds agree from any pair of accumulators holding the same bytes. -/
 theorem encodeLcmd_fold_arr (frame spillW qsaveB : Nat) (tbl : List (LLabel × Nat)) :
@@ -1966,7 +1981,8 @@ theorem encodeLcmd_fold_arr (frame spillW qsaveB : Nat) (tbl : List (LLabel × N
           let len := instrLenAt frame spillW dispLong i qsaveB
           let instrEnd := off + len
           let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat instrEnd
-          (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB)) (off, lst)).2
+          (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB
+            (isLongForm frame spillW qsaveB i len))) (off, lst)).2
         = ((body.foldl (fun (acc : (Nat × Array (BitVec 8))) instr =>
           let (off, bytes) := acc
           let i := instr.li_i
@@ -1976,7 +1992,8 @@ theorem encodeLcmd_fold_arr (frame spillW qsaveB : Nat) (tbl : List (LLabel × N
           let len := instrLenAt frame spillW dispLong i qsaveB
           let instrEnd := off + len
           let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat instrEnd
-          (instrEnd, bytes ++ (encodeLinstrR frame spillW dispOf i qsaveB).toArray)) (off, arr)).2).toList := by
+          (instrEnd, bytes ++ (encodeLinstrR frame spillW dispOf i qsaveB
+            (isLongForm frame spillW qsaveB i len)).toArray)) (off, arr)).2).toList := by
   intro body
   induction body with
   | nil => intro off lst arr h; simpa using h.symm
@@ -2100,17 +2117,17 @@ theorem encodableLinstrR_of_checked {body : Lcmd} {bs : List (BitVec 8)}
 /-- **An encodable instruction that is not empty by construction occupies at least
     one byte, under any displacement resolver.** -/
 theorem encodeLinstrR_length_pos (frame spillW : Nat) (d : LLabel → Int) (i : LinstrR)
-    (qsaveB : Nat)
+    (qsaveB : Nat) (forceLong : Bool)
     (henc : encodableLinstrR frame spillW i qsaveB = true)
     (hc : carriesNoBytes i = false) :
-    1 ≤ (encodeLinstrR frame spillW d i qsaveB).length := by
+    1 ≤ (encodeLinstrR frame spillW d i qsaveB forceLong).length := by
   have hne : (encodeLinstrR frame spillW (fun _ => 0) i qsaveB).isEmpty = false := by
     unfold encodableLinstrR at henc
     rw [hc] at henc
     simpa using henc
   cases i with
   | Lopn dsts opn srcs =>
-    have hd : encodeLinstrR frame spillW d (.Lopn dsts opn srcs) qsaveB
+    have hd : encodeLinstrR frame spillW d (.Lopn dsts opn srcs) qsaveB forceLong
         = encodeLinstrR frame spillW (fun _ => 0) (.Lopn dsts opn srcs) qsaveB := rfl
     rw [hd]
     cases hl : encodeLinstrR frame spillW (fun _ => 0) (.Lopn dsts opn srcs) qsaveB with
@@ -2156,7 +2173,8 @@ theorem encodeLcmd_fold_length_ge (frame spillW : Nat) (tbl : List (LLabel × Na
             let instrEnd := off + len
             let dispOf : LLabel → Int := fun l =>
               Int.ofNat (lookupLabel tbl l) - Int.ofNat instrEnd
-            (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB))
+            (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB
+              (isLongForm frame spillW qsaveB i len)))
               (off, acc)).2).length := by
   intro body
   induction body with
@@ -2177,7 +2195,13 @@ theorem encodeLcmd_fold_length_ge (frame spillW : Nat) (tbl : List (LLabel × Na
               (fun l => Int.ofNat (lookupLabel tbl l)
                 - Int.ofNat (off + instrLenAt frame spillW (fun _ => 0) instr.li_i qsaveB))
               instr.li_i qsaveB))
-        instr.li_i qsaveB (hall instr List.mem_cons_self) hc
+        instr.li_i qsaveB
+        (isLongForm frame spillW qsaveB instr.li_i
+          (instrLenAt frame spillW
+            (fun l => Int.ofNat (lookupLabel tbl l)
+              - Int.ofNat (off + instrLenAt frame spillW (fun _ => 0) instr.li_i qsaveB))
+            instr.li_i qsaveB))
+        (hall instr List.mem_cons_self) hc
       simp only [Bool.not_false, ite_eq_left]
       unfold byteCarrying at *
       omega
@@ -2250,6 +2274,28 @@ def demoUncoveredBody : Lcmd := [⟨0, .Lsyscall "write"⟩]
 #guard encodeLcmd demoUncoveredBody = []
 #guard !encodableLcmd demoUncoveredBody
 #guard encodeLcmdChecked demoUncoveredBody = none
+
+/-- Three forward conditional branches to one label. The first branch is far, so the
+    stale table of a relaxation pass makes the second branch's displacement from the end
+    of its short form `129`, while its displacement from the end of its long form is
+    `125`. The accounted length is the long one, and the emitted form must be the long
+    one too. -/
+def windowBranchBody : Lcmd :=
+  let mov : Linstr := ⟨0, .Lopn [.reg "R9"] "MOV:64" [.reg "RBP"]⟩
+  let jnz : Linstr := ⟨0, .Lcond (.reg "NZ") 7⟩
+  [jnz] ++ List.replicate 42 mov ++ [jnz] ++ List.replicate 9 mov ++ [jnz]
+    ++ List.replicate 32 mov ++ [⟨0, .Llabel .internal 7⟩]
+
+-- Every byte before the label is emitted: 6 + 126 + 6 + 27 + 2 + 96 (the second branch
+-- is the long form, 6 bytes, although its own displacement is `125`).
+#guard (encodeLcmd windowBranchBody).length = 263
+-- The second branch (offset 132) is the same `jcc rel32` as the first.
+#guard ((encodeLcmd windowBranchBody).drop 132).take 2 = (encodeLcmd windowBranchBody).take 2
+-- The window case is reached: the long form is accounted, and its own displacement fits `rel8`.
+#guard
+  let tbl := labelOffsets (frameSize windowBranchBody) 64 windowBranchBody
+    (qsaveBytesFor windowBranchBody)
+  lookupLabel tbl 7 = 263 ∧ fitsRel8 (Int.ofNat 263 - Int.ofNat (132 + 6))
 
 -- The effective-address load a `mem.<base>.<off>` operand denotes:
 -- `leaq 0x1(%rax), %r8` is `4C 8D 40 01` (`REX.W|R`, `8D /r`, `ModRM(01, r8, rax)`,
@@ -2492,7 +2538,8 @@ def encodeLcmdReloc (symBase : String → Option Int) (body : Lcmd) :
           let len := instrLenAt frame spillW dispLong i qsaveB
           let instrEnd := off + len
           let dispOf : LLabel → Int := fun l => Int.ofNat (lookupLabel tbl l) - Int.ofNat instrEnd
-          (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB, relocs)) (0, [], [])
+          (instrEnd, bytes ++ encodeLinstrR frame spillW dispOf i qsaveB
+            (isLongForm frame spillW qsaveB i len), relocs)) (0, [], [])
   (res.2.1, res.2.2)
 
 /-! ## 6. Wrapping a looped function as bytes / an ELF object

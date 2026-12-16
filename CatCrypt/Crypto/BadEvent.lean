@@ -12,3 +12,5 @@ so existing `import CatCrypt.Crypto.BadEvent` lines resolve to the upstream libr
 Declarations and namespaces (`CatCrypt.Crypto.BadEvent.*`) are provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

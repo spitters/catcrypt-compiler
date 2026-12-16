@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.Primitives.SHAKE128
-public import CatCrypt.Crypto.Advantage
+public import CatCryptCore.Crypto.Advantage
 
 /-!
 # Random Oracle Game for SHAKE-128

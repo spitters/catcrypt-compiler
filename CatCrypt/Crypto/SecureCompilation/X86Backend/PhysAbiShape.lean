@@ -1291,7 +1291,7 @@ inductive DShape where
 def DShapeOK (P : Params) (i : LinstrR) : DShape → Prop
   | .one sh => ShapeOK P i sh
   | .ops pcs => labelOf i = none
-      ∧ (∀ d, encodeLinstrR P.frame P.spillW d i P.qsaveB = pcs.flatMap Prod.fst)
+      ∧ (∀ d fl, encodeLinstrR P.frame P.spillW d i P.qsaveB fl = pcs.flatMap Prod.fst)
       ∧ ∀ p ∈ pcs, ItemOK ⟨p.1, some (.op p.2), none, none, none⟩
 
 /-- The items of one instruction laid out at offset `off`. -/
@@ -1332,7 +1332,7 @@ theorem dItems_ok (P : Params) (off : Nat) (instr : Linstr) (sh : DShape)
     intro it hit
     simp only [dItems, List.mem_singleton] at hit
     subst hit
-    exact h _
+    exact h _ _
   | ops pcs =>
     intro it hit
     simp only [dItems, List.mem_map] at hit

@@ -68,8 +68,9 @@ open RegionAllocMapComplete RegionExportDefInit
 
 /-- **The body the allocation of a region export certifies**, for the names `a`, the argument
     count `nArgs`, the result types `ts` and the export `r`, without a callee. With
-    `ac := regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) [] rr` at the
-    result alias `rr := resAliasOf none (some a.outArg) ts r.res`, the code given to the
+    `ac := regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+    r.res) [] rr` at the result alias `rr := resAliasOf none (some a.outArg) ts r.res`, the
+    names `allocKeep ts r.res` read after the code, the code given to the
     allocation, and the virtual body `ac` followed by a return: for one register result,
     the liveness instruction reading the argument names `argName j`, `j < nArgs`, followed by
     `canonicalizeMemrefThread` of the virtual body with its call shadows expanded, followed by
@@ -78,8 +79,8 @@ open RegionAllocMapComplete RegionExportDefInit
     `a.abiArgs.length` when there are four or more, followed by `canonicalizeMemrefThread` of
     the virtual body preceded by the entry pin `arrBasePins a ac`. -/
 def regionAllocBody (a : AbiNames) (nArgs : Nat) (ts : List JasminTy) (r : Exported) : Lcmd :=
-  let ac := regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
-    (resAliasOf none (some a.outArg) ts r.res)
+  let ac := regionAllocCode (allocKeep ts r.res)
+    (r.code ++ regionLprogCopy a none ts r.code r.res) [] (resAliasOf none (some a.outArg) ts r.res)
   let body : Lcmd := ac.map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]
   match ts with
   | [.reg _] =>
@@ -124,7 +125,8 @@ def NoFrameRootsC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     (p : NFProg jasminDialect Γ ts) (ex : List String) : Prop :=
   ∀ r0, exportR Γ.length a.fname p Γ.length 0 = some r0 →
     frameRootsOf (abiParamNames a)
-      (regionAllocCode ((regionWebsAt ex none r0).code
+      (regionAllocCode (allocKeep ts (regionWebsAt ex none r0).res)
+        ((regionWebsAt ex none r0).code
           ++ regionLprogCopy a none ts (regionWebsAt ex none r0).code
             (regionWebsAt ex none r0).res)
         (calleeOutsT none) (resAliasOf none (some a.outArg) ts

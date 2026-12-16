@@ -8,8 +8,8 @@ module
 public import CatCrypt.Crypto.Jasmin.JasminAST
 public import CatCrypt.Crypto.Jasmin.JasminVar
 public import CatCrypt.Crypto.Jasmin.JasminOps
-public import CatCrypt.Deep.RawCode
-public import CatCrypt.Deep.Eval
+public import CatCryptCore.Deep.RawCode
+public import CatCryptCore.Deep.Eval
 
 /-!
 # Dead Code Elimination Pass

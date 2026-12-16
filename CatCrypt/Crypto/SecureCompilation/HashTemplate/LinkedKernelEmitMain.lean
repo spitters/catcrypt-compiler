@@ -7,6 +7,7 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha2LinkedData
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2LinkedData
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinkedData
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinkedData
+import CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519LinkedData
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
@@ -38,6 +39,7 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `blake2b_compress` | `blake2CompressBodyP blake2bP` | `Blake2Linked.blake2bKAbi` | `bench/hash_linked_compare/gen/blake2b_compress.o` | `catcrypt_blake2b_compress` |
 | `keccak_f1600` | `KeccakLinked.keccakFLayoutBody` | `KeccakLinked.keccakFAbi` | `bench/hash_linked_compare/gen/keccak_f1600.o` | `catcrypt_keccak_f1600` |
 | `chacha20_block` | `chachaBlockBody` | `ChaChaLinked.chachaKAbi` | `bench/hash_linked_compare/gen/chacha20_block.o` | `catcrypt_chacha20_block` |
+| `x25519` | `X25519Linked.x25519KProg` | `X25519Linked.x25519KAbi` | `bench/hash_linked_compare/gen/x25519.o` | `catcrypt_x25519` |
 | `aeneas_incr_array` | `AeneasFront.Demo.incrArraySrc` | `AeneasFront.Demo.incrAbi` | `bench/aeneas_front/gen/incr_array.o` | `catcrypt_aeneas_incr_array` |
 | `aeneas_opt_add` | `AeneasFront.Demo.optAddSrc` | `AeneasFront.Demo.optAddAbi` | `bench/aeneas_front/gen/opt_add_1_or_panic.o` | `catcrypt_aeneas_opt_add` |
 | `aeneas_and_bool` | `AeneasFront.Demo.andBoolSrc` | `AeneasFront.Demo.andBoolAbi` | `bench/aeneas_front/gen/and_bool.o` | `catcrypt_aeneas_and_bool` |
@@ -55,8 +57,14 @@ The rows `sha256_compress` and `chacha20_block` compile templates over 32-bit wo
 u64-slot layout: the back half widens their words to 64-bit slots with zero high bits
 (`compileRegion`).
 
+The row `x25519` evaluates `X25519Linked.x25519KCICheck`: `frameCheck`, the bound `2 ^ 32` on the
+frame size of the code, and the level check `NFProg.levelCheck` of the program at the all-secret
+labels. Its linked function
+`X25519Linked.x25519Kernel` takes that check as a hypothesis, which this row discharges.
+
 The linked functions are `Sha2Linked.sha512Kernel`, `Sha256Linked.sha256Kernel`,
-`Blake2Linked.blake2bKernel`, `KeccakLinked.keccakFKernel` and `ChaChaLinked.chachaKernel`.
+`Blake2Linked.blake2bKernel`, `KeccakLinked.keccakFKernel`, `ChaChaLinked.chachaKernel` and
+`X25519Linked.x25519Kernel`.
 The same bytes at the System V calling convention, with clobber sets that hold no
 callee-saved register (the code saves and restores each one its body writes), are the linked
 functions `Sha2Linked.sha512KernelAbi`, `Blake2Linked.blake2bKernelAbi`,
@@ -88,6 +96,10 @@ open CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinked
   (keccakFAbi keccakFLayoutBody keccakFPol keccakFClob)
 open CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinked
   (chachaKAbi chachaKPol chachaKClob)
+open CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Linked
+  (x25519KProg x25519KAbi x25519KPol x25519KClob)
+open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak (allSecret)
+open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLeakModel)
 
 /-- The rows of the executable. Each frame row carries the check its `*Linked` module proves
     by `native_decide`: `frameCheck`, and for `sha256_compress` and `chacha20_block`
@@ -122,6 +134,14 @@ def rows : List Row :=
         (NFProg.ofCom chachaBlockBody)
       check := some fun _ => narrowFrameCheck chachaKAbi (nfAbiNames "chacha20_block" chachaKAbi)
         (NFProg.ofCom chachaBlockBody) chachaKPol chachaKClob },
+    { name := "x25519", sym := "catcrypt_x25519"
+      path := "bench/hash_linked_compare/gen/x25519.o"
+      call := fun _ => rowFrameCompile x25519KAbi "x25519" x25519KProg
+      check := some fun _ => frameCheck x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg
+          x25519KPol x25519KClob
+        && (Dialects.NFLeak.NFProg.levelCheck (jLeakModel JLeakParams.owned) x25519KProg
+          (allSecret CurveTemplate.X25519Bytes.inCtx)).isSome
+        && decide (codeFrame x25519KAbi (nfAbiNames "x25519" x25519KAbi) x25519KProg < 2 ^ 32) },
     { name := "aeneas_incr_array", sym := "catcrypt_aeneas_incr_array"
       path := "bench/aeneas_front/gen/incr_array.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.incrArraySrc AeneasFront.Demo.incrAbi
@@ -141,7 +161,8 @@ def frameProgs : List (String × (Unit → Option FrameProg)) :=
     ("sha256_compress", fun _ => some ⟨_, _, NFProg.ofCom (sha2CompressBodyP sha256P)⟩),
     ("blake2b_compress", fun _ => some ⟨_, _, NFProg.ofCom (blake2CompressBodyP blake2bP)⟩),
     ("keccak_f1600", fun _ => some ⟨_, _, NFProg.ofCom keccakFLayoutBody⟩),
-    ("chacha20_block", fun _ => some ⟨_, _, NFProg.ofCom chachaBlockBody⟩) ]
+    ("chacha20_block", fun _ => some ⟨_, _, NFProg.ofCom chachaBlockBody⟩),
+    ("x25519", fun _ => some ⟨_, _, x25519KProg⟩) ]
 
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
 

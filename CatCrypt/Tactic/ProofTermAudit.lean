@@ -10,3 +10,5 @@ public import CatCryptCore.Tactics.ProofTermAudit
 /-! Re-export of `CatCryptCore.Tactics.ProofTermAudit`. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

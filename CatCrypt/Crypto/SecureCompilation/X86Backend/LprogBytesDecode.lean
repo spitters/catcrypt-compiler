@@ -1627,6 +1627,7 @@ def Params.dispAt (P : Params) (off : Nat) (i : LinstrR) : LLabel → Int :=
 /-- The bytes of the instruction at offset `off`. -/
 def Params.encAt (P : Params) (off : Nat) (i : LinstrR) : List (BitVec 8) :=
   encodeLinstrR P.frame P.spillW (P.dispAt off i) i P.qsaveB
+    (isLongForm P.frame P.spillW P.qsaveB i (P.lenAt off i))
 
 /-- `encodeLcmd`'s fold as a recursion from a starting offset. -/
 def encodeFrom (P : Params) : Nat → Lcmd → List (BitVec 8)
@@ -1646,7 +1647,8 @@ theorem encodeLcmd_fold_eq (P : Params) :
           let instrEnd := off + len
           let dispOf : LLabel → Int := fun l =>
             Int.ofNat (lookupLabel P.tbl l) - Int.ofNat instrEnd
-          (instrEnd, bytes ++ encodeLinstrR P.frame P.spillW dispOf i P.qsaveB))
+          (instrEnd, bytes ++ encodeLinstrR P.frame P.spillW dispOf i P.qsaveB
+            (isLongForm P.frame P.spillW P.qsaveB i len)))
             (off, acc)).2) = acc ++ encodeFrom P off body := by
   intro body
   induction body with
@@ -2184,10 +2186,11 @@ def labelOf : LinstrR → Option LLabel
   | .Llabel _ l => some l
   | _ => none
 
-/-- Under every resolver the instruction's bytes decode to the shape. -/
+/-- Under every resolver and either branch form the instruction's bytes decode to the
+    shape. -/
 def ShapeOK (P : Params) (i : LinstrR) (sh : Shape) : Prop :=
-  ∀ d : LLabel → Int,
-    ItemOK ⟨encodeLinstrR P.frame P.spillW d i P.qsaveB, sh.dec d, none, none, none⟩
+  ∀ (d : LLabel → Int) (fl : Bool),
+    ItemOK ⟨encodeLinstrR P.frame P.spillW d i P.qsaveB fl, sh.dec d, none, none, none⟩
 
 /-- The item list of a body laid out from offset `off`. -/
 def itemsFrom (P : Params) : Nat → Lcmd → List Shape → List Item
@@ -2216,7 +2219,7 @@ theorem itemsFrom_ok (P : Params) {body : Lcmd} {shs : List Shape}
     intro off it hit
     simp only [itemsFrom, List.mem_cons] at hit
     rcases hit with rfl | hit
-    · exact hab _
+    · exact hab _ _
     · exact ih _ it hit
 
 /-- **Body round trip.** A body whose instructions all have shapes, with
@@ -2233,21 +2236,22 @@ theorem decodeLprog_encodeLcmd (body : Lcmd) (shs : List Shape)
 
 /-- A label definition carries no bytes. -/
 theorem shapeOK_label (P : Params) (k : LabelKind) (l : LLabel) :
-    ShapeOK P (.Llabel k l) .skip := fun _ => rfl
+    ShapeOK P (.Llabel k l) .skip := fun _ _ => rfl
 
 /-- The body's `Lret` carries no bytes; the function wrapper lays down `ret`. -/
-theorem shapeOK_ret (P : Params) : ShapeOK P .Lret .skip := fun _ => rfl
+theorem shapeOK_ret (P : Params) : ShapeOK P .Lret .skip := fun _ _ => rfl
 
 /-- A conditional branch decodes to a branch to its label, in either the `rel8`
     or the `rel32` form. -/
 theorem shapeOK_cond (P : Params) (cc : String) (l : LLabel) :
     ShapeOK P (.Lcond (.reg cc) l) (.jcc (ccNibble cc) l) := by
-  intro d
+  intro d fl
   refine ItemOK_of_decode fun rest => ?_
   simp only [encodeLinstrR]
   split
   · rename_i h8
-    have hok : dispOk (d l) = true := by simpa [fitsRel8, dispOk] using h8
+    have h8' : fitsRel8 (d l) = true := by simpa using (Bool.and_eq_true_iff.mp h8).2
+    have hok : dispOk (d l) = true := by simpa [fitsRel8, dispOk] using h8'
     rw [decodeLinstr_jcc8 cc (d l) rest hok,
       wrap32_of_dispOk32 _ (dispOk32_of_dispOk _ hok)]
   · exact decodeLinstr_jcc32_wrap cc (d l) rest
@@ -2255,14 +2259,14 @@ theorem shapeOK_cond (P : Params) (cc : String) (l : LLabel) :
 /-- A call decodes to a call of its label (always the `rel32` form). -/
 theorem shapeOK_call (P : Params) (ra : Option String) (f : String) (l : LLabel) :
     ShapeOK P (.Lcall ra (f, l)) (.call l) := by
-  intro d
+  intro d fl
   refine ItemOK_of_decode fun rest => ?_
   exact decodeLinstr_call32_wrap (d l) rest
 
 /-- A call of a named symbol decodes to a call of its displacement, with no target label. -/
 theorem shapeOK_callSym (P : Params) (ra : Option String) (f : String) (l : LLabel) :
     ShapeOK P (.Lcall ra (f, l)) (.callSym l) := by
-  intro d
+  intro d fl
   refine ItemOK_of_decode fun rest => ?_
   exact decodeLinstr_call32_wrap (d l) rest
 
@@ -2273,8 +2277,8 @@ theorem shapeOK_lopn (P : Params) (ds : List LOperand) (o : String) (ss : List L
     (hb : encodeLopn P.frame P.spillW (.Lopn ds o ss) P.qsaveB = bytes)
     (hok : ItemOK ⟨bytes, some (.op x), none, none, none⟩) :
     ShapeOK P (.Lopn ds o ss) (.op x) := by
-  intro d
-  have : encodeLinstrR P.frame P.spillW d (.Lopn ds o ss) P.qsaveB = bytes := hb
+  intro d fl
+  have : encodeLinstrR P.frame P.spillW d (.Lopn ds o ss) P.qsaveB fl = bytes := hb
   rw [this]; exact hok
 
 /-! ## 7. The binary logical loop kernels -/
@@ -2554,15 +2558,16 @@ def EncEq (f w q : Nat) (a b : Linstr) : Prop :=
     ∃ ds o ss ds' o' ss', a.li_i = .Lopn ds o ss ∧ b.li_i = .Lopn ds' o' ss' ∧
       encodeLopn f w (.Lopn ds o ss) q = encodeLopn f w (.Lopn ds' o' ss') q
 
-theorem EncEq.enc {f w q : Nat} {a b : Linstr} (h : EncEq f w q a b) (d : LLabel → Int) :
-    encodeLinstrR f w d a.li_i q = encodeLinstrR f w d b.li_i q := by
+theorem EncEq.enc {f w q : Nat} {a b : Linstr} (h : EncEq f w q a b) (d : LLabel → Int)
+    (fl : Bool) :
+    encodeLinstrR f w d a.li_i q fl = encodeLinstrR f w d b.li_i q fl := by
   rcases h with h | ⟨ds, o, ss, ds', o', ss', ha, hb, he⟩
   · rw [h]
   · rw [ha, hb]; exact he
 
 theorem EncEq.len {f w q : Nat} {a b : Linstr} (h : EncEq f w q a b) (d : LLabel → Int) :
     instrLenAt f w d a.li_i q = instrLenAt f w d b.li_i q := by
-  unfold instrLenAt; rw [h.enc]
+  unfold instrLenAt; rw [h.enc d false]
 
 /-- One step of `relaxPass`. -/
 def relaxStep (f w q : Nat) (tbl : List (LLabel × Nat))
@@ -2629,7 +2634,8 @@ theorem encodeFrom_congr (P : Params) {body body' : Lcmd}
     have hlen : ∀ o, P.lenAt o a.li_i = P.lenAt o b.li_i := fun o => by
       unfold Params.lenAt; rw [hab.len (fun _ => 0), hab.len]
     have henc : ∀ o, P.encAt o a.li_i = P.encAt o b.li_i := fun o => by
-      unfold Params.encAt Params.dispAt; rw [hlen o, hab.enc]
+      unfold Params.encAt Params.dispAt
+      rw [hlen o, isLongForm, isLongForm, hab.len (fun _ => 0), hab.enc]
     simp only [encodeFrom, hlen, henc, ih]
 
 /-! ### The function bytes -/

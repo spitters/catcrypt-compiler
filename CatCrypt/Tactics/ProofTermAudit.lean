@@ -14,3 +14,5 @@ tag a declaration by inspecting its elaborated proof term live in the
 `CatCrypt.Tactic.ProofTermAudit` re-exports the same module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

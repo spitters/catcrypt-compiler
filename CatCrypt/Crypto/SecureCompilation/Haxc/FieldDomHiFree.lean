@@ -122,7 +122,7 @@ theorem hiFree_opToLinstrR (op : JasminOp) (h1 : opMemB op = true) (h2 : noMulhi
     all_goals
       refine isMulHiMnem_withWidthTag w _ [] (List.append_nil _).symm ?_ ?_ <;> decide +kernel
   case select w =>
-    exact hiFree_lopn (isMulHiMnem_withWidthTag w ['C', 'M', 'O', 'V'] [] (by simp)
+    exact hiFree_lopn (isMulHiMnem_withWidthTag (selTagW w) ['C', 'M', 'O', 'V'] [] (by simp)
       (by decide) (by decide))
   case stackLoad w n =>
     simp only [opToLinstrR]

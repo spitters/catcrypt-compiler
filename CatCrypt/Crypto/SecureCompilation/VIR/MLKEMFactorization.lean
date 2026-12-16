@@ -7,7 +7,7 @@ module
 
 public import Mathlib.Tactic.NormNum.Prime
 public import CatCrypt.Crypto.SecureCompilation.VIR.MLKEMNegacyclicSound
-public import CatCrypt.Crypto.SecureCompilation.VIR.Negacyclic
+public import CatCryptCore.Crypto.Lattice.Negacyclic
 public import Mathlib.FieldTheory.KummerExtension
 public import Mathlib.RingTheory.RootsOfUnity.Basic
 

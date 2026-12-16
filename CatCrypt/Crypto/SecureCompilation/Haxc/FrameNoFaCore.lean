@@ -867,9 +867,11 @@ theorem noFa_regionAllocFn (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List J
           ((List.range a.abiArgs.length).map (fun j => (.reg (argName j) : LOperand)))⟩]
         else []) ++ canonicalizeMemrefThread
           (([] : List String).foldl (fun b r => aliasRegBody r a.outArg b)
-            (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none
+                ts r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+                  r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).map
                 (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))) := by
     unfold regionAllocBody

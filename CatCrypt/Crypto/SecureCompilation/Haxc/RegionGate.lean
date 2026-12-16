@@ -25,6 +25,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrameSep
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
 import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
@@ -113,8 +114,7 @@ stage is a function of the optional table that is the stage above without one:
 The callee of these stages is an optional table `CalleeTab` (`regionCallee_tab`). Without a
 table each
 reduces by `rfl` (`calleeImgT_none`, `calleeCodeT_none`, `calleeAlloc_none`, `calleeBytes_none`, `calleeCtB_none`,
-`regionCoB_none`), except the image check, which is `regionImgB` by `calleeImgBT_none`
-(`regionImgCB_nil`), and a program without `call` has no callee at every list
+`regionCoB_none`), except the image check, which is `regionImgB` by `calleeImgBT_none`, and a program without `call` has no callee at every list
 (`compileRegion_of_callFree`). The result of a calling body is gated; no correctness
 theorem of this module covers it.
 
@@ -306,9 +306,13 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
 * `regionCopy`, `resCopyCode`: the array result copy, an `n`-word load and store copy of a
   returned array that is not the result buffer into the result buffer `regionResBuf`;
   the gate checks `regionResultB` at the last version of the buffer after the copy.
-* `regionAllocCode`: the code given to the allocation, with liveness instructions in
-  place of the array moves of an array onto itself (`pinSelfMoves`) and at the back edges
-  (`backEdgePins`).
+* `allocOuts`, `allocKeep`: the names read after the code given to the allocation, the name
+  of the returned operand at one register result type.
+* `regionAllocCodeBase`: the renamed code with liveness instructions in place of the array
+  moves of an array onto itself (`pinSelfMoves`) and at the back edges (`backEdgePins`).
+* `regionAllocCode`: the code given to the allocation, `regionAllocCodeBase` after the
+  allocation-input passes `allocPrep` (carry split, local names, index rematerialization),
+  which rename no name of the list `keep` of names read after the code.
 * `arrBasePins`: the liveness instruction that keeps the array bases and the argument names
   live at entry live together from entry on the array-result allocation
   (`entryPins_live`).
@@ -334,10 +338,6 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   that passes `imgGateB`, and whose indexed stores write to no frame-array name, passes
   `regionImgCoreB` at no cell array.
 * `callsTabB_iff`: `callsTabB` holds exactly when every call names a symbol of the list.
-* `printedAddrWB_eq`: `printedAddrWB` is `callsTabB []` with `decodableLcmd` and the calling
-  class `printedAddrCWB` at every frame.
-* `regionImgCB_nil`: at no symbol the image check `regionImgCB` is `regionImgB`, at every
-  frame.
 * `halts_det`: a halting run of a decoded program has one final state.
 * `imgStores_export`: the accesses of the image simulation lie in `layoutMem`, the stack
   words and the pointer regions of the layout.
@@ -422,11 +422,13 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   table. `calleeAA`, `calleeAO`, `calleeOuts`, `callParamsB`, `calleeImgB` are applications
   of these forms at one function; `calleeImgT_one`, `calleeCodeT_one`, `calleeDeadBT_one`,
   `calleeCodeBT_one` relate the others.
+* `CalleeData.codeClob`: the clobber set of a callee with the callee-saved registers, at which
+  its code is checked.
 * `calleeCodeBT_keep`, `calleeCodeBT_sound`: the code of each function of a table passes the
-  keep check `Callee.keepCheckAtB` at its clobber set, its frame and its declared store policy
-  (`CalleeData.pol`), so it holds no `call` and, from an entry state whose out windows are
-  separate from its frame, keeps the stack register, the registers outside its clobber set and
-  the bytes outside its frame and its out windows.
+  keep check `Callee.keepCheckAtB` at `CalleeData.codeClob`, its frame and its declared store
+  policy (`CalleeData.pol`), so it holds no `call` and, from an entry state whose out windows
+  are separate from its frame, keeps the stack register, the registers outside its clobber set
+  and the callee-saved registers, and the bytes outside its frame and its out windows.
 * `CalleeTab.bytes`, `.symPos`, `.entryOff`, `.entryIdx`, `.linkMap`: the code of a table, the
   position of a symbol, the byte offset and the instruction index of the entry of a function
   in that code, and the target map of the symbols of a table behind a caller; the entry of the
@@ -1487,33 +1489,6 @@ theorem remoteCallB_of_callFreeB {body : Lcmd}
   cases hx : i.li_i <;> simp_all [X86Backend.ImageAddrCall.remoteCallB,
     X86Backend.ImageAddrCall.isCallB]
 
-/-- **The class `printedAddrWB` is the calling class at no call**: a body is in
-    `printedAddrWB` exactly when it has no call, is decodable and is in
-    `ImageAddrCallW.printedAddrCWB` at any frame `G`. -/
-theorem printedAddrWB_eq (G : Nat) (body : Lcmd) :
-    printedAddrWB body = (callsTabB [] body && X86Backend.DecodeLayout.decodableLcmd body
-      && X86Backend.ImageAddrCallW.printedAddrCWB G body) := by
-  cases hc : callsTabB [] body
-  · cases hp : printedAddrWB body
-    · rfl
-    · rw [callsTabB_nil_of_printedAddrWB hp] at hc
-      cases hc
-  · have hcf := callFreeB_of_callsTabB_nil hc
-    have hnr := fun i (hi : i ∈ body) => remoteCallB_of_callFreeB hcf hi
-    apply Bool.eq_iff_iff.mpr
-    simp only [printedAddrWB, X86Backend.ImageAddrCallW.printedAddrCWB, Bool.and_eq_true,
-      Bool.true_and, List.all_eq_true, hcf, Bool.true_or, Bool.and_true]
-    constructor
-    · rintro ⟨⟨⟨⟨⟨hd, hl⟩, ho⟩, h1⟩, h2⟩, h3⟩
-      refine ⟨hd, ⟨⟨relocFrameB_of_decodableLcmd hd, hl⟩, fun i hi => ?_⟩, fun k hk => ?_⟩
-      · simp [ho i hi]
-      · simp [h1 k hk, h2 k hk, h3 k hk]
-    · rintro ⟨hd, ⟨⟨-, hl⟩, ho⟩, h⟩
-      refine ⟨⟨⟨⟨⟨hd, hl⟩, fun i hi => ?_⟩, fun k hk => (h k hk).1.1⟩,
-        fun k hk => (h k hk).1.2⟩, fun k hk => (h k hk).2⟩
-      have := ho i hi
-      rwa [hnr i (List.mem_of_mem_dropLast hi), Bool.false_or] at this
-
 /-- The cell body of a call-free body is call-free. -/
 theorem callFreeB_cellBody (sl : String → Option (String × Nat)) {body : Lcmd}
     (h : X86Backend.ImageAddrCall.callFreeB body = true) :
@@ -1555,8 +1530,9 @@ theorem imgGateCBW_of_callFreeB (frame : String → Option (BitVec 64))
     `ImageAddrCallW.printedAddrCWB` at `G`, its cell accesses pass `cellAccB` and
     `cellNoSlotB`, its cell body passes the gate of a calling body `ImageAddrCallW.imgGateCBW`
     and `retOutsB` at the frame marks with the cells, the wire passes the restoration check,
-    and no observed name is a frame-array name. At no symbol and the wire of the image
-    `virtImg` it is `regionImgB` (`regionImgCB_nil`). -/
+    and no observed name is a frame-array name. It is the check of `calleeImgBT` at a table; its
+    class `printedAddrCWB` keeps `condPrevB`, which `printedAddrWB` of `regionImgB` weakens to
+    `condPrevW`. -/
 def regionImgCB (G : Nat) (ns : List String) (w : List LinstrR)
     (sl : String → Option (String × Nat)) (R : Slots) (outs : List String) (body : Lcmd) :
     Bool :=
@@ -1566,18 +1542,6 @@ def regionImgCB (G : Nat) (ns : List String) (w : List LinstrR)
     && X86Backend.ImageAddrCallW.imgGateCBW (frameMarkC R body) sl (cellBody sl body)
     && retOutsB (frameMarkC R body) (cellBody sl body) outs
     && restoreB w && outs.all (fun r => !faB r)
-
-/-- **At no symbol the image check is `regionImgB`**, at every frame, on the wire of the image
-    `virtImg` of the cell body. -/
-theorem regionImgCB_nil (G : Nat) (sl : String → Option (String × Nat)) (R : Slots)
-    (outs : List String) (body : Lcmd) :
-    regionImgCB G [] ((virtImg sl (cellBody sl body)).map Prod.fst) sl R outs body
-      = regionImgB sl R outs body := by
-  unfold regionImgCB regionImgB regionImgCoreB
-  rw [printedAddrWB_eq G body]
-  cases hc : callsTabB [] body
-  · simp
-  · rw [imgGateCBW_of_callFreeB _ _ (callFreeB_cellBody sl (callFreeB_of_callsTabB_nil hc))]
 
 /-- **A halting run of a decoded program has one final state.** -/
 theorem halts_det {prog : List X86Backend.LprogBytesDecode.RInstr} {pc : Nat}
@@ -3340,22 +3304,24 @@ def calleeOuts (callee : Option CalleeData) : List (String × Nat) :=
 /-- Without a table there is no out symbol. -/
 @[simp] theorem calleeOutsT_none : calleeOutsT none = [] := rfl
 
-/-- **The image check of a body at an optional table**: the one image check
-    `regionImgCB` of both routes, at the frame of the table below the return word, the
-    symbols of the table and the wire of the image `calleeImgT` of the cell body at the table,
-    and at the frame `0`, no symbol and the wire of `virtImg` without a table. Without a
-    table it is `regionImgB` (`calleeImgBT_none`); at a table it gives the calling class and
+/-- **The image check of a body at an optional table**: at a table the image check
+    `regionImgCB`, at the frame of the table below the return word, the
+    symbols of the table and the wire of the image `calleeImgT` of the cell body at the table.
+    Without a table it is `regionImgB` (`calleeImgBT_none`), whose printed class `printedAddrWB`
+    admits a spill store between a compare and its branch; at a table it gives the calling class and
     the gate of a calling body (`calleeImgBT_some`). -/
 def calleeImgBT (callee : Option CalleeTab) (sl : String → Option (String × Nat))
     (R : Slots) (outs : List String) (body : Lcmd) : Bool :=
-  regionImgCB ((callee.map CalleeTab.frame).getD 0) ((callee.map CalleeTab.names).getD [])
-    ((calleeImgT callee sl (cellBody sl body)).map Prod.fst) sl R outs body
+  match callee with
+  | none => regionImgB sl R outs body
+  | some T =>
+      regionImgCB T.frame T.names ((calleeImgT (some T) sl (cellBody sl body)).map Prod.fst)
+        sl R outs body
 
 /-- Without a table the image check is `regionImgB`. -/
 @[simp] theorem calleeImgBT_none (sl : String → Option (String × Nat)) (R : Slots)
     (outs : List String) (body : Lcmd) :
-    calleeImgBT none sl R outs body = regionImgB sl R outs body :=
-  regionImgCB_nil 0 sl R outs body
+    calleeImgBT none sl R outs body = regionImgB sl R outs body := rfl
 
 /-- **The image check at a table**: every call of the body names a symbol of the table, the
     body is decodable and in the class `ImageAddrCallW.printedAddrCWB` at the frame of the
@@ -5706,26 +5672,35 @@ theorem calleeCutB_soundK {T : LprogIsa.ProcTable} {ref img : List LinstrRM}
 def insTab (B : List LinstrRM) (outs : List String) : Option Nat → List String :=
   fun e => tabAt (liveRegTab B outs) (LprogCallCut.entryPos e)
 
+/-- **The clobber set at which the code of a callee is checked**: the clobber set of `c` with
+    the callee-saved registers `DecodedCT.calleeSaved` of the System V convention. A System V
+    callee saves and restores these registers in its frame, so its code writes them; the keep
+    clause of its contract at them comes from its `Meets` proof, not from the code check. -/
+abbrev CalleeData.codeClob (c : CalleeData) : String → Bool :=
+  fun x => c.sig.clob x || X86Backend.DecodedCT.calleeSaved.contains x
+
 /-- **The check of the code of a callee** `c` at the calls of a printed body `body` at the
     slot map `sl`: when the code of `c` decodes (a scalar callee), the decoded block passes
-    `Callee.keepCheckAtB` at the clobber set, the frame and the store policy of `c`: the keep
-    check at the frame of the code (`Callee.blockFrame`) and the declared policy, with that
-    frame and the red zone of the policy within the frame of `c`; when it does not decode (a
-    vector kernel, whose contract is a hypothesis of its link theorem), the operands
-    `c.siteArgs sl body p` of the call at each position `p` are pairwise distinct. -/
+    `Callee.keepCheckAtB` at the clobber set `c.codeClob` (the clobber set of `c` with the
+    callee-saved registers), the frame and the store policy of `c`: the keep check at the
+    frame of the code (`Callee.blockFrame`) and the declared policy, with that frame and the
+    red zone of the policy within the frame of `c`; when it does not decode (a vector kernel,
+    whose contract is a hypothesis of its link theorem), the operands `c.siteArgs sl body p`
+    of the call at each position `p` are pairwise distinct. -/
 def calleeCodeB (c : CalleeData) (sl : String → Option (String × Nat)) (body : Lcmd) : Bool :=
   match decodeLprog c.bytes with
-  | some q => X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol
+  | some q => X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol
   | none => (List.range body.length).all fun p => (body[p]?).all fun bi =>
       !X86Backend.ImageAddrCall.isCallB bi.li_i || decide (c.siteArgs sl body p).Nodup
 
 /-- **The check of the code of the functions of a table** at the calls of a printed body: the
     decoded block of each function whose code decodes passes `Callee.keepCheckAtB` at its
-    clobber set, its frame and its store policy, and at each call of a function whose code
-    does not decode the operands of the call are pairwise distinct. -/
+    clobber set with the callee-saved registers (`CalleeData.codeClob`), its frame and its
+    store policy, and at each call of a function whose code does not decode the operands of
+    the call are pairwise distinct. -/
 def calleeCodeBT (T : CalleeTab) (sl : String → Option (String × Nat)) (body : Lcmd) : Bool :=
   T.fns.all (fun c => (decodeLprog c.bytes).all fun q =>
-      X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol)
+      X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol)
     && (List.range body.length).all fun p => (body[p]?).all fun bi =>
       !X86Backend.ImageAddrCall.isCallB bi.li_i
         || ((callSymAt body p).bind T.lookup).all fun c =>
@@ -5753,19 +5728,20 @@ theorem calleeCodeBT_one {c : CalleeData} {sl : String → Option (String × Nat
             obtain ⟨ra, f, l, e⟩ := X86Backend.ImageAddrCall.exists_lcall_of_isCallB hc
             simp only [callSym_lookup_one hb e (hsym hb e), Option.all_some]
   have hall : (CalleeTab.one c).fns.all (fun d => (decodeLprog d.bytes).all fun q =>
-        X86Backend.Callee.keepCheckAtB q d.sig.clob d.frame d.pol)
+        X86Backend.Callee.keepCheckAtB q d.codeClob d.frame d.pol)
       = (decodeLprog c.bytes).all fun q =>
-          X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol := by
+          X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol := by
     simp [CalleeTab.one]
   simp only [calleeCodeBT, calleeCodeB, hall, hcall]
   cases hq : decodeLprog c.bytes <;> simp
 
 /-- The block the code of a function of a table decodes to passes `Callee.keepCheckAtB` at the
-    clobber set, the frame and the store policy of the function, under `calleeCodeBT`. -/
+    clobber set of the function with the callee-saved registers (`CalleeData.codeClob`), its
+    frame and its store policy, under `calleeCodeBT`. -/
 theorem calleeCodeBT_keep {T : CalleeTab} {sl : String → Option (String × Nat)} {body : Lcmd}
     (h : calleeCodeBT T sl body = true) {c : CalleeData} (hc : c ∈ T.fns)
     {q : List X86Backend.LprogBytesDecode.RInstr} (hq : decodeLprog c.bytes = some q) :
-    X86Backend.Callee.keepCheckAtB q c.sig.clob c.frame c.pol = true := by
+    X86Backend.Callee.keepCheckAtB q c.codeClob c.frame c.pol = true := by
   simp only [calleeCodeBT, Bool.and_eq_true, List.all_eq_true] at h
   have hkc := h.1 c hc
   simp only [hq, Option.all_some] at hkc
@@ -5775,15 +5751,16 @@ theorem calleeCodeBT_keep {T : CalleeTab} {sl : String → Option (String × Nat
     of a function `c` of the table decodes to holds no `call`, and every leaky run of it from
     its first index to its `ret`, from an entry state whose out windows of the store policy of
     `c` are disjoint from the frame of `c` below its stack register, restores the stack
-    register, keeps every register outside the clobber set of `c`, and keeps every byte outside
-    that frame and those out windows (`Callee.keepCheckAtB_sound`). -/
+    register, keeps every register outside the clobber set of `c` and the callee-saved
+    registers (`CalleeData.codeClob`), and keeps every byte outside that frame and those out
+    windows (`Callee.keepCheckAtB_sound`). -/
 theorem calleeCodeBT_sound {T : CalleeTab} {sl : String → Option (String × Nat)} {body : Lcmd}
     (h : calleeCodeBT T sl body = true) {c : CalleeData} (hc : c ∈ T.fns)
     {q : List X86Backend.LprogBytesDecode.RInstr} (hq : decodeLprog c.bytes = some q) :
     (∀ tg, X86Backend.LprogBytesDecode.RInstr.call tg ∉ q)
       ∧ ∀ {r ok s t s'}, X86Backend.DecodedCT.RunL r ok q 0 s t s' →
         X86Backend.Callee.WinSep c.pol c.frame s.regs →
-        s'.regs "%rsp" = s.regs "%rsp" ∧ (∀ r', c.sig.clob r' = false → s'.regs r' = s.regs r')
+        s'.regs "%rsp" = s.regs "%rsp" ∧ (∀ r', c.codeClob r' = false → s'.regs r' = s.regs r')
           ∧ ∀ x, ¬ X86Backend.Callee.KeepFoot ⟨0, c.pol.wins⟩ c.frame s.regs x →
             s'.mem x = s.mem x :=
   X86Backend.Callee.keepCheckAtB_sound (calleeCodeBT_keep h hc hq)
@@ -7276,21 +7253,52 @@ theorem backEdgePins_live (C : List LinstrRM) {k p : Nat} {l : LLabel}
   simp only [backEdgePin, hl, hpk, decide_true, hne, Bool.not_false, Bool.and_self,
     ite_true]
 
-/-- The code given to the allocation: the exported code with the alias map of the alias
-    table `resAliasTab` at the out symbols `outs` and the result alias `rr` applied at its
-    array positions (`renArr`), with liveness instructions in place of the array moves of an
-    array onto itself (`pinSelfMoves`) and the liveness instructions `backEdgePins`. On code
+/-- The names read after the code given to the allocation: the name of the returned operand
+    at a register result type, and none otherwise. -/
+def allocOuts (t : JasminTy) (res : List LOperand) : List String :=
+  match t with
+  | .reg _ => (res.map JasminLsemWidthN.operandName).head?.toList
+  | _ => []
+
+/-- The names read after the code given to the allocation at the result types `ts`:
+    `allocOuts` at one result type, and none otherwise. -/
+def allocKeep (ts : List JasminTy) (res : List LOperand) : List String :=
+  match ts with
+  | [t] => allocOuts t res
+  | _ => []
+
+/-- The code given to the allocation before its passes: the exported code with the alias map
+    of the alias table `resAliasTab` at the out symbols `outs` and the result alias `rr` applied
+    at its array positions (`renArr`), with liveness instructions in place of the array moves of
+    an array onto itself (`pinSelfMoves`) and the liveness instructions `backEdgePins`. On code
     with no such move and no jump to an earlier label it is the renamed code. -/
-def regionAllocCode (code : List LinstrRM) (outs : List (String × Nat) := [])
+def regionAllocCodeBase (code : List LinstrRM) (outs : List (String × Nat) := [])
     (rr : Option (String × String) := none) : List LinstrRM :=
   backEdgePins (pinSelfMoves (code.map (renArr (canonMemrefName (resAliasTab outs rr code)))))
 
+/-- The code given to the allocation: `regionAllocCodeBase` after the allocation-input passes
+    `RegionRemat.allocPrep keep`, the carry split, the local renaming of the body registers
+    other than the names of `keep` and the rematerialization of constant array indices. The
+    list `keep` holds the names read after the code. -/
+def regionAllocCode (keep : List String) (code : List LinstrRM)
+    (outs : List (String × Nat) := []) (rr : Option (String × String) := none) :
+    List LinstrRM :=
+  RegionRemat.allocPrep keep (regionAllocCodeBase code outs rr)
+
+/-- **On code without a zeroing the code `regionAllocCodeBase` does not depend on the result
+    alias.** -/
+theorem regionAllocCodeBase_eq_of_noZero {code : List LinstrRM} (outs : List (String × Nat))
+    (rr : Option (String × String)) (h : ∀ i ∈ code, zeroDst? i = none) :
+    regionAllocCodeBase code outs rr = regionAllocCodeBase code outs := by
+  rw [regionAllocCodeBase, regionAllocCodeBase, resAliasTab_eq_of_noZero outs rr h]; rfl
+
 /-- **On code without a zeroing the code given to the allocation does not depend on the
     result alias.** -/
-theorem regionAllocCode_eq_of_noZero {code : List LinstrRM} (outs : List (String × Nat))
-    (rr : Option (String × String)) (h : ∀ i ∈ code, zeroDst? i = none) :
-    regionAllocCode code outs rr = regionAllocCode code outs := by
-  rw [regionAllocCode, regionAllocCode, resAliasTab_eq_of_noZero outs rr h]; rfl
+theorem regionAllocCode_eq_of_noZero (keep : List String) {code : List LinstrRM}
+    (outs : List (String × Nat)) (rr : Option (String × String))
+    (h : ∀ i ∈ code, zeroDst? i = none) :
+    regionAllocCode keep code outs rr = regionAllocCode keep code outs := by
+  rw [regionAllocCode, regionAllocCode, regionAllocCodeBase_eq_of_noZero outs rr h]
 
 /-- The split configuration that splits no interval. -/
 def noSplit (_ : Lcmd) : Option SplitCfg := none
@@ -7554,7 +7562,8 @@ def regionAllocC (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
   (exportR Γ.length a.fname p Γ.length 0).bind fun r0 =>
   let r := regionWebsAt ex callee r0
   (exportRLfundef a.fname p).map fun fd0 =>
-    let ac0 := regionAllocCode (r.code ++ regionLprogCopy a callee ts r.code r.res)
+    let ac0 := regionAllocCode (allocKeep ts r.res)
+      (r.code ++ regionLprogCopy a callee ts r.code r.res)
       (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts r.res)
     let roots := if frames then frameRootsOf (abiParamNames a) ac0 else []
     let ac := if roots.isEmpty then ac0
@@ -7597,7 +7606,8 @@ theorem regionAllocC_eq_of_nil (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Li
     (splitCfg : Lcmd → Option SplitCfg)
     (h : ∀ r0, exportR Γ.length a.fname p Γ.length 0 = some r0 →
       frameRootsOf (abiParamNames a)
-        (regionAllocCode ((regionWebsAt ex callee r0).code
+        (regionAllocCode (allocKeep ts (regionWebsAt ex callee r0).res)
+          ((regionWebsAt ex callee r0).code
             ++ regionLprogCopy a callee ts (regionWebsAt ex callee r0).code
               (regionWebsAt ex callee r0).res)
           (calleeOutsT callee) (resAliasOf callee (some a.outArg) ts

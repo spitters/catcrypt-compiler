@@ -12,3 +12,5 @@ so existing `import CatCrypt.Tactics.SPNormalize` lines resolve to the upstream 
 Declarations and namespaces (`CatCrypt.*`) are provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

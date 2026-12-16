@@ -9,3 +9,5 @@ public import CatCryptCore.Crypto.UCMonad.LeakageExceptT
 
 /-! Re-export of `CatCryptCore.Crypto.UCMonad.LeakageExceptT` from the CatCrypt-core package, so existing
 `import CatCrypt.Crypto.SecureCompilation.Ascent.LeakageExceptT` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

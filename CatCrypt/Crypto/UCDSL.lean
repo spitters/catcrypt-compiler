@@ -14,3 +14,5 @@ combinators (`UCProtocol.ofGame`, `UCEmulates_of_isPure_advantage`, `sdist_game_
 module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

@@ -6,9 +6,9 @@ Authors: CatCrypt Contributors
 module
 public import Mathlib.Algebra.Field.ZMod
 
-public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttRoots
+public import CatCryptCore.Crypto.Lattice.ConcreteNttRoots
 public import CatCrypt.Crypto.Optimizer.Lattice.NTTMultiplyCorrectGeneric
-public import CatCrypt.Crypto.Optimizer.Lattice.NegacyclicTransformGeneric
+public import CatCryptCore.Crypto.Lattice.NegacyclicTransformGeneric
 
 /-!
 # Concrete NTT-multiply correctness at the ML-KEM and ML-DSA parameters

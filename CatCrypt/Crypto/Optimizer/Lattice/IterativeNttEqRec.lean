@@ -7,7 +7,7 @@ module
 
 import all Init.Data.Repr
 public import CatCrypt.Crypto.Optimizer.Lattice.NTTRecursiveFull
-public import CatCrypt.Crypto.Optimizer.Lattice.BitReversalGeneric
+public import CatCryptCore.Crypto.Lattice.BitReversalGeneric
 public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteRecursiveNtt
 
 /-!

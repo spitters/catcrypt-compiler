@@ -8,8 +8,8 @@ module
 import all Init.Data.Repr
 public meta import CatCrypt.Crypto.SecureCompilation.MlkemNttFullAssembly
 public import CatCrypt.Crypto.SecureCompilation.MlkemNttFullAssembly
-public meta import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttRoots
-public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttRoots
+public meta import CatCryptCore.Crypto.Lattice.ConcreteNttRoots
+public import CatCryptCore.Crypto.Lattice.ConcreteNttRoots
 
 /-!
 # The owned routed NTT tree at the CONCRETE ML-KEM root of unity ζ = 17

@@ -9,3 +9,5 @@ public import CatCryptCore.Crypto.UCMonad.UCLeakageDecomp
 
 /-! Re-export of `CatCryptCore.Crypto.UCMonad.UCLeakageDecomp` from the CatCrypt-core package, so existing
 `import CatCrypt.Crypto.SecureCompilation.Ascent.UCLeakageDecomp` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

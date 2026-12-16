@@ -14,3 +14,5 @@ inner one with an outer-sample-indexed family, lives in the `CatCrypt.Tactics` n
 provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

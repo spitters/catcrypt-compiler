@@ -1551,7 +1551,7 @@ theorem arrOk_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C 
     ∀ a : SArr, arrOk F b a = true → ArrLe (a.ev V A C O) b
   | .cell r, h => arrIn_sound hF h
   | .zero w n, _ => fun _ => by
-      show wval ⟨w, 0⟩ ≤ b
+      change wval ⟨w, 0⟩ ≤ b
       simp only [wval, castW]
       split <;> rename_i h <;> [subst h; skip] <;> simp
   | .aset a w n i v, h => by
@@ -1593,9 +1593,9 @@ theorem entails_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {
       have h1 := lbOf_le F t hF
       have h2 := hiNe_sound hF t
       rcases h with (h | h) | h
-      · show wval (t.ev V A C O) ≠ c
+      · change wval (t.ev V A C O) ≠ c
         omega
-      · show wval (t.ev V A C O) ≠ c
+      · change wval (t.ev V A C O) ≠ c
         omega
       · exact hF _ h
   | .ale a b, h => arrOk_sound hF a h
@@ -1794,11 +1794,509 @@ theorem entails_le_thr (F : List SFact) (ts : List STerm) (b : Nat) :
   congr 2
   exact decide_eq_decide.mpr Int.ofNat_le.symm
 
+/-! ### Compiled code with the bounds gathered once
+
+The readers below take the lower-bound facts `Fg` of `F` (`geOnly`) in place of `F` where
+`lbOf` reads them, and an upper bound `hi` in place of `hiOf F F`; at `Fg = geOnly F` and
+`hi = hiOf F F` they are the readers above. The `@[csimp]` theorems make them the compiled
+code of `entails`, `leMix`, `affLe`, `entLeThr`, `thrTab` and `oblsOk`. -/
+
+/-- A lower-bound fact, the only kind `lbOf` reads. -/
+def isGe : SFact → Bool
+  | .ge _ _ => true
+  | _ => false
+
+/-- The lower-bound facts of `F` (`isGe`). -/
+def geOnly (F : List SFact) : List SFact := F.filter isGe
+
+theorem lbOf_geOnly (F : List SFact) : lbOf (geOnly F) = lbOf F := by
+  funext t
+  induction F with
+  | nil => rfl
+  | cons f F ih => cases f <;> grind [geOnly, isGe, lbOf]
+
+theorem lbSum_geOnly (F : List SFact) : lbSum (geOnly F) = lbSum F := by
+  funext ts
+  simp only [lbSum, lbOf_geOnly]
+
+theorem linAlts_geOnly (F : List SFact) : linAlts (geOnly F) = linAlts F := by
+  funext t
+  fun_induction linAlts F t <;> simp_all [linAlts, lbOf_geOnly]
+  grind
+
+theorem sumAlts_geOnly (F : List SFact) : sumAlts (geOnly F) = sumAlts F := by
+  funext ts
+  induction ts with
+  | nil => rfl
+  | cons t ts ih => simp only [sumAlts, linAlts_geOnly, ih]
+
+theorem leBy_geOnly (F : List SFact) : leBy (geOnly F) = leBy F := by
+  funext as K b' f
+  cases f <;> simp only [leBy, lbSum_geOnly]
+
+theorem leByThr_geOnly (F : List SFact) : leByThr (geOnly F) = leByThr F := by
+  funext as K f
+  cases f <;> simp only [leByThr, lbSum_geOnly]
+
+theorem hiOf_geOnly (F : List SFact) : hiOf (geOnly F) = hiOf F := by
+  funext G t
+  induction G with
+  | nil => rfl
+  | cons f G ih => cases f <;> simp only [hiOf, lbSum_geOnly, ih]
+
+/-- A fact other than an upper bound on a sum. -/
+def isNotLe : SFact → Bool
+  | .le _ _ => false
+  | _ => true
+
+/-- The facts of `F` other than upper bounds on sums (`isNotLe`). -/
+def nonLe (F : List SFact) : List SFact := F.filter isNotLe
+
+/-- The elements of `l` not in the hash set `s`, each at its first occurrence, after the
+    elements of `acc` in reverse: `List.eraseDups` with a hash set of the elements seen. -/
+def eraseDupsHashGo {α : Type} [BEq α] [Hashable α] :
+    Std.HashSet α → List α → List α → List α
+  | _, acc, [] => acc.reverse
+  | s, acc, a :: l =>
+      if s.contains a then eraseDupsHashGo s acc l else eraseDupsHashGo (s.insert a) (a :: acc) l
+
+/-- The elements of `l`, each at its first occurrence, found with a hash set of the elements
+    seen. -/
+def eraseDupsHash {α : Type} [BEq α] [Hashable α] (l : List α) : List α :=
+  eraseDupsHashGo ∅ [] l
+
+theorem eraseDupsHashGo_eq {α : Type} [BEq α] [LawfulBEq α] [Hashable α] :
+    ∀ (s : Std.HashSet α) (acc l : List α),
+      eraseDupsHashGo s acc l = acc.reverse ++ (l.filter fun x => !s.contains x).eraseDups
+  | s, acc, [] => by simp [eraseDupsHashGo]
+  | s, acc, a :: l => by
+      have ih1 := eraseDupsHashGo_eq s acc l
+      have ih2 := eraseDupsHashGo_eq (s.insert a) (a :: acc) l
+      by_cases h : s.contains a
+      · simp [eraseDupsHashGo, h, ih1]
+      · simp only [eraseDupsHashGo, h, ih2]
+        simp only [Bool.false_eq_true, ↓reduceIte, List.reverse_cons,
+          Std.HashSet.contains_insert, Bool.not_or, List.append_assoc, List.cons_append,
+          List.nil_append, h, Bool.not_false, List.filter_cons_of_pos, List.eraseDups_cons,
+          List.filter_filter, List.append_cancel_left_eq, List.cons.injEq, true_and]
+        congr 1
+        exact List.filter_congr fun x _ => by grind
+
+theorem eraseDupsHash_eq {α : Type} [BEq α] [LawfulBEq α] [Hashable α] (l : List α) :
+    eraseDupsHash l = l.eraseDups := by
+  rw [eraseDupsHash, eraseDupsHashGo_eq]
+  simp only [List.reverse_nil, List.nil_append, Std.HashSet.contains_empty, Bool.not_false]
+  rw [List.filter_eq_self.2 (fun _ _ => rfl)]
+
+/-- The terms of the upper-bound facts of `F`, without repetition. -/
+def leTerms (F : List SFact) : List STerm :=
+  (F.flatMap fun
+    | .le ts _ => ts
+    | _ => []).eraseDups
+
+/-- `leTerms` with the repetitions removed by `eraseDupsHash`. -/
+def leTermsH (F : List SFact) : List STerm :=
+  eraseDupsHash (F.flatMap fun
+    | .le ts _ => ts
+    | _ => [])
+
+/-- The compiled code of `leTerms` is `leTermsH`. -/
+@[csimp] theorem leTerms_eq_leTermsH : @leTerms = @leTermsH := by
+  funext F
+  rw [leTerms, leTermsH, eraseDupsHash_eq]
+
+/-- The bounds `hiOf` of the terms `leTerms` of the upper-bound facts of `F`. -/
+def hiTab (F : List SFact) : List (STerm × Nat) :=
+  (leTerms F).map fun t => (t, hiOf (geOnly F) F t)
+
+/-- The bound `hiOf` read from the table `H`, and from the facts `Fa` other than upper bounds
+    on sums for a term outside the table. -/
+def hiOfT (H : List (STerm × Nat)) (Fg Fa : List SFact) (t : STerm) : Nat :=
+  match H.lookup t with
+  | some h => h
+  | none => hiOf Fg Fa t
+
+theorem hiOf_filter_isNotLe (F : List SFact) (t : STerm) :
+    ∀ G : List SFact, (∀ ts b, SFact.le ts b ∈ G → t ∉ ts) →
+      hiOf F G t = hiOf F (G.filter isNotLe) t
+  | [], _ => rfl
+  | f :: G, h => by
+      have ih := hiOf_filter_isNotLe F t G fun ts b hm => h ts b (List.mem_cons_of_mem _ hm)
+      cases f <;> grind [hiOf, isNotLe]
+
+theorem lookup_map_pair (g : STerm → Nat) (t : STerm) :
+    ∀ l : List STerm, (l.map fun x => (x, g x)).lookup t = if t ∈ l then some (g t) else none
+  | [] => rfl
+  | x :: l => by
+      have ih := lookup_map_pair g t l
+      grind
+
+theorem mem_leTerms {F : List SFact} {t : STerm} :
+    t ∈ leTerms F ↔ ∃ ts b, SFact.le ts b ∈ F ∧ t ∈ ts := by
+  simp only [leTerms, List.mem_eraseDups, List.mem_flatMap]
+  constructor
+  · rintro ⟨f, hf, ht⟩
+    cases f <;> grind
+  · grind
+
+theorem hiOfT_hiTab (F : List SFact) : hiOfT (hiTab F) (geOnly F) (nonLe F) = hiOf F F := by
+  funext t
+  by_cases hm : t ∈ leTerms F
+  · simp [hiOfT, hiTab, lookup_map_pair, hm, hiOf_geOnly]
+  · have hn : ∀ ts b, SFact.le ts b ∈ F → t ∉ ts := fun ts b hf ht =>
+      hm (mem_leTerms.mpr ⟨ts, b, hf, ht⟩)
+    simp [hiOfT, hiTab, lookup_map_pair, hm, hiOf_geOnly, nonLe, ← hiOf_filter_isNotLe F t F hn]
+
+/-- `leForm` with the bounds `lbOf` read from `Fg`. -/
+def leFormX (Fg F : List SFact) (b' : Nat) (p : List STerm × Int) : Bool :=
+  (decide (p.1 = []) && decide (p.2 ≤ b')) || F.any (leBy Fg p.1 p.2 b')
+
+/-- `leLin` with the bounds `lbOf` read from `Fg`. -/
+def leLinX (Fg F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  (sumAlts Fg ts).any (leFormX Fg F b')
+
+/-- `mulForm` with the bounds `lbOf` read from `Fg`. -/
+def mulFormX (Fg F : List SFact) (b' : Nat) (p : List STerm × Int) : Bool :=
+  match p.1 with
+  | [a] =>
+      match mulParts F a with
+      | some (c, x) => decide (p.2 ≤ b') && leLinX Fg F [x] (((b' : Int) - p.2).toNat / c)
+      | none => false
+  | _ => false
+
+/-- `mulLe` with the bounds `lbOf` read from `Fg`. -/
+def mulLeX (Fg F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  (sumAlts Fg ts).any (mulFormX Fg F b')
+
+/-- `formHi` with the upper bound `hi` in place of `hiOf`. -/
+def formHiX (hi : STerm → Nat) (p : List STerm × Int) : Nat :=
+  (((p.1.map hi).sum : Int) + p.2).toNat
+
+/-- `termHi` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def termHiX (Fg : List SFact) (hi : STerm → Nat) (t : STerm) : Nat :=
+  (linAlts Fg t).foldr (fun p u => min (formHiX hi p) u) (hi t)
+
+/-- `hiNe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`, computing the
+    bound `termHi` once. -/
+def hiNeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (t : STerm) : Nat :=
+  let u := termHiX Fg hi t
+  if SFact.ne t u ∈ F then u - 1 else u
+
+/-- `lbNe` with the bounds `lbOf` read from `Fg`, computing `lbOf` once. -/
+def lbNeX (Fg F : List SFact) (t : STerm) : Nat :=
+  let l := lbOf Fg t
+  if SFact.ne t l ∈ F then l + 1 else l
+
+/-- `hiLe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def hiLeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (ts : List STerm)
+    (b' : Nat) : Bool :=
+  decide ((ts.map (hiNeX Fg hi F)).sum ≤ b')
+
+/-- `arrOk` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def arrOkX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (b : Nat) : SArr → Bool
+  | .cell r => arrIn F (.cell r) b
+  | .zero _ _ => true
+  | .aset a w n i v =>
+      arrIn F (.aset a w n i v) b || (arrOkX Fg hi F b a && decide (hiNeX Fg hi F v ≤ b))
+
+/-- `entails` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def entailsX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) : SFact → Bool
+  | .le ts b' => leLinX Fg F ts b' || mulLeX Fg F ts b' || hiLeX Fg hi F ts b'
+  | .ge t k => decide (k ≤ lbNeX Fg F t)
+  | .w64 t => widOk F t
+  | .ne t c =>
+      decide (c < lbOf Fg t) || decide (hiNeX Fg hi F t < c) || decide (SFact.ne t c ∈ F)
+  | .ale a b => arrOkX Fg hi F b a
+
+theorem leFormX_geOnly (F : List SFact) : leFormX (geOnly F) F = leForm F := by
+  funext b' p
+  simp only [leFormX, leForm, leBy_geOnly]
+
+theorem leLinX_geOnly (F : List SFact) : leLinX (geOnly F) F = leLin F := by
+  funext ts b'
+  simp only [leLinX, leLin, sumAlts_geOnly, leFormX_geOnly]
+
+theorem mulFormX_geOnly (F : List SFact) : mulFormX (geOnly F) F = mulForm F := by
+  funext b' p
+  obtain ⟨ts, K⟩ := p
+  rcases ts with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp only [mulFormX, mulForm]
+  cases mulParts F a <;> simp only [leLinX_geOnly]
+
+theorem mulLeX_geOnly (F : List SFact) : mulLeX (geOnly F) F = mulLe F := by
+  funext ts b'
+  simp only [mulLeX, mulLe, sumAlts_geOnly, mulFormX_geOnly]
+
+theorem termHiX_geOnly (F : List SFact) : termHiX (geOnly F) (hiOf F F) = termHi F := by
+  funext t
+  simp only [termHiX, termHi, formHiX, formHi, linAlts_geOnly]
+
+theorem hiNeX_geOnly (F : List SFact) : hiNeX (geOnly F) (hiOf F F) F = hiNe F := by
+  funext t
+  simp only [hiNeX, hiNe, termHiX_geOnly]
+
+theorem lbNeX_geOnly (F : List SFact) : lbNeX (geOnly F) F = lbNe F := by
+  funext t
+  simp only [lbNeX, lbNe, lbOf_geOnly]
+
+theorem hiLeX_geOnly (F : List SFact) : hiLeX (geOnly F) (hiOf F F) F = hiLe F := by
+  funext ts b'
+  simp only [hiLeX, hiLe, hiNeX_geOnly]
+
+theorem arrOkX_geOnly_apply (F : List SFact) (b : Nat) :
+    ∀ a : SArr, arrOkX (geOnly F) (hiOf F F) F b a = arrOk F b a
+  | .cell _ => rfl
+  | .zero _ _ => rfl
+  | .aset a w n i v => by
+      simp only [arrOkX, arrOk, arrOkX_geOnly_apply F b a, hiNeX_geOnly]
+
+theorem arrOkX_geOnly (F : List SFact) : arrOkX (geOnly F) (hiOf F F) F = arrOk F := by
+  funext b a
+  exact arrOkX_geOnly_apply F b a
+
+theorem entailsX_geOnly (F : List SFact) : entailsX (geOnly F) (hiOf F F) F = entails F := by
+  funext g
+  cases g <;> simp only [entailsX, entails, leLinX_geOnly, mulLeX_geOnly, hiLeX_geOnly,
+    lbNeX_geOnly, lbOf_geOnly, hiNeX_geOnly, arrOkX_geOnly]
+
+/-- `entails` with the lower-bound facts gathered once (`geOnly`). -/
+def entailsQ (F : List SFact) (g : SFact) : Bool :=
+  entailsX (geOnly F) (hiOf (geOnly F) F) F g
+
+/-- The compiled code of `entails` is `entailsQ`. -/
+@[csimp] theorem entails_eq_entailsQ : @entails = @entailsQ := by
+  funext F g
+  rw [entailsQ, hiOf_geOnly, entailsX_geOnly]
+
+/-- `splitAlts` with the bounds `lbOf` read from `Fg`. -/
+def splitAltsX (Fg F : List SFact) : STerm → List (List STerm × Int)
+  | .bin m x y =>
+      if m = "ADD" ∧ widOk F y then ([.bin m x y], 0) :: altsAdd (linAlts Fg x) (linAlts Fg y)
+      else [([.bin m x y], 0)]
+  | t => [([t], 0)]
+
+/-- `splitsAlts` with the bounds `lbOf` read from `Fg`. -/
+def splitsAltsX (Fg F : List SFact) : List STerm → List (List STerm × Int)
+  | [] => [([], 0)]
+  | t :: ts => altsAdd (splitAltsX Fg F t) (splitsAltsX Fg F ts)
+
+/-- `leMixBy` with the bounds `lbOf` read from `Fg`. -/
+def leMixByX (Fg F : List SFact) (as : List STerm) (K : Int) (b' : Nat) : SFact → Bool
+  | .le ts b =>
+      match ubSum F (peel ts as).2 with
+      | some u => decide ((b : Int) - (lbSum Fg (peel ts as).1 : Int) + u + K ≤ b')
+      | none => false
+  | .ge _ _ => false
+  | .w64 _ => false
+  | .ne _ _ => false
+  | .ale _ _ => false
+
+/-- `leMix` with the bounds `lbOf` read from `Fg`. -/
+def leMixX (Fg F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  (sumAlts Fg ts).any fun p =>
+    (splitsAltsX Fg F p.1).any fun q => F.any (leMixByX Fg F q.1 (p.2 + q.2) b')
+
+theorem leMixByX_geOnly (F : List SFact) : leMixByX (geOnly F) F = leMixBy F := by
+  funext as K b' f
+  cases f with
+  | le ts b =>
+      simp only [leMixByX, leMixBy, lbSum_geOnly]
+  | _ => rfl
+
+theorem splitAltsX_geOnly (F : List SFact) : splitAltsX (geOnly F) F = splitAlts F := by
+  funext t
+  cases t <;> simp only [splitAltsX, splitAlts, linAlts_geOnly]
+
+theorem splitsAltsX_geOnly (F : List SFact) : splitsAltsX (geOnly F) F = splitsAlts F := by
+  funext ts
+  induction ts with
+  | nil => rfl
+  | cons t ts ih => simp only [splitsAltsX, splitsAlts, splitAltsX_geOnly, ih]
+
+theorem leMixX_geOnly (F : List SFact) : leMixX (geOnly F) F = leMix F := by
+  funext ts b'
+  simp only [leMixX, leMix, sumAlts_geOnly, splitsAltsX_geOnly, leMixByX_geOnly]
+
+/-- `leMix` with the lower-bound facts gathered once (`geOnly`). -/
+def leMixQ (F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
+  leMixX (geOnly F) F ts b'
+
+/-- The compiled code of `leMix` is `leMixQ`. -/
+@[csimp] theorem leMix_eq_leMixQ : @leMix = @leMixQ := by
+  funext F ts b'
+  rw [leMixQ, leMixX_geOnly]
+
+/-- `affHi` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affHiX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
+  | [] => 0
+  | p :: L =>
+      (if 0 ≤ p.2 then p.2 * (hi p.1 : Int) else p.2 * (lbOf Fg p.1 : Int)) + affHiX Fg hi L
+
+/-- `affLo` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affLoX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
+  | [] => 0
+  | p :: L =>
+      (if 0 ≤ p.2 then p.2 * (lbOf Fg p.1 : Int) else p.2 * (hi p.1 : Int)) + affLoX Fg hi L
+
+/-- `affComb` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affCombX (Fg : List SFact) (hi : STerm → Nat) (m : String)
+    (L M : List (STerm × Int) × Int) : Option (List (STerm × Int) × Int) :=
+  if m = "ADD" then
+    if affHiX Fg hi L.1 + L.2 + (affHiX Fg hi M.1 + M.2) < 2 ^ 64 then
+      some (affAdd L.1 M.1, L.2 + M.2)
+    else none
+  else if m = "SUB" then
+    if 0 ≤ affLoX Fg hi (affAdd L.1 (affScale (-1) M.1)) + (L.2 - M.2) then
+      some (affAdd L.1 (affScale (-1) M.1), L.2 - M.2)
+    else none
+  else if m = "MUL" then
+    if max 0 (affHiX Fg hi L.1 + L.2) * max 0 (affHiX Fg hi M.1 + M.2) < 2 ^ 64 then
+      if M.1 = [] then some (affScale M.2 L.1, L.2 * M.2)
+      else if L.1 = [] then some (affScale L.2 M.1, L.2 * M.2)
+      else none
+    else none
+  else none
+
+/-- `affAlts` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affAltsX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) :
+    STerm → List (List (STerm × Int) × Int)
+  | .immW w n => if w = 64 then [([], ((n % 2 ^ 64 : Nat) : Int))] else [([(.immW w n, 1)], 0)]
+  | .bin m x y =>
+      if widOk F x ∧ widOk F y then
+        ([(.bin m x y, 1)], 0) ::
+          (affAltsX Fg hi F x).flatMap fun L =>
+            (affAltsX Fg hi F y).filterMap (affCombX Fg hi m L)
+      else [([(.bin m x y, 1)], 0)]
+  | t => [([(t, 1)], 0)]
+
+/-- `affLe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def affLeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (t : STerm) (b' : Nat) :
+    Bool :=
+  (affAltsX Fg hi F t).any fun p => decide (affHiX Fg hi p.1 + p.2 ≤ b')
+
+theorem affHiX_geOnly (F : List SFact) : affHiX (geOnly F) (hiOf F F) = affHi F := by
+  funext L
+  induction L with
+  | nil => rfl
+  | cons p L ih => simp only [affHiX, affHi, lbOf_geOnly, ih]
+
+theorem affLoX_geOnly (F : List SFact) : affLoX (geOnly F) (hiOf F F) = affLo F := by
+  funext L
+  induction L with
+  | nil => rfl
+  | cons p L ih => simp only [affLoX, affLo, lbOf_geOnly, ih]
+
+theorem affCombX_geOnly (F : List SFact) : affCombX (geOnly F) (hiOf F F) = affComb F := by
+  funext m L M
+  simp only [affCombX, affComb, affHiX_geOnly, affLoX_geOnly]
+
+theorem affAltsX_geOnly_apply (F : List SFact) :
+    ∀ t : STerm, affAltsX (geOnly F) (hiOf F F) F t = affAlts F t
+  | .bin m x y => by
+      simp only [affAltsX, affAlts, affAltsX_geOnly_apply F x, affAltsX_geOnly_apply F y,
+        affCombX_geOnly]
+  | .reg _ | .immW _ _ | .immAt _ _ | .un _ _ | .shImm _ _ _ | .aget _ _ _ _ | .cin _
+  | .aluF _ _ _ _ _ | .carryW _ _ _ _ | .carryF _ _ _ _ _ | .mulx _ _ _ | .cout _ _ _ _
+  | .sel _ _ _ | .setcc _ _ _ | .ref _ => rfl
+
+theorem affLeX_geOnly (F : List SFact) : affLeX (geOnly F) (hiOf F F) F = affLe F := by
+  funext t b'
+  simp only [affLeX, affLe, affAltsX_geOnly_apply, affHiX_geOnly]
+
+/-- `affLe` with the lower-bound facts gathered once (`geOnly`). -/
+def affLeQ (F : List SFact) (t : STerm) (b' : Nat) : Bool :=
+  affLeX (geOnly F) (hiOf (geOnly F) F) F t b'
+
+/-- The compiled code of `affLe` is `affLeQ`. -/
+@[csimp] theorem affLe_eq_affLeQ : @affLe = @affLeQ := by
+  funext F t b'
+  rw [affLeQ, hiOf_geOnly, affLeX_geOnly]
+
+/-- `leFormThr` with the bounds `lbOf` read from `Fg`. -/
+def leFormThrX (Fg F : List SFact) (p : List STerm × Int) : Option Int :=
+  thrMin (if p.1 = [] then some p.2 else none) (thrAny (leByThr Fg p.1 p.2) F)
+
+/-- `leLinThr` with the bounds `lbOf` read from `Fg`. -/
+def leLinThrX (Fg F : List SFact) (ts : List STerm) : Option Int :=
+  thrAny (leFormThrX Fg F) (sumAlts Fg ts)
+
+/-- `mulFormThr` with the bounds `lbOf` read from `Fg`. -/
+def mulFormThrX (Fg F : List SFact) (p : List STerm × Int) : Option Int :=
+  match p.1 with
+  | [a] =>
+      match mulParts F a with
+      | some (c, x) =>
+          match leLinThrX Fg F [x] with
+          | some v =>
+              if c = 0 then (if v ≤ 0 then some p.2 else none)
+              else some (p.2 + ((v.toNat * c : Nat) : Int))
+          | none => none
+      | none => none
+  | _ => none
+
+/-- `mulLeThr` with the bounds `lbOf` read from `Fg`. -/
+def mulLeThrX (Fg F : List SFact) (ts : List STerm) : Option Int :=
+  thrAny (mulFormThrX Fg F) (sumAlts Fg ts)
+
+/-- `entLeThr` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
+def entLeThrX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (ts : List STerm) :
+    Option Int :=
+  thrMin (leLinThrX Fg F ts)
+    (thrMin (mulLeThrX Fg F ts) (some ((ts.map (hiNeX Fg hi F)).sum : Int)))
+
+theorem leFormThrX_geOnly (F : List SFact) : leFormThrX (geOnly F) F = leFormThr F := by
+  funext p
+  simp only [leFormThrX, leFormThr, leByThr_geOnly]
+
+theorem leLinThrX_geOnly (F : List SFact) : leLinThrX (geOnly F) F = leLinThr F := by
+  funext ts
+  simp only [leLinThrX, leLinThr, sumAlts_geOnly, leFormThrX_geOnly]
+
+theorem mulFormThrX_geOnly (F : List SFact) : mulFormThrX (geOnly F) F = mulFormThr F := by
+  funext p
+  obtain ⟨ts, K⟩ := p
+  rcases ts with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp only [mulFormThrX, mulFormThr]
+  rcases mulParts F a with _ | ⟨c, x⟩
+  · rfl
+  · simp only [leLinThrX_geOnly]
+
+theorem mulLeThrX_geOnly (F : List SFact) : mulLeThrX (geOnly F) F = mulLeThr F := by
+  funext ts
+  simp only [mulLeThrX, mulLeThr, sumAlts_geOnly, mulFormThrX_geOnly]
+
+theorem entLeThrX_geOnly (F : List SFact) :
+    entLeThrX (geOnly F) (hiOf F F) F = entLeThr F := by
+  funext ts
+  simp only [entLeThrX, entLeThr, leLinThrX_geOnly, mulLeThrX_geOnly, hiNeX_geOnly]
+
+/-- `entLeThr` with the lower-bound facts gathered once (`geOnly`). -/
+def entLeThrQ (F : List SFact) (ts : List STerm) : Option Int :=
+  entLeThrX (geOnly F) (hiOf (geOnly F) F) F ts
+
+/-- The compiled code of `entLeThr` is `entLeThrQ`. -/
+@[csimp] theorem entLeThr_eq_entLeThrQ : @entLeThr = @entLeThrQ := by
+  funext F ts
+  rw [entLeThrQ, hiOf_geOnly, entLeThrX_geOnly]
+
 /-- The register lists of the upper-bound facts of `fs`, without repetition. -/
 def leKeys (fs : List IdxFact) : List (List String) :=
   (fs.filterMap fun
     | .le rs _ => some rs
     | _ => none).eraseDups
+
+/-- The register lists of the upper-bound facts of `fs`, with repetition. -/
+def leKeysAll (fs : List IdxFact) : List (List String) :=
+  fs.filterMap fun
+    | .le rs _ => some rs
+    | _ => none
+
+/-- `leKeys` with the repetitions removed by `eraseDupsHash`. -/
+def leKeysH (fs : List IdxFact) : List (List String) :=
+  eraseDupsHash (leKeysAll fs)
+
+/-- The compiled code of `leKeys` is `leKeysH`. -/
+@[csimp] theorem leKeys_eq_leKeysH : @leKeys = @leKeysH := by
+  funext fs
+  rw [leKeys, leKeysH, leKeysAll, eraseDupsHash_eq]
 
 /-- The thresholds `entLeThr` of the register lists `ks` read through `R`, under `F`. -/
 def thrTab (F : List SFact) (R : String → STerm) (ks : List (List String)) :
@@ -1841,6 +2339,19 @@ theorem entailsT_thrTab (F : List SFact) (R : String → STerm) (Ar : String →
       · rfl
   | _ => rfl
 
+/-- `thrTab` with the lower-bound facts and the bounds `hiOf` of the terms of the upper-bound
+    facts gathered once for all register lists (`geOnly`, `hiTab`). -/
+def thrTabQ (F : List SFact) (R : String → STerm) (ks : List (List String)) :
+    List (List String × Option Int) :=
+  let Fg := geOnly F
+  let hi := hiOfT (hiTab F) Fg (nonLe F)
+  ks.map fun rs => (rs, entLeThrX Fg hi F (rs.map R))
+
+/-- The compiled code of `thrTab` is `thrTabQ`. -/
+@[csimp] theorem thrTab_eq_thrTabQ : @thrTab = @thrTabQ := by
+  funext F R ks
+  simp only [thrTab, thrTabQ, hiOfT_hiTab, entLeThrX_geOnly]
+
 /-- **The facts of `fs` that follow from `F`** read through `R` and `Ar`: `fs` filtered by
     `entailsT` at the thresholds of the register lists of its upper bounds, computed once. -/
 def filterEnt (F : List SFact) (R : String → STerm) (Ar : String → SArr)
@@ -1864,6 +2375,799 @@ theorem allEnt_eq (F : List SFact) (R : String → STerm) (Ar : String → SArr)
   congr 1
   funext f
   exact entailsT_thrTab F R Ar _ f
+
+/-- The thresholds `thr` of the register lists `ks` in the hash map `m`, a register list
+    already in `m` kept with its entry. -/
+def thrMapGo (thr : List String → Option Int) :
+    Std.HashMap (List String) (Option Int) → List (List String) →
+      Std.HashMap (List String) (Option Int)
+  | m, [] => m
+  | m, rs :: ks => thrMapGo thr (if m.contains rs then m else m.insert rs (thr rs)) ks
+
+/-- The thresholds `thr` of the register lists `ks` in a hash map, each computed once. -/
+def thrMap (thr : List String → Option Int) (ks : List (List String)) :
+    Std.HashMap (List String) (Option Int) :=
+  thrMapGo thr ∅ ks
+
+theorem thrMapGo_getElem? (thr : List String → Option Int) {rs : List String} {o : Option Int} :
+    ∀ (m : Std.HashMap (List String) (Option Int)) (ks : List (List String)),
+      (∀ k v, m[k]? = some v → v = thr k) → (thrMapGo thr m ks)[rs]? = some o → o = thr rs
+  | m, [], hm, h => hm rs o h
+  | m, k :: ks, hm, h => by
+      refine thrMapGo_getElem? thr _ ks ?_ h
+      intro k' v hv
+      split at hv
+      · exact hm k' v hv
+      · rw [Std.HashMap.getElem?_insert] at hv
+        grind
+
+theorem thrMap_getElem? {thr : List String → Option Int} {ks : List (List String)}
+    {rs : List String} {o : Option Int} (h : (thrMap thr ks)[rs]? = some o) : o = thr rs :=
+  thrMapGo_getElem? thr ∅ ks (fun k v hv => by simp at hv) h
+
+/-- The entailment of the fact `f` read through `R` and `Ar` from `F`, an upper bound
+    decided by its threshold in the hash map `m` when the map has its register list. -/
+def entailsM (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (m : Std.HashMap (List String) (Option Int)) (f : IdxFact) : Bool :=
+  match f with
+  | .le rs b =>
+      match m[rs]? with
+      | some o => thrOk o b
+      | none => entails F (f.toS R Ar)
+  | _ => entails F (f.toS R Ar)
+
+theorem entailsM_eq (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (m : Std.HashMap (List String) (Option Int))
+    (hm : ∀ (rs : List String) (o : Option Int), m[rs]? = some o → o = entLeThr F (rs.map R))
+    (f : IdxFact) :
+    entailsM F R Ar m f = entails F (f.toS R Ar) := by
+  cases f with
+  | le rs b =>
+      simp only [entailsM]
+      split
+      · rename_i o ho
+        rw [hm rs o ho, IdxFact.toS, entails_le_thr]
+      · rfl
+  | _ => rfl
+
+/-! ### Thresholds with the facts indexed by their atoms
+
+The scans of the readers above compare terms with the derived equality of `STerm`: `leByThr`
+tries `eraseAll` on every fact of `F` for every linear form, and each `lbOf` reads all the
+lower-bound facts. `ThrCtx` gathers once per fact list the lower bounds of the terms in a hash map
+(`lbMap`), the upper-bound facts by each atom of their sums (`leIdx`) and the terms of the width
+facts (`w64Set`). A linear form with atoms `a :: _` reads only the facts whose sum contains `a`
+(a fact without `a` has no threshold), and a form without atoms the upper-bound facts, so the
+thresholds equal those of `entLeThrX` (`entLeThrI_ofF`). -/
+
+instance : LawfulHashable STerm := ⟨fun a b h => by rw [eq_of_beq h]⟩
+
+theorem thrMin_none_left (o : Option Int) : thrMin none o = o := by cases o <;> rfl
+
+/-- The least threshold over the members of `l` that pass `q`, when the others have none. -/
+theorem thrAny_filter {α : Type} (g : α → Option Int) (q : α → Bool) :
+    ∀ l : List α, (∀ x ∈ l, q x = false → g x = none) →
+      thrAny g (l.filter q) = thrAny g l
+  | [], _ => rfl
+  | x :: l, h => by
+      have ih := thrAny_filter g q l (fun y hy => h y (List.mem_cons_of_mem _ hy))
+      simp only [thrAny, List.foldr_cons] at ih ⊢
+      by_cases hq : q x = true
+      · rw [List.filter_cons_of_pos hq]
+        simp only [List.foldr_cons, ih]
+      · have hq' : q x = false := by simpa using hq
+        rw [List.filter_cons_of_neg hq, h x List.mem_cons_self hq', thrMin_none_left, ih]
+
+/-- The largest lower bound of each term among the lower-bound facts of `F`. -/
+def lbStep (f : SFact) (m : Std.HashMap STerm Nat) : Std.HashMap STerm Nat :=
+  match f with
+  | .ge t k => m.insert t (max k (m.getD t 0))
+  | _ => m
+
+def lbMap (F : List SFact) : Std.HashMap STerm Nat := F.foldr lbStep ∅
+
+/-- `lbOf` read from a table of lower bounds. -/
+def lbOfM (m : Std.HashMap STerm Nat) (t : STerm) : Nat := max (immLb t) (m.getD t 0)
+
+theorem lbOfM_lbMap (F : List SFact) : lbOfM (lbMap F) = lbOf F := by
+  funext t
+  induction F with
+  | nil => simp [lbMap, lbOfM, lbOf]
+  | cons f F ih =>
+      have ih' : max (immLb t) ((lbMap F).getD t 0) = lbOf F t := ih
+      have e : lbMap (f :: F) = lbStep f (lbMap F) := rfl
+      simp only [lbOfM, e]
+      cases f with
+      | ge t' k =>
+          by_cases h : t' = t
+          · subst h
+            simp only [lbStep, lbOf, ite_true]
+            rw [Std.HashMap.getD_insert_self]
+            omega
+          · simp only [lbStep, lbOf, h, ite_false]
+            rw [Std.HashMap.getD_insert]
+            simp only [beq_iff_eq, h, ite_false]
+            exact ih'
+      | le _ _ => simpa only [lbStep, lbOf] using ih'
+      | w64 _ => simpa only [lbStep, lbOf] using ih'
+      | ne _ _ => simpa only [lbStep, lbOf] using ih'
+      | ale _ _ => simpa only [lbStep, lbOf] using ih'
+
+/-- The terms `t` with a width fact `.w64 t` in `F`. -/
+def w64Step (f : SFact) (s : Std.HashSet STerm) : Std.HashSet STerm :=
+  match f with
+  | .w64 t => s.insert t
+  | _ => s
+
+def w64Set (F : List SFact) : Std.HashSet STerm := F.foldr w64Step ∅
+
+theorem contains_w64Set (F : List SFact) (t : STerm) :
+    (w64Set F).contains t = decide (SFact.w64 t ∈ F) := by
+  induction F with
+  | nil => simp [w64Set]
+  | cons f F ih =>
+      have e : w64Set (f :: F) = w64Step f (w64Set F) := rfl
+      rw [e]
+      cases f with
+      | w64 t' =>
+          simp only [w64Step, Std.HashSet.contains_insert, ih, List.mem_cons, SFact.w64.injEq]
+          by_cases h : t' = t
+          · subst h; simp
+          · have h2 : (t' == t) = false := by simpa using h
+            have h3 : decide (t = t') = false := by simpa [eq_comm] using h
+            simp [h2, h3]
+      | le _ _ => simpa [w64Step] using ih
+      | ge _ _ => simpa [w64Step] using ih
+      | ne _ _ => simpa [w64Step] using ih
+      | ale _ _ => simpa [w64Step] using ih
+
+/-- The width test of `mulParts` read from the set of the terms of the width facts. -/
+def widS (ws : Std.HashSet STerm) (y : STerm) : Bool :=
+  decide (y.wbase.wknown = some 64) || ws.contains y.wbase
+
+theorem widS_w64Set (F : List SFact) : widS (w64Set F) = widOk F := by
+  funext y
+  simp only [widS, widOk, contains_w64Set]
+
+/-- `mulParts` with the width test `wid`. -/
+def mulPartsG (wid : STerm → Bool) : STerm → Option (Nat × STerm)
+  | .bin m x y =>
+      if m = "MUL" then
+        match y with
+        | .immW w c => if w = 64 then some (c, x) else none
+        | _ =>
+            match x with
+            | .immW w c => if w = 64 ∧ wid y = true then some (c, y) else none
+            | _ => none
+      else none
+  | _ => none
+
+theorem mulParts_eq_G (F : List SFact) : mulParts F = mulPartsG (widOk F) := by
+  funext a
+  rfl
+
+/-- `leByThr` with the sum of the lower bounds `lbs`. -/
+def leByThrL (lbs : List STerm → Nat) (as : List STerm) (K : Int) : SFact → Option Int
+  | .le ts b =>
+      match eraseAll ts as with
+      | some R => some ((b : Int) - (lbs R : Int) + K)
+      | none => none
+  | .ge _ _ => none
+  | .w64 _ => none
+  | .ne _ _ => none
+  | .ale _ _ => none
+
+theorem leByThr_eq_L (F : List SFact) : leByThr F = leByThrL (lbSum F) := by
+  funext as K f
+  cases f <;> rfl
+
+/-- The upper-bound facts of a list that have the atom `a` in their sum. -/
+def hasAtom (a : STerm) : SFact → Bool
+  | .le ts _ => decide (a ∈ ts)
+  | _ => false
+
+/-- A fact with the hashes of the atoms of its sum. -/
+def leEnt (f : SFact) : SFact × List UInt64 :=
+  (f, match f with
+    | .le ts _ => ts.map hash
+    | _ => [])
+
+/-- Inserts the fact `f` at the atom `a` of an index. -/
+def idxIns (f : SFact) (m : Std.HashMap STerm (List (SFact × List UInt64))) (a : STerm) :
+    Std.HashMap STerm (List (SFact × List UInt64)) :=
+  m.insert a (leEnt f :: m.getD a [])
+
+/-- The upper-bound facts of `F` by each atom of their sums, in the order of `F`. -/
+def idxStep (f : SFact) (m : Std.HashMap STerm (List (SFact × List UInt64))) :
+    Std.HashMap STerm (List (SFact × List UInt64)) :=
+  match f with
+  | .le ts _ => ts.dedup.foldl (idxIns f) m
+  | _ => m
+
+def leIdx (F : List SFact) : Std.HashMap STerm (List (SFact × List UInt64)) :=
+  F.foldr idxStep ∅
+
+theorem idxFold_getD (f : SFact) :
+    ∀ (l : List STerm) (m : Std.HashMap STerm (List (SFact × List UInt64))) (a : STerm),
+      l.Nodup →
+      (l.foldl (idxIns f) m).getD a [] =
+        if a ∈ l then leEnt f :: m.getD a [] else m.getD a []
+  | [], m, a, _ => by simp
+  | b :: l, m, a, hl => by
+      have hb := (List.nodup_cons.mp hl)
+      rw [List.foldl_cons, idxFold_getD f l _ a hb.2]
+      simp only [idxIns, Std.HashMap.getD_insert, beq_iff_eq, List.mem_cons]
+      by_cases hba : b = a
+      · subst hba
+        simp [hb.1]
+      · by_cases ha : a ∈ l <;> simp [hba, ha, Ne.symm hba]
+
+theorem leIdx_getD (F : List SFact) (a : STerm) :
+    (leIdx F).getD a [] = (F.filter (hasAtom a)).map leEnt := by
+  induction F with
+  | nil => simp [leIdx]
+  | cons f F ih =>
+      have e : leIdx (f :: F) = idxStep f (leIdx F) := rfl
+      rw [e]
+      cases f with
+      | le ts b =>
+          simp only [idxStep]
+          rw [idxFold_getD _ _ _ a (List.nodup_dedup ts), ih]
+          by_cases hm : a ∈ ts <;> simp [hm, hasAtom]
+      | ge _ _ => simpa [idxStep, hasAtom, List.filter_cons] using ih
+      | w64 _ => simpa [idxStep, hasAtom, List.filter_cons] using ih
+      | ne _ _ => simpa [idxStep, hasAtom, List.filter_cons] using ih
+      | ale _ _ => simpa [idxStep, hasAtom, List.filter_cons] using ih
+
+instance : LawfulHashable SArr := ⟨fun a b h => by rw [eq_of_beq h]⟩
+
+/-- The pairs `(t, c)` with a fact `.ne t c` in `F`. -/
+def neStep (f : SFact) (s : Std.HashSet (STerm × Nat)) : Std.HashSet (STerm × Nat) :=
+  match f with
+  | .ne t c => s.insert (t, c)
+  | _ => s
+
+def neSet (F : List SFact) : Std.HashSet (STerm × Nat) := F.foldr neStep ∅
+
+theorem contains_neSet (F : List SFact) (t : STerm) (c : Nat) :
+    (neSet F).contains (t, c) = decide (SFact.ne t c ∈ F) := by
+  induction F with
+  | nil => simp [neSet]
+  | cons f F ih =>
+      have e : neSet (f :: F) = neStep f (neSet F) := rfl
+      rw [e]
+      cases f with
+      | ne t' c' =>
+          simp only [neStep, Std.HashSet.contains_insert, ih, List.mem_cons, SFact.ne.injEq]
+          by_cases h : t' = t ∧ c' = c
+          · obtain ⟨rfl, rfl⟩ := h; simp
+          · have h2 : ((t', c') == (t, c)) = false := by simpa using h
+            have h3 : ¬(t = t' ∧ c = c') := fun h' => h ⟨h'.1.symm, h'.2.symm⟩
+            simp [h2, h3]
+      | le _ _ => simpa [neStep] using ih
+      | ge _ _ => simpa [neStep] using ih
+      | w64 _ => simpa [neStep] using ih
+      | ale _ _ => simpa [neStep] using ih
+
+/-- The least bound of the facts `.ale a b` of `F` for each array `a`. -/
+def aleStep (f : SFact) (m : Std.HashMap SArr Nat) : Std.HashMap SArr Nat :=
+  match f with
+  | .ale a b => m.insert a (min b ((m[a]?).getD b))
+  | _ => m
+
+def aleMap (F : List SFact) : Std.HashMap SArr Nat := F.foldr aleStep ∅
+
+/-- `arrIn` read from the table of the least bounds. -/
+def aleOk (m : Std.HashMap SArr Nat) (a : SArr) (b : Nat) : Bool :=
+  match m[a]? with
+  | some x => decide (x ≤ b)
+  | none => false
+
+theorem aleOk_aleMap (F : List SFact) (a : SArr) (b : Nat) :
+    aleOk (aleMap F) a b = arrIn F a b := by
+  induction F with
+  | nil => simp [aleMap, aleOk, arrIn]
+  | cons f F ih =>
+      have e : aleMap (f :: F) = aleStep f (aleMap F) := rfl
+      rw [e]
+      unfold aleOk at ih ⊢
+      simp only [arrIn] at ih ⊢
+      cases f with
+      | ale a' b' =>
+          simp only [aleStep, List.any_cons, Std.HashMap.getElem?_insert]
+          by_cases h : a' = a
+          · subst h
+            simp only [beq_self_eq_true, ite_true, decide_true, Bool.true_and]
+            rcases hm : (aleMap F)[a']? with _ | x <;> simp only [hm] at ih ⊢
+            · simp [← ih]
+            · rw [← ih]
+              simp [min_le_iff]
+          · have h2 : (a' == a) = false := by simpa using h
+            simp [h2, h, ih]
+      | le _ _ => simpa [aleStep] using ih
+      | ge _ _ => simpa [aleStep] using ih
+      | w64 _ => simpa [aleStep] using ih
+      | ne _ _ => simpa [aleStep] using ih
+
+/-- Inserts the bound `b` less the lower bounds of the other terms of `ts`, at the atom `a`
+    of the sum `ts` of an upper-bound fact, keeping the lesser of the bounds at `a`. -/
+def hiIns (lb : Std.HashMap STerm Nat) (ts : List STerm) (b : Nat)
+    (m : Std.HashMap STerm Nat) (a : STerm) : Std.HashMap STerm Nat :=
+  m.insert a (min (b - ((ts.erase a).map (lbOfM lb)).sum)
+    ((m[a]?).getD (b - ((ts.erase a).map (lbOfM lb)).sum)))
+
+def hiStep (lb : Std.HashMap STerm Nat) (f : SFact) (m : Std.HashMap STerm Nat) :
+    Std.HashMap STerm Nat :=
+  match f with
+  | .le ts b => ts.dedup.foldl (hiIns lb ts b) m
+  | _ => m
+
+/-- The least `b - lbSum (ts.erase t)` over the upper-bound facts `.le ts b` of `F` with
+    `t ∈ ts`, for each term `t`. -/
+def leHiMap (lb : Std.HashMap STerm Nat) (F : List SFact) : Std.HashMap STerm Nat :=
+  F.foldr (hiStep lb) ∅
+
+/-- `hiOf` read from the tables `lh` of the upper-bound facts and `ah` of the array facts. -/
+def hiOfM (lh : Std.HashMap STerm Nat) (ah : Std.HashMap SArr Nat) (t : STerm) : Nat :=
+  let y := min ((lh[t]?).getD (immHi t)) (immHi t)
+  match loadArr t with
+  | some a => min ((ah[a]?).getD y) y
+  | none => y
+
+theorem hiFold_get (lb : Std.HashMap STerm Nat) (ts : List STerm) (b : Nat) (t : STerm) :
+    ∀ (l : List STerm) (m : Std.HashMap STerm Nat), l.Nodup →
+      (l.foldl (hiIns lb ts b) m)[t]? =
+        if t ∈ l then
+          some (min (b - ((ts.erase t).map (lbOfM lb)).sum)
+            ((m[t]?).getD (b - ((ts.erase t).map (lbOfM lb)).sum)))
+        else m[t]?
+  | [], m, _ => by simp
+  | a :: l, m, hl => by
+      have hb := List.nodup_cons.mp hl
+      rw [List.foldl_cons, hiFold_get lb ts b t l _ hb.2]
+      simp only [hiIns, Std.HashMap.getElem?_insert, List.mem_cons]
+      by_cases hat : a = t
+      · subst hat
+        simp [hb.1]
+      · have h2 : (a == t) = false := by simpa using hat
+        by_cases ht : t ∈ l <;> simp [h2, ht, Ne.symm hat]
+
+theorem hiOf_eq_hiOfM (F : List SFact) (t : STerm) :
+    ∀ G : List SFact, hiOf F G t = hiOfM (leHiMap (lbMap F) G) (aleMap G) t
+  | [] => by
+      simp only [hiOf, hiOfM, leHiMap, aleMap, List.foldr_nil]
+      cases loadArr t <;> simp
+  | f :: G => by
+      have ih := hiOf_eq_hiOfM F t G
+      have e1 : leHiMap (lbMap F) (f :: G) = hiStep (lbMap F) f (leHiMap (lbMap F) G) := rfl
+      have e2 : aleMap (f :: G) = aleStep f (aleMap G) := rfl
+      rw [e1, e2]
+      have hl : lbSum F = fun R => (R.map (lbOfM (lbMap F))).sum := by
+        funext R; simp only [lbSum, lbOfM_lbMap]
+      generalize leHiMap (lbMap F) G = lh at ih ⊢
+      generalize aleMap G = ah at ih ⊢
+      cases f with
+      | le ts b =>
+          simp only [hiOf, hiStep, aleStep]
+          rw [hl]
+          unfold hiOfM at ih ⊢
+          rw [hiFold_get _ _ _ t _ _ (List.nodup_dedup ts)]
+          simp only [List.mem_dedup]
+          by_cases ht : t ∈ ts
+          · simp only [ht, ite_true]
+            rcases h1 : lh[t]? with _ | w <;> rcases h2 : loadArr t with _ | a <;>
+              simp only [h1, h2, Option.getD_some, Option.getD_none] at ih ⊢ <;> try omega
+            all_goals (rcases h3 : ah[a]? with _ | z <;> simp only [h3, Option.getD_some,
+              Option.getD_none] at ih ⊢ <;> omega)
+          · simp only [ht, ite_false]
+            exact ih
+      | ale a b =>
+          simp only [hiOf, hiStep, aleStep]
+          unfold hiOfM at ih ⊢
+          rcases h2 : loadArr t with _ | a'
+          · simp only [h2] at ih ⊢
+            simpa using ih
+          · simp only [h2, Std.HashMap.getElem?_insert] at ih ⊢
+            by_cases hb : a = a'
+            · subst hb
+              simp only [beq_self_eq_true, ite_true]
+              rw [ih]
+              rcases h3 : ah[a]? with _ | z <;> simp only [Option.getD_some, Option.getD_none]
+                <;> omega
+            · have h4 : (a == a') = false := by simpa using hb
+              have h5 : ¬ a' = a := fun h => hb h.symm
+              simp only [h4, h5, Option.some.injEq, ite_false, Bool.false_eq_true]
+              exact ih
+      | ge _ _ => simpa [hiOf, hiStep, aleStep] using ih
+      | w64 _ => simpa [hiOf, hiStep, aleStep] using ih
+      | ne _ _ => simpa [hiOf, hiStep, aleStep] using ih
+
+/-- The least `b - lbSum (ts.erase a)` over the upper-bound facts with `a` in their sum, as an
+    integer. -/
+def ltIns (lb : Std.HashMap STerm Nat) (ts : List STerm) (b : Nat)
+    (m : Std.HashMap STerm Int) (a : STerm) : Std.HashMap STerm Int :=
+  m.insert a (min ((b : Int) - (((ts.erase a).map (lbOfM lb)).sum : Nat))
+    ((m[a]?).getD ((b : Int) - (((ts.erase a).map (lbOfM lb)).sum : Nat))))
+
+def ltStep (lb : Std.HashMap STerm Nat) (f : SFact) (m : Std.HashMap STerm Int) :
+    Std.HashMap STerm Int :=
+  match f with
+  | .le ts b => ts.dedup.foldl (ltIns lb ts b) m
+  | _ => m
+
+def ltMap (lb : Std.HashMap STerm Nat) (F : List SFact) : Std.HashMap STerm Int :=
+  F.foldr (ltStep lb) ∅
+
+theorem ltFold_get (lb : Std.HashMap STerm Nat) (ts : List STerm) (b : Nat) (t : STerm) :
+    ∀ (l : List STerm) (m : Std.HashMap STerm Int), l.Nodup →
+      (l.foldl (ltIns lb ts b) m)[t]? =
+        if t ∈ l then
+          some (min ((b : Int) - (((ts.erase t).map (lbOfM lb)).sum : Nat))
+            ((m[t]?).getD ((b : Int) - (((ts.erase t).map (lbOfM lb)).sum : Nat))))
+        else m[t]?
+  | [], m, _ => by simp
+  | a :: l, m, hl => by
+      have hb := List.nodup_cons.mp hl
+      rw [List.foldl_cons, ltFold_get lb ts b t l _ hb.2]
+      simp only [ltIns, Std.HashMap.getElem?_insert, List.mem_cons]
+      by_cases hat : a = t
+      · subst hat
+        simp [hb.1]
+      · have h2 : (a == t) = false := by simpa using hat
+        by_cases ht : t ∈ l <;> simp [h2, ht, Ne.symm hat]
+
+theorem eraseAll_single (ts : List STerm) (a : STerm) :
+    eraseAll ts [a] = if a ∈ ts then some (ts.erase a) else none := by
+  by_cases h : a ∈ ts <;> simp [h, eraseAll]
+
+theorem lt_get (lb : Std.HashMap STerm Nat) (t : STerm) :
+    ∀ F : List SFact, (ltMap lb F)[t]? =
+      thrAny (leByThrL (fun R => (R.map (lbOfM lb)).sum) [t] 0) F
+  | [] => by simp [ltMap, thrAny]
+  | f :: F => by
+      have ih := lt_get lb t F
+      have e : ltMap lb (f :: F) = ltStep lb f (ltMap lb F) := rfl
+      have e2 : thrAny (leByThrL (fun R => (R.map (lbOfM lb)).sum) [t] 0) (f :: F) =
+          thrMin (leByThrL (fun R => (R.map (lbOfM lb)).sum) [t] 0 f)
+            (thrAny (leByThrL (fun R => (R.map (lbOfM lb)).sum) [t] 0) F) := rfl
+      rw [e, e2, ← ih]
+      cases f with
+      | le ts b =>
+          simp only [ltStep]
+          rw [ltFold_get lb ts b t _ _ (List.nodup_dedup ts)]
+          simp only [List.mem_dedup]
+          by_cases ht : t ∈ ts
+          · have hg : leByThrL (fun R => (R.map (lbOfM lb)).sum) [t] 0 (.le ts b) =
+                some ((b : Int) - (((ts.erase t).map (lbOfM lb)).sum : Nat)) := by
+              simp [leByThrL, eraseAll_single, ht]
+            rw [hg]
+            rcases h : (ltMap lb F)[t]? with _ | w <;> simp [thrMin, ht]
+          · have hg : leByThrL (fun R => (R.map (lbOfM lb)).sum) [t] 0 (.le ts b) = none := by
+              simp [leByThrL, eraseAll_single, ht]
+            rw [hg, thrMin_none_left]
+            simp [ht]
+      | _ => simp [ltStep, leByThrL, thrMin_none_left]
+
+theorem thrMin_map_add (o o' : Option Int) (c : Int) :
+    thrMin (o.map (· + c)) (o'.map (· + c)) = (thrMin o o').map (· + c) := by
+  cases o <;> cases o' <;> simp [thrMin]
+
+theorem thrAny_shift {α : Type} (g g0 : α → Option Int) (c : Int) :
+    ∀ l : List α, (∀ x ∈ l, g x = (g0 x).map (· + c)) →
+      thrAny g l = (thrAny g0 l).map (· + c)
+  | [], _ => rfl
+  | x :: l, h => by
+      have ih := thrAny_shift g g0 c l (fun y hy => h y (List.mem_cons_of_mem _ hy))
+      show thrMin (g x) (thrAny g l) = (thrMin (g0 x) (thrAny g0 l)).map (· + c)
+      rw [ih, h x List.mem_cons_self, thrMin_map_add]
+
+theorem leByThrL_shift (lbs : List STerm → Nat) (as : List STerm) (c : Int) (f : SFact) :
+    leByThrL lbs as c f = (leByThrL lbs as 0 f).map (· + c) := by
+  cases f <;> simp only [leByThrL, Option.map_none]
+  rename_i ts b
+  cases eraseAll ts as <;> simp
+
+theorem eraseAll_mem : ∀ (as ts R : List STerm), eraseAll ts as = some R → ∀ x ∈ as, x ∈ ts
+  | [], _, _, _ => by simp
+  | a :: as, ts, R, h => by
+      simp only [eraseAll] at h
+      split at h
+      · rename_i ha
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact ha
+        · exact List.mem_of_mem_erase (eraseAll_mem as _ R h x hx)
+      · cases h
+
+/-- The facts of `F` indexed once: the lower-bound facts `Fg`, the lower bounds, the
+    upper-bound facts by atom and in all, and the terms of the width facts. -/
+structure ThrCtx where
+  Fg : List SFact
+  F : List SFact
+  lb : Std.HashMap STerm Nat
+  idx : Std.HashMap STerm (List (SFact × List UInt64))
+  les : List SFact
+  ws : Std.HashSet STerm
+  nes : Std.HashSet (STerm × Nat)
+  ales : Std.HashMap SArr Nat
+  lh : Std.HashMap STerm Nat
+  lt : Std.HashMap STerm Int
+  ltAll : Option Int
+
+/-- The index of the fact list `F`. -/
+def ThrCtx.ofF (F : List SFact) : ThrCtx :=
+  ⟨geOnly F, F, lbMap F, leIdx F, F.filter (fun f => !isNotLe f), w64Set F, neSet F, aleMap F,
+    leHiMap (lbMap F) F, ltMap (lbMap F) F,
+    thrAny (leByThrL (fun R => (R.map (lbOfM (lbMap F))).sum) [] 0)
+      (F.filter (fun f => !isNotLe f))⟩
+
+/-- The least threshold of the upper-bound facts for a form with atoms `as` and constant `c`:
+    from the tables for no atom and for one atom, and for more atoms from the facts with the
+    first atom whose hashes contain those of the others. -/
+def ThrCtx.leMin (K : ThrCtx) : List STerm → Int → Option Int
+  | [], c => K.ltAll.map (· + c)
+  | [a], c => (K.lt[a]?).map (· + c)
+  | a :: b :: rest, c =>
+      let rh := (b :: rest).map hash
+      thrAny (leByThrL (fun R => (R.map (lbOfM K.lb)).sum) (a :: b :: rest) c)
+        (((K.idx.getD a []).filter fun e => rh.all fun x => decide (x ∈ e.2)).map Prod.fst)
+
+/-- `leFormThrX` over the index. -/
+def leFormThrI (K : ThrCtx) (p : List STerm × Int) : Option Int :=
+  thrMin (if p.1 = [] then some p.2 else none) (K.leMin p.1 p.2)
+
+theorem leMin_ofF (F : List SFact) (as : List STerm) (c : Int) :
+    (ThrCtx.ofF F).leMin as c = thrAny (leByThrL (lbSum F) as c) F := by
+  have hl : (fun R : List STerm => (R.map (lbOfM (lbMap F))).sum) = lbSum F := by
+    funext R
+    simp only [lbOfM_lbMap, lbSum]
+  cases as with
+  | nil =>
+      simp only [ThrCtx.leMin, ThrCtx.ofF, hl]
+      rw [← thrAny_filter (leByThrL (lbSum F) [] c) (fun f => !isNotLe f) F
+        (fun f _ hq => by cases f <;> simp_all [isNotLe, leByThrL])]
+      exact (thrAny_shift _ _ c _ fun f _ => leByThrL_shift _ _ _ f).symm
+  | cons a as' =>
+      cases as' with
+      | nil =>
+          simp only [ThrCtx.leMin, ThrCtx.ofF]
+          rw [lt_get, hl, thrAny_shift (leByThrL (lbSum F) [a] c) (leByThrL (lbSum F) [a] 0) c F
+            fun f _ => leByThrL_shift _ _ _ f]
+      | cons b rest =>
+          simp only [ThrCtx.leMin, ThrCtx.ofF, leIdx_getD, hl]
+          rw [List.filter_map, List.map_map]
+          have e : (Prod.fst ∘ leEnt) = id := by funext f; rfl
+          rw [e, List.map_id]
+          rw [← thrAny_filter (leByThrL (lbSum F) (a :: b :: rest) c) (hasAtom a) F
+            (fun f _ hq => by cases f <;> simp_all [hasAtom, leByThrL, eraseAll])]
+          refine thrAny_filter _ _ _ fun f hf hq => ?_
+          cases f with
+          | le ts bb =>
+              simp only [leByThrL]
+              cases hE : eraseAll ts (a :: b :: rest) with
+              | none => rfl
+              | some R =>
+                  exfalso
+                  have hm := eraseAll_mem _ _ _ hE
+                  simp only [Function.comp, leEnt, List.mem_map] at hq
+                  have h2 : ((List.map hash (b :: rest)).all fun x =>
+                      decide (∃ a ∈ ts, hash a = x)) = true := by
+                    rw [List.all_eq_true]
+                    intro y hy
+                    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hy
+                    exact decide_eq_true ⟨x, hm x (List.mem_cons_of_mem _ hx), rfl⟩
+                  rw [h2] at hq
+                  exact Bool.noConfusion hq
+          | _ => rfl
+
+/-- `leLinThrX` over the index. -/
+def leLinThrI (K : ThrCtx) (ts : List STerm) : Option Int :=
+  thrAny (leFormThrI K) (sumAlts K.Fg ts)
+
+/-- `mulFormThrX` over the index. -/
+def mulFormThrI (K : ThrCtx) (p : List STerm × Int) : Option Int :=
+  match p.1 with
+  | [a] =>
+      match mulPartsG (widS K.ws) a with
+      | some (c, x) =>
+          match leLinThrI K [x] with
+          | some v =>
+              if c = 0 then (if v ≤ 0 then some p.2 else none)
+              else some (p.2 + ((v.toNat * c : Nat) : Int))
+          | none => none
+      | none => none
+  | _ => none
+
+/-- `mulLeThrX` over the index. -/
+def mulLeThrI (K : ThrCtx) (ts : List STerm) : Option Int :=
+  thrAny (mulFormThrI K) (sumAlts K.Fg ts)
+
+/-- The upper bound `hiOf` of a term over the index. -/
+def ThrCtx.hi (K : ThrCtx) (t : STerm) : Nat := hiOfM K.lh K.ales t
+
+/-- `hiNeX` over the index. -/
+def ThrCtx.hiNe (K : ThrCtx) (t : STerm) : Nat :=
+  let u := termHiX K.Fg K.hi t
+  if K.nes.contains (t, u) then u - 1 else u
+
+/-- `lbNeX` over the index. -/
+def ThrCtx.lbNe (K : ThrCtx) (t : STerm) : Nat :=
+  let l := lbOfM K.lb t
+  if K.nes.contains (t, l) then l + 1 else l
+
+/-- `entLeThrX` over the index. -/
+def entLeThrI (K : ThrCtx) (ts : List STerm) : Option Int :=
+  thrMin (leLinThrI K ts)
+    (thrMin (mulLeThrI K ts) (some ((ts.map K.hiNe).sum : Int)))
+
+theorem leFormThrI_ofF (F : List SFact) :
+    leFormThrI (ThrCtx.ofF F) = leFormThrX (geOnly F) F := by
+  funext p
+  simp only [leFormThrI, leFormThrX, leByThr_eq_L, lbSum_geOnly]
+  rw [leMin_ofF]
+
+theorem leLinThrI_ofF (F : List SFact) :
+    leLinThrI (ThrCtx.ofF F) = leLinThrX (geOnly F) F := by
+  funext ts
+  rw [leLinThrI, leLinThrX, leFormThrI_ofF]
+  rfl
+
+theorem mulFormThrI_ofF (F : List SFact) :
+    mulFormThrI (ThrCtx.ofF F) = mulFormThrX (geOnly F) F := by
+  funext p
+  have hw : widS (ThrCtx.ofF F).ws = widOk F := widS_w64Set F
+  unfold mulFormThrI mulFormThrX
+  rw [mulParts_eq_G, hw, leLinThrI_ofF]
+
+theorem mulLeThrI_ofF (F : List SFact) :
+    mulLeThrI (ThrCtx.ofF F) = mulLeThrX (geOnly F) F := by
+  funext ts
+  rw [mulLeThrI, mulLeThrX, mulFormThrI_ofF]
+  rfl
+
+theorem ThrCtx.ofF_hi (F : List SFact) : (ThrCtx.ofF F).hi = hiOf F F := by
+  funext t
+  exact (hiOf_eq_hiOfM F t F).symm
+
+theorem ThrCtx.ofF_hiNe (F : List SFact) :
+    (ThrCtx.ofF F).hiNe = hiNeX (geOnly F) (hiOf F F) F := by
+  funext t
+  have h : ∀ u : Nat, (ThrCtx.ofF F).nes.contains (t, u) = decide (SFact.ne t u ∈ F) :=
+    fun u => contains_neSet F t u
+  unfold ThrCtx.hiNe hiNeX
+  simp only [h, ThrCtx.ofF_hi, decide_eq_true_eq]
+  rfl
+
+theorem ThrCtx.ofF_lbNe (F : List SFact) :
+    (ThrCtx.ofF F).lbNe = lbNeX (geOnly F) F := by
+  funext t
+  have h : ∀ u : Nat, (ThrCtx.ofF F).nes.contains (t, u) = decide (SFact.ne t u ∈ F) :=
+    fun u => contains_neSet F t u
+  unfold ThrCtx.lbNe lbNeX
+  simp only [h, lbOf_geOnly, decide_eq_true_eq]
+  have e : lbOfM (ThrCtx.ofF F).lb t = lbOf F t := congrFun (lbOfM_lbMap F) t
+  rw [e]
+
+/-- **The thresholds over the index are those of `entLeThrX`.** -/
+theorem entLeThrI_ofF (F : List SFact) :
+    entLeThrI (ThrCtx.ofF F) = entLeThrX (geOnly F) (hiOf F F) F := by
+  funext ts
+  rw [entLeThrI, entLeThrX, leLinThrI_ofF, mulLeThrI_ofF, ThrCtx.ofF_hiNe]
+
+/-- `arrOkX` over the index. -/
+def arrOkI (K : ThrCtx) (b : Nat) : SArr → Bool
+  | .cell r => aleOk K.ales (.cell r) b
+  | .zero _ _ => true
+  | .aset a w n i v =>
+      aleOk K.ales (.aset a w n i v) b || (arrOkI K b a && decide (K.hiNe v ≤ b))
+
+theorem arrOkI_ofF (F : List SFact) (b : Nat) :
+    ∀ a : SArr, arrOkI (ThrCtx.ofF F) b a = arrOkX (geOnly F) (hiOf F F) F b a
+  | .cell r => by simp only [arrOkI, arrOkX, ThrCtx.ofF, aleOk_aleMap]
+  | .zero _ _ => rfl
+  | .aset a w n i v => by
+      simp only [arrOkI, arrOkX, arrOkI_ofF F b a, ThrCtx.ofF_hiNe]
+      rw [show (ThrCtx.ofF F).ales = aleMap F from rfl, aleOk_aleMap]
+
+/-- `entailsX` over the index. -/
+def entailsI (K : ThrCtx) : SFact → Bool
+  | .le ts b' => entailsX K.Fg K.hi K.F (.le ts b')
+  | .ge t k => decide (k ≤ K.lbNe t)
+  | .w64 t => widS K.ws t
+  | .ne t c => decide (c < lbOfM K.lb t) || decide (K.hiNe t < c) || K.nes.contains (t, c)
+  | .ale a b => arrOkI K b a
+
+theorem entailsI_ofF (F : List SFact) : entailsI (ThrCtx.ofF F) = entails F := by
+  rw [← entailsX_geOnly]
+  funext g
+  cases g with
+  | le ts b' => simp only [entailsI, ThrCtx.ofF_hi]; rfl
+  | ge t k => simp only [entailsI, entailsX, ThrCtx.ofF_lbNe]
+  | w64 t =>
+      simp only [entailsI, entailsX]
+      have := congrFun (widS_w64Set F) t
+      exact this
+  | ne t c =>
+      have e : lbOfM (ThrCtx.ofF F).lb t = lbOf F t := congrFun (lbOfM_lbMap F) t
+      have h : (ThrCtx.ofF F).nes.contains (t, c) = decide (SFact.ne t c ∈ F) :=
+        contains_neSet F t c
+      simp only [entailsI, entailsX, ThrCtx.ofF_hiNe, h, e, lbOf_geOnly]
+  | ale a b => exact arrOkI_ofF F b a
+
+/-- `entailsM` over the index. -/
+def entailsMI (K : ThrCtx) (R : String → STerm) (Ar : String → SArr)
+    (m : Std.HashMap (List String) (Option Int)) (f : IdxFact) : Bool :=
+  match f with
+  | .le rs b =>
+      match m[rs]? with
+      | some o => thrOk o b
+      | none => entailsI K (f.toS R Ar)
+  | _ => entailsI K (f.toS R Ar)
+
+theorem entailsMI_ofF (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (m : Std.HashMap (List String) (Option Int)) (f : IdxFact) :
+    entailsMI (ThrCtx.ofF F) R Ar m f = entailsM F R Ar m f := by
+  cases f <;> simp only [entailsMI, entailsM, entailsI_ofF]
+
+/-- The thresholds `entLeThr` under `F` of the register lists of the upper-bound facts of
+    `fs` read through `R`, in a hash map, over the index `K` of `F`. -/
+def thrMapQK (K : ThrCtx) (R : String → STerm) (fs : List IdxFact) :
+    Std.HashMap (List String) (Option Int) :=
+  thrMap (fun rs => entLeThrI K (rs.map R)) (leKeysAll fs)
+
+/-- The thresholds `entLeThr` under `F` of the register lists of the upper-bound facts of
+    `fs` read through `R`, in a hash map. -/
+def thrMapQ (F : List SFact) (R : String → STerm) (fs : List IdxFact) :
+    Std.HashMap (List String) (Option Int) :=
+  thrMapQK (ThrCtx.ofF F) R fs
+
+theorem thrMapQ_getElem? {F : List SFact} {R : String → STerm} {fs : List IdxFact}
+    {rs : List String} {o : Option Int} (h : (thrMapQ F R fs)[rs]? = some o) :
+    o = entLeThr F (rs.map R) := by
+  rw [thrMap_getElem? h]
+  rw [entLeThrI_ofF, entLeThrX_geOnly]
+
+/-- `filterEnt` with the thresholds in the hash map `thrMapQ`. -/
+def filterEntQ (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (fs : List IdxFact) : List IdxFact :=
+  match fs with
+  | [] => []
+  | _ =>
+      let K := ThrCtx.ofF F
+      fs.filter (entailsMI K R Ar (thrMapQK K R fs))
+
+/-- The compiled code of `filterEnt` is `filterEntQ`. -/
+@[csimp] theorem filterEnt_eq_filterEntQ : @filterEnt = @filterEntQ := by
+  funext F R Ar fs
+  cases fs with
+  | nil => rfl
+  | cons f fs =>
+      rw [filterEnt_eq]
+      exact List.filter_congr fun g _ => by
+        rw [entailsMI_ofF]
+        exact (entailsM_eq F R Ar _ (fun _ _ h => thrMapQ_getElem? h) g).symm
+
+/-- `allEnt` with the thresholds in the hash map `thrMapQ`. -/
+def allEntQ (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (fs : List IdxFact) : Bool :=
+  match fs with
+  | [] => true
+  | _ =>
+      let K := ThrCtx.ofF F
+      fs.all (entailsMI K R Ar (thrMapQK K R fs))
+
+/-- The compiled code of `allEnt` is `allEntQ`. -/
+@[csimp] theorem allEnt_eq_allEntQ : @allEnt = @allEntQ := by
+  funext F R Ar fs
+  cases fs with
+  | nil => rfl
+  | cons f fs =>
+      rw [allEnt_eq]
+      change _ = (f :: fs).all _
+      congr 1
+      funext g
+      rw [entailsMI_ofF]
+      exact (entailsM_eq F R Ar _ (fun _ _ h => thrMapQ_getElem? h) g).symm
 
 /-! ## 3. Edge facts -/
 
@@ -2022,6 +3326,20 @@ theorem oblsOk_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C
     List.sum_nil, add_zero] at this
   unfold wval at this
   omega
+
+/-- `oblsOk` with the lower-bound facts and the bounds `hiOf` of the terms of the upper-bound
+    facts gathered once for all obligations (`geOnly`, `hiTab`). -/
+def oblsOkQ (F : List SFact) (os : List SObl) : Bool :=
+  let Fg := geOnly F
+  let hi := hiOfT (hiTab F) Fg (nonLe F)
+  os.all fun o => decide (0 < o.2) &&
+    (entailsX Fg hi F (.le [o.1] (o.2 - 1)) || leMixX Fg F [o.1] (o.2 - 1) ||
+      affLeX Fg hi F o.1 (o.2 - 1))
+
+/-- The compiled code of `oblsOk` is `oblsOkQ`. -/
+@[csimp] theorem oblsOk_eq_oblsOkQ : @oblsOk = @oblsOkQ := by
+  funext F os
+  simp only [oblsOk, oblsOkQ, hiOfT_hiTab, entailsX_geOnly, leMixX_geOnly, affLeX_geOnly]
 
 /-- The successor facts of a block with terminator `T`, last instruction `z` and final
     symbolic state `ss` follow from the facts `F` of the block, the condition of a branch
@@ -2528,8 +3846,73 @@ def idxCands (entry : List IdxFact) (B : List LinstrRM) (G : CFG) : List IdxFact
     ++ oblLens B G ++ seedImms B G rs).eraseDups
   annCands rs bs ++ entry.filter fun | .ale _ _ => true | _ => false
 
-/-- **The annotation by restriction**: block `0` holds the candidates the entry facts give,
-    every other block all candidates, restricted along the edges `annEdges` of the blocks
+/-- The registers that block `k` reads: those of its index obligations and of its branch
+    condition. -/
+def annUses (B : List LinstrRM) (G : CFG) (k : Nat) : List String :=
+  match symRun (bodyAt B (G.blk k) (G.blk k).term) SSt.start with
+  | .ok ss _ =>
+      (symObl (bodyAt B (G.blk k) (G.blk k).term) SSt.start).flatMap (·.1.vars)
+        ++ match B[(G.blk k).stop - 1]? with
+          | some (.Lcond c _, _) => (symDec ss c).vars
+          | _ => []
+  | _ => []
+
+/-- The registers live at the entry of block `k` given those live at its successors: the
+    registers it reads, and the registers its symbolic state reads to define a register live at a
+    successor. -/
+def liveAt (E : Array (List (Nat × List SFact × SSt))) (uses : Array (List String))
+    (live : Array (Std.HashSet String)) (k : Nat) : Std.HashSet String :=
+  (E.getD k []).foldl (fun s e =>
+    (live.getD e.1 ∅).toList.foldl (fun s r => (e.2.2.regs r).vars.foldl (·.insert ·) s) s)
+    ((uses.getD k []).foldl (·.insert ·) ∅)
+
+/-- One backward pass over the blocks, from the last to the first. -/
+def livePass (E : Array (List (Nat × List SFact × SSt))) (uses : Array (List String))
+    (live : Array (Std.HashSet String)) : Array (Std.HashSet String) :=
+  (List.range live.size).reverse.foldl (fun l k => l.set! k (liveAt E uses l k)) live
+
+/-- The total size of the live sets. -/
+def liveSize (l : Array (Std.HashSet String)) : Nat := l.foldl (fun n s => n + s.size) 0
+
+/-- The passes up to a fixed point, within `n` passes. -/
+def liveIter (E : Array (List (Nat × List SFact × SSt))) (uses : Array (List String)) :
+    Nat → Array (Std.HashSet String) → Array (Std.HashSet String)
+  | 0, l => l
+  | n + 1, l =>
+      let l' := livePass E uses l
+      if liveSize l' = liveSize l then l else liveIter E uses n l'
+
+/-- The registers live at the entry of each block of `B`: a register is live at a block when
+    an index obligation or a branch condition of the block or of a block reached from it reads
+    it, through the assignments of the symbolic states along the way. -/
+def annLive (B : List LinstrRM) (G : CFG) : Array (List String) :=
+  let nb := G.blocks.size
+  let E := (Array.range nb).map (annEdges B G)
+  let uses := (Array.range nb).map (annUses B G)
+  (liveIter E uses (nb + 2) (Array.replicate nb ∅)).map (·.toList)
+
+/-- The bounds of the candidate facts: those of the entry facts, the array lengths `oblLens` of
+    the index obligations and the immediates `seedImms` the blocks leave in the registers. -/
+def idxBounds (entry : List IdxFact) (B : List LinstrRM) (G : CFG) : List Nat :=
+  ((entry.filterMap fun | .le _ b => some b | _ => none)
+    ++ oblLens B G ++ seedImms B G (annRegs entry B G)).eraseDups
+
+/-- **The candidate facts of each block**: the candidates `annCands` over the registers live at
+    the block (`annLive`) with the bounds `idxBounds`, and the element bounds `.ale` of the entry
+    facts. A fact about a register that no later obligation or condition reads cannot be needed
+    by the check, and the list is quadratic in the live registers instead of in all registers. -/
+def idxInit (entry : List IdxFact) (B : List LinstrRM) (G : CFG) : Array (List IdxFact) :=
+  let bs := idxBounds entry B G
+  let ales := entry.filter fun | .ale _ _ => true | _ => false
+  (annLive B G).map fun rs => annCands rs bs ++ ales
+
+/-- The fuel of the worklist: every visit after the first of each block follows the removal of a
+    fact, so the number of facts, the number of blocks and one bound the visits. -/
+def annFuel (a0 : Array (List IdxFact)) : Nat := (a0.toList.map List.length).sum + a0.size + 1
+
+/-- The annotation by restriction from the candidates `I` of each block: block `0` holds the
+    candidates the entry facts give,
+    every other block its candidates, restricted along the edges `annEdges` of the blocks
     by the worklist `annWork` to a fixed point (within a bound on the number of visits:
     every visit after the first of each block follows the removal of a fact). The bounds
     of the candidates are the bounds of the entry facts, the array lengths `oblLens` of the
@@ -2537,18 +3920,93 @@ def idxCands (entry : List IdxFact) (B : List LinstrRM) (G : CFG) : List IdxFact
     registers, so a counter seeded with an immediate is bounded by that immediate and by
     the length of the array its index reads. The element bounds `.ale` of the entry facts
     are candidates as well. `idxInvCheckB` checks the result. -/
+def annotWith (entry : List IdxFact) (B : List LinstrRM) (G : CFG)
+    (I : Array (List IdxFact)) : List (List IdxFact) :=
+  let nb := G.blocks.size
+  let a0 := (Array.range nb).map fun k =>
+    if k = 0 then
+      (I.getD k []).filter fun f => entails (startF entry) (f.toS STerm.reg SArr.cell)
+    else I.getD k []
+  let E := (Array.range nb).map (annEdges B G)
+  let q0 := (List.range nb).foldl (fun q k => q.enqueue k) Std.Queue.empty
+  (annWork E (annFuel a0) (a0, Array.replicate nb true, q0)).toList
+
 def idxAnnot (entry : List IdxFact) (B : List LinstrRM) : List (List IdxFact) :=
+  match cfgOf (B.map Prod.fst) with
+  | some G => annotWith entry B G (idxInit entry B G)
+  | none => []
+
+/-! ### Diagnostic: the worklist of `idxAnnot` one visit at a time
+
+`annSetup` gives the data of `idxAnnot` before its worklist: the edges `E`, the number of blocks
+`nb`, the number `ncands` of candidate facts, the fuel bound, and the initial state. `annStep`
+is one iteration of `annWork` (dequeue a block, `annVisit` at its facts), returning the block
+visited and the next state, `none` when the queue is empty. A driver in `IO` can print the size
+of the facts and the time of each visit; the checker does not use them. -/
+
+/-- The data of the worklist of `idxAnnot` that does not change during the iteration. -/
+structure AnnRun where
+  E : Array (List (Nat × List SFact × SSt))
+  nb : Nat
+  ncands : Nat
+  fuel : Nat
+
+/-- The state of the worklist: the facts of each block, the pending flags and the queue. -/
+abbrev AnnState := Array (List IdxFact) × Array Bool × Std.Queue Nat
+
+/-- The setup of `idxAnnot entry B`, as `idxAnnot` computes it before `annWork`. -/
+def annSetup (entry : List IdxFact) (B : List LinstrRM) : Option (AnnRun × AnnState) :=
   match cfgOf (B.map Prod.fst) with
   | some G =>
       let nb := G.blocks.size
-      let cs := idxCands entry B G
+      let I := idxInit entry B G
       let a0 := (Array.range nb).map fun k =>
-        if k = 0 then cs.filter fun f => entails (startF entry) (f.toS STerm.reg SArr.cell)
-        else cs
+        if k = 0 then
+          (I.getD k []).filter fun f => entails (startF entry) (f.toS STerm.reg SArr.cell)
+        else I.getD k []
       let E := (Array.range nb).map (annEdges B G)
       let q0 := (List.range nb).foldl (fun q k => q.enqueue k) Std.Queue.empty
-      (annWork E (nb * (cs.length + 1) + 1) (a0, Array.replicate nb true, q0)).toList
-  | none => []
+      some (⟨E, nb, (a0.toList.map List.length).sum, annFuel a0⟩,
+        (a0, Array.replicate nb true, q0))
+  | none => none
+
+/-- The shape of the candidates of `idxAnnot`: the number of registers `annRegs`, of bounds, the
+    sum and the largest number of live registers of a block. -/
+def annShape (entry : List IdxFact) (B : List LinstrRM) : Option (Nat × Nat × Nat × Nat) :=
+  match cfgOf (B.map Prod.fst) with
+  | some G =>
+      let live := annLive B G
+      some ((annRegs entry B G).length, (idxBounds entry B G).length,
+        (live.map List.length).foldl (· + ·) 0, (live.map List.length).foldl max 0)
+  | none => none
+
+/-- One iteration of `annWork`: the block visited and the state after the visit. -/
+def annStep (r : AnnRun) (s : AnnState) : Option (Nat × AnnState) :=
+  match s.2.2.dequeue? with
+  | none => none
+  | some (k, q) =>
+      some (k, annVisit (startF (s.1.getD k [])) (r.E.getD k []) (s.1, s.2.1.set! k false, q))
+
+/-- The same iteration as `annWork`: a visit bound `fuel` of steps leaves the facts that
+    `annWork` leaves. -/
+def annRun (r : AnnRun) : Nat → AnnState → Array (List IdxFact)
+  | 0, s => s.1
+  | fuel + 1, s =>
+      match annStep r s with
+      | none => s.1
+      | some (_, s') => annRun r fuel s'
+
+theorem annRun_eq_annWork (r : AnnRun) :
+    ∀ (fuel : Nat) (s : AnnState), annRun r fuel s = annWork r.E fuel s
+  | 0, (a, _, _) => by simp [annRun, annWork]
+  | fuel + 1, (a, pend, q) => by
+      unfold annRun annWork annStep
+      cases hq : q.dequeue? with
+      | none => rfl
+      | some kq =>
+          obtain ⟨k, q'⟩ := kq
+          simp only
+          exact annRun_eq_annWork r fuel _
 
 /-! ## 7. The facts of a layout's register bounds -/
 

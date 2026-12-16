@@ -276,7 +276,8 @@ theorem opToLinstrR_tiedInAlphabet {I : IsaData} (hI : ExportTieWF I) (op : Jasm
   cases op with
   | regArith bop w => exact tiedInAlphabet_Lopn I _ _ (widthAlphabet_withWidthTag w
       (by cases bop <;> decide +kernel))
-  | select w => exact tiedInAlphabet_Lopn I _ _ (widthAlphabet_withWidthTag w (by decide +kernel))
+  | select w =>
+      exact tiedInAlphabet_Lopn I _ _ (widthAlphabet_withWidthTag (selTagW w) (by decide +kernel))
   | stackLoad w n =>
       dsimp only [opToLinstrR]; split <;>
         exact tiedInAlphabet_Lopn I _ _ (widthAlphabet_of_colonFree (by decide +kernel))

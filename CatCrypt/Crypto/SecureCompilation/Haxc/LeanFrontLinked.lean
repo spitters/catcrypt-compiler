@@ -25,8 +25,8 @@ kernel, halts through the calls (`HaltsC`); in both cases `σ` reads back the en
 
 ## Main results
 
-* `haxRuns_of_fnCorres` — an ascent result under the table of a module gives a source run of
-  the module (`haxRuns`), the hypothesis of `haxc_correct_auto`.
+* `haxRuns_of_fnCorres_leanFrontLinked` — an ascent result under the table of a module gives
+  a source run of the module (`haxRuns`), the hypothesis of `haxc_correct_auto`.
 * `leanFront_correct_linked`, `leanFront_correct_linked_scalar`,
   `leanFront_correct_linked_words` — `leanFront_correct` and its scalar and word-array forms at
   a module with linked kernels.
@@ -58,7 +58,7 @@ open _root_.Hax.Ascent (FnCorres HaxEnc enc bindParams)
     entry state `sa` whose canonical environment is `bindParams (ps a)`, on a layout whose
     narrow parameters are not cut to their widths, the module runs to the encoding of
     `f a` (`haxRuns`). -/
-theorem haxRuns_of_fnCorres {A β : Type} [HaxEnc β] [HaxEnc.Plain β] (m : HaxModule)
+theorem haxRuns_of_fnCorres_leanFrontLinked {A β : Type} [HaxEnc β] [HaxEnc.Plain β] (m : HaxModule)
     (σ : AbiLayout) (fuelC : Nat) (hsp : spineLamFree m.entry.erase = true)
     (ps : A → List (String × Value)) (G : A → Prop) (f : A → β)
     (hf : FnCorres (m.table hax64WExit fuelC) m.entry.erase (fun a => bindParams (ps a)) G f)
@@ -95,7 +95,7 @@ theorem leanFront_correct_linked {A β : Type} [HaxEnc β] [HaxEnc.Plain β] (m 
       ((∃ sa', Halts aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' (enc (f a)))
         ∨ ∃ sa', HaltsC aMachine prog 0 sa sa' ∧ σ.ResultOf sa sa' (enc (f a))) := by
   obtain ⟨prog, hd, h⟩ := haxc_correct_auto m σ fname P bytes hc sa hsep _
-    (haxRuns_of_fnCorres m σ fuelC hsp ps G f hf hnd sa a hG hcanon hn) hndL hk
+    (haxRuns_of_fnCorres_leanFrontLinked m σ fuelC hsp ps G f hf hnd sa a hG hcanon hn) hndL hk
   refine ⟨prog, hd, ?_⟩
   rcases h with ⟨sa', hh, hR, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, ⟨sa', hh, hR, -⟩, -⟩
   · exact .inl ⟨sa', hh, hR⟩

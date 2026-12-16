@@ -239,10 +239,12 @@ theorem noFa_regionAllocFnSplit (fname : String) (σ : AbiLayout) {Γ : Ctxt jas
             (fun j => (.reg (argName j) : LOperand)))⟩]
         else []) ++ canonicalizeMemrefThread
           (arrBasePins (nfAbiNames fname σ)
-              (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+              (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname σ)
+                  none ts r.code
                 r.res) []
                 (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-            ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts
+            ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                σ) none ts
                 r.code r.res) []
                 (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map
                   (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) := by

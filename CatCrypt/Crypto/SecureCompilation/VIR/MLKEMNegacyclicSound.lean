@@ -7,7 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.VIR.LatticeNTTSound
 public import CatCrypt.Crypto.SecureCompilation.VIR.PolyEncodingMLKEM
-public import CatCrypt.Crypto.SecureCompilation.VIR.Negacyclic
+public import CatCryptCore.Crypto.Lattice.Negacyclic
 public import CompPoly.Univariate.ToPoly.Equiv
 public import CompPoly.Univariate.ToPoly.Impl
 

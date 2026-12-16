@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.VIR.NegacyclicNttInverse
-public import CatCrypt.Crypto.Optimizer.Lattice.SignedNegacyclicConv
+public import CatCryptCore.Crypto.Lattice.SignedNegacyclicConv
 
 /-!
 # The negacyclic NTT turns the product of `R_q` into block products

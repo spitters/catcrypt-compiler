@@ -291,6 +291,39 @@ def compileTrace (fine : Bool) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasmin
   | some q =>
       .stage "narrowPrep" (some (nfNodes q)) fun _ => regionTrace fine σ a (legalizeRegion q)
 
+/-- The inputs of `idxInvCheckB` in the gate of `regionBack σ a p`: the entry facts
+    `boundFacts σ exportReg` and the reference `ref` of the parts, computed by the stages of
+    `regionTraceBody` that precede the gate. `none` when a stage before the gate refuses. -/
+def regionIdxInputsBody (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
+    {t : JasminTy} (p : NFProg jasminDialect Γ [t]) :
+    Option (List X86Backend.IdxInvCheck.IdxFact × List LinstrRM) :=
+  if regionExportableB p = false then none else
+  if p.callFree = false then none else
+  match exportR Γ.length a.fname p Γ.length 0 with
+  | none => none
+  | some r0 =>
+  let r := regionWebsAt (regionWebsEx σ exportReg) none r0
+  match regionLprogC a p none (regionWebsEx σ exportReg) with
+  | none => none
+  | some (P, cert) =>
+  match firstBody (regionPrinted P) with
+  | none => none
+  | some b => some (boundFacts σ exportReg, (regionCoParts σ exportReg b t r.code r.res cert).ref)
+
+/-- `regionIdxInputsBody` on the legalised result of `compileRegion`'s narrow-word stage, for
+    the result types `regionTrace` accepts. -/
+def regionIdxInputs (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
+    {t : JasminTy} (p : NFProg jasminDialect Γ [t]) :
+    Option (List X86Backend.IdxInvCheck.IdxFact × List LinstrRM) :=
+  if regionExportableB p = false then none else
+  match VIR.NarrowWords.narrowPrep p with
+  | none => none
+  | some q =>
+      match t with
+      | .stackArr 64 _ => regionIdxInputsBody σ a (legalizeRegion q)
+      | .reg 64 => regionIdxInputsBody σ a (legalizeRegion q)
+      | _ => none
+
 /-- The first stage of `regionBack σ a p` that refuses the structured program `p` with
     one result, or `accepted`: the outcome of `regionTraceBody` with the gate as two
     stages. When the gate `regionCoB` refuses, the value is its first conjunct that is

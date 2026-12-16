@@ -11,3 +11,5 @@ public import CatCryptCore.Crypto.Lattice.NTTFullInversionGeneric
 `import CatCrypt.Crypto.Optimizer.Lattice.NTTFullInversionGeneric` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

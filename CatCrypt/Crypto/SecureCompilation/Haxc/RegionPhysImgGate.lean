@@ -309,9 +309,11 @@ def regionAllocFn (a : AbiNames) (ts : List JasminTy) (r : Exported) (fd0 : Lfun
     Lfundef :=
   (calleeAllocCert none
     { fd0 with lfd_body :=
-        (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+        (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts
+            r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-          ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+          ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+              r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).map
             (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) }
     a.outArg a.inArgs a.abiArgs noSplit).1

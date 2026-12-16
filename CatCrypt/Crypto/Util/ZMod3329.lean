@@ -11,3 +11,5 @@ public import CatCryptCore.Crypto.Util.ZMod3329
 `import CatCrypt.Crypto.Util.ZMod3329` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

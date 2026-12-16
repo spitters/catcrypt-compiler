@@ -1,11 +1,14 @@
 # Qrisp's algorithm library through catq-compile
 
-catq-compile compiles circuits that Qrisp 0.9.10 generates for its algorithm library and for its
-tutorials, and Qiskit 2.5.2 compiles the same circuits. On the programs of the library, catq-compile
-at level `2r` produces CX counts within a few gates of Qiskit's `transpile(optimization_level=3)`,
-and equal to them once the output permutation of swap elision is returned as a layout instead of
-being applied by swaps. Every output is equivalent to its input to numerical precision. Qiskit
-compiles faster, by a factor of 2 to 50.
+catq-compile at level `2r` and Qiskit 2.5.2 (`transpile(optimization_level=3)`) compile the circuits
+that Qrisp 0.9.10 generates for its algorithm library and its tutorials. The CX counts of
+catq-compile exceed Qiskit's by at most 19 gates (3415 against 3396 on the 153-qubit circuit).
+When the output permutation of swap elision is returned as a layout, as Qiskit does, the counts are
+equal on all circuits but that one (3403 against 3396). The output of catq-compile equals its input
+to a deviation of at most 1.3·10⁻¹⁴ on every circuit that is simulated, which is every circuit
+except the 153-qubit one. Qiskit is faster by a factor of 1.2 to 8 on the library circuits; with
+the checker of catq-compile enabled, the factor is 1.8 to 28 on the library and 5 to 51 on the
+tutorials.
 
 The programs are built at fixed parameters, compiled by Qrisp's `QuantumSession.compile`, converted
 to Qiskit by [`to_qiskit`](../../../bridge/catq/qrisp_adapter.py), and compiled by both compilers
@@ -22,9 +25,9 @@ uv run python -I ../bench/qrunch/qrisp_compare.py --check --out results-check.ts
 
 ## The algorithm library
 
-The first table gives the circuits and the gate counts after compilation (`results.tsv`, fits
-unchecked). "CX in" is the number of CX gates after the import has lowered controlled-phase, cz,
-swap and Toffoli gates. Each cell "a / b" reads catq-compile / Qiskit.
+Gate counts after compilation (`results.tsv`, fits unchecked). "CX in" is the number of CX gates
+after the import has lowered controlled-phase, cz, swap and Toffoli gates. A cell "a / b" is
+catq-compile / Qiskit.
 
 | Program | Qubits | CX in | CX | 2-qubit depth | Gates |
 |---|---|---|---|---|---|
@@ -72,34 +75,34 @@ where Qiskit translates them into the basis.
 
 ## The tutorials
 
-The programs of the tutorials in Qrisp's documentation
-(`documentation/source/general/tutorial/` of [Qrisp](https://github.com/eclipse-qrisp/Qrisp)) are
-run with the notebooks' code, which is in [`qrisp_tutorials.py`](../qrisp_tutorials.py) under
-Qrisp's EPL-2.0 licence. The results are in [`results-tutorials.tsv`](results-tutorials.tsv):
+The tutorial programs of [Qrisp](https://github.com/eclipse-qrisp/Qrisp)
+(`documentation/source/general/tutorial/`) run with the notebooks' code, in
+[`qrisp_tutorials.py`](../qrisp_tutorials.py) under Qrisp's EPL-2.0 licence; the rows are in
+[`results-tutorials.tsv`](results-tutorials.tsv):
 
 ```
 uv run python -I ../bench/qrunch/qrisp_compare.py --tutorials --check
 ```
 
-Six circuits result:
+The circuits are:
 
-- **TSP**, four cities: Grover search over the three permutation specifiers (5 qubits), with an
+- TSP, four cities: Grover search over the three permutation specifiers (5 qubits), with an
   oracle that compares the route distance, computed by phase estimation at precision 5, against
   the threshold 0.4. One iteration, as in the tutorial, without final measurement.
-- **Backtracking, binary tree**: the first part of the Sudoku tutorial. The tree has depth 3, the
+- Backtracking, binary tree: the first part of the Sudoku tutorial. The tree has depth 3, the
   path [1,1,1] is accepted, and the node [0] at height 2 is rejected. Phase estimation at precision 3.
-- **Backtracking, Sudoku**: the final part of the tutorial, the 4x4 board with three empty fields.
+- Backtracking, Sudoku: the final part of the tutorial, the 4x4 board with three empty fields.
   The tree has depth 4 with 2-qubit branches, and phase estimation runs at precision 3.
-- **HHL**: the tutorial's system A = [[3/8, 1/8], [1/8, 3/8]], b = (1, 1), with its Trotterised
+- HHL: the tutorial's system A = [[3/8, 1/8], [1/8, 3/8]], b = (1, 1), with its Trotterised
   evolution (t = -π, one step), solved by the library's static `HHL` at precision 3. The tutorial's
   own program is a repeat-until-success program in Jasp with mid-circuit measurements, which the
   static path of the adapter does not take.
-- **Quantum Monte Carlo integration**: the state function of the integral of x² over [0, 1]
+- Quantum Monte Carlo integration: the state function of the integral of x² over [0, 1]
   (x in `QuantumFloat(3, -3)`, y in `QuantumFloat(6, -6)`) and one amplitude-amplification
   iteration, which is the circuit of round K = 3 of iterative amplitude estimation. The full
   algorithm runs a sequence of circuits whose iteration counts depend on measured frequencies, and
   the row is one of them.
-- **Quantum counting** on 4 qubits at precision 4, with the oracle of the docstring of
+- Quantum counting on 4 qubits at precision 4, with the oracle of the docstring of
   `quantum_counting` (z on the last qubit).
 
 | Program | Qubits | CX in | CX | 2-qubit depth | Gates |
@@ -120,16 +123,12 @@ Six circuits result:
 | Monte Carlo integration | 1.1·10⁻¹⁶ / 2.8·10⁻¹⁷ | 2014 | 60 | 858 |
 | Quantum counting | 1.2·10⁻¹⁴ / 1.0·10⁻¹⁴ | 248 | 15 | 698 |
 
-Both compilers run once on each circuit, after a warm-up, so the times are rough. Qiskit's CX
-counts without `ElidePermutations` are 1754 on TSP, 975 on the binary tree, 3037 on the Sudoku,
+Each circuit is compiled once by each compiler, so the times are rough. Qiskit's CX counts without `ElidePermutations` are 1754 on TSP, 975 on the binary tree, 3037 on the Sudoku,
 237 on HHL and 513 on counting; with `permutation="layout"` catq-compile has Qiskit's count on
 every row (972, 3034 and 507 on the binary tree, the Sudoku and counting). All six circuits are
-unitary. The deviation is the entrywise maximum of the full operator on circuits of at most 12
-qubits (HHL, counting), over four random statevectors on the 16-qubit circuit, and over two random
-statevectors above 20 qubits, where the statevector is simulated by a blocked kernel that applies
-the gates in place. Entries of a random state have magnitude about 2^(-n/2), so the statevector
-deviations are smaller than the operator deviations of the small circuits. The summed error bound of the fits
-is at most 1.8·10⁻¹² on every row. Qrisp built every program, and catq-compile accepted all of them.
+unitary. The deviation is the entrywise maximum over the full operator for circuits of at most 12 qubits
+(HHL, counting), over four random statevectors for the 16-qubit circuit and over two above 20
+qubits. The summed error bound of the fits is at most 1.8·10⁻¹² on every row.
 
 ## The example programs of the Lean layer
 

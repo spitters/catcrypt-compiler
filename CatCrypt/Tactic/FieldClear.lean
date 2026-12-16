@@ -10,3 +10,5 @@ public import CatCryptCore.Tactics.FieldClear
 /-! Re-export of `CatCryptCore.Tactics.FieldClear`. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

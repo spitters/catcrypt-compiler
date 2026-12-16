@@ -260,8 +260,8 @@ theorem fstepF_leaIdx (D B X : String) (m : LstateM) (zf : Bool) :
     JasminLsemMulCarry.sbbhiStruct?, JasminLsemShift.sarStruct?, LstateM.setReg, LstateM.nextPc]
   cases m.reg.getW B 64 <;> cases m.reg.getW X 64 <;> rfl
 
-/-- A 64-bit immediate move whose next instruction names the destination other than as a
-    carry-in is no stored carry constant. -/
+/-- A 64-bit immediate move whose next instruction names the destination as the index of an
+    address computation is no stored bit constant. -/
 theorem bitStore?_of_lea {body : Lcmd} {k : Nat} {X D B : String} {n : Nat} {l : Linstr}
     (hl : body[k + 1]? = some l) (hli : l.li_i = .Lopn [.reg D] "LEA:64" [.arrIdx B X 8]) :
     bitStore? body k (.Lopn [.reg X] "MOV:64" [.imm n]) = none := by
@@ -269,14 +269,23 @@ theorem bitStore?_of_lea {body : Lcmd} {k : Nat} {X D B : String} {n : Nat} {l :
   | none => rfl
   | some p =>
     obtain ⟨d, m⟩ := p
-    obtain ⟨hx, -, -, -, hc⟩ := bitStore?_spec hb
+    obtain ⟨hx, -, -, hc⟩ := bitStore?_spec hb
     simp only [LinstrR.Lopn.injEq, List.cons.injEq, LOperand.reg.injEq, LOperand.imm.injEq,
       and_true, true_and] at hx
     obtain ⟨rfl, rfl⟩ := hx
     have hlt : k + 1 < body.length := (List.getElem?_eq_some_iff.mp hl).1
     have e : body[k + 1] = l := (List.getElem?_eq_some_iff.mp hl).2
-    simp [carryInNext, List.drop_eq_getElem_cons hlt, e, useFirst, hli, carryUseB, namesB,
-      opNamesB] at hc
+    rcases hc with ⟨-, h | h⟩ | ⟨-, h | h | h⟩
+    · simp [condInNext, List.drop_eq_getElem_cons hlt, e, useFirst, hli, condUseB, namesB,
+        opNamesB] at h
+    · simp [valInNext, List.drop_eq_getElem_cons hlt, e, useFirst, hli, valUseB, namesB,
+        opNamesB] at h
+    · simp [carryInNext, List.drop_eq_getElem_cons hlt, e, useFirst, hli, carryUseB, namesB,
+        opNamesB] at h
+    · simp [copyBitNext, copyBitFirst, bitCopyB, List.drop_eq_getElem_cons hlt, e, hli, namesB,
+        opNamesB] at h
+    · simp [slotValInNext, List.drop_eq_getElem_cons hlt, e, slotValFirst, hli, slotValUseB, namesB,
+        opNamesB] at h
 
 /-- The load of an operand of a window is a move between names or a 64-bit immediate move. -/
 theorem cellOpMov?_cases {x : LinstrR} {d : String} {o : String ⊕ Nat}

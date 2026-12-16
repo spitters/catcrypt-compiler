@@ -463,10 +463,71 @@ theorem noCArr_regionLprogCopy (a : AbiNames) (ts : List JasminTy) (code : List 
     · cases hi
   · cases hi
 
-/-- **The code given to the allocation has no compile-time array operand** when the code it
+/-! ### The passes `allocPrep` and the compile-time array operands -/
+
+section AllocPrepNoCArr
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRewrites (instrNames opNames)
+
+/-- **`NoCArr` is closed under the carry split.** -/
+theorem noCArr_closed_carry (x : String) (ss : List LOperand) (m : Nat)
+    (h : NoCArr (.Lopn [.reg x] "ADCXHI:64" ss)) :
+    NoCArr (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss) ∧ NoCArr (carryMov x (bodyName m)).1 := by
+  refine ⟨noCArr_lopn fun o ho => ?_, noCArr_lopn fun o ho => ?_⟩
+  · rcases List.mem_append.mp ho with ho | ho
+    · rw [List.mem_singleton.mp ho]; exact noArrOp_reg _
+    · exact h o (List.mem_append_right _ ho)
+  · simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+      or_false] at ho
+    rcases ho with rfl | rfl <;> exact noArrOp_reg _
+
+/-- **`NoCArr` is closed under the position-wise renaming.** -/
+theorem noCArr_closed_ren {i j : LinstrRM} (hr : InstrRen i j) (h : NoCArr i.1) :
+    NoCArr j.1 := by
+  by_cases hl : ∃ ds o ss, i.1 = .Lopn ds o ss
+  · obtain ⟨ds, o, ss, hi⟩ := hl
+    obtain ⟨ds', ss', rfl, h1, h2⟩ := instrRen_lopn hr hi
+    rw [hi] at h
+    refine noCArr_lopn fun o' ho' => ?_
+    rcases List.mem_append.mp ho' with ho' | ho'
+    · exact forall₂_opRen_arr h1 (fun x hx => h x (List.mem_append_left _ hx)) o' ho'
+    · exact forall₂_opRen_arr h2 (fun x hx => h x (List.mem_append_right _ hx)) o' ho'
+  · rw [instrRen_nonLopn hr fun ds o ss e => hl ⟨ds, o, ss, e⟩]
+    exact h
+
+/-- **`NoCArr` is closed under the replacement of the destination.** -/
+theorem noCArr_closed_dst {d : LinstrRM} (y : String) (h : NoCArr d.1) :
+    NoCArr (renameDst y d).1 := by
+  rcases renameDst_cases y d with ⟨x, opn, srcs, hd, he⟩ | he
+  · rw [he]
+    rw [hd] at h
+    refine noCArr_lopn fun o ho => ?_
+    rcases List.mem_append.mp ho with ho | ho
+    · rw [List.mem_singleton.mp ho]; exact noArrOp_reg _
+    · exact h o (List.mem_append_right _ ho)
+  · rw [he]; exact h
+
+/-- **`NoCArr` is closed under the replacement of the index register.** -/
+theorem noCArr_closed_idx {w : LinstrR} (y : String) (h : NoCArr w) :
+    NoCArr (withIdxReg y w) := by
+  rcases withIdxReg_cases y w with ⟨ds, opn, b, x, s, rest, hj, he⟩ | he
+  · rw [he]
+    rw [hj] at h
+    refine noCArr_lopn fun o ho => ?_
+    rcases List.mem_append.mp ho with ho | ho
+    · exact h o (List.mem_append_left _ ho)
+    · rcases List.mem_cons.mp ho with rfl | ho
+      · exact noArrOp_arrIdx _ _ _
+      · exact h o (List.mem_append_right _ (List.mem_cons_of_mem _ ho))
+  · rw [he]; exact h
+
+end AllocPrepNoCArr
+
+/-- **The code `regionAllocCodeBase` has no compile-time array operand** when the code it
     is made of has none. -/
-theorem noCArr_regionAllocCode {C : List LinstrRM} {rr : Option (String × String)}
-    (h : ∀ i ∈ C, NoCArr i.1) : ∀ i ∈ regionAllocCode C [] rr, NoCArr i.1 := by
+theorem noCArr_regionAllocCodeBase {C : List LinstrRM} {rr : Option (String × String)}
+    (h : ∀ i ∈ C, NoCArr i.1) : ∀ i ∈ regionAllocCodeBase C [] rr, NoCArr i.1 := by
   refine noCArr_backEdgePins fun i hi => ?_
   rcases mem_pinSelfMoves hi with hi | ⟨t, a, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
   · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -478,6 +539,18 @@ theorem noCArr_regionAllocCode {C : List LinstrRM} {rr : Option (String × Strin
     rcases hx with rfl | rfl | rfl <;> exact noArrOp_reg _
   · show NoCArr (.Lopn [.reg "%livepin"] "LIVEPIN" ([a, z, t].map LOperand.reg))
     exact noCArr_livepin [a, z, t]
+
+/-- **The code given to the allocation has no compile-time
+    array operand** when the code it is made of has none. -/
+theorem noCArr_regionAllocCode {keep : List String} {C : List LinstrRM}
+    {rr : Option (String × String)}
+    (h : ∀ i ∈ C, NoCArr i.1) : ∀ i ∈ regionAllocCode keep C [] rr, NoCArr i.1 :=
+  RegionRemat.forall_allocPrep' (P := fun i => NoCArr i.1) (noCArr_regionAllocCodeBase h)
+    (fun x ss _ m hP => noCArr_closed_carry x ss m hP)
+    (fun _ _ hr hP => noCArr_closed_ren hr.1 hP)
+    (fun _ _ hP _ => noCArr_closed_dst _ hP)
+    (fun _ _ _ hP _ => noCArr_closed_idx _ hP)
+    (fun _ x _ _ _ => noCArr_livepin [x])
 
 theorem noCArr_canonicalizeMemrefThread {body : Lcmd} (h : ∀ i ∈ body, NoCArr i.li_i) :
     ∀ i ∈ canonicalizeMemrefThread body, NoCArr i.li_i := by
@@ -506,7 +579,8 @@ theorem noCArr_regionAllocBody (a : AbiNames) {Γ : Ctxt jasminDialect} {ts : Li
     (hr : exportR Γ.length a.fname p Γ.length 0 x86Data = some r)
     (hts : ∀ w, ts ≠ [.reg w]) :
     ∀ i ∈ regionAllocBody a Γ.length ts r, NoCArr i.li_i := by
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       NoCArr i.1 := by
     refine noCArr_regionAllocCode fun i hi => ?_
@@ -948,6 +1022,362 @@ theorem accP_backEdgePins (P : String → Prop) {C : List LinstrRM} (h : ∀ i �
        · exact hpin _ _ _ i hi
        · rw [List.mem_singleton.mp hi]; exact h j hj)
 
+/-! ### The passes `allocPrep` and the access form `AccP` -/
+
+section AllocPrepAccP
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRewrites (instrNames opNames)
+
+/-- The renaming of a one-register list. -/
+theorem fa_single_reg {d : String} {l' : List LOperand} (h : List.Forall₂ OpRen [.reg d] l') :
+    ∃ d', l' = [.reg d'] ∧ NameRen d d' := by
+  cases h with
+  | cons ho hr =>
+    cases hr
+    cases ho with
+    | reg hn => exact ⟨_, rfl, hn⟩
+
+/-- The renaming of a list of one SIB element. -/
+theorem fa_arrIdx {b y : String} {s : Nat} {l' : List LOperand}
+    (h : List.Forall₂ OpRen [.arrIdx b y s] l') :
+    ∃ b' y', l' = [.arrIdx b' y' s] ∧ NameRen b b' ∧ NameRen y y' := by
+  cases h with
+  | cons ho hr =>
+    cases hr
+    cases ho with
+    | arrIdx h1 h2 => exact ⟨_, _, rfl, h1, h2⟩
+
+/-- The renaming of a list of a SIB element and a register. -/
+theorem fa_arrIdx_reg {b y v : String} {s : Nat} {l' : List LOperand}
+    (h : List.Forall₂ OpRen [.arrIdx b y s, .reg v] l') :
+    ∃ b' y' v', l' = [.arrIdx b' y' s, .reg v'] ∧ NameRen b b' ∧ NameRen y y' := by
+  cases h with
+  | cons ho hr =>
+    cases hr with
+    | cons ho2 hr2 =>
+      cases hr2
+      cases ho with
+      | arrIdx h1 h2 =>
+        cases ho2 with
+        | reg hn => exact ⟨_, _, _, rfl, h1, h2⟩
+
+/-- The renaming of a list of two immediates. -/
+theorem fa_imm2 {n w : Nat} {l' : List LOperand} (h : List.Forall₂ OpRen [.imm n, .imm w] l') :
+    l' = [.imm n, .imm w] := by
+  cases h with
+  | cons ho hr =>
+    cases hr with
+    | cons ho2 hr2 =>
+      cases hr2
+      cases ho
+      cases ho2
+      rfl
+
+/-- The renaming of a list of two registers and an immediate. -/
+theorem fa_reg_reg_imm {b v : String} {k : Nat} {l' : List LOperand}
+    (h : List.Forall₂ OpRen [.reg b, .reg v, .imm k] l') :
+    ∃ b' v', l' = [.reg b', .reg v', .imm k] ∧ NameRen b b' := by
+  cases h with
+  | cons ho hr =>
+    cases hr with
+    | cons ho2 hr2 =>
+      cases hr2 with
+      | cons ho3 hr3 =>
+        cases hr3
+        cases ho with
+        | reg hn =>
+          cases ho2 with
+          | reg hn2 =>
+            cases ho3
+            exact ⟨_, _, rfl, hn⟩
+
+/-- **`AccP P` is closed under the carry split.** -/
+theorem accP_closed_carry {P : String → Prop} (x : String) (ss : List LOperand) (m : Nat)
+    (h : AccP P (.Lopn [.reg x] "ADCXHI:64" ss)) :
+    AccP P (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss) ∧ AccP P (carryMov x (bodyName m)).1 := by
+  obtain ⟨-, -, h3, -, -, h6⟩ := h [.reg x] "ADCXHI:64" ss rfl
+  refine ⟨fun ds o ss' e => ?_, fun ds o ss' e => ?_⟩
+  · simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    refine ⟨fun ho => absurd ho (by decide), fun ho => absurd ho (by decide),
+      fun b y s hm => ?_, fun ho => absurd ho (by decide), fun ho => absurd ho (by decide), h6⟩
+    rcases List.mem_append.mp hm with hm | hm
+    · simp at hm
+    · exact h3 b y s (List.mem_append_right _ hm)
+  · simp only [carryMov, LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    refine ⟨fun ho => absurd ho (by unfold withWidthTag; decide),
+      fun ho => absurd ho (by unfold withWidthTag; decide), fun b y s hm => by simp at hm,
+      fun ho => absurd ho (by unfold withWidthTag; decide),
+      fun ho => absurd ho (by unfold withWidthTag; decide),
+      accUntagged_withWidthTag 64 (by decide)⟩
+
+/-- An operand list related by `OpFix F` to a list in which every SIB base is in `F` has a SIB
+    element with the same base and scale wherever the first list has one. -/
+theorem forall₂_opFix_arrIdx {F : String → Prop} {l l' : List LOperand}
+    (h : List.Forall₂ (OpFix F) l l') (hF : ∀ b y s, LOperand.arrIdx b y s ∈ l → F b)
+    {b y : String} {s : Nat} (hm : LOperand.arrIdx b y s ∈ l') :
+    ∃ y0, LOperand.arrIdx b y0 s ∈ l := by
+  induction h with
+  | nil => simp at hm
+  | cons ho _ ih =>
+    rcases List.mem_cons.mp hm with he | hm
+    · cases ho <;> simp only [reduceCtorEq, LOperand.arrIdx.injEq] at he
+      rename_i a' b' x' y' s' h1 _
+      obtain ⟨rfl, -, rfl⟩ := he
+      exact ⟨x', by rw [h1 (hF a' x' s List.mem_cons_self)]; exact List.mem_cons_self⟩
+    · obtain ⟨y0, h0⟩ := ih (fun b y s hb => hF b y s (List.mem_cons_of_mem _ hb)) hm
+      exact ⟨y0, List.mem_cons_of_mem _ h0⟩
+
+/-- The array names of the constant-index array writes are no body register names: the
+    destination of a `ZEROARR` and the base of a `STOREIMM`. -/
+def NoBodyArr (w : LinstrR) : Prop :=
+  ∀ ds o ss, w = .Lopn ds o ss →
+    (o = "ZEROARR" → ∀ b, ds = [.reg b] → regIdx? b = none) ∧
+    (o = "STOREIMM" → ∀ b rest, ss = .reg b :: rest → regIdx? b = none)
+
+/-- **A predicate on array names that holds of no body register name gives `NoBodyArr`** on an
+    instruction of the access form. -/
+theorem noBodyArr_of_accP {P : String → Prop} (hP : ∀ x, P x → regIdx? x = none) {w : LinstrR}
+    (h : AccP P w) : NoBodyArr w := by
+  intro ds o ss hw
+  obtain ⟨-, -, -, hA4, hA5, -⟩ := h ds o ss hw
+  refine ⟨fun ho b hb => ?_, fun ho b rest hb => ?_⟩
+  · obtain ⟨b', n, w', hd, -, hb'⟩ := hA4 ho
+    rw [hb] at hd
+    simp only [List.cons.injEq, LOperand.reg.injEq, and_true] at hd
+    rw [hd]
+    exact hP _ hb'
+  · obtain ⟨d, b', v, k, -, hs, hb'⟩ := hA5 ho
+    rw [hs] at hb
+    simp only [List.cons.injEq, LOperand.reg.injEq] at hb
+    rw [← hb.1]
+    exact hP _ hb'
+
+/-- **`NoBodyArr` is closed under the carry split.** -/
+theorem noBodyArr_closed_carry (x : String) (ss : List LOperand) (m : Nat) :
+    NoBodyArr (.Lopn [.reg (bodyName m)] "ADCXHI:64" ss) ∧
+      NoBodyArr (carryMov x (bodyName m)).1 := by
+  refine ⟨fun ds o ss he => ?_, fun ds o ss he => ?_⟩
+  · simp only [LinstrR.Lopn.injEq] at he
+    obtain ⟨-, rfl, -⟩ := he
+    exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+  · simp only [carryMov, LinstrR.Lopn.injEq] at he
+    obtain ⟨-, rfl, -⟩ := he
+    exact ⟨fun h => absurd h (by unfold withWidthTag; decide),
+      fun h => absurd h (by unfold withWidthTag; decide)⟩
+
+/-- **`NoBodyArr` is closed under the position-wise renaming.** -/
+theorem noBodyArr_closed_ren {i j : LinstrRM} (hr : InstrRen i j) (h : NoBodyArr i.1) :
+    NoBodyArr j.1 := by
+  by_cases hl : ∃ ds o ss, i.1 = .Lopn ds o ss
+  · obtain ⟨ds, o, ss, hi⟩ := hl
+    obtain ⟨ds', ss', rfl, h1, h2⟩ := instrRen_lopn hr hi
+    intro ds1 o1 ss1 he
+    simp only [LinstrR.Lopn.injEq] at he
+    obtain ⟨rfl, rfl, rfl⟩ := he
+    obtain ⟨hz1, hz2⟩ := h ds o ss hi
+    refine ⟨fun ho b hb => ?_, fun ho b rest hb => ?_⟩
+    · subst hb
+      cases h1 with
+      | cons ho' hn =>
+        cases hn
+        cases ho' with
+        | reg hnr =>
+          rename_i a
+          rw [nameRen_eq_of_regIdx_none hnr (hz1 ho a rfl)]
+          exact hz1 ho a rfl
+    · subst hb
+      cases h2 with
+      | cons ho' hn =>
+        cases ho' with
+        | reg hnr =>
+          rename_i l a
+          rw [nameRen_eq_of_regIdx_none hnr (hz2 ho a _ rfl)]
+          exact hz2 ho a _ rfl
+  · rw [instrRen_nonLopn hr fun ds o ss e => hl ⟨ds, o, ss, e⟩]
+    exact h
+
+/-- **`NoBodyArr` is closed under the replacement of the destination of an immediate move.** -/
+theorem noBodyArr_closed_dst {d : LinstrRM} (y : String) (hI : (immMovDst? d.1).isSome)
+    (h : NoBodyArr d.1) : NoBodyArr (renameDst y d).1 := by
+  obtain ⟨x0, opn0, c, hform, hmn⟩ := immMovDst_mn hI
+  rcases renameDst_cases y d with ⟨x, opn, srcs, hd, he⟩ | he
+  · rw [he]
+    rw [hd] at hform
+    simp only [LinstrR.Lopn.injEq] at hform
+    obtain ⟨-, rfl, rfl⟩ := hform
+    intro ds o ss e
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    refine ⟨fun ho => ?_, fun ho b rest hb => by simp at hb⟩
+    subst ho
+    exact absurd hmn (by decide)
+  · rw [he]; exact h
+
+/-- **`NoBodyArr` is closed under the replacement of the index register of an indexed
+    access.** -/
+theorem noBodyArr_closed_idx {w : LinstrR} {x : String} (y : String) (hx : idxReg? w = some x)
+    (h : NoBodyArr w) : NoBodyArr (withIdxReg y w) := by
+  rcases withIdxReg_cases y w with ⟨ds, opn, b, x0, s, rest, hj, he⟩ | he
+  · rw [he]
+    obtain ⟨ds2, o2, ss2, hw, ho⟩ := idxReg_opn hx
+    rw [hj] at hw
+    simp only [LinstrR.Lopn.injEq] at hw
+    obtain ⟨-, rfl, -⟩ := hw
+    intro ds1 o1 ss1 e
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    refine ⟨fun h1 => ?_, fun h1 => ?_⟩ <;>
+      (rcases ho with ho | ho <;> (rw [ho] at h1; exact absurd h1 (by decide)))
+  · rw [he]; exact h
+
+/-- **`NoBodyArr` holds of the liveness instruction of an index.** -/
+theorem noBodyArr_pin (x : String) : NoBodyArr (idxPin x).1 := by
+  intro ds o ss e
+  simp only [idxPin, LinstrR.Lopn.injEq] at e
+  obtain ⟨-, rfl, -⟩ := e
+  exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+
+/-- **`AccP P` is closed under the renaming of `localNames`** when the array names of the
+    constant-index array writes are no body register names; the bases of the indexed operands
+    are kept by `LocalRen`. -/
+theorem accP_closed_ren {P : String → Prop} {i j : LinstrRM} (hr : LocalRen i j)
+    (h : AccP P i.1) : AccP P j.1 := by
+  by_cases hl : ∃ ds o ss, i.1 = .Lopn ds o ss
+  · obtain ⟨ds, o, ss, hi⟩ := hl
+    obtain ⟨ds', ss', rfl, h1, h2⟩ := instrRen_lopn hr.1 hi
+    obtain ⟨hA1, hA2, hA3, hA4, hA5, hA6⟩ := h ds o ss hi
+    obtain ⟨ds3, ss3, hj3, kz1, kz2⟩ := localRen_constArr hr hi
+    simp only [Prod.mk.injEq, LinstrR.Lopn.injEq, and_true] at hj3
+    obtain ⟨rfl, -, rfl⟩ := hj3
+    have hf := hr.2.2
+    unfold InstrFix at hf
+    rw [hi] at hf
+    obtain ⟨ds2, ss2, hj2, g1, g2⟩ := hf
+    simp only [Prod.mk.injEq, LinstrR.Lopn.injEq, and_true] at hj2
+    obtain ⟨rfl, -, rfl⟩ := hj2
+    intro ds1 o1 ss1 he
+    simp only [LinstrR.Lopn.injEq] at he
+    obtain ⟨rfl, rfl, rfl⟩ := he
+    refine ⟨fun ho => ?_, fun ho => ?_, fun b y s hm => ?_, fun ho => ?_, fun ho => ?_, hA6⟩
+    · obtain ⟨d, b, y, rfl, rfl⟩ := hA1 ho
+      obtain ⟨d', rfl, -⟩ := fa_single_reg h1
+      obtain ⟨b', y', rfl, -, -⟩ := fa_arrIdx h2
+      exact ⟨d', b', y', rfl, rfl⟩
+    · obtain ⟨d, b, y, v, rfl, rfl⟩ := hA2 ho
+      obtain ⟨d', rfl, -⟩ := fa_single_reg h1
+      obtain ⟨b', y', v', rfl, -, -⟩ := fa_arrIdx_reg h2
+      exact ⟨d', b', y', v', rfl, rfl⟩
+    · have hB : ∀ b y s, LOperand.arrIdx b y s ∈ ds ++ ss → b ∈ instrBases (.Lopn ds o ss) :=
+        fun b y s hb => List.mem_flatMap.mpr ⟨_, hb, by simp [opBases]⟩
+      rcases List.mem_append.mp hm with hm | hm
+      · obtain ⟨y0, h0⟩ := forall₂_opFix_arrIdx g1
+          (fun b y s hb => List.mem_append_left _ (hB b y s (List.mem_append_left _ hb))) hm
+        exact hA3 b y0 s (List.mem_append_left _ h0)
+      · obtain ⟨y0, h0⟩ := forall₂_opFix_arrIdx g2
+          (fun b y s hb => List.mem_append_left _ (hB b y s (List.mem_append_right _ hb))) hm
+        exact hA3 b y0 s (List.mem_append_right _ h0)
+    · obtain ⟨b, n, w, rfl, rfl, hb⟩ := hA4 ho
+      have hd := kz1 ho b rfl
+      subst hd
+      obtain rfl := fa_imm2 h2
+      exact ⟨b, n, w, rfl, rfl, hb⟩
+    · obtain ⟨d, b, v, k, rfl, rfl, hb⟩ := hA5 ho
+      obtain ⟨d', rfl, -⟩ := fa_single_reg h1
+      obtain ⟨b', v', rfl, -⟩ := fa_reg_reg_imm h2
+      obtain ⟨rest', hr'⟩ := kz2 ho b _ rfl
+      simp only [List.cons.injEq, LOperand.reg.injEq] at hr'
+      obtain ⟨rfl, -⟩ := hr'
+      exact ⟨d', b', v', k, rfl, rfl, hb⟩
+  · rw [instrRen_nonLopn hr.1 fun ds o ss e => hl ⟨ds, o, ss, e⟩]
+    exact h
+
+/-- **`AccP P` is closed under the replacement of the destination of an immediate move.** -/
+theorem accP_closed_dst {P : String → Prop} {d : LinstrRM} (y : String)
+    (hI : (immMovDst? d.1).isSome) (h : AccP P d.1) : AccP P (renameDst y d).1 := by
+  obtain ⟨x0, opn0, c, hform⟩ := immMovDst_form hI
+  rcases renameDst_cases y d with ⟨x, opn, srcs, hd, he⟩ | he
+  · rw [he]
+    rw [hd] at hform
+    simp only [LinstrR.Lopn.injEq] at hform
+    obtain ⟨-, -, rfl⟩ := hform
+    obtain ⟨hA1, hA2, hA3, hA4, hA5, hA6⟩ := h _ _ _ hd
+    intro ds o ss e
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    refine ⟨fun ho => ?_, fun ho => ?_, fun b y' s hm => by simp at hm, fun ho => ?_,
+      fun ho => ?_, hA6⟩
+    · obtain ⟨_, _, _, _, hs⟩ := hA1 ho
+      simp at hs
+    · obtain ⟨_, _, _, _, _, hs⟩ := hA2 ho
+      simp at hs
+    · obtain ⟨_, _, _, _, hs, _⟩ := hA4 ho
+      simp at hs
+    · obtain ⟨_, _, _, _, _, hs, _⟩ := hA5 ho
+      simp at hs
+  · rw [he]; exact h
+
+/-- **`AccP P` is closed under the replacement of the index register of an indexed
+    access.** -/
+theorem accP_closed_idx {P : String → Prop} {w : LinstrR} {x : String} (y : String)
+    (hx : idxReg? w = some x) (h : AccP P w) : AccP P (withIdxReg y w) := by
+  rcases withIdxReg_cases y w with ⟨ds, opn, b, x0, s, rest, hj, he⟩ | he
+  · rw [he]
+    obtain ⟨hA1, hA2, hA3, hA4, hA5, hA6⟩ := h ds opn (.arrIdx b x0 s :: rest) hj
+    obtain ⟨ds2, o2, ss2, hw, ho⟩ := idxReg_opn hx
+    rw [hj] at hw
+    simp only [LinstrR.Lopn.injEq] at hw
+    obtain ⟨-, rfl, -⟩ := hw
+    intro ds1 o1 ss1 e
+    simp only [LinstrR.Lopn.injEq] at e
+    obtain ⟨rfl, rfl, rfl⟩ := e
+    refine ⟨fun h1 => ?_, fun h1 => ?_, fun b2 y2 s2 hm => ?_, fun h1 => ?_, fun h1 => ?_, hA6⟩
+    · obtain ⟨d, b', y', hd, hs⟩ := hA1 h1
+      simp only [List.cons.injEq, LOperand.arrIdx.injEq] at hs
+      obtain ⟨⟨rfl, -, rfl⟩, rfl⟩ := hs
+      exact ⟨d, _, y, hd, rfl⟩
+    · obtain ⟨d, b', y', v, hd, hs⟩ := hA2 h1
+      simp only [List.cons.injEq, LOperand.arrIdx.injEq] at hs
+      obtain ⟨⟨rfl, -, rfl⟩, rfl⟩ := hs
+      exact ⟨d, _, y, v, hd, rfl⟩
+    · rcases List.mem_append.mp hm with hm | hm
+      · exact hA3 _ _ _ (List.mem_append_left _ hm)
+      · rcases List.mem_cons.mp hm with he2 | hm
+        · simp only [LOperand.arrIdx.injEq] at he2
+          obtain ⟨rfl, -, rfl⟩ := he2
+          exact hA3 b2 x0 s2 (List.mem_append_right _ List.mem_cons_self)
+        · exact hA3 _ _ _ (List.mem_append_right _ (List.mem_cons_of_mem _ hm))
+    · rcases ho with ho | ho <;> (rw [ho] at h1; exact absurd h1 (by decide))
+    · rcases ho with ho | ho <;> (rw [ho] at h1; exact absurd h1 (by decide))
+  · rw [he]; exact h
+
+/-- **The code given to the allocation has the access form
+    `AccP P`** when `allocPrep` is applied to code that has it. -/
+theorem accP_allocPrep {P : String → Prop} {keep : List String} {C : List LinstrRM}
+    (h : ∀ i ∈ C, AccP P i.1) : ∀ i ∈ allocPrep keep C, AccP P i.1 :=
+  forall_allocPrep' (P := fun i => AccP P i.1) h
+    (fun x ss _ m hP' => ⟨(accP_closed_carry x ss m hP').1, (accP_closed_carry x ss m hP').2⟩)
+    (fun _ _ hr hP' => accP_closed_ren hr hP')
+    (fun _ _ hP' hI => accP_closed_dst _ hI hP')
+    (fun _ _ _ hP' hx => accP_closed_idx _ hx hP')
+    (fun _ x _ _ _ => accP_livepin P [x])
+
+/-- A liveness operation with a register destination reads registers only, and has the
+    access form `AccP P`. -/
+theorem accP_pinOp (P : String → Prop) (t : String) (ns : List String) :
+    AccP P (.Lopn [.reg t] "LIVEPIN" (ns.map LOperand.reg)) := by
+  intro ds o ss e
+  simp only [LinstrR.Lopn.injEq] at e
+  obtain ⟨rfl, rfl, rfl⟩ := e
+  refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun b y s h => ?_,
+    fun h => absurd h (by decide), fun h => absurd h (by decide),
+    accUntagged_of_caret_free (by decide)⟩
+  simp at h
+
+end AllocPrepAccP
+
 /-- **The accesses of the allocator input body have the form `AccP P`**, at a result other
     than one register, when every instruction of the code `C` given to the renaming (the export
     followed by its result copy) has the access forms `AccCode` and `ImmCode`, and the
@@ -963,9 +1393,11 @@ theorem accP_regionAllocBody (P : String → Prop) (a : AbiNames) (nArgs : Nat)
         r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)) x)) i)
     (hU : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, UntagP i.1) :
     ∀ i ∈ regionAllocBody a nArgs ts r, AccP P i.li_i := by
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       AccP P i.1 := by
+    refine accP_allocPrep ?_
     refine accP_backEdgePins P fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, b, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -3045,6 +3477,32 @@ theorem noArrImm_canonicalizeMemrefThread {body : Lcmd} (h : ∀ i ∈ body, NoA
       exact noArrImm_lopn (h j hj ds o ss heq)
     · exact h j hj
 
+/-! ### The passes `allocPrep` and `NoArrImm` -/
+
+section AllocPrepNoArrImm
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+
+/-- The mnemonic `MOV:64` is no zeroing and no constant-index store. -/
+theorem noArrImm_carryMov :
+    withWidthTag 64 "MOV" ≠ "ZEROARR" ∧ withWidthTag 64 "MOV" ≠ "STOREIMM" := by
+  unfold withWidthTag
+  decide
+
+/-- **The code given to the allocation has no `ZEROARR` and no
+    `STOREIMM`** when the code `regionAllocCodeBase` is given has none. -/
+theorem noArrImm_allocPrep {keep : List String} {C : List LinstrRM}
+    (h : ∀ i ∈ C, NoArrImm i.1) : ∀ i ∈ allocPrep keep C, NoArrImm i.1 :=
+  forall_allocPrep' (P := fun i => NoArrImm i.1) h
+    (fun x ss _ m hP => mnP_closed_carry (Q := fun o => o ≠ "ZEROARR" ∧ o ≠ "STOREIMM")
+      noArrImm_carryMov x ss m hP)
+    (fun _ _ hr hP => mnP_closed_ren (Q := fun o => o ≠ "ZEROARR" ∧ o ≠ "STOREIMM") hr.1 hP)
+    (fun _ _ hP _ => mnP_closed_dst (Q := fun o => o ≠ "ZEROARR" ∧ o ≠ "STOREIMM") _ hP)
+    (fun _ _ _ hP _ => mnP_closed_idx (Q := fun o => o ≠ "ZEROARR" ∧ o ≠ "STOREIMM") _ hP)
+    (fun _ x _ _ _ => noArrImm_lopn (by decide))
+
+end AllocPrepNoArrImm
+
 /-- **The allocator input body has no `ZEROARR` and no `STOREIMM`**, at a result other than
     one register, when the code given to the renaming (the export followed by its result copy)
     has none and has the shape `ShapeB`. -/
@@ -3052,9 +3510,11 @@ theorem noArrImm_regionAllocBody (a : AbiNames) (nArgs : Nat) {ts : List JasminT
     (r : Exported) (hts : ∀ w, ts ≠ [.reg w])
     (hC : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, NoArrImm i.1 ∧ ShapeB i.1) :
     ∀ i ∈ regionAllocBody a nArgs ts r, NoArrImm i.li_i := by
-  have hac : ∀ i ∈ regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+  have hac : ∀ i ∈ regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+      r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       NoArrImm i.1 := by
+    refine noArrImm_allocPrep ?_
     refine noArrImm_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, b, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -3431,10 +3891,12 @@ theorem physImgB_regionExport_param (fname : String) (σ : AbiLayout) {Γ : Ctxt
       (calleeAllocCert none
         { fd0 with lfd_body :=
             (arrBasePins (nfAbiNames fname σ)
-                (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+                (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                    σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                  σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) }
         (nfAbiNames fname σ).outArg (nfAbiNames fname σ).inArgs
@@ -3532,10 +3994,12 @@ theorem physImgB_regionExport_words (fname : String) (σ : AbiLayout) {ts : List
       (calleeAllocCert none
         { fd0 with lfd_body :=
             (arrBasePins (nfAbiNames fname σ)
-                (regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+                (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                    σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy (nfAbiNames fname σ) none ts r.code
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy (nfAbiNames fname
+                  σ) none ts r.code
                   r.res) []
                   (resAliasOf none (some (nfAbiNames fname σ).outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) }
         (nfAbiNames fname σ).outArg (nfAbiNames fname σ).inArgs

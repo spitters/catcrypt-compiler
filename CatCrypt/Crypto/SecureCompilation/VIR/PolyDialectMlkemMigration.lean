@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.VIR.PolyRewrites
-public import CatCrypt.Crypto.SecureCompilation.VIR.Negacyclic
+public import CatCryptCore.Crypto.Lattice.Negacyclic
 
 /-!
 # Poly-dialect ML-KEM NTT migration tie

@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.Optimizer.Lattice.NTTMultiplyCorrectGeneric
-public import CatCrypt.Crypto.Optimizer.Lattice.NegacyclicTransformGeneric
+public import CatCryptCore.Crypto.Lattice.NegacyclicTransformGeneric
 
 /-!
 # Negacyclic NTT-multiply correctness

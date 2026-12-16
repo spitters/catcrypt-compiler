@@ -407,19 +407,23 @@ theorem ofRegion_frameLo :
 
 /-- **Completeness of the code check at a region-compiled linked function.** The data `c` of
     `LinkedFn.ofRegion` at the clobbered registers `clob`, the frame size `F` and the store
-    policy `K`, whose bytes decode to a block `q` that passes `keepCheckSWB` at `clob`, `F` and
-    `K`, passes the code check of `calleeCodeB`: `Callee.keepCheckAtB` at the clobber set, the
-    frame and the store policy of `c`. -/
+    policy `K`, whose bytes decode to a block `q` that passes `keepCheckSWB` at `clob` with the
+    callee-saved registers `DecodedCT.calleeSaved`, `F` and `K`, passes the code check of
+    `calleeCodeB`: `Callee.keepCheckAtB` at the clobber set of `c` with the callee-saved
+    registers, the frame and the store policy of `c`. -/
 theorem ofRegion_keepCheckAt {c : CalleeData}
     (hc : (CatCrypt.Crypto.Hax.LinkedFn.ofRegion name params res sem sem_res σ p clob F bytes
       hsem h0 K).calleeData = some c) {q : List RInstr} (hq : decodeLprog bytes = some q)
-    (hk : keepCheckSWB q (fun x => clob.contains x) F K = true) :
-    decodeLprog c.bytes = some q ∧ keepCheckAtB q c.sig.clob c.frame c.pol = true := by
+    (hk : keepCheckSWB q
+      (fun x => clob.contains x || X86Backend.DecodedCT.calleeSaved.contains x) F K = true) :
+    decodeLprog c.bytes = some q ∧ keepCheckAtB q
+      (fun x => c.sig.clob x || X86Backend.DecodedCT.calleeSaved.contains x)
+      c.frame c.pol = true := by
   obtain ⟨-, -, -, hcl, hfr, hby, -⟩ := CatCrypt.Crypto.Hax.LinkedFn.calleeData_eq hc
   refine ⟨hby ▸ hq, ?_⟩
   have hsig : c.sig.clob = fun x => clob.contains x := by
     funext x
-    show c.clob.contains x = clob.contains x
+    change c.clob.contains x = clob.contains x
     rw [hcl]
     rfl
   rw [hsig, hfr, CatCrypt.Crypto.Hax.LinkedFn.calleeData_pol hc]

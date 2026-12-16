@@ -14,3 +14,5 @@ oracles live in the `CatCrypt.Deep.ReflectOracleDemo` namespace provided by the 
 module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

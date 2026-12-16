@@ -15,3 +15,5 @@ module. The concurrent (ITreeN) UC layer remains in this repository under
 `CatCrypt/Crypto/UCMonad/`. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

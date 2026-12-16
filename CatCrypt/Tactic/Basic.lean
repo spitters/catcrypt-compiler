@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import Lean
-public import CatCrypt.Relational.Rules
+public import CatCryptCore.Relational.Rules
 
 /-!
 # Basic pRHL Tactics

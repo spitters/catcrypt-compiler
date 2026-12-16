@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Dialects.RngLeaf
-public import CatCrypt.Core.Code
+public import CatCryptCore.Core.Code
 
 
 @[expose] public section

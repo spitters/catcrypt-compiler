@@ -7,9 +7,9 @@ module
 
 public import CatCrypt.Crypto.MLDSA.Spec.Coeffs
 public import CatCrypt.Crypto.Optimizer.Lattice.ConcreteNttInstances
-public import CatCrypt.Crypto.Optimizer.Lattice.NTTFullInversionGeneric
-public import CatCrypt.Crypto.Optimizer.Lattice.SignedNegacyclicConv
-public import CatCrypt.Crypto.Optimizer.Lattice.BitReversalGeneric
+public import CatCryptCore.Crypto.Lattice.NTTFullInversionGeneric
+public import CatCryptCore.Crypto.Lattice.SignedNegacyclicConv
+public import CatCryptCore.Crypto.Lattice.BitReversalGeneric
 
 /-!
 # The ML-DSA number-theoretic transform (FIPS 204 §7.5)

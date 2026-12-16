@@ -26,21 +26,25 @@ the symbolic step of the select guards its condition with the width `1`
 descriptor exactly when it is a one-bit constant (`JasminLsemAddrRun.bitMovB`): its next use
 reads its destination only as a one-bit value, as a carry-in or as the condition of a select.
 
-When the one-bit name is spilled, the allocation stores it into its frame word with
-`MOV^1 k, #n` and reads it back into a scratch register with the copy `MOV:64 R, k` before the
-select. The constant-index fold (`ConstIndexFold.foldTarget?`) does not record the
-destination of an immediate move with a narrow width in its mnemonic
-(`ConstIndexFold.narrowImmDsts`), so it leaves this copy a copy instead of writing
-`MOV:64 R, #n`, a 64-bit move of the bit; and the image reads a move written `MOV^1` at the
-one-bit tag whatever its next use (`JasminLsemAddrRun.oneBitMnemB`).
+A narrow immediate move can also stay narrow in the printed body. The constant-index fold
+(`ConstIndexFold.foldTarget?`) does not record the destination of an immediate move with a
+narrow width in its mnemonic (`ConstIndexFold.narrowImmDsts`), so a following 64-bit copy of
+it stays a copy, and the image reads a move written `MOV^1` at the one-bit tag whatever its
+next use (`JasminLsemAddrRun.oneBitMnemB`).
 
-This module states the completeness of the check at this construct, for every body: the image
-of a one-bit constant is its move at the one-bit tag; the move at the one-bit tag, on either
-side, steps to the one-bit immediate with no guard; and the width guard of a select on a
-one-bit immediate adds no obligation to the guard check `guardsT` of `ownedCheckMC`. Before
-`bitMovB` admitted the select condition, the image read such a move at the width `32` of an
-untagged move, and the guard of the select normalised to the false guard, which no reference
-guard matches.
+When the one-bit name is spilled in a body with 8-byte slots, the allocation writes the whole
+slot with the 64-bit move `MOV:64 k, #n` (`ExportPhysAbi.spillImmMovMnem`) and reads it back
+into a scratch register with the copy `MOV:64 R, k` before the select; the fold may replace
+such a copy by `MOV:64 R, #n`. The image reads both 64-bit moves at the one-bit tag
+(`JasminLsemAddrImage.bitStore?`): the store when the next instruction naming `k` is a copy
+whose destination is next read only as one bit, and the register move when the next
+instruction naming `R` reads it only as the condition of a select.
+
+This module states the completeness of the check at these constructs, for every body: the
+image of a one-bit constant, spilled or not, is a move at the one-bit tag; the move at the
+one-bit tag, on either side, steps to the one-bit immediate with no guard; and the width guard
+of a select on a one-bit immediate adds no obligation to the guard check `guardsT` of
+`ownedCheckMC`.
 
 ## Main results
 
@@ -53,6 +57,10 @@ guard matches.
 * `nextEnv_find_narrow`, `foldTarget?_copy_of_narrow`: after a narrow immediate move into `d`
   the fold knows no value of `d`, and a following 64-bit copy of `d` stays a copy.
 * `imgInstr_oneBit`: the image of a one-bit constant is its move at the one-bit tag.
+* `imgInstr_spilledBit`: the image of a 64-bit store of a bit into a slot, followed by a copy
+  into a register that a select reads as its condition, is the move at the one-bit tag.
+* `imgInstr_regBit`: the image of a 64-bit move of a bit into a register that the next
+  instruction reads as the condition of a select is the move at the one-bit tag.
 * `symStep_oneBit`: an immediate move at the one-bit tag steps to the one-bit immediate with no
   guard; the reference move and the image move have one term.
 * `guardsT_oneBit`: the width guard of a select on a one-bit immediate adds no obligation to
@@ -144,6 +152,28 @@ theorem imgInstr_oneBit (slotArr : String → Option (String × Nat)) {body : Lc
   have hs : bitStore? body k (.Lopn [.reg d] o [.imm n]) = none := by
     simp [bitStore?, h64]
   simp [imgInstr, hs, cellIdxStore?, arrImmImg, baseReload?, tagAt, hb]
+
+/-- **The image of a spilled one-bit constant**: a 64-bit store `MOV:64 d, #n` of a bit into
+    a slot, followed by the copy `MOV:64 R, d` and a select reading `R` only as its condition,
+    is the move at the one-bit tag. -/
+theorem imgInstr_spilledBit (slotArr : String → Option (String × Nat)) {body : Lcmd} {k : Nat}
+    {d R : String} {n : Nat} {l l2 : Linstr} (hn : n < 2) (hd : hasPrefix d "mem." = false)
+    (hg : gpNameB d = false) (hl : body[k + 1]? = some l)
+    (hli : l.li_i = .Lopn [.reg R] "MOV:64" [.reg d]) (hR : R ≠ d)
+    (hl2 : body[k + 2]? = some l2) (hc : condUseB R l2.li_i = true) :
+    imgInstr slotArr body k (.Lopn [.reg d] "MOV:64" [.imm n])
+      = (.Lopn [.reg d] "MOV" [.imm n], .reg (some 1)) :=
+  imgInstr_bitStore slotArr
+    (bitStore?_of_copy hn hd hg hl hli hR hl2 (by simp [bitUseB, hc]))
+
+/-- **The image of a one-bit constant moved into a register at 64 bits**: `MOV:64 d, #n`
+    followed by a select reading `d` only as its condition is the move at the one-bit tag. -/
+theorem imgInstr_regBit (slotArr : String → Option (String × Nat)) {body : Lcmd} {k : Nat}
+    {d : String} {n : Nat} {l : Linstr} (hn : n < 2) (hd : hasPrefix d "mem." = false)
+    (hg : gpNameB d = true) (hl : body[k + 1]? = some l) (hc : condUseB d l.li_i = true) :
+    imgInstr slotArr body k (.Lopn [.reg d] "MOV:64" [.imm n])
+      = (.Lopn [.reg d] "MOV" [.imm n], .reg (some 1)) :=
+  imgInstr_bitStore slotArr (bitStore?_of_cond hn hd hg hl hc)
 
 /-- **The step of an immediate move at the one-bit tag**: the move `o d, #n` of an
     immediate-move mnemonic `o`, at the one-bit descriptor `.reg (some 1)`, sets `d` to the

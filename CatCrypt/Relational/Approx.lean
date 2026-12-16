@@ -9,3 +9,5 @@ public import CatCryptCore.Relational.Approx
 
 /-! Re-export of `CatCryptCore.Relational.Approx` from the CatCrypt-core package, so existing
 `import CatCrypt.Relational.Approx` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

@@ -4,10 +4,10 @@ Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
 module
-import all CatCrypt.Core.Code
-import all CatCrypt.Core.Heap
-import all CatCrypt.Core.Location
-import all CatCrypt.Crypto.CryptoWord
+import CatCryptCore.Core.Code
+import CatCryptCore.Core.Heap
+import CatCryptCore.Core.Location
+import CatCryptCore.Crypto.CryptoWord
 import all CatCrypt.Crypto.Jasmin.JasminAST
 import all CatCrypt.Crypto.Jasmin.JasminOps
 import all CatCrypt.Crypto.Jasmin.JasminTypes
@@ -16,7 +16,7 @@ import all CatCrypt.Crypto.Jasmin.LowCTSyntax
 import all CatCrypt.Crypto.Jasmin.LowCTBorrowCheck
 import all CatCrypt.Crypto.Jasmin.LowCTReflect
 import all CatCrypt.Crypto.Jasmin.LowCTToJasmin
-import all CatCrypt.Crypto.SDist
+import CatCryptCore.Crypto.SDist
 import all CatCrypt.Crypto.SecureCompilation.CryptoSSA
 import all CatCrypt.Crypto.SecureCompilation.Dialects.TranslateDialectDirect
 import all CatCrypt.Crypto.SecureCompilation.Dialects.TranslateDialectDirectArms
@@ -30,8 +30,8 @@ import all CatCrypt.Crypto.SecureCompilation.VIR.DialectVarBridge
 import all CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
 import all CatCrypt.Crypto.SecureCompilation.VIR.JasminPrint
 import all CatCrypt.Crypto.SecureCompilation.VIR.YmmOpCore
-import all CatCrypt.Deep.Eval
-import all CatCrypt.Deep.RawCode
+import CatCryptCore.Deep.Eval
+import CatCryptCore.Deep.RawCode
 
 public meta import CatCrypt.Crypto.Jasmin.Bn254Reflect
 public meta import CatCrypt.Crypto.Jasmin.LowCTReflect

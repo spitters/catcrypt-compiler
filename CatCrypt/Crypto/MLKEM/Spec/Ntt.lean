@@ -11,3 +11,5 @@ public import CatCryptCore.Crypto.MLKEM.Spec.Ntt
 `import CatCrypt.Crypto.MLKEM.Spec.Ntt` resolves to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

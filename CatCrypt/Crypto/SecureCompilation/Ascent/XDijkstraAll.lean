@@ -9,3 +9,5 @@ public import CatCryptCore.XDijkstra.XDijkstraAll
 
 /-! Re-export of `CatCryptCore.XDijkstra.XDijkstraAll` from the CatCrypt-core package, so existing
 `import CatCrypt.Crypto.SecureCompilation.Ascent.XDijkstraAll` lines resolve to the upstream library. -/
+
+deprecated_module (since := "2026-12-10")

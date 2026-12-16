@@ -13,3 +13,5 @@ existing `import CatCrypt.Core.StdDoBridge` lines resolve to the upstream librar
 `CatCrypt.Core.SPComp` namespace provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

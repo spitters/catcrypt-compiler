@@ -29,7 +29,8 @@ size; a block that is not pending has the facts of each successor entailed along
 filters the facts of its successors; a successor whose facts shrank is flagged and queued
 unless it is flagged already, so a block whose facts changed is pending again
 (`annVisit_rel`). The potential `factCount a + (qList q).length` falls by one at each visit,
-and it starts below the fuel `nb * (|cs| + 1) + 1` of `idxAnnot`; so the queue is empty when
+and it starts below the fuel `annFuel a0` (the facts of the initial array, its size and one) of
+`idxAnnot`; so the queue is empty when
 the fuel runs out, every block is settled, and the annotation is closed along every edge
 (`idxAnnot_post`).
 
@@ -38,9 +39,6 @@ the fuel runs out, every block is settled, and the annotation is closed along ev
 * `idxAnnot_post`: the facts of each successor in `idxAnnot` are entailed along each edge.
 * `idxInvCheckB_idxAnnot`: when the check accepts some annotation of candidate facts, it
   accepts `idxAnnot`.
-* `idxInvCheckB_idxAnnot_of_G`: the gate as a set does not shrink: every entry and body the
-  gate of compiler commit 4bd6693e accepted (the check `idxInvCheckBG` with the greedy readers
-  at the annotation `idxAnnotG` computed with them) the gate accepts.
 -/
 
 namespace CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheck
@@ -363,14 +361,15 @@ theorem idxAnnot_post {entry : List IdxFact} {B : List LinstrRM} {G : CFG}
         (f.toS e.2.2.regs e.2.2.arrs) = true := by
   intro k hk e he f hf
   let nb := G.blocks.size
-  let cs := idxCands entry B G
+  let I := idxInit entry B G
   let a0 : Array (List IdxFact) := (Array.range nb).map fun k =>
-    if k = 0 then cs.filter fun f => entails (startF entry) (f.toS STerm.reg SArr.cell)
-    else cs
+    if k = 0 then
+      (I.getD k []).filter fun f => entails (startF entry) (f.toS STerm.reg SArr.cell)
+    else I.getD k []
   let E := (Array.range nb).map (annEdges B G)
   let q0 := (List.range nb).foldl (fun q k => q.enqueue k) Std.Queue.empty
   have hann : idxAnnot entry B =
-      (annWork E (nb * (cs.length + 1) + 1) (a0, Array.replicate nb true, q0)).toList := by
+      (annWork E (annFuel a0) (a0, Array.replicate nb true, q0)).toList := by
     simp only [idxAnnot, hG]
     rfl
   have hinv : WInv E (a0, Array.replicate nb true, q0) := by
@@ -383,21 +382,10 @@ theorem idxAnnot_post {entry : List IdxFact} {B : List LinstrRM} {G : CFG}
         rw [getD_eq_default hs] at hp
         cases hp
       simp [q0, qList_foldl_enqueue, qList_empty, hk]
-  have hcount : factCount a0 ≤ nb * cs.length := by
-    unfold factCount
-    have : ∀ x ∈ a0.toList.map List.length, x ≤ cs.length := by
-      intro x hx
-      simp only [a0, Array.toList_map, Array.toList_range, List.map_map, List.mem_map,
-        List.mem_range, Function.comp_apply] at hx
-      obtain ⟨i, -, rfl⟩ := hx
-      split
-      · exact List.length_filter_le _ _
-      · exact le_rfl
-    have h := List.sum_le_length_nsmul _ _ this
-    simpa [a0] using h
-  have hpost := annWork_post E (nb * (cs.length + 1) + 1) _ hinv (by
+  have hsz : a0.size = nb := by simp [a0]
+  have hpost := annWork_post E (annFuel a0) _ hinv (by
     simp only [q0, qList_foldl_enqueue, qList_empty, List.nil_append, List.length_range]
-    have : nb * (cs.length + 1) = nb * cs.length + nb := Nat.mul_succ nb cs.length
+    unfold annFuel factCount
     omega) k (by simpa [a0] using hk)
   have hE : E.getD k [] = annEdges B G k := by
     simp [E, nb, Array.getD_eq_getD_getElem?, hk]
@@ -415,15 +403,19 @@ theorem idxAnnot_entry {entry : List IdxFact} {B : List LinstrRM} :
   split at hf
   · rename_i G hG
     have hsub := (annWork_sub ((Array.range G.blocks.size).map (annEdges B G))
-      (G.blocks.size * ((idxCands entry B G).length + 1) + 1)
-      ((Array.range G.blocks.size).map fun k =>
-          if k = 0 then (idxCands entry B G).filter fun f =>
+      (annFuel ((Array.range G.blocks.size).map fun k =>
+          if k = 0 then ((idxInit entry B G).getD k []).filter fun f =>
             entails (startF entry) (f.toS STerm.reg SArr.cell)
-          else idxCands entry B G,
+          else (idxInit entry B G).getD k []))
+      ((Array.range G.blocks.size).map fun k =>
+          if k = 0 then ((idxInit entry B G).getD k []).filter fun f =>
+            entails (startF entry) (f.toS STerm.reg SArr.cell)
+          else (idxInit entry B G).getD k [],
         Array.replicate G.blocks.size true,
         (List.range G.blocks.size).foldl (fun q k => q.enqueue k) Std.Queue.empty)
       (by simp)).2 0 f (by
-        simpa [annAt, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD] using hf)
+        simpa [annAt, annotWith, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD] using
+          hf)
     by_cases h0 : 0 < G.blocks.size
     · simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_range, h0,
         ↓reduceIte, Option.map_some, Option.getD_some] at hsub
@@ -596,10 +588,10 @@ theorem blockInvOk_of_post {ann ann' : List (List IdxFact)} {B : List LinstrRM} 
 
 /-- **The check accepts the annotation whenever it accepts an annotation of candidates**: when
     `idxInvCheckB` accepts the entry facts `entry`, an annotation `ann` whose facts are among the
-    candidates `idxCands`, and the body `B`, it accepts `entry`, `idxAnnot entry B` and `B`. -/
+    candidates `idxInit`, and the body `B`, it accepts `entry`, `idxAnnot entry B` and `B`. -/
 theorem idxInvCheckB_idxAnnot {entry : List IdxFact} {ann : List (List IdxFact)}
     {B : List LinstrRM} {G : CFG} (hG : cfgOf (B.map Prod.fst) = some G)
-    (hcand : ∀ j < G.blocks.size, ∀ f ∈ annAt ann j, f ∈ idxCands entry B G)
+    (hcand : ∀ j < G.blocks.size, ∀ f ∈ annAt ann j, f ∈ (idxInit entry B G).getD j [])
     (h : idxInvCheckB entry ann B = true) : idxInvCheckB entry (idxAnnot entry B) B = true := by
   unfold idxInvCheckB at h ⊢
   rw [hG] at h ⊢
@@ -708,21 +700,5 @@ theorem idxAnnotG_cand {entry : List IdxFact} {B : List LinstrRM} {G : CFG}
   split at this
   · exact (List.mem_filter.mp this).1
   · exact this
-
-/-- **The gate does not shrink**: every entry and body that the gate of commit 4bd6693e
-    accepted, `idxInvCheckBG` at its annotation `idxAnnotG`, the gate accepts,
-    `idxInvCheckB` at the annotation `idxAnnot`. -/
-theorem idxInvCheckB_idxAnnot_of_G {entry : List IdxFact} {B : List LinstrRM}
-    (h : idxInvCheckBG entry (idxAnnotG entry B) B = true) :
-    idxInvCheckB entry (idxAnnot entry B) B = true := by
-  have h' := idxInvCheckB_of_G h
-  unfold idxInvCheckB at h'
-  split at h'
-  · rename_i G hG
-    refine idxInvCheckB_idxAnnot hG (idxAnnotG_cand hG) ?_
-    unfold idxInvCheckB
-    rw [hG]
-    exact h'
-  · cases h'
 
 end CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheck

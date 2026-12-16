@@ -15,3 +15,5 @@ namespace provided by the upstream module. `CatCrypt.Tactic.FieldClear` re-expor
 module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

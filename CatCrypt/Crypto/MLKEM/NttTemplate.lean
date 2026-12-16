@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.MLKEM.Spec.Ntt
+public import CatCryptCore.Crypto.MLKEM.Spec.Ntt
 public import CatCrypt.Crypto.SecureCompilation.VIR.NegacyclicNttInverse
 
 /-!

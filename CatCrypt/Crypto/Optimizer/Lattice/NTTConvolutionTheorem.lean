@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.Optimizer.Lattice.NTTRecursionPass
+public import CatCryptCore.Crypto.Lattice.NTTRecursionPass
 public import CatCrypt.Crypto.Optimizer.Lattice.PolyConvGeneric
 
 /-!

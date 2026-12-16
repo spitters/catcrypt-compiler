@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemLabeledLeaf
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemGeneralFaithfulMC
+public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop
 
 @[expose] public section
 
@@ -70,9 +71,6 @@ The `lsem→bytes` encoder and Sail tables are the declared trusted base.
 namespace CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemWidthN
-
-/-- The program counter of the bundled state lives on the register half. -/
-def LstateM.lpc (s : LstateM) : Nat := s.reg.lpc
 
 @[simp] theorem LstateM.lpc_nextPc (s : LstateM) : s.nextPc.lpc = s.lpc + 1 := by
   simp [LstateM.lpc, LstateM.nextPc]

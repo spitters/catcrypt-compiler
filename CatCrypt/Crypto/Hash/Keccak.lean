@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.CryptoWord
+public import CatCryptCore.Crypto.CryptoWord
 
 /-!
 # Keccak Permutation (FIPS 202)

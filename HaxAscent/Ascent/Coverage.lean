@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import HaxAscent.Ascent.Generate
+public import HaxAscent.Ascent.CheckedLeaves
 public import HaxAscent.Ascent.Structs
 public import HaxAscent.Ascent.Deps
 public import HaxAscent.Ascent.Monomorphise
@@ -827,7 +828,9 @@ def ascendExtraction (ns : Name) (only? : Option (List String) := none) :
     addDefn (gen "builtins") (← mkForallFVars insts (mkConst ``Hax.Builtins))
       (← mkLambdaFVars insts (← mkAppM ``Hax.Ascent.extBuiltins #[T, mkAppN (mkConst (gen "fns")) insts]))
     -- the generator, in dependency order
-    let rtIdx ← withCurrHeartbeats runtimeLeaves
+    let rtIdx ← withCurrHeartbeats do
+      indexLeaves (← runtimeLeaves)
+        (← moduleConsts ``Hax.Ascent.CheckedLeaves.add_size `Hax.Ascent.CheckedLeaves)
     let mut idx ← withCurrHeartbeats (indexLeaves rtIdx leafNames)
     let tableNames : List String := (structs.toList.flatMap fun s =>
         s.lit :: (s.projs.toList.map (·.1)) ++

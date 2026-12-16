@@ -287,7 +287,7 @@ example {accTy : JasminTy} (v : Ctxt.Var (d := jasminDialect) [accTy] accTy) :
 /-- A `regArith` binary `Expr` over `reg 64`, local helper for the sanity
     tests below. (Mirrors the helpers in `DeadCodeElim.lean` and
     `Poseidon2Emit.lean`.) -/
-def binExprR64 {Γ : Ctxt jasminDialect} (op : JasminBinOp)
+def cseBinExprR64 {Γ : Ctxt jasminDialect} (op : JasminBinOp)
     (a b : Ctxt.Var Γ (.reg 64)) : Expr jasminDialect Γ (.reg 64) :=
   { op := .regArith op 64, retTy_eq := rfl, args := .cons a (.cons b .nil) }
 
@@ -312,8 +312,8 @@ def binExprR64 {Γ : Ctxt jasminDialect} (op : JasminBinOp)
     flagged redundant via canonical position 0. -/
 def headlineCseBody :
     Com jasminDialect [JasminTy.reg 64] (JasminTy.reg 64) :=
-  .var (binExprR64 .add .here .here)
-    (.var (binExprR64 .add (.there .here) (.there .here))
+  .var (cseBinExprR64 .add .here .here)
+    (.var (cseBinExprR64 .add (.there .here) (.there .here))
       (.ret .here))
 
 /-- `headlineCseBody` has two binders. -/
@@ -348,8 +348,8 @@ example : (analyzeCse
     roundLoopBody* shape — it must not be falsely flagged. -/
 def soundnessBody :
     Com jasminDialect [JasminTy.reg 64] (JasminTy.reg 64) :=
-  .var (binExprR64 .add .here .here)            -- v0 = acc + acc
-    (.var (binExprR64 .add .here .here)         -- v1 = v0 + v0
+  .var (cseBinExprR64 .add .here .here)            -- v0 = acc + acc
+    (.var (cseBinExprR64 .add .here .here)         -- v1 = v0 + v0
       (.ret .here))
 
 -- Soundness witness: analysis returns no entries on the Poseidon2

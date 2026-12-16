@@ -5,12 +5,12 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Quantum.Instrument
+public import CatCryptCore.Quantum.Instrument
 public import CatCryptCore.Quantum.CPMap
 public import CatCryptCore.Quantum.ChoiKraus
 public import Mathlib.LinearAlgebra.Center
-public import CatCrypt.Quantum.TensorProduct
-public import CatCrypt.Quantum.Measurement
+public import CatCryptCore.Quantum.TensorProduct
+public import CatCryptCore.Quantum.Measurement
 
 @[expose] public section
 

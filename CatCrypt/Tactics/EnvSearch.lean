@@ -14,3 +14,5 @@ name, by pretty-printed type, and by docstring, live in the `CatCrypt.Tactic.Env
 namespace provided by the upstream module. `CatCrypt.Tactic.EnvSearch` re-exports the same module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

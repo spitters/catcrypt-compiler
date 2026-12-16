@@ -13,3 +13,5 @@ public import CatCryptCore.Tactics.BindVcgen
 in the `CatCrypt.Tactic` namespace provided by the upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

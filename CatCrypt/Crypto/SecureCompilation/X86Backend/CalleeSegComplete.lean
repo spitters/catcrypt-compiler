@@ -305,7 +305,9 @@ theorem startC_regs_of_free {fs : List CFact} (h : ∀ f ∈ fs, f.1 ≠ y) :
 
 theorem constExit_free {ss : SSt} (hy : ss.regs y = .reg y) : ∀ f ∈ constExit ss, f.1 ≠ y := by
   intro f hf
-  simp only [constExit, List.mem_filterMap] at hf
+  simp only [constExit] at hf
+  have hf := mem_dedupFacts hf
+  simp only [List.mem_filterMap] at hf
   obtain ⟨r, -, hr⟩ := hf
   split at hr
   · rename_i w n he
@@ -319,68 +321,20 @@ theorem mem_of_mem_bodyAt {b : Block} {T : Term} {i : LinstrRM} (h : i ∈ bodyA
     i ∈ B :=
   List.mem_of_mem_drop (List.mem_of_mem_take h)
 
-theorem exitsOf_free (hk : KeepsReg y B) {ann : Array (List CFact)} (ha : FactFree y ann)
-    {k : Nat} {ss : SSt} {g : List SG} (he : (exitsOf B G symStep ann)[k]? = some (.ok ss g)) :
-    ss.regs y = .reg y := by
-  simp only [exitsOf, Array.getElem?_map, Array.getElem?_range] at he
-  split at he
-  · simp only [Option.map_some, Option.some.injEq] at he
-    rw [symRun_keeps hk _ (fun i hi => mem_of_mem_bodyAt hi) he]
-    exact startC_regs_of_free (ha k)
-  · cases he
-
 theorem getD_map_range {α : Type} (n k : Nat) (f : Nat → α) (d : α) :
     ((Array.range n).map f).getD k d = if k < n then f k else d := by
   by_cases hk : k < n <;> simp [Array.getD, hk]
 
-theorem constGrow_free (hk : KeepsReg y B) {P : Array (Array Nat)} {ann : Array (List CFact)}
-    (ha : FactFree y ann) : FactFree y (constGrow B G symStep P ann) := by
-  intro k f hf
-  unfold constGrow at hf
-  rw [getD_map_range] at hf
-  split_ifs at hf with hkn hk0
-  · simp at hf
-  · rw [List.mem_eraseDups, List.mem_append] at hf
-    rcases hf with hf | hf
-    · exact ha k f hf
-    · simp only [List.mem_flatMap] at hf
-      obtain ⟨j, -, hj⟩ := hf
-      split at hj
-      · rename_i ss g he
-        exact constExit_free (exitsOf_free hk ha he) f hj
-      · simp at hj
-  · simp at hf
-
-theorem constPass_free {P : Array (Array Nat)} {ann : Array (List CFact)}
-    (ha : FactFree y ann) : FactFree y (constPass B G symStep P ann) := by
-  intro k f hf
-  unfold constPass at hf
-  rw [getD_map_range] at hf
-  split_ifs at hf with hkn hk0
-  · simp at hf
-  · exact ha k f (List.mem_of_mem_filter hf)
-  · simp at hf
-
-theorem constFix_free {F : Array (List CFact) → Array (List CFact)}
-    (hF : ∀ ann, FactFree y ann → FactFree y (F ann)) :
-    ∀ (n : Nat) (ann : Array (List CFact)), FactFree y ann → FactFree y (constFix F n ann)
-  | 0, _, ha => ha
-  | n + 1, ann, ha => by
-      simp only [constFix]
-      split
-      · exact ha
-      · exact constFix_free hF n _ (hF ann ha)
-
 /-- **The must-constant facts of a body name no register the body keeps.** -/
 theorem constAnnot_free (hk : KeepsReg y B) (k : Nat) :
     ∀ f ∈ constAnnot B G symStep k, f.1 ≠ y := by
-  unfold constAnnot annotAt constAnnotArr
-  split
-  · simp
-  · intro f hf
-    refine constFix_free (fun _ ha => constPass_free ha) _ _
-      (constFix_free (fun _ ha => constGrow_free hk ha) _ _ (fun j f' hf' => ?_)) k f hf
-    simp [Array.getD] at hf'
+  refine constAnnotArr_inv (Q := fun f : CFact => f.1 ≠ y)
+    (good := fun ss : SSt => ss.regs y = .reg y) (B := B) (G := G) (sym := symStep)
+    (fun fs hfs k' ss g h => ?_) (fun ss hy f hf => constExit_free hy f hf) k
+  show ss.regs y = .reg y
+  unfold runFrom at h
+  rw [symRun_keeps hk _ (fun i hi => mem_of_mem_bodyAt hi) h]
+  exact startC_regs_of_free hfs
 
 end Facts
 

@@ -14,3 +14,5 @@ a package that exports that oracle, lives in the `CatCrypt.Deep` namespace provi
 upstream module. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

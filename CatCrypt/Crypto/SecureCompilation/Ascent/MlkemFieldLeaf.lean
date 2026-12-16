@@ -7,7 +7,7 @@ module
 
 import all Init.Data.Repr
 public import CatCrypt.Crypto.SecureCompilation.Ascent.ExprLeaf
-public import CatCrypt.Crypto.Util.ZMod3329
+public import CatCryptCore.Crypto.Util.ZMod3329
 public import Transfer.Examples.PrimeWord
 
 /-!

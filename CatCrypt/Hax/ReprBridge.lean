@@ -11,3 +11,5 @@ public import CatCryptCore.Hax.ReprBridge
 so existing imports resolve to the upstream library. -/
 
 @[expose] public section
+
+deprecated_module (since := "2026-12-10")

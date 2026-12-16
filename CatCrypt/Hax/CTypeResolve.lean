@@ -7,7 +7,7 @@ module
 
 public import HaxLean.ImpType
 public import HaxLean.AST
-public import CatCrypt.Hax.CType
+public import CatCryptCore.Hax.CType
 
 /-!
 # CType Resolution: ImpType → CType (Total)

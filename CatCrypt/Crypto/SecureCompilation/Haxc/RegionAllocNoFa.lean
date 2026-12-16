@@ -421,10 +421,10 @@ theorem resAliasOf_hf {D? : String} {ts : List JasminTy} {res : List LOperand}
     grind
   · cases h
 
-/-- The code given to the allocation keeps the names `HF`. -/
-theorem namesHF_regionAllocCode {C : List LinstrRM} {rr : Option (String × String)}
+/-- The code `regionAllocCodeBase` keeps the names `HF`. -/
+theorem namesHF_regionAllocCodeBase {C : List LinstrRM} {rr : Option (String × String)}
     (hC : ∀ i ∈ C, ShapeB i.1 ∧ NamesHF i.1) (hrr : ∀ D src, rr = some (D, src) → HF D) :
-    ∀ i ∈ regionAllocCode C [] rr, NamesHF i.1 := by
+    ∀ i ∈ regionAllocCodeBase C [] rr, NamesHF i.1 := by
   refine namesHF_backEdgePins fun i hi => ?_
   rcases mem_pinSelfMoves hi with hp | ⟨t, a, z, sc, w, n, ⟨hp, rfl⟩ | ⟨hp, rfl⟩⟩
   all_goals
@@ -445,6 +445,19 @@ theorem namesHF_regionAllocCode {C : List LinstrRM} {rr : Option (String × Stri
     rcases hx with rfl | rfl | rfl | rfl
     · exact hf_livepin
     all_goals exact hne _ (by simp [instrNames, opNames])
+
+open RegionAllocMapDom (namesQ_allocPrep) in
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat (bodyName) in
+/-- **The code given to the allocation keeps the names
+    `HF`.** -/
+theorem namesHF_regionAllocCode {keep : List String} {C : List LinstrRM}
+    {rr : Option (String × String)}
+    (hC : ∀ i ∈ C, ShapeB i.1 ∧ RegionAllocNoFa.NamesHF i.1)
+    (hrr : ∀ D src, rr = some (D, src) → RegionAllocNoFa.HF D) :
+    ∀ i ∈ regionAllocCode keep C [] rr, RegionAllocNoFa.NamesHF i.1 :=
+  namesQ_allocPrep (Q := RegionAllocNoFa.HF)
+    (fun m => by simp [RegionAllocNoFa.HF, bodyName, String.toList_append])
+    RegionAllocNoFa.hf_livepin (RegionAllocNoFa.namesHF_regionAllocCodeBase hC hrr)
 
 /-- The names the liveness instruction at entry reads are argument names. -/
 theorem entryPinNames_hf (a : AbiNames) (C : List LinstrRM) :
@@ -481,11 +494,14 @@ theorem namesHF_regionAllocBody (a : AbiNames) (nArgs : Nat) (ts : List JasminTy
     · exact hr i hi
     · exact ⟨shapeB_regionLprogCopy a ts r.code r.res i hi,
         namesHF_regionLprogCopy a ts r.code hres hout i hi⟩
-  have hac := namesHF_regionAllocCode (rr := resAliasOf none (some a.outArg) ts r.res) hC
+  have hac := namesHF_regionAllocCode (keep := allocKeep ts r.res)
+    (rr := resAliasOf none (some a.outArg) ts r.res) hC
     (resAliasOf_hf hout)
-  have hsac := shapeB_regionAllocCode (rr := resAliasOf none (some a.outArg) ts r.res)
+  have hsac := shapeB_regionAllocCode (keep := allocKeep ts r.res)
+    (rr := resAliasOf none (some a.outArg) ts r.res)
     fun i hi => (hC i hi).1
-  have hbody : ∀ i ∈ (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res)
+  have hbody : ∀ i ∈ (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts
+      r.code r.res)
       [] (resAliasOf none (some a.outArg) ts r.res)).map (fun i => (⟨0, i.1⟩ : Linstr))
         ++ [⟨0, .Lret⟩], NamesHF i.li_i ∧ ShapeB i.li_i := by
     intro i hi

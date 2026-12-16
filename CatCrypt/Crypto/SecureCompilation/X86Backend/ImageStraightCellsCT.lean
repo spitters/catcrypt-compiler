@@ -51,6 +51,7 @@ operand names only.
 * `bytesTraceW_of_tracedSim`: `BytesTraceW` from `TracedSimW` and `StepLenDet`.
 * `lopn_stepW`: one `Lopn` step of the simulation of the class with carry chains, with the
   events of the decoded instructions.
+* `lopn_stepW_skip`: the same step at a skippable store `skipStB`, which keeps the flags.
 * `run_simWL`, `tracedSimW_of_armLeaks`: the traced simulation from the events of the arms.
 * `armLeaksW`: the events of every arm.
 * `stepLenDetW`: the step event lengths of a body in `printedAddrWB` are functions of the
@@ -540,12 +541,134 @@ structure ArmLeaksW (P : Params) (rsp : BitVec 64) : Prop where
 
 /-! ## 5. One step of the traced simulation -/
 
+/-- **A skippable store step with leakage.** At a store `skipStB` of a general-purpose name to a
+    frame word, at position `k` of a body in `printedAddrWB`, the step of the address machine is
+    matched by the decoded instructions of the store arm. The store keeps the zero flag of the
+    address machine and of the machine, so the flag at the branch after it is the flag
+    `hz` carries from the compare before it. The events of the decoded instructions are `gW` of
+    the events of the step. -/
+theorem lopn_stepW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
+    (rsp : BitVec 64) (hAL : ArmLeaksW (Params.ofBody body) rsp) {k : Nat}
+    (hk : k < body.length) (hkn : k + 1 < body.length) (hks : k < shs.length) {ii : Nat}
+    {li : LinstrR} (hbk : body[k]'hk = ⟨ii, li⟩) (hskip : skipStB li = true)
+    (sa : AState) (s : LstateA) (zf : Bool)
+    (hpc : s.reg.lpc = k) (hc : ACorrW rsp sa s)
+    (hcy : CarryReq (frameP (Params.ofBody body) rsp) body k sa s)
+    (hsafe : SafeWN rsp body s) (s' : LstateA) (zf' : Bool)
+    (hz : needB body k = true → sa.flags.zf.getD false = zf)
+    (hst : stepA (frameP (Params.ofBody body) rsp) body s zf = some (s', zf')) :
+    ∃ js, (shs[k]'hks).ops' = js ∧ s'.reg.lpc = k + 1
+      ∧ ACorrW rsp (aMachine.runBlock sa js) s'
+      ∧ (needB body (k + 1) = true → (aMachine.runBlock sa js).flags.zf.getD false = zf')
+      ∧ CarryReq (frameP (Params.ofBody body) rsp) body (k + 1) (aMachine.runBlock sa js) s'
+      ∧ blockLeakA .doitm sa js = gW (Params.ofBody body) rsp li
+          (stepLeakA (frameP (Params.ofBody body) rsp) body s zf) := by
+  set P := Params.ofBody body with hP
+  set frame := frameP P rsp
+  obtain ⟨hl, hsh⟩ := shapesOf_spec P body shs hF.shapes
+  have hok0 := hF.instr k hkn
+  have hget : body[s.reg.lpc]? = some (body[k]'hk) := by
+    rw [hpc]; exact List.getElem?_eq_getElem hk
+  have hshk := hsh k hk hks
+  rw [hbk] at hok0 hget hshk
+  simp only at hok0 hshk
+  have hbk? : body[k]? = some ⟨ii, li⟩ := by rw [body_get hk, hbk]
+  obtain ⟨m, q, S, rfl, hm, hq, hgS, hpre⟩ := skipStB_spec hskip
+  have hok : instrOKWB body P (.Lopn [.reg q] m [.reg S]) = true :=
+    hok0
+  have hclK : classifyK (.Lopn [.reg q] m [.reg S]) = none := by
+    rcases hm with rfl | rfl <;>
+      simp (config := { decide := true }) [classifyK, castTagW, castMovBits]
+  have hcl : classifyA (.Lopn [.reg q] m [.reg S]) = some (.st m q S) := classifyA_skip hm hq
+  have hcq : cellParts? q = none := by simp [cellParts?, hpre]
+  have hcS2 : cellParts? S = none := cellParts?_gp hgS
+  have hcS : m = "MOV:64" → cellParts? S = none := fun _ => hcS2
+  have hok' : (AArm.st m q S).ok P = true := by
+    simp only [instrOKWB] at hok
+    rw [hclK] at hok
+    rcases hm with rfl | rfl <;>
+      simpa (config := { decide := true }) [movImmStruct?, classifyS, classifyC,
+        classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
+        classifyR, hcl, hcq, hcS] using hok
+  have hli := AArm.li_eq hok'
+  have hGl : stepLeakA frame body s zf
+      = instrLeakA frame (normA (.Lopn [.reg q] m [.reg S]),
+          tagA (.Lopn [.reg q] m [.reg S])) s := by
+    simp only [stepLeakA, hget]
+  have hstepEq : stepA frame body s zf
+      = fstepA frame (normA (.Lopn [.reg q] m [.reg S]),
+          tagAt body k (.Lopn [.reg q] m [.reg S])) s zf := by
+    simp only [stepA, hget]
+    rw [hpc]
+  have hgw : gW P rsp (.Lopn [.reg q] m [.reg S]) (stepLeakA frame body s zf)
+      = instrLeakA frame (AArm.st m q S).li s ++ redLeak rsp (.st m q S) := by
+    have h1 : gW P rsp (.Lopn [.reg q] m [.reg S]) (stepLeakA frame body s zf)
+        = stepLeakA frame body s zf ++ redLeak rsp (.st m q S) := by
+      rcases hm with rfl | rfl <;>
+        simp (config := { decide := true }) [gW, hclK, movImmStruct?, classifyS, classifyC,
+          classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
+          classifyR, hcl, hcq, hcS]
+    rw [h1, hGl, show LinstrR.Lopn [.reg q] m [.reg S] = (AArm.st m q S).instr from rfl, hli]
+  rw [hstepEq] at hst
+  rw [tagAt_of_not (bitMovB_of_ne (by rcases hm with rfl | rfl <;> rfl))] at hst
+  rw [show LinstrR.Lopn [.reg q] m [.reg S] = (AArm.st m q S).instr from rfl, hli] at hst
+  have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
+  have hzf : zf' = zf := AArm.st_zf P rsp m q S hok' s zf s' zf' hst
+  have hz' : needB body (k + 1) = true →
+      (aMachine.runBlock sa ((AArm.st m q S).js P)).flags.zf.getD false = zf' := by
+    intro hcnd
+    have hnk : needB body k = true := needB_of_skip_succ hF.cond hbk? hskip hcnd
+    rw [runBlock_st_flags]
+    exact (hz hnk).trans hzf.symm
+  have hna : ∀ ii' d a s c, body[k]? ≠
+      some ⟨ii', .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩ := by
+    intro ii' d a s c h
+    rw [hbk?] at h
+    simp only [Option.some.injEq, Linstr.mk.injEq, LinstrR.Lopn.injEq] at h
+    rcases hm with rfl | rfl <;> simp at h
+  have hcy' : CarryReq frame body (k + 1) (aMachine.runBlock sa ((AArm.st m q S).js P)) s' :=
+    no_carryReq hF hkn hna frame _ _
+  have hops : shs[k].ops' = (AArm.st m q S).js P := AArm.shape_ops hok' hshk
+  have hc' : ACorrW rsp (aMachine.runBlock sa ((AArm.st m q S).js P)) s' := by
+    by_cases h1b : bitSrc body s = []
+    · have hws : ∀ r, readsI (.Lopn [.reg q] m [.reg S]) r → gpOk r = true →
+          r ∉ carryIns (.Lopn [.reg q] m [.reg S]) → (s.reg.lvm r).1 = 64 :=
+        fun r h1 h2 h3 => hsafe.2.1 ii [.reg q] m [.reg S] (by rw [hget]) r h1 h2 h3
+          (by simp [narrowSrc, hget, hclK, h1b])
+      have hw : WideAt s (AArm.st m q S).li.fst := by
+        intro r hr hg
+        have hfst : (AArm.st m q S).li.fst = normA (AArm.st m q S).instr := by rw [← hli]
+        rw [hfst, readsI_normA] at hr
+        exact hws r hr hg (by rcases hm with rfl | rfl <;> simp [carryIns])
+      exact (AArm.simW P rsp (AArm.st m q S) hok' sa s zf hc hw trivial s' zf' hst).1
+    · obtain ⟨S1, hS1⟩ := List.exists_mem_of_ne_nil _ h1b
+      obtain ⟨i, q1, b1, hi, hmv, -, -, hb1⟩ := bitSrc_spec hS1
+      rw [hget] at hi
+      obtain rfl := Option.some.inj hi
+      have hmv0 : slotMov? (.Lopn [.reg q] m [.reg S]) = some (q, S) := by
+        rcases hm with rfl | rfl <;> simp [slotMov?, hcq, hcS2]
+      have hmv' : slotMov? (.Lopn [.reg q] m [.reg S]) = some (q1, S1) := hmv
+      rw [hmv0] at hmv'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hmv')
+      exact AArm.simW_st1 P rsp m q S hok' sa s zf hc hb1 s' zf' hst
+  have hcell : cellA? (AArm.st m q S).instr = none := by
+    rcases hm with rfl | rfl <;>
+      simp (disch := decide) [AArm.instr, cellA?, hcq, hcS2,
+        LprogAsmPrinter.untagCaret_of_caret_free]
+  have hlk : blockLeakA .doitm sa ((AArm.st m q S).js P)
+      = gW P rsp (.Lopn [.reg q] m [.reg S]) (stepLeakA frame body s zf) := by
+    rw [hgw, AArm.leak P rsp _ hok' sa (widenS sa s) hc.widen]
+    congr 1
+    simp only [AArm.li]
+    exact instrLeakA_reg_indep hcell none _ _
+  exact ⟨_, hops, hpc', hc', hz', hcy', hlk⟩
+
 /-- **One `Lopn` step on both machines, with leakage.** At an `Lopn` at position `k` of a
     body in `printedAddrWB`, from states related by `ACorrW` with the carry-out requirement
     and the safety condition `SafeWN`, a step of the address machine is matched by the
     decoded instructions `js` of the shape at `k`: the address machine moves to `k + 1`, the
     states after `js` are related by `ACorrW`, the machine zero flag is the flag before a
-    conditional branch, the carry-out requirement holds at `k + 1`, and the events of `js`
+    conditional branch and before a skippable store directly before one (`needB`), the carry-out requirement holds at `k + 1`, and the events of `js`
     under `doitm` are `gW` of the events of the step. -/
 theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     (rsp : BitVec 64) (hAL : ArmLeaksW (Params.ofBody body) rsp) {k : Nat}
@@ -555,14 +678,19 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     (hpc : s.reg.lpc = k) (hc : ACorrW rsp sa s)
     (hcy : CarryReq (frameP (Params.ofBody body) rsp) body k sa s)
     (hsafe : SafeWN rsp body s) (s' : LstateA) (zf' : Bool)
+    (hz : needB body k = true → sa.flags.zf.getD false = zf)
     (hst : stepA (frameP (Params.ofBody body) rsp) body s zf = some (s', zf')) :
     ∃ js, (shs[k]'hks).ops' = js ∧ s'.reg.lpc = k + 1
       ∧ ACorrW rsp (aMachine.runBlock sa js) s'
-      ∧ (isCondB (body[k + 1]'hkn).li_i = true →
+      ∧ (needB body (k + 1) = true →
           (aMachine.runBlock sa js).flags.zf.getD false = zf')
       ∧ CarryReq (frameP (Params.ofBody body) rsp) body (k + 1) (aMachine.runBlock sa js) s'
       ∧ blockLeakA .doitm sa js = gW (Params.ofBody body) rsp (.Lopn ds o ss)
           (stepLeakA (frameP (Params.ofBody body) rsp) body s zf) := by
+  by_cases hskip : skipStB (.Lopn ds o ss) = true
+  · exact lopn_stepW_skip hF rsp hAL hk hkn hks hbk hskip sa s zf hpc hc hcy hsafe s' zf' hz hst
+  have hskip' : skipStB (body[k]'hk).li_i = false := by
+    rw [hbk]; simpa using hskip
   set P := Params.ofBody body with hP
   set frame := frameP P rsp
   obtain ⟨hl, hsh⟩ := shapesOf_spec P body shs hF.shapes
@@ -574,15 +702,9 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩) →
       ∀ sa s, CarryReq frame body (k + 1) sa s :=
     fun h sa s => no_carryReq hF hkn h frame sa s
-  have hcondNext : isCondB (body[k + 1]'hkn).li_i = true →
-      ((classifyA (body[k]'hk).li_i).any cmpArmB) = true := by
-    intro hcnd
-    have hc2 := hF.cond (k + 1) hkn
-    unfold condPrevB at hc2
-    rw [List.getElem?_eq_getElem hkn] at hc2
-    revert hc2 hcnd
-    rcases body[k + 1] with ⟨ii', li'⟩
-    cases li' <;> simp [isCondB, List.getElem?_eq_getElem hk]
+  have hcondNext : needB body (k + 1) = true →
+      ((classifyA (body[k]'hk).li_i).any cmpArmB) = true :=
+    fun hcnd => cmp_of_needB_succ hF.cond (List.getElem?_eq_getElem hk) hskip' hcnd
   rw [hbk] at hok hget hshk hcondNext
   simp only at hok hshk hcondNext
   have hbk? : body[k]? = some ⟨ii, .Lopn ds o ss⟩ := by rw [body_get hk, hbk]
@@ -628,7 +750,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     obtain ⟨hc', -⟩ := sim_castW_bytes P rsp o D A w' m hm hok.1 hok.2 (castTagW_width hw)
       sa s zf hc hmin s' zf' hst
     have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-    have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+    have hz' : needB body (k + 1) = true →
         (aMachine.runBlock sa ((castPieces m D A).map Prod.snd)).flags.zf.getD false
           = zf' := by
       intro hcnd
@@ -714,7 +836,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       have hc' := DecodePrintedAddrW.AArm.simW_copy1 P rsp (.reg arm) hok' hli' hmv' hgq hgS sa
         s zf trivial hc hbS s' zf' hst
       have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-      have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+      have hz' : needB body (k + 1) = true →
           (aMachine.runBlock sa ((AArm.reg arm).js P)).flags.zf.getD false = zf' := by
         intro hcnd
         have hcm := hcondNext hcnd
@@ -767,7 +889,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     rw [show LinstrR.Lopn [.reg q] o [.reg S] = (AArm.st o q S).instr from rfl, hli] at hst
     have hc' := AArm.simW_st1 P rsp o q S hok' sa s zf hc hbS s' zf' hst
     have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-    have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+    have hz' : needB body (k + 1) = true →
         (aMachine.runBlock sa ((AArm.st o q S).js P)).flags.zf.getD false = zf' := by
       intro hcnd
       have hcm := hcondNext hcnd
@@ -835,7 +957,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           rw [tagAt_of_not hbit, hia, ImageAddrSimW.normA_movImm hmo, tagA_movImm hmo]
         rw [hli] at hst
         exact (sim_imov P rsp D n hok sa s zf hc s' zf' hst).1
-    have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+    have hz' : needB body (k + 1) = true →
         (aMachine.runBlock sa ((zPieces D n).map Prod.snd)).flags.zf.getD false = zf' := by
       intro hcnd
       have hcm := hcondNext hcnd
@@ -868,7 +990,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       cases c <;> simp (config := { decide := true }) [normA, tagA, SArm.instr]
     rw [hli] at hst
     have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-    have hz' : ∀ sa' : AState, isCondB (body[k + 1]'hkn).li_i = true →
+    have hz' : ∀ sa' : AState, needB body (k + 1) = true →
         sa'.flags.zf.getD false = zf' := by
       intro sa' hcnd
       have hcm := hcondNext hcnd
@@ -970,7 +1092,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       subst zf'
       have hpc' : s'.reg.lpc = k + 1 := by
         rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-      have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+      have hz' : needB body (k + 1) = true →
           (aMachine.runBlock sa (CArm.adcx D A S C).js).flags.zf.getD false = zf := by
         intro hcnd
         have := hcondNext hcnd
@@ -1011,7 +1133,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       subst zf'
       have hpc' : s'.reg.lpc = k + 1 := by
         rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-      have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+      have hz' : needB body (k + 1) = true →
           (aMachine.runBlock sa (CArm.adcxhi O A S C).js).flags.zf.getD false = zf := by
         intro hcnd
         have := hcondNext hcnd
@@ -1044,7 +1166,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           = instrLeakA frame (m.instr, MemTag.reg none) s := by
         rw [hGl, hli]
         simp only [gW, hclK, hmv, hclS, hclC, hclM]
-      have hz' : ∀ sa' : AState, isCondB (body[k + 1]'hkn).li_i = true →
+      have hz' : ∀ sa' : AState, needB body (k + 1) = true →
           sa'.flags.zf.getD false = zf' := by
         intro sa' hcnd
         have hcm := hcondNext hcnd
@@ -1119,7 +1241,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
         rw [hli] at hst
         obtain ⟨hc', -⟩ := sim_sti P rsp q v hok sa s zf hc s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((iPieces P q v).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -1145,7 +1267,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
         rw [hli] at hst
         obtain ⟨hc', -⟩ := sim_lmov P rsp D v hok sa s zf hc s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((lPieces D v).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -1174,7 +1296,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           simp only [gW, hclK, hmv, hclS, hclC, hclM, hclI, hclL, hclV]
         rw [hia] at hws
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : ∀ sa' : AState, isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : ∀ sa' : AState, needB body (k + 1) = true →
             sa'.flags.zf.getD false = zf' := by
           intro sa' hcnd
           have hcm := hcondNext hcnd
@@ -1248,7 +1370,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           (by simp [eInstr, carryIns])
         obtain ⟨hc', -⟩ := sim_sete P rsp n D A B hok sa s zf hc hwA hwB s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((ePieces n D A B).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -1282,7 +1404,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           (by simp [xInstr, carryIns])
         obtain ⟨hc', -⟩ := sim_shrx P rsp l D A B hok sa s zf hc hwA hwB s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((xPieces l D A B).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -1314,7 +1436,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           (by simp [eiInstr, carryIns])
         obtain ⟨hc', -⟩ := sim_seteImm P rsp n D A v hok sa s zf hc hwA s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((eiPieces n D A v).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -1346,7 +1468,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           (by simp [rInstr, carryIns])
         obtain ⟨hc', -⟩ := sim_sarImm P rsp D kc hok sa s zf hc hwD s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa ((rPieces D kc).map Prod.snd)).flags.zf.getD false
               = zf' := by
           intro hcnd
@@ -1387,7 +1509,7 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           exact hws r hr hg (by rw [carryIns_of_classifyC hclC hclV]; simp)
         obtain ⟨hc', hzf'⟩ := AArm.simW P rsp ar hok sa s zf hc hw hsafeA s' zf' hst
         have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
-        have hz' : isCondB (body[k + 1]'hkn).li_i = true →
+        have hz' : needB body (k + 1) = true →
             (aMachine.runBlock sa (ar.js P)).flags.zf.getD false = zf' := by
           intro hcnd
           have hcm := hcondNext hcnd
@@ -1412,7 +1534,7 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     ∀ (fuel k : Nat) (sa : AState) (s : LstateA) (zf : Bool) (t : LstateA × Bool)
       (ℓ : List CTLeak),
       s.reg.lpc = k → (hk : k < body.length) → ACorrW rsp sa s →
-      (isCondB (body[k]'hk).li_i = true → sa.flags.zf.getD false = zf) →
+      (needB body k = true → sa.flags.zf.getD false = zf) →
       CarryReq (frameP (Params.ofBody body) rsp) body k sa s →
       runALeakG (stepGW rsp body) (frameP (Params.ofBody body) rsp) body fuel s zf
         = some (t, ℓ) →
@@ -1482,18 +1604,12 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
         some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩) →
         ∀ sa s, CarryReq (frameP (Params.ofBody body) rsp) body (k + 1) sa s :=
       fun h sa s => no_carryReq hF hkn h _ sa s
-    have hcondNext : isCondB (body[k + 1]'hkn).li_i = true →
-        ((classifyA (body[k]'hk).li_i).any cmpArmB) = true := by
-      intro hcnd
-      have hc2 := hF.cond (k + 1) hkn
-      unfold condPrevB at hc2
-      rw [List.getElem?_eq_getElem hkn] at hc2
-      revert hc2 hcnd
-      rcases body[k + 1] with ⟨ii', li'⟩
-      cases li' <;> simp [isCondB, List.getElem?_eq_getElem hk]
+    have hcondNext : skipStB (body[k]'hk).li_i = false → needB body (k + 1) = true →
+        ((classifyA (body[k]'hk).li_i).any cmpArmB) = true :=
+      fun hs hcnd => cmp_of_needB_succ hF.cond (List.getElem?_eq_getElem hk) hs hcnd
     rcases hbk : body[k]'hk with ⟨ii, li⟩
-    rw [hbk] at hok hget hshk hz hcondNext
-    simp only at hok hshk hz hcondNext
+    rw [hbk] at hok hget hshk hcondNext
+    simp only at hok hshk hcondNext
     have hbk? : body[k]? = some ⟨ii, li⟩ := by rw [body_get hk, hbk]
     cases li with
     | Lopn ds o ss =>
@@ -1502,7 +1618,7 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       | some p =>
         obtain ⟨s', zf'⟩ := p
         obtain ⟨js, hops, hpc', hc', hz', hcy', hlk⟩ :=
-          lopn_stepW hF rsp hAL hk hkn hks hbk sa s zf hpc hc hcy hsafe.1 s' zf' hst
+          lopn_stepW hF rsp hAL hk hkn hks hbk sa s zf hpc hc hcy hsafe.1 s' zf' hz hst
         have hG : stepGW rsp body s.reg.lpc
               (stepLeakA (frameP (Params.ofBody body) rsp) body s zf)
             = gW (Params.ofBody body) rsp (.Lopn ds o ss)
@@ -1536,9 +1652,9 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       rw [hstep, Option.bind_some, hleak, hG] at hrun
       obtain ⟨⟨t', ℓ'⟩, hrun', heq⟩ := Option.map_eq_some_iff.mp hrun
       obtain ⟨-, rfl⟩ := Prod.mk.inj heq
-      have hz' : isCondB (body[k + 1]'hkn).li_i = true → sa.flags.zf.getD false = zf := by
+      have hz' : needB body (k + 1) = true → sa.flags.zf.getD false = zf := by
         intro hcnd
-        have := hcondNext hcnd
+        have := hcondNext (by simp [skipStB]) hcnd
         simp [classifyA, cmpArmB, Option.any_map] at this
       have hcy' := hnoadd (fun ii' d a' s'' c' h => by rw [hbk?] at h; simp at h) sa
         (s.setLpc (k + 1))
@@ -1562,7 +1678,7 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           show (RInstr.op a :: (shs.flatMap (blkOf body shs) ++ [.op b, .ret]))[posOf shs k]? = _
           rw [hsplit, hsk, ← hA, List.append_assoc, List.getElem?_append_right (by omega)]
           simp [blkOf, hp]
-        have hzf : sa.flags.zf.getD false = zf := hz rfl
+        have hzf : sa.flags.zf.getD false = zf := hz (needB_of_isCondB hbk? rfl)
         obtain ⟨cd, hcd, hcb⟩ := jcc_pol sa hpol
         rw [hzf] at hcb
         have hleak : stepLeakA (frameP (Params.ofBody body) rsp) body s zf
@@ -1580,11 +1696,10 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           rw [hstep, Option.bind_some, hleak, hG] at hrun
           obtain ⟨⟨t', ℓ'⟩, hrun', heq⟩ := Option.map_eq_some_iff.mp hrun
           obtain ⟨-, rfl⟩ := Prod.mk.inj heq
-          have hz' : isCondB (body[p]'hpl).li_i = true → sa.flags.zf.getD false = zf := by
+          have hz' : needB body p = true → sa.flags.zf.getD false = zf := by
             intro hcnd
-            revert hlabp hcnd
-            rcases body[p] with ⟨ii', li'⟩
-            cases li' <;> simp [isCondB, isLabelB]
+            rw [needB_false_of_isLabelB hpl hlabp] at hcnd
+            exact absurd hcnd (by simp)
           have hcy' : CarryReq (frameP (Params.ofBody body) rsp) body p sa (s.setLpc p) := by
             intro ii' O A' S' C' hb
             rw [List.getElem?_eq_getElem hpl] at hb
@@ -1606,9 +1721,9 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
           rw [hstep, Option.bind_some, hleak, hG] at hrun
           obtain ⟨⟨t', ℓ'⟩, hrun', heq⟩ := Option.map_eq_some_iff.mp hrun
           obtain ⟨-, rfl⟩ := Prod.mk.inj heq
-          have hz' : isCondB (body[k + 1]'hkn).li_i = true → sa.flags.zf.getD false = zf := by
+          have hz' : needB body (k + 1) = true → sa.flags.zf.getD false = zf := by
             intro hcnd
-            have := hcondNext hcnd
+            have := hcondNext (by simp [skipStB]) hcnd
             simp [classifyA, cmpArmB, Option.any_map] at this
           have hcy' := hnoadd (fun ii' d a' s'' c' h => by rw [hbk?] at h; simp at h) sa
             (s.setLpc (k + 1))
@@ -1658,14 +1773,10 @@ theorem tracedSimW_of_armLeaks {body : Lcmd} (h : printedAddrWB body = true)
         exact Or.inl (hent R hR)
       sp := by rw [hl1, ite_eq_left rfl, hrsp]; rfl
       mem := fun x _ => by rw [hmem, hm1] }
-  have hz0 : isCondB (body[0]'hF.pos).li_i = true → sa1.flags.zf.getD false = zf := by
+  have hz0 : needB body 0 = true → sa1.flags.zf.getD false = zf := by
     intro hcnd
-    have hc := hF.cond 0 hF.pos
-    revert hc hcnd
-    unfold condPrevB
-    rw [List.getElem?_eq_getElem hF.pos]
-    rcases body[0]'hF.pos with ⟨ii, li⟩
-    cases li <;> simp [isCondB]
+    rw [needB_zero_false hF.cond hF.pos] at hcnd
+    exact absurd hcnd (by simp)
   have hcy0 : CarryReq (frameP P rsp) body 0 sa1 s := by
     intro ii O A S C hb
     have hc := hF.carry 0 hF.pos

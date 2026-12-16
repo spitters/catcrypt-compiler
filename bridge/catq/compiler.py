@@ -15,8 +15,9 @@ measurements absorb, and otherwise undoes by appended swaps or, with
 `permutation="layout"`, records in the output's Qiskit layout. For a
 circuit without classical instructions the result's `global_phase` adds the segments' phases;
 otherwise the phases are unobservable and are dropped. A circuit with a gate the lowering does
-not translate or an unbound parameter, or whose run fails, is returned unchanged, and the
-reason is in `last_report`.
+not translate or an unbound parameter, or for which the server answers with an error or passes
+its memory cap, is returned unchanged, and the reason is in `last_report`. If the server process
+dies, `compile` raises `ServerCrash`.
 """
 from __future__ import annotations
 
@@ -42,6 +43,8 @@ CATQ_COMPILE = os.environ.get("CATQ_COMPILE",
 # resident set is what is bounded, by RSS_CAP, checked while a request runs.
 ADDRESS_CAP = 16 * 1024 * 1024 * 1024
 RSS_CAP = 4000 * 1024 * 1024
+# An upper bound, also on an inherited `LEAN_NUM_THREADS`: with 14 threads some runs of the
+# server aborted with "failed to create thread".
 LEAN_THREADS = 4
 LEVELS = ("1", "2", "2r")
 PERMUTATIONS = ("swaps", "layout")
@@ -57,6 +60,21 @@ class Compiler(Protocol):
 
 class RunError(Exception):
     """`catq-compile` answered with an error or exited."""
+
+
+class ServerCrash(RunError):
+    """The `catq-compile` process died instead of answering. `VerifiedCompiler.compile` raises
+    it, so that a crash is not mistaken for a compilation that returned its input."""
+
+
+def lean_threads(inherited: Optional[str]) -> int:
+    """`LEAN_NUM_THREADS` for the server: the inherited value, at most `LEAN_THREADS`;
+    `LEAN_THREADS` when it is unset or not a positive integer."""
+    try:
+        n = int(inherited or "")
+    except ValueError:
+        return LEAN_THREADS
+    return min(n, LEAN_THREADS) if n > 0 else LEAN_THREADS
 
 
 @dataclass
@@ -166,7 +184,7 @@ class _Server:
 
     def __init__(self, exe: str, address_cap: int, rss_cap: int = RSS_CAP):
         env = dict(os.environ)
-        env.setdefault("LEAN_NUM_THREADS", str(LEAN_THREADS))
+        env["LEAN_NUM_THREADS"] = str(lean_threads(env.get("LEAN_NUM_THREADS")))
         self.rss_cap = rss_cap
         self.proc = subprocess.Popen(["prlimit", f"--as={address_cap}", exe, "--serve"],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -197,23 +215,36 @@ class _Server:
     def request(self, src: str, out: str, level: str, check: bool = False,
                 elide: bool = True, snap: bool = True) -> str:
         if self.proc.poll() is not None:
-            raise RunError(f"catq-compile exited with rc={self.proc.returncode}")
+            raise ServerCrash(f"catq-compile exited with rc={self.proc.returncode}")
         flag = (" --check" if check else "") + ("" if elide else " --no-elide") \
             + ("" if snap else " --no-snap")
         done, killed = threading.Event(), []
         guard = threading.Thread(target=self._guard, args=(done, killed), daemon=True)
         guard.start()
         try:
-            self.proc.stdin.write(f"{src} {out} {level}{flag}\n")
-            self.proc.stdin.flush()
-            line = self.proc.stdout.readline().strip()
+            try:
+                self.proc.stdin.write(f"{src} {out} {level}{flag}\n")
+                self.proc.stdin.flush()
+                line = self.proc.stdout.readline()
+            except BrokenPipeError:
+                line = ""
         finally:
             done.set()
             guard.join()
         if killed:
+            self.proc.wait()  # reap it, so that the caller sees a dead process
             raise RunError(f"catq-compile passed its resident-memory cap "
                            f"({killed[0] // (1024 * 1024)} MB > {self.rss_cap // (1024 * 1024)} MB)")
-        return line
+        # An answer is a whole line; end of file, or a line cut short, means the process died.
+        if not line.endswith("\n"):
+            try:
+                rc = self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                rc = self.proc.wait()
+            raise ServerCrash(f"catq-compile exited with rc={rc} without answering "
+                              f"(its standard error has the reason)")
+        return line.strip()
 
     def close(self) -> None:
         if self.proc.poll() is None:
@@ -235,7 +266,7 @@ class VerifiedCompiler:
     every fit passes the checker, and the report's `eps` is `unchecked`.
 
     Before the rounds Lean elides `swap` statements into an output permutation
-    (`SwapElide.elideQ`, off with `elide=False`) and snaps angles near multiples of `π/16`
+    (`SwapElide.elideQ`, off with `elide=False`) and snaps angles near multiples of `π/1024`
     (`AngleSnap.snapQ`, off with `snap=False`; its bound is part of `eps`); the compile
     theorem is `QrunchRound.norm_compileQGates_sub_le`. The permutation is carried across
     segments: every later operation and boundary instruction is relabelled to the wire that
@@ -335,6 +366,10 @@ class VerifiedCompiler:
             rep.reason = f"{type(e).__name__}: {e}"
             rep.cx_out = rep.cx_in
             rep.seconds = time.perf_counter() - t0
+            if self._server is not None and self._server.proc.poll() is not None:
+                self._server = None  # the next call starts a new process
+            if isinstance(e, ServerCrash):
+                raise
             return circuit
         # A segment's phase multiplies the whole state; where a classical boundary follows,
         # it is unobservable and is dropped, and only a unitary circuit carries their sum.

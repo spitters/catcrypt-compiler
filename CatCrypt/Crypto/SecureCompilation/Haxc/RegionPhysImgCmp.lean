@@ -500,14 +500,148 @@ theorem cmpRefines_backEdgePins (C : List LinstrRM) :
     | (rw [List.map_append]
        exact cmpRefines_quietOps_left (hpin _ _ _) (CmpRefines.refl _))
 
-/-- **The allocator input code refines the exported code** for `cmpAccFreeB`: the renaming of
+/-- **The code `regionAllocCodeBase` refines the exported code** for `cmpAccFreeB`: the renaming of
     the array positions keeps every mnemonic, and the liveness instructions `LIVEPIN`, in
     place of the self moves and at the back edges, are quiet operations. -/
-theorem cmpRefines_regionAllocCode (C : List LinstrRM) (outs : List (String × Nat))
+theorem cmpRefines_regionAllocCodeBase (C : List LinstrRM) (outs : List (String × Nat))
     (rr : Option (String × String) := none) :
-    CmpRefines ((regionAllocCode C outs rr).map toL) (C.map toL) :=
+    CmpRefines ((regionAllocCodeBase C outs rr).map toL) (C.map toL) :=
   (cmpRefines_backEdgePins _).trans ((cmpRefines_pinSelfMoves _).trans
     (cmpRefines_map_renArr _ C))
+
+/-! ### The passes `allocPrep` and the compare refinement -/
+
+section AllocPrepCmp
+
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+
+open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideCmp
+  (CmpRefines isMemB isCmpB isOpnB cmpRefines_ops)
+open RegionPhysImgCmp (toL)
+
+/-- The memory-access class of an operation depends on its mnemonic only (an unfolding lemma
+    of `isMemB`). -/
+theorem isMemB_lopn_congr (ds ds' ss ss' : List LOperand) (o : String) :
+    isMemB (.Lopn ds o ss) = isMemB (.Lopn ds' o ss') := rfl
+
+/-- The compare class of an operation depends on its mnemonic only (an unfolding lemma of
+    `isCmpB`). -/
+theorem isCmpB_lopn_congr (ds ds' ss ss' : List LOperand) (o : String) :
+    isCmpB (.Lopn ds o ss) = isCmpB (.Lopn ds' o ss') := rfl
+
+/-- A block of segments that each refine their instruction refines the code. -/
+theorem cmpRefines_flatten_of_forall₂ {R : LinstrRM → List LinstrRM → Prop}
+    (hseg : ∀ i s, R i s → CmpRefines (s.map toL) [toL i]) :
+    ∀ {l : List LinstrRM} {segs : List (List LinstrRM)}, List.Forall₂ R l segs →
+      CmpRefines (segs.flatten.map toL) (l.map toL)
+  | _, _, .nil => CmpRefines.refl _
+  | _, _, .cons hr hrest => by
+    rw [List.flatten_cons, List.map_append, List.map_cons]
+    exact (hseg _ _ hr).append (cmpRefines_flatten_of_forall₂ hseg hrest)
+
+/-- A position-wise mnemonic-preserving rewrite refines the code. -/
+theorem cmpRefines_of_forall₂_mn {l l' : List LinstrRM}
+    (h : List.Forall₂ (fun i j => ∀ ds o ss, j.1 = .Lopn ds o ss →
+      ∃ ds' ss', i.1 = .Lopn ds' o ss') l l') : CmpRefines (l'.map toL) (l.map toL) := by
+  induction h with
+  | nil => exact CmpRefines.refl _
+  | cons hr _ ih =>
+    exact (RegionPhysImgCmp.cmpRefines_one_of_mn (i := toL _) (j := toL _) hr).append ih
+
+/-- **The carry split refines the code** for `cmpAccFreeB`: its fresh binding keeps the
+    mnemonic and its move is a quiet operation. -/
+theorem cmpRefines_carrySplit (C : List LinstrRM) :
+    CmpRefines ((carrySplit C).map toL) (C.map toL) := by
+  refine cmpRefines_flatten_of_forall₂ (R := CarrySeg) (fun i s h => ?_)
+    (forall₂_carrySplitSegs C 0)
+  rcases h with rfl | ⟨x, ss, m, hi, rfl⟩
+  · exact CmpRefines.refl _
+  · have hm : isMemB (toL (carryMov x (bodyName m))).li_i = false :=
+      RegionPhysImgCmp.isMemB_mn (by decide +kernel)
+    have hc : isCmpB (toL (carryMov x (bodyName m))).li_i = false :=
+      RegionPhysImgCmp.isCmpB_mn (by decide +kernel)
+    refine cmpRefines_ops (by change isOpnB i.1 = true; rw [hi]; rfl) (fun r hr hmem => ?_)
+      (fun r hr hcmp => ?_)
+    · simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · change isMemB i.1 = true
+        rw [hi]
+        exact hmem
+      · rw [hm] at hmem
+        cases hmem
+    · simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · change isCmpB i.1 = true
+        rw [hi]
+        exact hcmp
+      · rw [hc] at hcmp
+        cases hcmp
+
+/-- **`localNames` refines the code** for `cmpAccFreeB`: it keeps every mnemonic. -/
+theorem cmpRefines_localNames (keep : List String) (C : List LinstrRM) :
+    CmpRefines ((localNames keep C).map toL) (C.map toL) := by
+  refine cmpRefines_of_forall₂_mn ((forall₂_localNames keep C).imp fun i j hr ds o ss hj => ?_)
+  by_cases hl : ∃ ds o ss, i.1 = .Lopn ds o ss
+  · obtain ⟨ds0, o0, ss0, hi⟩ := hl
+    obtain ⟨ds', ss', rfl, -, -⟩ := instrRen_lopn hr hi
+    simp only [LinstrR.Lopn.injEq] at hj
+    obtain ⟨-, rfl, -⟩ := hj
+    exact ⟨ds0, ss0, hi⟩
+  · rw [instrRen_nonLopn hr fun ds o ss e => hl ⟨ds, o, ss, e⟩] at hj
+    exact absurd ⟨ds, o, ss, hj⟩ hl
+
+/-- **`rematReach` refines the code** for `cmpAccFreeB`: the copy of an immediate move and the
+    liveness instruction are quiet operations, and the access keeps its mnemonic. -/
+theorem cmpRefines_rematReach (C : List LinstrRM) :
+    CmpRefines ((rematReach C).map toL) (C.map toL) := by
+  refine cmpRefines_flatten_of_forall₂ (R := ReachSeg C) (fun i s h => ?_)
+    (forall₂_rematReachSegs C)
+  rcases h with rfl | ⟨x, d, m, hx, hd, hI, rfl⟩
+  · exact CmpRefines.refl _
+  · obtain ⟨ds, o, ss, hw, ho⟩ := idxReg_opn hx
+    have hmem : isMemB i.1 = true := by
+      rw [hw, isMemB_lopn_congr ds [] ss []]
+      rcases ho with rfl | rfl <;> decide +kernel
+    have hcmpI : isCmpB i.1 = false := by
+      rw [hw, isCmpB_lopn_congr ds [] ss []]
+      rcases ho with rfl | rfl <;> decide +kernel
+    obtain ⟨x0, opn, c, hform, hmov⟩ := immMovDst_mn hI
+    refine cmpRefines_ops (by change isOpnB i.1 = true; rw [hw]; rfl) (fun r hr hm => hmem)
+      (fun r hr hcmp => ?_)
+    simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl
+    · obtain ⟨w, t⟩ := d
+      dsimp only at hform
+      subst hform
+      exact absurd hcmp (by
+        change ¬ isCmpB (.Lopn [.reg (bodyName m)] opn [.imm c]) = true
+        change ¬ (stripWidthTag opn == "CMP") = true
+        rw [hmov]; decide)
+    · exact absurd hcmp (by
+        change ¬ isCmpB (withIdxReg (bodyName m) i.1) = true
+        rcases withIdxReg_cases (bodyName m) i.1 with
+          ⟨ds1, opn1, b1, x1, s1, rest1, hj1, he1⟩ | he1
+        · rw [he1, isCmpB_lopn_congr _ ds1 _ (.arrIdx b1 x1 s1 :: rest1), ← hj1, hcmpI]
+          decide
+        · rw [he1, hcmpI]; decide)
+    · have hl : isCmpB (toL (idxPin x)).li_i = false :=
+        RegionPhysImgCmp.isCmpB_mn (by decide +kernel)
+      rw [hl] at hcmp
+      cases hcmp
+
+/-- **`allocPrep` refines the code** for `cmpAccFreeB`. -/
+theorem cmpRefines_allocPrep (keep : List String) (C : List LinstrRM) :
+    CmpRefines ((allocPrep keep C).map toL) (C.map toL) :=
+  (cmpRefines_rematReach _).trans ((cmpRefines_localNames keep _).trans (cmpRefines_carrySplit C))
+
+end AllocPrepCmp
+
+/-- **The allocator input code refines the exported code** for
+    `cmpAccFreeB`. -/
+theorem cmpRefines_regionAllocCode (keep : List String) (C : List LinstrRM)
+    (outs : List (String × Nat)) (rr : Option (String × String) := none) :
+    CmpRefines ((regionAllocCode keep C outs rr).map toL) (C.map toL) :=
+  (cmpRefines_allocPrep keep _).trans (cmpRefines_regionAllocCodeBase C outs rr)
 
 theorem cmpRefines_canonicalizeMemrefThread (body : Lcmd) :
     CmpRefines (canonicalizeMemrefThread body) body := by
@@ -538,13 +672,15 @@ theorem cmpAccFreeB_regionAllocBody (fn : String) (a : AbiNames) {Γ : Ctxt jasm
   have hC : CmpClosed (r.code ++ regionLprogCopy a none ts r.code r.res) :=
     cmpClosed_append (exportR_cmpClosed _ _ p hp hc _ _ r hr)
       (cmpClosed_of_noCmp (noCmp_regionLprogCopy a ts _ _))
-  have hac := (cmpRefines_regionAllocCode
+  have hac := (cmpRefines_regionAllocCode (allocKeep ts r.res)
     (r.code ++ regionLprogCopy a none ts r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).final hC.1
   have hbody : cmpAccFreeB false
-      (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+      (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts
+          r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-        ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+        ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code r.res)
+            []
             (resAliasOf none (some a.outArg) ts r.res)).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) = true := by
     refine cmpAccFreeB_quiet_left (fun j hj => ?_)
@@ -585,9 +721,11 @@ theorem cmpAccFreeB_regionAllocFn (fn : String) (a : AbiNames) {Γ : Ctxt jasmin
           ((List.range a.abiArgs.length).map (fun j => (.reg (argName j) : LOperand)))⟩]
         else []) ++ canonicalizeMemrefThread
           (([] : List String).foldl (fun b r => aliasRegBody r a.outArg b)
-            (arrBasePins a (regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+            (arrBasePins a (regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none
+                ts r.code r.res) []
             (resAliasOf none (some a.outArg) ts r.res))
-              ++ ((regionAllocCode (r.code ++ regionLprogCopy a none ts r.code r.res) []
+              ++ ((regionAllocCode (allocKeep ts r.res) (r.code ++ regionLprogCopy a none ts r.code
+                  r.res) []
             (resAliasOf none (some a.outArg) ts r.res)).map
                 (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩]))) := by
     unfold regionAllocBody
