@@ -11,6 +11,8 @@ public import CatCrypt.Quantum.QrunchPhaseFold
 public import CatCrypt.Quantum.QrunchPhaseFoldX
 public import CatCrypt.Quantum.QrunchSwapAbsorb
 public import CatCrypt.Quantum.Optimization.WinRunStage
+public import CatCrypt.Quantum.Optimization.WinTable
+public import CatCrypt.Quantum.Optimization.WinGather
 
 /-!
 # The compiler executable of the Qrunch bridge
@@ -72,11 +74,22 @@ every fit passes the checker, and the bound is reported as `unchecked`. `--round
 round. `catq-compile --serve` reads request lines from standard input and answers each with
 one line, so a caller pays the start-up of the executable once.
 
+`--win-table <file>` reads an untrusted table of replacements for the runs of three-wire windows
+(`WinTable.parseTable`, format in `WinTable`) and runs the level `2r` with the three-wire pass
+`WinTable.tableStage3` (`levelStageT`): a run is replaced by the candidate of
+`PhasePoly3.ppCand3With true` or by its table entry, whichever has fewer CNOTs, each under the
+guards of `runStage3`, and only when `checkLocal 3` bounds it under `epsGuard runEpsMax`
+(`stageBound_levelStageT_l2r`, `stagePairs_levelStageT_l2r`). `--dump-windows <file>` writes
+the runs of every round that the current sources do not shorten, with their keys
+(`WinTable.dumpLines`), for a bridge that fills the table. A `--route` request does not read
+these flags.
+
 ## Main definitions
 
 * `Level` — the levels the executable runs: `1`, `2`, `2r`.
 * `level2Stage` — the stage of Level 2 without phase folding.
 * `levelStage` — the stage of a round at a level.
+* `levelStageT` — the stage of a round at a level with a window table.
 * `operandsDistinct`, `registerError?` — the checks of the reader.
 * `compileFile` — one file to the compiled program, its CNOT counts and times.
 -/
@@ -154,7 +167,8 @@ theorem stageBound_level2Stage {n : ℕ} : QrunchRound.StageBound (level2Stage (
 
 /-- The stage of a round at a level, as a `Resynth` record: at `1` the gates of
 `fullOptimize .Level1` in every stage and no payload; at `2` `level2Stage` and at `2r`
-`resynthAt` at `fits check tSafe` followed by `WinRunStage.runStage3 tSafe`, both on the
+`resynthAt` at `fits check tSafe`, the window collection `WinGather.gatherStage 3` and
+`WinRunStage.runStage3 tSafe`, all on the
 phase-folded circuit (`QrunchPhaseFoldX.foldStageX`). -/
 def levelStage {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : Resynth n :=
   match level with
@@ -164,7 +178,8 @@ def levelStage {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : 
   | .l2 => QrunchPhaseFoldX.foldStageX level2Stage c
   | .l2r => QrunchPhaseFoldX.foldStageX
       (Optimization.WinRunStage.runStage3 tSafe
-        (resynthAt (fits check tSafe).1 (fits check tSafe).2)) c
+        (Optimization.WinGather.gatherStage 3
+          (resynthAt (fits check tSafe).1 (fits check tSafe).2))) c
 
 /-- At the checked fits the resynthesis level satisfies its bound, guard on or off
 (`norm_listMatrix_resynthT_sub_le`, `WinRunStage.stageBound_runStage3`,
@@ -172,7 +187,28 @@ def levelStage {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : 
 theorem stageBound_levelStage_l2r {n : ℕ} (tSafe : Bool) :
     QrunchRound.StageBound (n := n) (levelStage .l2r true tSafe) :=
   QrunchPhaseFoldX.stageBound_foldStageX
-    (Optimization.WinRunStage.stageBound_runStage3 tSafe (norm_listMatrix_resynthT_sub_le tSafe))
+    (Optimization.WinRunStage.stageBound_runStage3 tSafe
+      (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe)))
+
+/-- The stage of a round at a level with the window table `tbl`: at `2r` `resynthAt` at
+`fits check tSafe`, `WinGather.gatherStage 3` and `WinTable.tableStage3 tSafe tbl`, behind the
+phase fold; at `1`
+and `2` `levelStage`. -/
+def levelStageT {n : ℕ} (tbl : Optimization.WinTable.RunTable) (level : Level)
+    (check tSafe : Bool) (c : Circuit n) : Resynth n :=
+  match level with
+  | .l2r => QrunchPhaseFoldX.foldStageX
+      (Optimization.WinTable.tableStage3 tSafe tbl
+        (Optimization.WinGather.gatherStage 3
+          (resynthAt (fits check tSafe).1 (fits check tSafe).2))) c
+  | _ => levelStage level check tSafe c
+
+/-- At the checked fits the resynthesis level with a window table satisfies its bound, for every
+table (`WinTable.stageBound_foldStageX_tableStage3`). -/
+theorem stageBound_levelStageT_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTable)
+    (tSafe : Bool) : QrunchRound.StageBound (n := n) (levelStageT tbl .l2r true tSafe) :=
+  Optimization.WinTable.stageBound_foldStageX_tableStage3 tSafe tbl
+    (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe))
 
 /-- The stage of Level 2 satisfies the bound `0` at the phase of the fold
 (`stageBound_level2Stage`, `QrunchPhaseFoldX.stageBound_foldStageX`). -/
@@ -233,7 +269,15 @@ theorem stagePairs_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
 theorem stagePairs_levelStage_l2r {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2r check tSafe) :=
   stagePairs_foldStageX
-    (Optimization.WinRunStage.stagePairs_runStage3 tSafe (stagePairs_resynthAt _ _))
+    (Optimization.WinRunStage.stagePairs_runStage3 tSafe
+      (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+
+/-- The stage of level `2r` with a window table keeps connectivity, for every table. -/
+theorem stagePairs_levelStageT_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTable)
+    (check tSafe : Bool) : StagePairs (n := n) (levelStageT tbl .l2r check tSafe) :=
+  stagePairs_foldStageX
+    (Optimization.WinTable.stagePairs_tableStage3 tSafe tbl
+      (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
 
 end Connectivity
 
@@ -309,10 +353,14 @@ end Reader
     field is the bound when `bounded` and `unchecked` otherwise: `bounded` states that
     `stage` satisfies `QrunchRound.StageBound`. The answer line is that of `compileFile`; the
     source is refused when `registerError?` gives a line, and so is a statement list that
-    `operandsDistinct` rejects. -/
+    `operandsDistinct` rejects. With `dumpF = some f` it writes to `f` the lines
+    `dumpWin` gives for the round inputs: the prepared statements and the output of every
+    round. -/
 def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Resynth n)
     (bounded : Bool) (rounds : ℕ := 8) (elide snap : Bool := true)
-    (cost : Dialect.Objective := .cx) : IO String := do
+    (cost : Dialect.Objective := .cx) (dumpF : Option String := none)
+    (dumpWin : {n : ℕ} → List (List (OpenQASMImport.QGate n)) → List String := fun {_} _ => []) :
+    IO String := do
   let src ← IO.FS.readFile inp
   if let some e := registerError? src then return e
   let some n := OpenQASMImport.qregSize src | pure "error no qreg declaration"
@@ -321,11 +369,13 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
   let some qs := qs? | pure "error a line the importer does not recognise"
   unless qs.all operandsDistinct do return "error a gate statement with repeated operands"
   -- Under the T-cost the resynthesis keeps a block or run whose template raises its T-cost.
-  let (o, tR) ← timed fun _ =>
-    QrunchRound.compileQGates stage rounds elide snap
-      (QrunchSwapAbsorb.absorbSwapWhen elide
-        (QrunchSwapRaise.raiseSwapWhen elide (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)))) cost
+  let pre := QrunchSwapAbsorb.absorbSwapWhen elide
+    (QrunchSwapRaise.raiseSwapWhen elide (QrunchBlock.blockCancelQ (QrunchRaise.raiseQ qs)))
+  let (o, tR) ← timed fun _ => QrunchRound.compileQGates stage rounds elide snap pre cost
   let rs := o.rounds
+  if let some f := dumpF then
+    let ins := (QrunchRound.prepQ elide snap pre).1 :: rs.map (·.out)
+    IO.FS.writeFile f (String.join ((dumpWin ins).map (· ++ "\n")))
   let some o₁ := rs.head? |
     pure "error a statement with repeated operands or a real-valued Rz in the output"
   let qOut := o.out
@@ -365,12 +415,27 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
     With `check`, or at `1` and `2`, `<eps>` is the snap bound plus `QrunchRound.sumEps`
     (`epsString`): by `QrunchSwapRaise.norm_compileQGates_raiseSwapQ_sub_le` the qelib1 matrix of
     the input is within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the
-    `ℓ²` operator norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`. -/
+    `ℓ²` operator norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`.
+
+    With `tbl = some t` the stage is `levelStageT t` (at `2r` with `check` the bound holds by
+    `stageBound_levelStageT_l2r`). With `dumpF = some f` it writes the dump lines
+    `WinTable.dumpLines` of the rounds to `f` at `2r`, at the table `t` or the empty table, and
+    an empty file at `1` and `2`. -/
 def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := false)
-    (rounds : ℕ := 8) (elide snap : Bool := true) (cost : Dialect.Objective := .cx) :
+    (rounds : ℕ := 8) (elide snap : Bool := true) (cost : Dialect.Objective := .cx)
+    (tbl : Option Optimization.WinTable.RunTable := none) (dumpF : Option String := none) :
     IO String :=
-  compileFileWith inp outp (fun {_} c => levelStage level check cost.tFirst c)
-    (check || level != .l2r) rounds elide snap cost
+  let t := tbl.getD {}
+  let tSafe := cost.tFirst
+  compileFileWith inp outp
+    (fun {_} c => match tbl with
+      | some t => levelStageT t level check tSafe c
+      | none => levelStage level check tSafe c)
+    (check || level != .l2r) rounds elide snap cost dumpF
+    (fun {_} ins => if level = .l2r then
+      Optimization.WinTable.dumpLines (resynthAt (fits check tSafe).1 (fits check tSafe).2)
+        tSafe t Optimization.WinTable.dumpMinCx ins
+      else [])
 
 /-- The flags of a request that are not `--rounds`: `--check`, `--no-elide`, `--no-snap`. -/
 def flagArgs : List String := ["--check", "--no-elide", "--no-snap"]
@@ -396,10 +461,21 @@ def costArg : List String → Option (Dialect.Objective × List String)
     let (v, l) ← costArg rest
     pure (v, a :: l)
 
-/-- The answer to the arguments of one request,
-    `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
-    [--cost cx-stmts|tcost-stmts|volume]`. -/
-def request (args : List String) : IO String :=
+/-- The file of the option `flag` in a request and its other arguments: `flag f` gives `f`
+(the first one), no `flag` gives `none`; `none` when `flag` ends the request. -/
+def optArg (flag : String) : List String → Option (Option String × List String)
+  | [] => some (none, [])
+  | a :: rest =>
+    if a = flag then
+      match rest with
+      | f :: rest' => (optArg flag rest').map fun p => (some f, p.2)
+      | [] => none
+    else (optArg flag rest).map fun p => (p.1, a :: p.2)
+
+/-- The answer to the arguments of one request without the window options, at the window table
+`tbl` and the dump file `dumpF` (`compileFile`). -/
+def requestWith (tbl : Option Optimization.WinTable.RunTable) (dumpF : Option String)
+    (args : List String) : IO String :=
   let check := args.contains "--check"
   let elide := !args.contains "--no-elide"
   let snap := !args.contains "--no-snap"
@@ -408,13 +484,28 @@ def request (args : List String) : IO String :=
   | some (cost, args) =>
     match roundsArg (args.filter (· ∉ flagArgs)) with
     | none => pure "error --rounds expects a natural number"
-    | some (k, [inp, outp]) => compileFile inp outp .l2r check k elide snap cost
+    | some (k, [inp, outp]) => compileFile inp outp .l2r check k elide snap cost tbl dumpF
     | some (k, [inp, outp, lv]) =>
       match Level.ofString? lv with
-      | some l => compileFile inp outp l check k elide snap cost
+      | some l => compileFile inp outp l check k elide snap cost tbl dumpF
       | none => pure "error level 1, 2 or 2r"
     | some _ => pure "error expected <in.qasm> <out.qasm> [level] [--check] [--no-elide] \
         [--no-snap] [--rounds k] [--cost cx-stmts|tcost-stmts|volume]"
+
+/-- The answer to the arguments of one request,
+    `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
+    [--cost cx-stmts|tcost-stmts|volume] [--win-table <file>] [--dump-windows <file>]`
+    (`requestWith` at the table read from the `--win-table` file by `WinTable.parseTable`). -/
+def request (args : List String) : IO String := do
+  let some (tf, args) := optArg "--win-table" args | pure "error --win-table expects a file"
+  let some (df, args) := optArg "--dump-windows" args |
+    pure "error --dump-windows expects a file"
+  match tf with
+  | none => requestWith none df args
+  | some f =>
+    match Optimization.WinTable.parseTable (← IO.FS.readFile f) with
+    | .error e => pure e
+    | .ok t => requestWith (some t) df args
 
 /-- Answer the request lines of standard input by `req` until it ends; `catq-compile` passes
     `RouteCheck.requestRoute`, which answers the lines of `request` and the `--route` lines. -/

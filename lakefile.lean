@@ -3758,6 +3758,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinReplace,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinGather,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinRunStage,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinTable,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WindowEClass,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXBridge,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXGraphPass,
