@@ -214,3 +214,48 @@ theorem qRHoareOut_ifBit_right {d₁ : ℕ} {γ : Type} [Fintype γ] {P : Proj (
   · simpa only [DCircuit.denoteCP, hb, ite_true] using h₁ hb
 
 end CatCrypt.Quantum.DCircuitRel
+
+namespace CatCrypt.Quantum.QValue
+
+/-! ## Branches of pure instruments
+
+The branch of a pure instrument and of an instrument followed by a pure relabelling of its
+outcomes. -/
+
+open Classical in
+/-- The branch of a pure instrument is the identity at its value and zero elsewhere. -/
+theorem qpure_branch_eq {α : Type} {d : ℕ} (a b : α) (ρ : Matrix (Fin d) (Fin d) ℂ) :
+    (QComp.qpure a : QComp d α).branch b ρ = if b = a then ρ else 0 := by
+  simp only [QComp.qpure]
+  split_ifs <;> simp
+
+open Classical in
+/-- The branch of an instrument of unit outcome followed by a constant result. -/
+theorem branch_qbind_const {α : Type} {d : ℕ} (C : CPComp d Unit) (c y : α)
+    (ρ : Matrix (Fin d) (Fin d) ℂ) :
+    (C.qbind fun _ => CPComp.qpure c).toQComp.branch y ρ =
+      if y = c then C.toQComp.branch () ρ else 0 := by
+  simp only [CPComp.toQComp_qbind, RelationalWP.qbind_branch_eq_sum, Fintype.sum_unique,
+    CPComp.toQComp_qpure, qpure_branch_eq]
+
+open Classical in
+/-- The branch of a Boolean-outcome instrument followed by an injective relabelling of its
+    outcomes, at the label of an outcome. -/
+theorem branch_qbind_pure_inj {α : Type} {d : ℕ} (C : CPComp d Bool) (g : Bool → α)
+    (hg : Function.Injective g) (x : Bool) (ρ : Matrix (Fin d) (Fin d) ℂ) :
+    (C.qbind fun x => CPComp.qpure (g x)).toQComp.branch (g x) ρ = C.toQComp.branch x ρ := by
+  simp only [CPComp.toQComp_qbind, RelationalWP.qbind_branch_eq_sum, CPComp.toQComp_qpure,
+    qpure_branch_eq, Fintype.sum_bool]
+  cases x <;> simp [hg.eq_iff]
+
+open Classical in
+/-- The branch of a Boolean-outcome instrument followed by a relabelling of its outcomes, at a
+    label of no outcome, is zero. -/
+theorem branch_qbind_pure_none {α : Type} {d : ℕ} (C : CPComp d Bool) (g : Bool → α) (y : α)
+    (hy : ∀ x, y ≠ g x) (ρ : Matrix (Fin d) (Fin d) ℂ) :
+    (C.qbind fun x => CPComp.qpure (g x)).toQComp.branch y ρ = 0 := by
+  simp only [CPComp.toQComp_qbind, RelationalWP.qbind_branch_eq_sum, CPComp.toQComp_qpure,
+    qpure_branch_eq, Fintype.sum_bool]
+  simp [hy]
+
+end CatCrypt.Quantum.QValue
