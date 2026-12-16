@@ -32,9 +32,10 @@ of a window on three wires by its phase-polynomial resynthesis (`PhasePoly3.ppCa
 the local ball checker bounds it and the pair and T-cost guards keep it. The three-wire pass
 runs twice, on the gates gathered into windows (`WinGather.gatherStage`) and on the gates as
 they are, and the round keeps the result with fewer CX, then fewer gates
-(`WinGather.minStageOn`). At `2r` the round iteration runs twice, once at this stage and once
+(`WinGather.minStageOn`). At `2r` the round iteration runs three times, once at this stage,
+once at the stage whose three-wire pass runs only on the gathered gates (`levelStageG`) and once
 at the stage whose three-wire pass runs only on the gates as they are (`levelStageU`), and the
-executable keeps the whole run whose output is better (`compileQGatesMin`, `minOut`). At `2`
+executable keeps the whole run whose output is best (`compileQGatesMin`, `minOut`). At `2`
 and `2r` the
 level runs on the phase-folded circuit
 (`QrunchPhaseFoldX.foldStageX`, the fold `QrunchPhaseFoldX.foldPhasesX`, then
@@ -58,9 +59,10 @@ the sum of the bounds of the rounds (`QrunchRound.sumEps`), and the output permu
 compile theorem `QrunchRound.norm_compileQGates_sub_le` the qelib1 matrix of the input is within
 the bound of the output permutation after the phase times the qelib1 matrix of the output, in
 the `ℓ²` operator norm, at every level whose stage satisfies `QrunchRound.StageBound`: `2r`
-with `--check` (`stageBound_levelStage_l2r`, `stageBound_levelStageU_l2r`) and `2`, with bound
-`0` for the rounds (`stageBound_levelStage_l2`); for the better of the two runs at `2r` the
-bound holds by `norm_compileQGatesMin_absorbSwapQ_sub_le`.
+with `--check` (`stageBound_levelStage_l2r`, `stageBound_levelStageG_l2r`,
+`stageBound_levelStageU_l2r`) and `2`, with bound `0` for the rounds
+(`stageBound_levelStage_l2`); for the best of the three runs at `2r` the bound holds
+by `norm_compileQGatesMin_absorbSwapQ_sub_le`.
 
 `catq-compile <in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap] [--rounds k]
 [--cost cx-stmts|tcost-stmts|volume]` compiles one file (`2r` by default); `--no-elide` and
@@ -84,7 +86,8 @@ one line, so a caller pays the start-up of the executable once.
 `WinTable.tableStage3` (`levelStageT`): a run is replaced by the candidate of
 `PhasePoly3.ppCand3With true` or by its table entry, whichever has fewer CNOTs, each under the
 guards of `runStage3`, and only when `checkLocal 3` bounds it under `epsGuard runEpsMax`
-(`stageBound_levelStageT_l2r`, `stagePairs_levelStageT_l2r`); the ungathered run uses
+(`stageBound_levelStageT_l2r`, `stagePairs_levelStageT_l2r`); the gathered run uses
+`levelStageTG` (`stageBound_levelStageTG_l2r`) and the ungathered run
 `levelStageTU` (`stageBound_levelStageTU_l2r`). `--dump-windows <file>` writes
 the runs of every round that the current sources do not shorten, with their keys
 (`WinTable.dumpLines`), for a bridge that fills the table. A `--route` request does not read
@@ -96,8 +99,9 @@ these flags.
 * `level2Stage` — the stage of Level 2 without phase folding.
 * `levelStage` — the stage of a round at a level.
 * `levelStageT` — the stage of a round at a level with a window table.
+* `levelStageG`, `levelStageTG` — the stages of a round with the gathered three-wire pass.
 * `levelStageU`, `levelStageTU` — the stages of a round with the ungathered three-wire pass.
-* `minOut`, `compileQGatesMin` — the better of two whole runs.
+* `minOut`, `compileQGatesMin` — the best of several whole runs.
 * `operandsDistinct`, `registerError?` — the checks of the reader.
 * `compileFile` — one file to the compiled program, its CNOT counts and times.
 -/
@@ -234,6 +238,47 @@ theorem stageBound_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
     QrunchRound.StageBound (n := n) (levelStage .l2 check tSafe) :=
   QrunchPhaseFoldX.stageBound_foldStageX stageBound_level2Stage
 
+/-- The gathered stage of a round at a level: at `2r` `resynthAt` at `fits check tSafe`,
+then `WinRunStage.runStage3 tSafe` behind the window collection `WinGather.gatherStage 3`
+alone, on the phase-folded circuit (`QrunchPhaseFoldX.foldStageX`); at `1` and `2`
+`levelStage`. -/
+def levelStageG {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : Resynth n :=
+  match level with
+  | .l2r => QrunchPhaseFoldX.foldStageX
+      (Optimization.WinRunStage.runStage3 tSafe
+        (Optimization.WinGather.gatherStage 3
+          (resynthAt (fits check tSafe).1 (fits check tSafe).2))) c
+  | _ => levelStage level check tSafe c
+
+/-- At the checked fits the gathered resynthesis level satisfies its bound, guard on or off
+(`norm_listMatrix_resynthT_sub_le`, `WinGather.stageBound_gatherStage`,
+`WinRunStage.stageBound_runStage3`, `QrunchPhaseFoldX.stageBound_foldStageX`). -/
+theorem stageBound_levelStageG_l2r {n : ℕ} (tSafe : Bool) :
+    QrunchRound.StageBound (n := n) (levelStageG .l2r true tSafe) :=
+  QrunchPhaseFoldX.stageBound_foldStageX
+    (Optimization.WinRunStage.stageBound_runStage3 tSafe
+      (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe)))
+
+/-- The gathered stage of a round at a level with the window table `tbl`: at `2r`
+`resynthAt` at `fits check tSafe`, then `WinTable.tableStage3 tSafe tbl` behind
+`WinGather.gatherStage 3` alone, behind the phase fold; at `1` and `2` `levelStage`. -/
+def levelStageTG {n : ℕ} (tbl : Optimization.WinTable.RunTable) (level : Level)
+    (check tSafe : Bool) (c : Circuit n) : Resynth n :=
+  match level with
+  | .l2r => QrunchPhaseFoldX.foldStageX
+      (Optimization.WinTable.tableStage3 tSafe tbl
+        (Optimization.WinGather.gatherStage 3
+          (resynthAt (fits check tSafe).1 (fits check tSafe).2))) c
+  | _ => levelStage level check tSafe c
+
+/-- At the checked fits the gathered resynthesis level with a window table satisfies its bound,
+for every table (`WinTable.stageBound_tableStage3`, `WinGather.stageBound_gatherStage`). -/
+theorem stageBound_levelStageTG_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTable)
+    (tSafe : Bool) : QrunchRound.StageBound (n := n) (levelStageTG tbl .l2r true tSafe) :=
+  QrunchPhaseFoldX.stageBound_foldStageX
+    (Optimization.WinTable.stageBound_tableStage3 tSafe tbl
+      (Optimization.WinGather.stageBound_gatherStage 3 (norm_listMatrix_resynthT_sub_le tSafe)))
+
 /-- The ungathered stage of a round at a level: at `2r` `resynthAt` at `fits check tSafe`,
 then `WinRunStage.runStage3 tSafe` on the gates as they are, on the phase-folded circuit
 (`QrunchPhaseFoldX.foldStageX`); at `1` and `2` `levelStage`. -/
@@ -338,6 +383,21 @@ theorem stagePairs_levelStageT_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTab
         (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
       (Optimization.WinTable.stagePairs_tableStage3 tSafe tbl (stagePairs_resynthAt _ _)))
 
+/-- The gathered stage of level `2r` keeps connectivity at every pair of fits. -/
+theorem stagePairs_levelStageG_l2r {n : ℕ} (check tSafe : Bool) :
+    StagePairs (n := n) (levelStageG .l2r check tSafe) :=
+  stagePairs_foldStageX
+    (Optimization.WinRunStage.stagePairs_runStage3 tSafe
+      (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+
+/-- The gathered stage of level `2r` with a window table keeps connectivity, for every
+table. -/
+theorem stagePairs_levelStageTG_l2r {n : ℕ} (tbl : Optimization.WinTable.RunTable)
+    (check tSafe : Bool) : StagePairs (n := n) (levelStageTG tbl .l2r check tSafe) :=
+  stagePairs_foldStageX
+    (Optimization.WinTable.stagePairs_tableStage3 tSafe tbl
+      (Optimization.WinGather.stagePairs_gatherStage 3 (stagePairs_resynthAt _ _)))
+
 /-- The ungathered stage of level `2r` keeps connectivity at every pair of fits. -/
 theorem stagePairs_levelStageU_l2r {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStageU .l2r check tSafe) :=
@@ -420,7 +480,7 @@ def registerError? (src : String) : Option String :=
 
 end Reader
 
-/-! ## The better of two whole runs -/
+/-! ## The best of several whole runs -/
 
 section MinOut
 
@@ -444,37 +504,47 @@ theorem minOut_eq_or {n : ℕ} (cost : Dialect.Objective) (a b : CompileOut n) :
   unfold minOut
   split <;> simp
 
-/-- The whole run at the stage `stage`, and with `stage₂ = some s` also at `s`, keeping the
-better of the two runs (`minOut`). -/
-def compileQGatesMin {n : ℕ} (stage : Circuit n → Resynth n)
-    (stage₂ : Option (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool)
-    (qs : List (QGate n)) (cost : Dialect.Objective := .cx) : CompileOut n :=
-  match stage₂ with
-  | none => compileQGates stage k elide snap qs cost
-  | some s => minOut cost (compileQGates stage k elide snap qs cost)
-      (compileQGates s k elide snap qs cost)
+/-- A left fold of `minOut` over the runs `f s` of a list of stages from the run `a` keeps
+`a` or the run of one of the stages. -/
+theorem foldl_minOut_eq_or {n : ℕ} {σ : Type} (cost : Dialect.Objective)
+    (f : σ → CompileOut n) (l : List σ) (a : CompileOut n) :
+    l.foldl (fun o s => minOut cost o (f s)) a = a ∨
+      ∃ s ∈ l, l.foldl (fun o s => minOut cost o (f s)) a = f s := by
+  induction l generalizing a with
+  | nil => simp
+  | cons t l ih =>
+    rcases ih (minOut cost a (f t)) with h | ⟨s, hs, h⟩
+    · rcases minOut_eq_or cost a (f t) with h' | h'
+      · grind
+      · grind
+    · grind
 
-/-- The run that `compileQGatesMin` keeps is the whole run at `stage` or at the stage of
+/-- The whole run at the stage `stage` and at each stage of the list `stage₂`, keeping the
+best of the runs (`minOut`, from the left: a later run is kept only when it is better). -/
+def compileQGatesMin {n : ℕ} (stage : Circuit n → Resynth n)
+    (stage₂ : List (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool)
+    (qs : List (QGate n)) (cost : Dialect.Objective := .cx) : CompileOut n :=
+  stage₂.foldl (fun o s => minOut cost o (compileQGates s k elide snap qs cost))
+    (compileQGates stage k elide snap qs cost)
+
+/-- The run that `compileQGatesMin` keeps is the whole run at `stage` or at a stage of
 `stage₂`. -/
 theorem compileQGatesMin_eq {n : ℕ} (stage : Circuit n → Resynth n)
-    (stage₂ : Option (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool)
+    (stage₂ : List (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool)
     (qs : List (QGate n)) (cost : Dialect.Objective) :
     ∃ s, (s = stage ∨ s ∈ stage₂) ∧
       compileQGatesMin stage stage₂ k elide snap qs cost =
         compileQGates s k elide snap qs cost := by
-  cases stage₂ with
-  | none => grind [compileQGatesMin]
-  | some s =>
-    rcases minOut_eq_or cost (compileQGates stage k elide snap qs cost)
-        (compileQGates s k elide snap qs cost) with h | h
-    · grind [compileQGatesMin]
-    · grind [compileQGatesMin]
+  rcases foldl_minOut_eq_or cost (fun s => compileQGates s k elide snap qs cost) stage₂
+      (compileQGates stage k elide snap qs cost) with h | ⟨s, hs, h⟩
+  · exact ⟨stage, Or.inl rfl, h⟩
+  · exact ⟨s, Or.inr hs, h⟩
 
 open scoped Matrix.Norms.L2Operator in
 /-- **The compile theorem for the better run** (`QrunchRound.norm_compileQGates_sub_le` at the
 kept run), when both stages satisfy `StageBound`. -/
 theorem norm_compileQGatesMin_sub_le {n : ℕ} {stage : Circuit n → Resynth n}
-    {stage₂ : Option (Circuit n → Resynth n)} (hS : StageBound stage)
+    {stage₂ : List (Circuit n → Resynth n)} (hS : StageBound stage)
     (hS₂ : ∀ s ∈ stage₂, StageBound s) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
     (cost : Dialect.Objective)
     (h : (compileQGatesMin stage stage₂ k elide snap qs cost).rounds ≠ []) :
@@ -496,7 +566,7 @@ open scoped Matrix.Norms.L2Operator in
 (`QrunchSwapAbsorb.norm_compileQGates_absorbSwapQ_sub_le` at the kept run), when both stages
 satisfy `StageBound`. -/
 theorem norm_compileQGatesMin_absorbSwapQ_sub_le {n : ℕ} {stage : Circuit n → Resynth n}
-    {stage₂ : Option (Circuit n → Resynth n)} (hS : StageBound stage)
+    {stage₂ : List (Circuit n → Resynth n)} (hS : StageBound stage)
     (hS₂ : ∀ s ∈ stage₂, StageBound s) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
     (cost : Dialect.Objective)
     (h : (compileQGatesMin stage stage₂ k elide snap
@@ -528,7 +598,7 @@ theorem norm_compileQGatesMin_absorbSwapQ_sub_le {n : ℕ} {stage : Circuit n �
 (`QrunchRound.tCost_runRounds_le` at the kept run): its output has at most the T-cost of the
 prepared statements. -/
 theorem tCost_compileQGatesMin_le {n : ℕ} (stage : Circuit n → Resynth n)
-    (stage₂ : Option (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
+    (stage₂ : List (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
     {J : Dialect.Objective} (hJ : J.tFirst = true) :
     tCost (compileQGatesMin stage stage₂ k elide snap qs J).out ≤
       tCost (prepQ elide snap qs).1 := by
@@ -539,7 +609,7 @@ theorem tCost_compileQGatesMin_le {n : ℕ} (stage : Circuit n → Resynth n)
 /-- **The best iterate of the better run** (`QrunchRound.better_runRounds` at the kept run):
 its output is the output of each of its rounds or `BetterC cost` than it. -/
 theorem better_compileQGatesMin {n : ℕ} (stage : Circuit n → Resynth n)
-    (stage₂ : Option (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
+    (stage₂ : List (Circuit n → Resynth n)) (k : ℕ) (elide snap : Bool) (qs : List (QGate n))
     (cost : Dialect.Objective) :
     ∀ o' ∈ (compileQGatesMin stage stage₂ k elide snap qs cost).rounds,
       (compileQGatesMin stage stage₂ k elide snap qs cost).out = o'.out ∨
@@ -557,14 +627,14 @@ end MinOut
     source is refused when `registerError?` gives a line, and so is a statement list that
     `operandsDistinct` rejects. With `dumpF = some f` it writes to `f` the lines
     `dumpWin` gives for the round inputs: the prepared statements and the output of every
-    round. With `stage₂ = some s` it runs the rounds at `stage` and at `s` and keeps the better
-    whole run (`compileQGatesMin`); `bounded` then states that both stages satisfy
+    round. It runs the rounds at `stage` and at each stage of the list `stage₂` and keeps the
+    best whole run (`compileQGatesMin`); `bounded` then states that all these stages satisfy
     `QrunchRound.StageBound` (`norm_compileQGatesMin_absorbSwapQ_sub_le`). -/
 def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Resynth n)
     (bounded : Bool) (rounds : ℕ := 8) (elide snap : Bool := true)
     (cost : Dialect.Objective := .cx) (dumpF : Option String := none)
     (dumpWin : {n : ℕ} → List (List (OpenQASMImport.QGate n)) → List String := fun {_} _ => [])
-    (stage₂ : Option ({n : ℕ} → Circuit n → Resynth n) := none) :
+    (stage₂ : List ({n : ℕ} → Circuit n → Resynth n) := []) :
     IO String := do
   let src ← IO.FS.readFile inp
   if let some e := registerError? src then return e
@@ -624,13 +694,15 @@ def compileFileWith (inp outp : String) (stage : {n : ℕ} → Circuit n → Res
     the input is within `eps` of `W(π) e^{-iΦ}` times the qelib1 matrix of the output, in the
     `ℓ²` operator norm. Without it the `2r` fits are unchecked and `<eps>` is `unchecked`.
 
-    At `2r` the rounds run twice, at the stage above and at `levelStageU level check cost.tFirst`,
-    and the better whole run is kept (`compileQGatesMin`); with `check` the bound holds for it
-    by `stageBound_levelStage_l2r`, `stageBound_levelStageU_l2r` and
-    `norm_compileQGatesMin_absorbSwapQ_sub_le`.
+    At `2r` the rounds run three times, at the stage above, at
+    `levelStageG level check cost.tFirst` and at `levelStageU level check cost.tFirst`, and the
+    best whole run is kept (`compileQGatesMin`); with `check` the bound holds for it by
+    `stageBound_levelStage_l2r`, `stageBound_levelStageG_l2r`, `stageBound_levelStageU_l2r`
+    and `norm_compileQGatesMin_absorbSwapQ_sub_le`.
 
-    With `tbl = some t` the stages are `levelStageT t` and `levelStageTU t` (at `2r` with
-    `check` the bound holds by `stageBound_levelStageT_l2r` and `stageBound_levelStageTU_l2r`).
+    With `tbl = some t` the stages are `levelStageT t`, `levelStageTG t` and `levelStageTU t`
+    (at `2r` with `check` the bound holds by `stageBound_levelStageT_l2r`,
+    `stageBound_levelStageTG_l2r` and `stageBound_levelStageTU_l2r`).
     With `dumpF = some f` it writes the dump lines
     `WinTable.dumpLines` of the rounds to `f` at `2r`, at the table `t` or the empty table, and
     an empty file at `1` and `2`. -/
@@ -650,10 +722,13 @@ def compileFile (inp outp : String) (level : Level := .l2r) (check : Bool := fal
         tSafe t Optimization.WinTable.dumpMinCx ins
       else [])
     (if level = .l2r then
-      some (fun {_} c => match tbl with
+      [fun {_} c => match tbl with
+        | some t => levelStageTG t level check tSafe c
+        | none => levelStageG level check tSafe c,
+       fun {_} c => match tbl with
         | some t => levelStageTU t level check tSafe c
-        | none => levelStageU level check tSafe c)
-    else none)
+        | none => levelStageU level check tSafe c]
+    else [])
 
 /-- The flags of a request that are not `--rounds`: `--check`, `--no-elide`, `--no-snap`. -/
 def flagArgs : List String := ["--check", "--no-elide", "--no-snap"]
