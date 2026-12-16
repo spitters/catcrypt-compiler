@@ -42,6 +42,9 @@ no single final state.
   clobbers.
 * `kernelKind_clob_calleeSaved`: a linked kernel whose clobber list omits a callee-saved
   register does not clobber it at its kind.
+* `NFEntry.linked_keep_regs_at`: `NFEntry.linked_keep_at` with the callee-saved registers of
+  the names whose wire passes `wireKeepsRegB` on the printed body, when no linked kernel
+  clobbers a callee-saved register.
 -/
 
 @[expose] public section
@@ -546,6 +549,128 @@ theorem kernelKind_clob_calleeSaved {l : CatCrypt.Crypto.Hax.LinkedFn} (c : Call
     (hr : r ∈ DecodedCT.calleeSaved) : (kernelKind l c).sig.clob r = false := by
   rw [kernelKind_sig_clob]
   simpa using hsaved r hr
+
+open CatCrypt.Crypto.Hax (LinkedFn) in
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink (shiftProg) in
+/-- **Every halting run of the bytes of an entry with linked calls restores the stack register,
+    keeps the memory outside the layout and keeps the callee-saved registers the body never
+    writes.** The conclusion of `NFEntry.linked_keep_at`, together with the register conjunct of
+    `regionBack_linked_keep_regs_at`: when no linked kernel lists a callee-saved register in its
+    clobber list, the machine register of every general-purpose name `x` with a callee-saved
+    register `phys x`, whose wire passes the keep check `wireKeepsRegB` at every first body of
+    the printed program `P`, holds its value in `sa` at the return. -/
+theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.linked_keep_regs_at (E : NFEntry)
+    {s : E.Src} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hnd : ((E.linked s).map (·.name)).Nodup)
+    (hk : ∀ l ∈ E.linked s, LinkedKernel l)
+    (hsaved : ∀ l ∈ E.linked s, ∀ r ∈ DecodedCT.calleeSaved, r ∉ l.clob)
+    {q0 : Σ t : NFDialect.NfTy,
+      NFProg NFDialect.nfDialect (CatCrypt.Crypto.Hax.ImpToNF.entryCtx (NFToRoute.abiEntry σ))
+        [t]}
+    (hq0 : E.toNF σ s = some q0)
+    {p : NFProg jasminDialect (nfCtx σ)
+      [CryptoToJasminCom.mapTy (CatCrypt.Crypto.Hax.NFToCat.catTy q0.1)]}
+    (hp : (extChain (E.decls s) _ q0.1).run q0.2 = some p) (hcf : p.callFree = false)
+    (h1 : compileRegion σ (E.names fname σ) p ((E.linked s).filterMap LinkedFn.calleeData)
+      = some (P, bytes))
+    (pre post : List RInstr)
+    (sa : AState) (hsep : σ.Regions sa) (v : _root_.Hax.Value) (hrun : E.Runs σ s sa v)
+    {prog : List RInstr} (hd : decodeLprog bytes = some prog)
+    {sa' : AState}
+    (hh : HaltsC aMachine (pre ++ shiftProg pre.length prog ++ post) pre.length sa sa') :
+    sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x)
+      ∧ ∀ x, gpOk x = true → phys x ∈ DecodedCT.calleeSaved →
+        (∀ b', firstBody P = some b' → wireKeepsRegB (b'.map Linstr.li_i) x = true) →
+        sa'.regs (phys x) = sa.regs (phys x) := by
+  obtain ⟨-, w, -, h1, hcfw, hden⟩ := compileRegion_ctx (nfCtx_wide σ) h1
+  have hcf' := hcfw.trans hcf
+  obtain ⟨T, hpin, hsub, hne, -, hcalls, -, -⟩ := regionBack_correct_linked_multi h1 hcf'
+  obtain ⟨c0, hc0⟩ := List.exists_mem_of_ne_nil _ hne
+  obtain ⟨l0, -, -⟩ := List.mem_filterMap.mp (hsub.subset hc0)
+  -- The linked kernel of each function of the table, at its kind and its decoded block.
+  have hkind : ∀ c ∈ T.fns, ∃ l ∈ E.linked s, l.calleeData = some c ∧ c.name = l.name
+      ∧ moduleKind (E.linked s) (.ins l0 [] "") c.name = kernelKind l c
+      ∧ decodeLprog c.bytes = some (moduleBlock (E.linked s) c.name)
+      ∧ SepLogic.SContract (runOf ctRegime (moduleBlock (E.linked s) c.name)) l.contract := by
+    intro c hc
+    obtain ⟨l, hl, hlc⟩ := List.mem_filterMap.mp (hsub.subset hc)
+    obtain ⟨-, hn, -, -, -, hb, -⟩ := CatCrypt.Crypto.Hax.LinkedFn.calleeData_eq hlc
+    have hf := find?_name_of_nodup hnd hl
+    obtain ⟨q, hq, hm⟩ := (hk l hl).contract_code hlc
+    have hbl : moduleBlock (E.linked s) c.name = q := by
+      rw [hb] at hq
+      simp [moduleBlock, hn, hf, hq]
+    exact ⟨l, hl, hlc, hn, by simp [moduleKind, hn, hf, hlc], by rw [hbl]; exact hq,
+      by rw [hbl]; exact hm⟩
+  -- The source run and the summaries at the functions of the table alone.
+  let ls := (E.linked s).filter fun l => T.names.contains l.name
+  have hmemls : ∀ g, g ∈ ls.map (·.name) ↔ g ∈ T.names := by
+    intro g
+    constructor
+    · intro hg
+      obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hg
+      simpa [CalleeTab.names] using (List.mem_filter.mp hl).2
+    · intro hg
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hg
+      obtain ⟨l, hl, -, hn, -⟩ := hkind c hc
+      refine List.mem_map.mpr ⟨l, List.mem_filter.mpr ⟨hl, ?_⟩, hn.symm⟩
+      simpa [← hn, CalleeTab.names] using List.mem_map_of_mem (f := (·.name)) hc
+  have henv : linkedEnvOn (E.linked s) (ls.map (·.name)) = linkedEnvOn (E.linked s) T.names := by
+    unfold linkedEnvOn
+    congr 1
+    funext g vals
+    by_cases hg : g ∈ T.names
+    · simp [hg, (hmemls g).mpr hg]
+    · have hg' : g ∉ ls.map (·.name) := fun h => hg ((hmemls g).mp h)
+      simp [hg, hg']
+  have hT : ProcsAgree (linkedEnvOn (E.linked s) T.names) (summaryTableL ls) := by
+    rw [← henv]
+    exact procsAgree_summaryTableL hnd (fun l hl => (List.mem_filter.mp hl).1)
+      (fun l hl => (hk l (List.mem_filter.mp hl).1).sem_kinds)
+      (fun l hl => (hk l (List.mem_filter.mp hl).1).res_slice)
+  have hwo : ∀ f pr, f ∉ T.names → summaryTableL ls f = some pr → pr.WordOnly ∧ pr.RetWord := by
+    intro f pr hf ht
+    obtain ⟨l, hl, -⟩ := Option.map_eq_some_iff.mp ht
+    have hlf : l.name = f := by simpa using List.find?_some hl
+    exact absurd ((hmemls f).mp (List.mem_map.mpr ⟨l, List.mem_of_find?_eq_some hl, hlf⟩)) hf
+  have hTc : ∀ c ∈ T.fns, summaryTableL ls c.name
+      = some (moduleKind (E.linked s) (.ins l0 [] "") c.name).summary := by
+    intro c hc
+    obtain ⟨l, hl, hlc, hn, hkk, -⟩ := hkind c hc
+    obtain ⟨-, -, hsum, -⟩ := (hk l hl).kind_facts hlc
+    have hlT : l ∈ ls := List.mem_filter.mpr ⟨hl, by
+      simpa [← hn, CalleeTab.names] using List.mem_map_of_mem (f := (·.name)) hc⟩
+    have hfind := find?_name_of_nodup (hnd.sublist (List.filter_sublist.map _)) hlT
+    rw [hkk, hsum, hn, summaryTableL, hfind]
+    rfl
+  obtain ⟨k, V, x, hV, -, hx⟩ := E.run_linkedEnv hq0 hp hsep hrun
+  have hx' : (VIR.NarrowWords.castProg (nfCtx_wide σ) rfl w).denoteAt
+      (linkedEnvOn (E.linked s) T.names) k V =
+        some (HVector.cons (VIR.NarrowWords.transTy x) .nil) := by
+    rw [denoteAt_linkedEnvOn hcalls, hden, hx]
+    rfl
+  obtain ⟨b, ds, prog0, sa1, hd', -, hh', hsp, hkeep, -, hregs⟩ :=
+    regionBack_linked_keep_regs_at h1 hcf' hpin
+    (kind := moduleKind (E.linked s) (.ins l0 [] ""))
+    (q := fun c => moduleBlock (E.linked s) c.name)
+    (fun c hc => by
+      obtain ⟨l, -, -, -, -, hq, -⟩ := hkind c hc
+      exact hq)
+    (fun c hc => by
+      obtain ⟨l, hl, hlc, -, hkk, -, hm⟩ := hkind c hc
+      obtain ⟨htop, hspec, -, -⟩ := (hk l hl).kind_facts hlc
+      rw [hkk]
+      exact ⟨htop, hspec _ hm⟩)
+    hT hwo hTc pre post sa V hV hsep k hx'
+  have e := Option.some.inj (hd'.symm.trans hd)
+  rw [← e] at hh
+  obtain rfl := halts_det hh hh'
+  refine ⟨hsp, hkeep, fun x hx hcs hw => hregs x hx hw fun f hf => ?_⟩
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hf
+  obtain ⟨l, hl, -, -, hkk, -⟩ := hkind c hc
+  rw [hkk]
+  exact kernelKind_clob_calleeSaved c (hsaved l hl) hcs
 
 end Back
 
