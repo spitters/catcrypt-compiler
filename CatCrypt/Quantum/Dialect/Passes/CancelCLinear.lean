@@ -829,21 +829,22 @@ theorem DInv.start {l l₁ a b : LinSt} {ins outs : List ℕ} (r : Same l l₁) 
 
 /-! ### Cancellation keeps the check -/
 
-/-- **Cancellation in a region keeps the check**: from a state with fewer defined names, the
-    region after cancellation passes the check, and the end states are related along a renaming
-    that fixes the escaping values, the names defined at the start and the classical names at
-    the end. -/
-theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
+/-- **Cancellation with marked operations in a region keeps the check**: from a state with
+    fewer defined names, the region after cancellation passes the check, and the end states are
+    related along a renaming that fixes the escaping values, the names defined at the start and
+    the classical names at the end. -/
+theorem linGo_cancelCKeep {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
     (hsi : ∀ o : O, OpTraits.selfInv o = true →
       ∃ a, OpSig.ins o = List.replicate a .qubit ∧ OpSig.outs o = List.replicate a .qubit)
-    (p : Prog O) : ∀ (esc : List ℕ) {l l₁ l' : LinSt}, Same l l₁ → WF l → linGo l p = some l' →
-      ∃ l₁' σ, linGo l₁ (cancelCE esc p) = some l₁' ∧ Sim σ l' l₁' ∧ (∀ x ∈ esc, σ x = x) ∧
+    (keep : O → List ℕ → List ℕ → Bool) (p : Prog O) :
+    ∀ (esc : List ℕ) {l l₁ l' : LinSt}, Same l l₁ → WF l → linGo l p = some l' →
+      ∃ l₁' σ, linGo l₁ (cancelCKeep keep esc p) = some l₁' ∧ Sim σ l' l₁' ∧ (∀ x ∈ esc, σ x = x) ∧
         (∀ x ∈ l.defd, σ x = x) ∧ ∀ x ∈ l'.cls, σ x.1 = x.1 := by
   induction p with
   | done =>
     intro esc l l₁ l' r w h
     obtain rfl := Option.some.inj h
-    refine ⟨l₁, id, by simp [cancelCE, linGo], ⟨fun x => ?_, fun a _ b _ h => h, ?_, r.defd⟩,
+    refine ⟨l₁, id, by simp [cancelCKeep, linGo], ⟨fun x => ?_, fun a _ b _ h => h, ?_, r.defd⟩,
       fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
     · simpa using r.live x
     · simp [r.cls]
@@ -860,20 +861,21 @@ theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
     have hdm : ∀ x ∈ l.defd, x ∈ b.defd := fun x hx => by
       rw [LinSt.define_defd hdf, LinSt.use_defd hu]
       exact List.mem_append_right _ hx
-    have keep : ∃ l₁' σ, linGo l₁ (.op o ins outs (cancelCE esc k)) = some l₁' ∧ Sim σ l' l₁' ∧
-        (∀ x ∈ esc, σ x = x) ∧ (∀ x ∈ l.defd, σ x = x) ∧ ∀ x ∈ l'.cls, σ x.1 = x.1 := by
+    have hkeep : ∃ l₁' σ, linGo l₁ (.op o ins outs (cancelCKeep keep esc k)) = some l₁' ∧
+        Sim σ l' l₁' ∧ (∀ x ∈ esc, σ x = x) ∧ (∀ x ∈ l.defd, σ x = x) ∧
+          ∀ x ∈ l'.cls, σ x.1 = x.1 := by
       obtain ⟨s₁, hs₁, rs⟩ := linGo_mono (.op o ins outs .done) r hs
       obtain ⟨m, σ, hm, hsim, he, hd, hc⟩ := ih esc rs ws hk
       refine ⟨m, σ, ?_, hsim, he, fun x hx => hd x (hdm x hx), hc⟩
       rw [linGo_op_cont, hs₁]
       exact hm
-    by_cases hinv : OpTraits.selfInv o = true
-    · simp only [cancelCE, hinv, ↓reduceIte]
-      cases hdr : dropUserC o (OpTraits.kinds o) esc outs ins (cancelCE esc k) with
-      | none => simpa only [hdr] using keep
+    by_cases hinv : (OpTraits.selfInv o && !keep o ins outs) = true
+    · simp only [cancelCKeep, hinv, ↓reduceIte]
+      cases hdr : dropUserC o (OpTraits.kinds o) esc outs ins (cancelCKeep keep esc k) with
+      | none => simpa only [hdr] using hkeep
       | some k' =>
         dsimp only
-        obtain ⟨a, hi, ho⟩ := hsi o hinv
+        obtain ⟨a, hi, ho⟩ := hsi o (Bool.and_eq_true _ _ ▸ hinv).1
         have hla : ins.length = a := by simpa [hi] using hg.2.1
         have hlo : outs.length = a := by simpa [ho] using hg.2.2.1
         have hu' : l.use ins = some u := by
@@ -901,7 +903,7 @@ theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
           have := hc' _ hmem
           simp only [Function.comp, hc x hx] at this ⊢
           exact this
-    · simpa only [cancelCE, hinv, Bool.false_eq_true, ↓reduceIte] using keep
+    · simpa only [cancelCKeep, hinv, Bool.false_eq_true, ↓reduceIte] using hkeep
   | ifBit b t e js k iht ihe ihk =>
     intro esc l l₁ l' r w h
     rw [linGo_ifBit_cont] at h
@@ -943,9 +945,10 @@ theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
     have rs := rl₂.scope (csel (·.ty) (·.out) js)
     obtain ⟨c', σ, hk', rc, hesc, hdd, hcl⟩ := ihk esc rs ws hk
     refine ⟨c', σ, ?_, rc, hesc, fun x hx => hdd x ?_, hcl⟩
-    · simp only [cancelCE]
+    · simp only [cancelCKeep]
       rw [linGo_ifBit_cont]
-      have : linGo l₁ (.ifBit b (cancelCE (js.map Join.thn) t) (cancelCE (js.map Join.els) e) js
+      have : linGo l₁ (.ifBit b (cancelCKeep keep (js.map Join.thn) t)
+          (cancelCKeep keep (js.map Join.els) e) js
           .done) = some ⟨l₂'.live, l₂'.defd, csel (·.ty) (·.out) js ++ l₂'.cls⟩ := by
         simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff,
           Option.some.injEq]
@@ -1029,10 +1032,10 @@ theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
       from ⟨ra₁.live, ra₁.cls, sameB.defd⟩).define hd'
     obtain ⟨c', σ, hk', rc, hesc, hdd, hcl⟩ := ihk esc (rl₃.scope (csel (·.ty) (·.out) cs)) ws hk
     refine ⟨c', σ, ?_, rc, hesc, fun x hx => hdd x ?_, hcl⟩
-    · simp only [cancelCE]
+    · simp only [cancelCKeep]
       rw [linGo_whileBit_cont]
-      have : linGo l₁ (.whileBit (cancelCE (b :: (cs.map Carry.exit ++ Prog.reads body ++
-          Prog.reads k)) g) b (cancelCE (cs.map Carry.yld) body) cs .done) =
+      have : linGo l₁ (.whileBit (cancelCKeep keep (b :: (cs.map Carry.exit ++ Prog.reads body ++
+          Prog.reads k)) g) b (cancelCKeep keep (cs.map Carry.yld) body) cs .done) =
           some ⟨l₃'.live, l₃'.defd, csel (·.ty) (·.out) cs ++ l₃'.cls⟩ := by
         simp only [linGo, Option.ite_none_right_eq_some, Option.bind_eq_some_iff,
           Option.some.injEq]
@@ -1053,6 +1056,16 @@ theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
       change x ∈ b₂.defd
       rw [LinSt.use_defd hbu]
       exact linGo_defd_mono hbd x (linGo_defd_mono hg x (hdl2 x hx))
+
+/-- **Cancellation in a region keeps the check**: `linGo_cancelCKeep` with no marked
+    operation. -/
+theorem linGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
+    (hsi : ∀ o : O, OpTraits.selfInv o = true →
+      ∃ a, OpSig.ins o = List.replicate a .qubit ∧ OpSig.outs o = List.replicate a .qubit)
+    (p : Prog O) : ∀ (esc : List ℕ) {l l₁ l' : LinSt}, Same l l₁ → WF l → linGo l p = some l' →
+      ∃ l₁' σ, linGo l₁ (cancelCE esc p) = some l₁' ∧ Sim σ l' l₁' ∧ (∀ x ∈ esc, σ x = x) ∧
+        (∀ x ∈ l.defd, σ x = x) ∧ ∀ x ∈ l'.cls, σ x.1 = x.1 :=
+  linGo_cancelCKeep hsi _ p
 
 /-- **Cancellation keeps linearity**, for an alphabet whose self-inverse operations have only
     qubit operands and results, as many of each. -/

@@ -29,13 +29,15 @@ empty.
 * `passes`: an operation lets the tracked values of given kinds pass.
 * `dropUserC`: the program without the user of the tracked values, across passing operations,
   refusing a user whose tracked values escape.
-* `cancelCE`: the cancellation pass in a region with escaping values `esc`.
+* `cancelCKeep`: the cancellation pass in a region with escaping values `esc`, in which the
+  operations that `keep` marks start no cancellation.
+* `cancelCE`: `cancelCKeep` with no marked operation.
 * `cancelC`: the cancellation pass at the top level.
 
 ## Main results
 
-* `resGo_cancelC`: no component of the cost rises.
-* `peakGo_cancelC`: the peak of live qubit values does not rise.
+* `resGo_cancelCKeep`, `resGo_cancelC`: no component of the cost rises.
+* `peakGo_cancelCKeep`, `peakGo_cancelC`: the peak of live qubit values does not rise.
 * `cancelC_res_le_of`, `cancelC_res_le`: the components of a program do not rise.
 -/
 
@@ -84,23 +86,32 @@ def dropUserC {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (o : O) (ks : Li
         else none
   | _, _, _ => none
 
-/-- Cancellation of self-inverse operations across commuting users, in every region. The list
-    `esc` holds the values that leave the current region: the join sources of an arm; the bit,
-    the exit fields and the values the body and the continuation read, for a guard; the yield
-    fields of a body. -/
-def cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] : List ℕ → Prog O → Prog O
+/-- Commutation-aware cancellation with marked operations, in every region. The list `esc`
+    holds the values that leave the current region: the join sources of an arm; the bit, the exit
+    fields and the values the body and the continuation read, for a guard; the yield fields of a
+    body. An operation that `keep` marks starts no cancellation; it may still be removed as the
+    user of an earlier operation. -/
+def cancelCKeep {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
+    (keep : O → List ℕ → List ℕ → Bool) : List ℕ → Prog O → Prog O
   | _, .done => .done
   | esc, .op o ins outs k =>
-      if OpTraits.selfInv o then
-        match dropUserC o (OpTraits.kinds o) esc outs ins (cancelCE esc k) with
+      if OpTraits.selfInv o && !keep o ins outs then
+        match dropUserC o (OpTraits.kinds o) esc outs ins (cancelCKeep keep esc k) with
         | some k' => k'
-        | none => .op o ins outs (cancelCE esc k)
-      else .op o ins outs (cancelCE esc k)
+        | none => .op o ins outs (cancelCKeep keep esc k)
+      else .op o ins outs (cancelCKeep keep esc k)
   | esc, .ifBit b t e js k =>
-      .ifBit b (cancelCE (js.map Join.thn) t) (cancelCE (js.map Join.els) e) js (cancelCE esc k)
+      .ifBit b (cancelCKeep keep (js.map Join.thn) t) (cancelCKeep keep (js.map Join.els) e) js
+        (cancelCKeep keep esc k)
   | esc, .whileBit g b body cs k =>
-      .whileBit (cancelCE (b :: (cs.map Carry.exit ++ Prog.reads body ++ Prog.reads k)) g) b
-        (cancelCE (cs.map Carry.yld) body) cs (cancelCE esc k)
+      .whileBit (cancelCKeep keep (b :: (cs.map Carry.exit ++ Prog.reads body ++ Prog.reads k)) g)
+        b (cancelCKeep keep (cs.map Carry.yld) body) cs (cancelCKeep keep esc k)
+
+/-- Cancellation of self-inverse operations across commuting users, in every region:
+    `cancelCKeep` with no marked operation. -/
+def cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (esc : List ℕ) (p : Prog O) :
+    Prog O :=
+  cancelCKeep (fun _ _ _ => false) esc p
 
 /-- Cancellation of self-inverse operations across commuting users, at the top level. -/
 def cancelC {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (p : Prog O) : Prog O :=
@@ -156,75 +167,90 @@ theorem peakGo_dropUserC {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] {o : 
   | ifBit b t e js k iht ihe ihk => intro cur back k' c h; simp [dropUserC] at h
   | whileBit g b body cs k ihg ihb ihk => intro cur back k' c h; simp [dropUserC] at h
 
-/-- Cancellation in a region raises no component other than the width. -/
-theorem resGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (cost : O → Res)
-    (p : Prog O) : ∀ esc, Prog.resGo cost (cancelCE esc p) ≤ Prog.resGo cost p := by
+/-- Cancellation with marked operations raises no component of the cost. -/
+theorem resGo_cancelCKeep {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (cost : O → Res)
+    (keep : O → List ℕ → List ℕ → Bool) (p : Prog O) :
+    ∀ esc, Prog.resGo cost (cancelCKeep keep esc p) ≤ Prog.resGo cost p := by
   induction p with
   | done => intro esc; exact le_rfl
   | op o ins outs k ih =>
     intro esc
-    have hk : Prog.resGo cost (.op o ins outs (cancelCE esc k)) ≤
+    have hk : Prog.resGo cost (.op o ins outs (cancelCKeep keep esc k)) ≤
         Prog.resGo cost (.op o ins outs k) :=
       Res.add_le_add le_rfl (ih esc)
-    by_cases hinv : OpTraits.selfInv o = true
-    · cases hdr : dropUserC o (OpTraits.kinds o) esc outs ins (cancelCE esc k) with
-      | none => simpa [cancelCE, hinv, hdr] using hk
+    by_cases hinv : (OpTraits.selfInv o && !keep o ins outs) = true
+    · cases hdr : dropUserC o (OpTraits.kinds o) esc outs ins (cancelCKeep keep esc k) with
+      | none => simpa [cancelCKeep, hinv, hdr] using hk
       | some k' =>
-        have h1 := resGo_dropUserC cost (cancelCE esc k) hdr
-        simp only [cancelCE, hinv, hdr, ↓reduceIte]
+        have h1 := resGo_dropUserC cost (cancelCKeep keep esc k) hdr
+        simp only [cancelCKeep, hinv, hdr, ↓reduceIte]
         have h2 : Prog.resGo cost k ≤ Prog.resGo cost (.op o ins outs k) :=
           Res.right_le_add (cost o) (Prog.resGo cost k)
         exact h1.trans ((ih esc).trans h2)
-    · simpa [cancelCE, hinv] using hk
+    · simpa [cancelCKeep, hinv] using hk
   | ifBit b t e js k iht ihe ihk =>
     intro esc
-    simp only [cancelCE, Prog.resGo]
+    simp only [cancelCKeep, Prog.resGo]
     exact Res.add_le_add (Res.sup_le_sup (iht _) (ihe _)) (ihk esc)
   | whileBit g b body cs k ihg ihb ihk =>
     intro esc
-    simp only [cancelCE, Prog.resGo]
+    simp only [cancelCKeep, Prog.resGo]
     exact Res.add_le_add (Res.add_le_add (ihg _) (ihb _)) (ihk esc)
+
+/-- Cancellation in a region raises no component other than the width. -/
+theorem resGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (cost : O → Res)
+    (p : Prog O) : ∀ esc, Prog.resGo cost (cancelCE esc p) ≤ Prog.resGo cost p :=
+  resGo_cancelCKeep cost _ p
 
 /-- Cancellation across commuting users raises no component other than the width. -/
 theorem resGo_cancelC {O : Type} [DecidableEq O] [OpSig O] [OpTraits O] (cost : O → Res)
     (p : Prog O) : Prog.resGo cost (cancelC p) ≤ Prog.resGo cost p :=
   resGo_cancelCE cost p []
 
-/-- Cancellation in a region does not raise the peak of live qubit values, when a self-inverse
-    operation has as many qubit operands as qubit results. -/
-theorem peakGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
+/-- Cancellation with marked operations does not raise the peak of live qubit values, when a
+    self-inverse operation has as many qubit operands as qubit results. -/
+theorem peakGo_cancelCKeep {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
     (hinv : ∀ o : O, OpTraits.selfInv o = true → nQ (OpSig.ins o) = nQ (OpSig.outs o))
-    (p : Prog O) : ∀ (esc : List ℕ) (c : ℕ), peakGo c (cancelCE esc p) ≤ peakGo c p := by
+    (keep : O → List ℕ → List ℕ → Bool) (p : Prog O) :
+    ∀ (esc : List ℕ) (c : ℕ), peakGo c (cancelCKeep keep esc p) ≤ peakGo c p := by
   induction p with
   | done => intro esc c; exact le_rfl
   | op o ins outs k ih =>
     intro esc c
     have hk := ih esc (c - nQ (OpSig.ins o) + nQ (OpSig.outs o))
-    by_cases hi : OpTraits.selfInv o = true
-    · cases hdr : dropUserC o (OpTraits.kinds o) esc outs ins (cancelCE esc k) with
-      | none => simp only [cancelCE, hi, hdr, ↓reduceIte, peakGo]; omega
+    by_cases hi : (OpTraits.selfInv o && !keep o ins outs) = true
+    · have hs : OpTraits.selfInv o = true := (Bool.and_eq_true _ _).mp hi |>.1
+      cases hdr : dropUserC o (OpTraits.kinds o) esc outs ins (cancelCKeep keep esc k) with
+      | none => simp only [cancelCKeep, hi, hdr, ↓reduceIte, peakGo]; omega
       | some k' =>
-        have h1 := peakGo_dropUserC (c := c) (hinv o hi) (cancelCE esc k) hdr
-        have h2 := Prog.peakGo_mono (cancelCE esc k) (c := c)
-          (d := c - nQ (OpSig.ins o) + nQ (OpSig.outs o)) (by have := hinv o hi; omega)
-        simp only [cancelCE, hi, hdr, ↓reduceIte, peakGo]
+        have h1 := peakGo_dropUserC (c := c) (hinv o hs) (cancelCKeep keep esc k) hdr
+        have h2 := Prog.peakGo_mono (cancelCKeep keep esc k) (c := c)
+          (d := c - nQ (OpSig.ins o) + nQ (OpSig.outs o)) (by have := hinv o hs; omega)
+        simp only [cancelCKeep, hi, hdr, ↓reduceIte, peakGo]
         omega
-    · simp only [cancelCE, hi, Bool.false_eq_true, ↓reduceIte, peakGo]
+    · simp only [cancelCKeep, hi, Bool.false_eq_true, ↓reduceIte, peakGo]
       omega
   | ifBit b t e js k iht ihe ihk =>
     intro esc c
     have := iht (js.map Join.thn) c
     have := ihe (js.map Join.els) c
     have := ihk esc c
-    simp only [cancelCE, peakGo]
+    simp only [cancelCKeep, peakGo]
     omega
   | whileBit g b body cs k ihg ihb ihk =>
     intro esc c
     have := ihg (b :: (cs.map Carry.exit ++ Prog.reads body ++ Prog.reads k)) c
     have := ihb (cs.map Carry.yld) c
     have := ihk esc c
-    simp only [cancelCE, peakGo]
+    simp only [cancelCKeep, peakGo]
     omega
+
+/-- Cancellation in a region does not raise the peak of live qubit values, when a self-inverse
+    operation has as many qubit operands as qubit results. -/
+theorem peakGo_cancelCE {O : Type} [DecidableEq O] [OpSig O] [OpTraits O]
+    (hinv : ∀ o : O, OpTraits.selfInv o = true → nQ (OpSig.ins o) = nQ (OpSig.outs o))
+    (p : Prog O) : ∀ (esc : List ℕ) (c : ℕ), peakGo c (cancelCE esc p) ≤ peakGo c p :=
+  peakGo_cancelCKeep hinv _ p
 
 /-- Cancellation across commuting users does not raise the peak of live qubit values, when a
     self-inverse operation has as many qubit operands as qubit results. -/
