@@ -36,6 +36,12 @@ no single final state.
   writes.
 * `haltsO_of_runChain_keep_regs`: `LinkKeep.haltsO_of_runChain_keep` with every register of
   a name the body never writes and no callee clobbers at its entry value.
+* `noWrite_of_wireKeepsRegB`: a body whose wire passes the keep check of a name never writes it.
+* `regionBack_linked_keep_regs_at`: `LinkKeep.regionBack_linked_keep_at` with the registers of
+  the names whose wire passes `wireKeepsRegB` on the printed body and that no kind of the table
+  clobbers.
+* `kernelKind_clob_calleeSaved`: a linked kernel whose clobber list omits a callee-saved
+  register does not clobber it at its kind.
 -/
 
 @[expose] public section
@@ -90,6 +96,25 @@ variable {frame : String → Option (BitVec 64)} {slotArr : String → Option (S
     step of the address machine on `body`, from any state. -/
 def NoWrite (frame : String → Option (BitVec 64)) (body : Lcmd) (x : String) : Prop :=
   ∀ s : LstateA, SepLogic.Addr.Loc.reg x ∉ SepLogic.Addr.stepWrites frame body s
+
+/-- **A body whose instructions write no name `x` never writes `x`**: the destination names
+    `dstNames` of each instruction of `body` omit `x`, so the write footprint `writesA` of
+    each step, at the instruction read through `normA`, omits the register `x`. -/
+theorem noWrite_of_dstNames {x : String}
+    (h : ∀ bi ∈ body, x ∉ VIR.JasminLsemStepFrame.dstNames bi.li_i) :
+    NoWrite frame body x := by
+  intro s hs
+  unfold SepLogic.Addr.stepWrites at hs
+  split at hs
+  · rename_i hb
+    simp only [SepLogic.Addr.writesA, Set.mem_ofPred_eq, dstNames_normA] at hs
+    exact h _ (List.mem_of_getElem? hb) hs
+  · simp at hs
+
+/-- **A body whose wire passes the keep check `wireKeepsRegB` of `x` never writes `x`.** -/
+theorem noWrite_of_wireKeepsRegB {x : String}
+    (h : wireKeepsRegB (body.map Linstr.li_i) x = true) : NoWrite frame body x :=
+  noWrite_of_dstNames fun _ hb => (wireKeepsRegB_spec h _ (List.mem_map_of_mem hb)).2
 
 /-- **The machine register at a 64-bit cell.** At a general-purpose name whose cell is the
     64-bit value `v`, the correspondence `ACorrW` gives `v` in its machine register. -/
@@ -380,5 +405,143 @@ theorem haltsO_of_runChain_keep_regs (hsep : ImgSep frame slotArr base rsp)
       fun x hx => ((hmF x hx).trans (hm2 x hx)).trans (hm x hx),
       fun x hx hnw hcl => ((hrF x hx hnw hcl).trans (hr2 x hx (hcl f hin))).trans
         (regs_keep_of_lvm hx hA hst'.corr (hw x hnw))⟩
+
+/-! ## 4. The linked bytes of a calling body -/
+
+section Back
+
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (ProcTable)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (AbiValOf)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (runOf)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (decodeLprog)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics (HaltsC)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
+open CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep (regionBack_linked_setup
+  callStack_mem_layoutMem ok_foot_mem)
+
+/-- **The linked bytes of a calling body restore the stack register, keep the memory outside
+    the layout and keep the registers the body never writes.** The conclusion of
+    `LinkKeep.regionBack_linked_keep_at` for a printed body `b` whose decoded program is
+    `prog` (`LinkedProgMap`), together with the register conjunct of the same run: the
+    machine register of every general-purpose name `x` whose wire passes the keep check
+    `wireKeepsRegB` on `b` and that the kind of no symbol of the table clobbers holds its
+    value in `sa` at the return. A callee-saved register that the body saves to its slot
+    `qsave.x` and restores (`restoreRegAtB`) is outside this conjunct. -/
+theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
+    (h : regionBack σ a p linked = some (P, bytes)) (hcf : p.callFree = false) {T : CalleeTab}
+    (hT0 : ∃ r0, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
+      ∧ regionCallee linked (legalizeRegion p) r0.code = some (some T))
+    {kind : String → CalleeKind} {q : CalleeData → List RInstr}
+    (hdecq : ∀ c ∈ T.fns, decodeLprog c.bytes = some (q c))
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (runOf ctRegime (q c)))
+    {Ec : CallEnv jasminDialect} {PT : ProcTable} (hT : ProcsAgree Ec PT)
+    (hwo : ∀ f pr, f ∉ T.names → PT f = some pr → pr.WordOnly ∧ pr.RetWord)
+    (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
+    (pre post : List RInstr)
+    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
+    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denoteAt Ec fuel V = some v) :
+    ∃ (b : Lcmd) (ds : _) (prog : List RInstr) (sa' : AState), decodeLprog bytes = some
+        (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
+          (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)))
+      ∧ X86Backend.LprogBytesLinkReloc.LinkedProgMap b ds
+        (fun f => prog.length + T.entryIdx (T.symPos f))
+        (X86Backend.LprogBytesDecode.Params.ofBody b).frame prog
+      ∧ HaltsC aMachine (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length
+        (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
+          (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) ++ post)
+        pre.length sa sa'
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ (∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x)
+      ∧ ∀ x, gpOk x = true → wireKeepsRegB (b.map Linstr.li_i) x = true →
+        (∀ f ∈ T.names, (kind f).sig.clob (phys x) = false) →
+        sa'.regs (phys x) = sa.regs (phys x) := by
+  obtain ⟨b, d, sl, D, ds, prog, fuel', t', hdec, hsep, hphys, hgateW, hok, hDt, hCF, hLk, hmem,
+    hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF, hacorr, hRB,
+    hp0, hlen0⟩ := regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
+  obtain ⟨sA', hhalt, hsp, hkeep, hregs⟩ := haltsO_of_runChain_keep_regs hsep hphys hgateW
+    hok.callSites hCF.carry (fun f hf => CalleeKind.calleeSpec_of_spec (hspec f hf))
+    (O := X86Backend.Callee.oracleOf T.names
+      (fun f => pre.length + (prog.length + T.entryIdx (T.symPos f)))
+      (fun f => runOf ctRegime
+        (X86Backend.LprogBytesLinkReloc.regionCode (T.regionEntries q) f)))
+    (fun f hf _ tr _ hx => ⟨f, hmem f hf, rfl, tr, hx⟩)
+    hbits (hDt ▸ hok.flags) (hDt ▸ hok.condLive) X86Backend.CheckedIsaCall.x86IsaK_checked
+    (hDt ▸ X86Backend.CheckedIsaCall.deadSteps_x86K hok.deadSeg)
+    (((NFProgCallTreeCallsImg.byteSegR_of_linked hCF hLk _
+      (fun q hq => X86Backend.ImageAddrFrame.frameIn_eq q hq)).relocate pre
+      (X86Backend.LprogBytesLink.shiftProg (pre.length + prog.length)
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)) ++ post)).toW _)
+    (fun p _ _ hglue hpc bi ra f l hb hbi =>
+      CalleeKind.siteStep hsep hphys (hspec f ⟨p, bi, ra, l, hb, hbi⟩) hS
+        (hOk f ⟨p, bi, ra, l, hb, hbi⟩) ⟨bi, ra, l, hb, hbi⟩
+        (X86Backend.ImageAddrCall.callDeadSymB_spec hdead' hb hbi).1
+        (X86Backend.ImageAddrCall.callDeadSymB_spec hdead' hb hbi).2 hsit
+        (by simp only [callSymAt_eq_some.mpr ⟨bi, ra, l, hb, hbi⟩, Option.getD_some])
+        hpc hglue)
+    (M := layoutMem σ sa)
+    (fun x hx => Or.inl (mem_wordsLocs (redW_mem_frameWords hfrok sa) hx))
+    (fun x hx => callStack_mem_layoutMem hok.stackRoom sa (.inl hx)) hMi
+    (fun f hf _ _ _ _ hrel hc hat => ok_foot_mem (hOk f hf) hMi
+      (fun x hx => callStack_mem_layoutMem hok.stackRoom sa (.inr hx)) hrel hc hat)
+    (VIR.LprogCallCut.runChain_of_run _ PT _ fuel' _ t' himgrun)
+    (X86Backend.ImageAddrRoute.entryA σ sa) _ rfl
+    (by rw [hpc0]; exact List.length_pos_iff.mpr hbne) hLv (hrelF _) hacorr
+  have hpos : X86Backend.DecodePrintedCFG.posOf ds 0 = 0 + 1 := by
+    simp [X86Backend.DecodePrintedCFG.posOf]
+  rw [hpc0, hpos] at hhalt
+  have h0 : X86Backend.RInstrSemantics.step aMachine
+      (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) 0 sa
+      = some (.go (0 + 1) (aMachine.exec sa (X86Backend.PhysAbiShape.leaFrame
+          (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))) := by
+    simp only [X86Backend.RInstrSemantics.step, List.getElem?_append_left hlen0, hp0]
+  have hs := X86Backend.LprogBytesLink.step_relocated aMachine pre _ post h0
+  rw [Nat.add_zero] at hs
+  have e : pre ++ X86Backend.LprogBytesLink.shiftProg pre.length
+      (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) ++ post
+      = pre ++ X86Backend.LprogBytesLink.shiftProg pre.length prog
+        ++ (X86Backend.LprogBytesLink.shiftProg (pre.length + prog.length)
+          (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)) ++ post) := by
+    simp [X86Backend.LprogBytesLink.shiftProg_append, X86Backend.LprogBytesLink.shiftProg_shiftProg]
+  refine ⟨b, ds, prog, sA', hdec, hLk, .go hs (X86Backend.Callee.haltsC_linked_of_haltsO_blocks
+    aMachine pre _ post (fun t s sc ho => ?_) (by rw [e]; exact hhalt)), ?_, fun x hx => ?_,
+    fun x hx hw hcl => ?_⟩
+  · obtain ⟨f, hf, rfl, tr, hrunf⟩ := ho
+    obtain ⟨A, B, hQ, hA⟩ := hRB.block f hf
+    refine ⟨prog ++ X86Backend.LprogBytesLink.shiftProg prog.length A, _,
+      X86Backend.LprogBytesLink.shiftProg prog.length B, ?_, ?_, hRB.callFree f hf,
+      X86Backend.DecodedCT.RunL.halts hrunf⟩
+    · rw [hQ]
+      simp [X86Backend.LprogBytesLink.shiftProg_append,
+        X86Backend.LprogBytesLink.shiftProg_shiftProg]
+    · simp only [List.length_append, X86Backend.LprogBytesLink.shiftProg_length, hA]
+  · rw [hsp]
+    simp only [X86Backend.DecodePrintedCFG.frameRsp, BitVec.add_assoc, ← BitVec.ofInt_add]
+    simp
+  · rw [hkeep x hx, (X86Backend.DecodePrinted.evalInstrA_leaFrame sa _).2]
+  · rw [hregs x hx (noWrite_of_wireKeepsRegB hw) (fun f hf => hcl f (hmem f hf)),
+      (X86Backend.DecodePrinted.evalInstrA_leaFrame sa _).1, ite_eq_right (phys_ne_rsp hx)]
+
+/-- **The clobber set of a linked kernel at its kind** is the clobber list of the kernel. -/
+theorem kernelKind_sig_clob (l : CatCrypt.Crypto.Hax.LinkedFn) (c : CalleeData) (r : String) :
+    (kernelKind l c).sig.clob r = l.clob.contains r := by
+  unfold kernelKind
+  split <;> rfl
+
+/-- **A callee-saved register outside the clobber list of a linked kernel** is clobbered by
+    the kind `kernelKind` of the kernel at none of its data. -/
+theorem kernelKind_clob_calleeSaved {l : CatCrypt.Crypto.Hax.LinkedFn} (c : CalleeData)
+    (hsaved : ∀ r ∈ DecodedCT.calleeSaved, r ∉ l.clob) {r : String}
+    (hr : r ∈ DecodedCT.calleeSaved) : (kernelKind l c).sig.clob r = false := by
+  rw [kernelKind_sig_clob]
+  simpa using hsaved r hr
+
+end Back
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeepRegs
