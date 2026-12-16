@@ -3674,6 +3674,8 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitTrace,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitVar,
     Lake.Glob.one `CatCrypt.Quantum.DynCircuitWP,
+  ]
+def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.DynKernelReplace,
     Lake.Glob.one `CatCrypt.Quantum.EffectAlgebra,
     Lake.Glob.one `CatCrypt.Quantum.EffectWP,
@@ -3682,8 +3684,6 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.GottesmanKnillDecide,
     Lake.Glob.one `CatCrypt.Quantum.GottesmanKnillMeasure,
     Lake.Glob.one `CatCrypt.Quantum.HQPL,
-  ]
-def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.HQPL.ConcreteLowering,
     Lake.Glob.one `CatCrypt.Quantum.Instrument,
     Lake.Glob.one `CatCrypt.Quantum.InstrumentTensor,
@@ -3755,6 +3755,8 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.UnitarySoundFull,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.UnitarySoundL2,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.UnitarySoundL3,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinReplace,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinRunStage,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WindowEClass,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXBridge,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXGraphPass,
@@ -3762,8 +3764,6 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStage,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStagePhase,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStagePipeline,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinReplace,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinRunStage,
     Lake.Glob.one `CatCrypt.Quantum.PauliPoly,
     Lake.Glob.one `CatCrypt.Quantum.PhasePacked,
     Lake.Glob.one `CatCrypt.Quantum.PhaseRing,
@@ -3834,8 +3834,8 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchRefinesUpTo,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRound,
     Lake.Glob.one `CatCrypt.Quantum.QrunchShort,
-    Lake.Glob.one `CatCrypt.Quantum.QrunchSwapRaise,
     Lake.Glob.one `CatCrypt.Quantum.QrunchSwapAbsorb,
+    Lake.Glob.one `CatCrypt.Quantum.QrunchSwapRaise,
     Lake.Glob.one `CatCrypt.Quantum.QuantumErrorCorrection,
     Lake.Glob.one `CatCrypt.Quantum.QuantumSSA,
     Lake.Glob.one `CatCrypt.Quantum.QuantumSSALinearity,
@@ -3876,6 +3876,8 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TensorProduct,
     Lake.Glob.one `CatCrypt.Quantum.TensorRule,
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelGates,
+  ]
+def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelUniversality,
     Lake.Glob.one `CatCrypt.Quantum.Uncomputation,
     Lake.Glob.one `CatCrypt.Quantum.UnitaryChannel,
@@ -3890,8 +3892,6 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXEquivCheck,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtract,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtractBound,
-  ]
-def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.ZXExtractCnot,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtractDefs,
     Lake.Glob.one `CatCrypt.Quantum.ZXExtractSound,

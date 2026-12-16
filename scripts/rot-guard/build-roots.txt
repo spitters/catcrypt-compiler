@@ -1080,8 +1080,11 @@ CatCrypt.Quantum.CSSCodeKL
 CatCrypt.Quantum.Cost.Depth
 CatCrypt.Quantum.Cost.Select
 CatCrypt.Quantum.DeferredCircuit
-CatCrypt.Quantum.Dialect.Cancel
-CatCrypt.Quantum.Dialect.OfVIR
+CatCrypt.Quantum.Dialect.Passes.CancelCLinear
+CatCrypt.Quantum.Dialect.Passes.MeasUncompute
+CatCrypt.Quantum.Dialect.Passes.Narrow
+CatCrypt.Quantum.Dialect.Passes.RevResynth
+CatCrypt.Quantum.Dialect.Passes.SinkAlloc
 CatCrypt.Quantum.DynCircuitCheckWP
 CatCrypt.Quantum.DynCircuitLoopOpt
 CatCrypt.Quantum.DynCircuitRelLoopLeft
@@ -1100,7 +1103,7 @@ CatCrypt.Quantum.Optimization.CZBasis
 CatCrypt.Quantum.Optimization.QASMRefinesWP
 CatCrypt.Quantum.Optimization.QSSARefinesWP
 CatCrypt.Quantum.Optimization.ZXRefinesWP
-CatCrypt.Quantum.Optimization.ZXStagePhase
+CatCrypt.Quantum.Optimization.ZXStagePipeline
 CatCrypt.Quantum.PhasePacked
 CatCrypt.Quantum.PhaseRingMathlib
 CatCrypt.Quantum.Programs.BellCHSH
