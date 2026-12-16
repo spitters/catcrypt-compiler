@@ -12,8 +12,9 @@ public import CatCrypt.Quantum.Dialect.Passes.Basic
 /-!
 # Measurement-based uncomputation
 
-A Toffoli whose only purpose is to clear a value before its release is replaced by an X-basis
-measurement and a classically controlled phase fix-up on the surviving controls. The pass runs
+A Toffoli that uncomputes a known conjunction `t = a ∧ b` is replaced by an X-basis measurement
+of `t`, a classically controlled phase fix-up on the controls and a reset, which leaves `t` in
+`|0⟩` as the Toffoli does; no release of `t` is required. The pass runs
 along the top-level sequence of a program over any alphabet `O` with operation signatures and
 traits; the operations it emits are supplied by a record `MuOps`, whose fields state the cost
 and signature facts the cost theorems use.
@@ -107,14 +108,11 @@ def stepFacts (o : O) (ins outs : List ℕ) (fs : List (ℕ × ℕ × ℕ)) : Li
     then some (ren qi qo x.1, ren qi qo x.2.1, ren qi qo x.2.2)
     else if [x.1, x.2.1, x.2.2].all (· ∉ ins) then some x else none
 
-/-- The rest of the program starts with the release of `t`. -/
-def relNext (t : ℕ) : Prog O → Bool
-  | .op o [u] [] _ => OpTraits.releases o && decide (u = t)
-  | _ => false
-
 /-- **Measurement-based uncomputation** along a straight-line program: a Toffoli into a clean
-    value records a fact, and a Toffoli on the values of a fact before the release of its
-    target is replaced by `muSite`. `nx` is the next unused name and `cl` the clean values. -/
+    value records a fact, and a Toffoli on the values of a fact is replaced by `muSite`, whose
+    reset leaves the target clean; the facts are carried across the Hadamard and the controlled
+    phase of the replacement by `stepFacts`. `nx` is the next unused name and `cl` the clean
+    values. -/
 def muGo [DecidableEq O] (M : MuOps O) :
     ℕ → List ℕ → List (ℕ × ℕ × ℕ) → Prog O → Prog O
   | nx, cl, fs, .op o ins outs k =>
@@ -122,8 +120,10 @@ def muGo [DecidableEq O] (M : MuOps O) :
       else if o = M.ccx then
         match ins, outs with
         | [a, b, t], [a', b', t'] =>
-            if (a, b, t) ∈ fs ∧ relNext t' k = true then
-              muSite M a b t a' b' t' nx (muGo M (nx + 3) cl (fs.erase (a, b, t)) k)
+            if (a, b, t) ∈ fs then
+              muSite M a b t a' b' t' nx
+                (muGo M (nx + 3) (t' :: cl.filter (· ∉ ins))
+                  (stepFacts M.cz [nx + 2, a, b] [a', b'] (stepFacts M.had [t] [nx] fs)) k)
             else if t ∈ cl then
               .op o ins outs
                 (muGo M nx (cl.filter (· ∉ ins)) ((a', b', t') :: stepFacts o ins outs fs) k)
@@ -233,6 +233,14 @@ def vmu : MuOps VOp where
   le_cz := by decide
   le_rst := by decide
 
+/-- Four Toffolis on the same three wires: compute, uncompute, compute, uncompute. -/
+def exAnd4 : VProg :=
+  .op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <| .op (.inl .alloc) [] [2] <|
+  .op (.inl (.gate 3 (.ccx 0 1 2))) [0, 1, 2] [3, 4, 5] <|
+  .op (.inl (.gate 3 (.ccx 0 1 2))) [3, 4, 5] [6, 7, 8] <|
+  .op (.inl (.gate 3 (.ccx 0 1 2))) [6, 7, 8] [9, 10, 11] <|
+  .op (.inl (.gate 3 (.ccx 0 1 2))) [9, 10, 11] [12, 13, 14] .done
+
 /-- A conjunction computed into an ancilla, used as a control, and uncomputed. -/
 def exAnd : VProg :=
   .op (.inl .alloc) [] [0] <| .op (.inl .alloc) [] [1] <| .op (.inl .alloc) [] [2] <|
@@ -247,6 +255,13 @@ def exAnd : VProg :=
 example : (Prog.res exAnd).tof = 2 ∧ (Prog.res (muGo vmu 12 [] [] exAnd)).tof = 1 ∧
     (Prog.res (muGo vmu 12 [] [] exAnd)).meas = 1 ∧ Linear (muGo vmu 12 [] [] exAnd) ∧
     (Prog.res (muGo vmu 12 [] [] exAnd)).width = (Prog.res exAnd).width := by
+  decide +kernel
+
+/-- Each uncomputing Toffoli of `exAnd4` becomes a measurement with no release after it: four
+    Toffolis and no measurement become two Toffolis and two measurements. -/
+example : (Prog.res exAnd4).tof = 4 ∧ (Prog.res exAnd4).meas = 0 ∧
+    (Prog.res (muGo vmu 15 [] [] exAnd4)).tof = 2 ∧
+    (Prog.res (muGo vmu 15 [] [] exAnd4)).meas = 2 := by
   decide +kernel
 
 end CatCrypt.Quantum.Dialect
