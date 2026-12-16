@@ -31,9 +31,9 @@ instruction `call` and its halting runs are paths without call.
 
 * `ruttF_of_segSim`: a simulation cut at the calls relates every related source tree to the
   family of the target trees from its target position and state.
-* `noCall_of_printedAddrWB`, `noCall_of_regionBack`, `noCall_of_compileRegion`: the decoded
-  program of a body of `printedAddrWB`, of `regionBack` without a table and of `compileRegion`
-  holds no `call`.
+* `noCall_of_printedAddrWB`, `noCall_of_regionBack`, `noCall_of_compileRegion` (stated in
+  `Haxc/RegionLinkCall`, in this namespace): the decoded program of a body of `printedAddrWB`, of
+  `regionBack` without a table and of `compileRegion` holds no `call`.
 * `regionBack_correct_noCall`: `regionBack_correct` with a halting path without call.
 * `ruttF_compileRegion_callFree'`: the back half on a program without `call` at a target fuel
   per segment, without a hypothesis on the decoded program.
@@ -145,93 +145,6 @@ open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ExportCertEntry (AbiValOf)
 open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTree
 
-/-- A decoded instruction `call` of a shape comes from a shape of a call. -/
-theorem shape_of_mem_blkOf {body : Lcmd} {shs : List DShape} {sh : DShape} {tg : Nat}
-    (h : RInstr.call tg ∈ blkOf body shs sh) :
-    ∃ l, sh = .one (.call l) ∨ sh = .one (.callSym l) := by
-  rcases sh with (_ | _ | _ | _ | _) | pcs <;>
-    simp_all [blkOf, DShape.ops']
-
-/-- An instruction whose shape is that of a call is a call. -/
-theorem lcall_of_shapeOf {P : Params} {i : JasminLprogExport.LinstrR}
-    {l : JasminLprogExport.LLabel} {sh : DShape} (hs : shapeOf P i = some sh)
-    (hc : sh = .one (.call l) ∨ sh = .one (.callSym l)) :
-    ∃ ra f l', i = .Lcall ra (f, l') := by
-  cases i with
-  | Lopn ds o ss =>
-    simp only [shapeOf] at hs
-    rcases shapeOfBytes_ok hs with ⟨q, rfl, -⟩ | ⟨pcs, rfl, -⟩ <;> rcases hc with h | h <;>
-      cases h
-  | Lcall ra t => exact ⟨ra, t.1, t.2, rfl⟩
-  | _ => rcases hc with rfl | rfl <;> simp only [shapeOf] at hs <;> (try split at hs) <;> simp_all
-
-/-- **The decoded program of a body of `printedAddrWB` holds no `call`.** -/
-theorem noCall_of_printedAddrWB {body : Lcmd} (h : printedAddrWB body = true)
-    {prog : List RInstr} (hd : decodeLprog (encodeLfundefBytes body) = some prog) :
-    ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg) := by
-  obtain ⟨shs, hF⟩ := bodyFactsW_of h
-  have hdec : decodableLcmd body = true := by
-    simp only [printedAddrWB, Bool.and_eq_true] at h
-    exact h.1.1.1.1.1
-  obtain ⟨hl, hsh⟩ := shapesOf_spec _ body shs hF.shapes
-  have hdecode : decodeLprog (encodeLfundefBytes body) =
-      some (.op (leaFrame (-(Int.ofNat (Params.ofBody body).frame)))
-        :: (shs.flatMap (blkOf body shs)
-          ++ [.op (leaFrame (Int.ofNat (Params.ofBody body).frame)), .ret])) := by
-    refine decodeLprog_encodeLfundefBytes hdec ?_
-    rw [fundefLayout, fundefItems,
-      show shapesD (Params.ofBody body) body = shs by
-        rw [shapesD, show DecodeGen.shapesOf (Params.ofBody body) body = some shs from hF.shapes]; rfl]
-    exact expectedFrom_fundef body shs hl.symm (targetsOK_ofW hF)
-  rw [hd, Option.some.injEq] at hdecode
-  subst hdecode
-  have hcall := Haxc.callsTabB_iff.mp (Haxc.callsTabB_nil_of_printedAddrWB h)
-  intro i tg hi
-  have hm := List.mem_of_getElem? hi
-  simp only [List.mem_cons, List.mem_append, List.mem_flatMap] at hm
-  rcases hm with hm | ⟨sh, hsh', hm⟩ | hm
-  · cases hm
-  · obtain ⟨l, hl'⟩ := shape_of_mem_blkOf hm
-    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hsh'
-    obtain ⟨ra, f, l', hx⟩ := lcall_of_shapeOf (hsh k (by omega) hk) hl'
-    exact absurd (hcall _ (List.getElem_mem _) ra f l' hx) (by simp)
-  · simp at hm
-
-/-- **On a program without `call`, a halting run is a halting path without call.** -/
-theorem haltsNoCall_of_halts {M : Machine AState} {prog : List RInstr}
-    (hnc : ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg)) {pc : Nat} {s s' : AState}
-    (h : Halts M prog pc s s') : HaltsNoCall M prog pc s s' := by
-  suffices H : ∀ {pc : Nat} {s s' : AState}, HaltsC M prog pc s s' → HaltsNoCall M prog pc s s'
-    from H h
-  intro pc s s' h
-  induction h with
-  | ret hret => exact ⟨_, .refl _ _, hret⟩
-  | go hs _ ih =>
-    obtain ⟨pc'', hr, hret⟩ := ih
-    exact ⟨pc'', .next hs hr, hret⟩
-  | call hp _ _ _ _ => exact absurd hp (hnc _ _)
-
-/-- **The decoded program of the back half without a table holds no `call`.** -/
-theorem noCall_of_regionBack {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
-    {bytes : List (BitVec 8)} (h : Haxc.regionBack σ a p = some (P, bytes))
-    {prog : List RInstr} (hd : decodeLprog bytes = some prog) :
-    ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg) := by
-  obtain ⟨-, r0, r, b, cert, -, rfl, hb, hco, -⟩ := Haxc.regionBack_spec h
-  rw [LprogBytes.encodeLfundefBytesChecked_eq hb] at hd
-  have hpr : printedAddrWB b = true := by
-    simp only [Haxc.regionCoB, Haxc.renImageB, Haxc.calleeImgBT_none, Bool.and_eq_true] at hco
-    exact Haxc.regionPrintedB_of_regionImgB hco.2.2.1.1.1.1.2
-  exact noCall_of_printedAddrWB hpr hd
-
-/-- **The decoded program of `compileRegion` holds no `call`.** -/
-theorem noCall_of_compileRegion {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
-    {bytes : List (BitVec 8)} (h : Haxc.compileRegion σ a p = some (P, bytes))
-    {prog : List RInstr} (hd : decodeLprog bytes = some prog) :
-    ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg) := by
-  obtain ⟨-, q, -, hb⟩ := Haxc.compileRegion_eq_some.mp h
-  exact noCall_of_regionBack hb hd
 
 /-- **Correctness of the back half without a table, by a halting path without call.** The
     statement of `regionBack_correct` with the halting run of the decoded bytes a path of steps
