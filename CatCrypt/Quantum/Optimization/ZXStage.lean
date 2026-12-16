@@ -159,10 +159,12 @@ that of `compileFile`. At level `2`, and at level `2r` with `check`, `<eps>` is 
 plus `QrunchRound.sumEps`; at level `1`, and at `2r` without `check`, it is `unchecked`.
 
 The bound holds up to some global phase: by
-`ZXStagePhase.exists_phase_norm_compileQGates_zxStage_l2_sub_le` (and `stageBoundEx_zxStage_l2r`
-at `2r`) there is a real `φ` with `‖M_in - W(π) e^{iφ} M_out‖ ≤ eps` in the `ℓ²` operator norm,
-`M_in` the qelib1 matrix of the statement list the rounds start from (after raising, block
-cancellation and swap raising).
+`ZXStagePipeline.exists_phase_norm_zxPipeline_sub_le` there is a real `φ` with
+`‖M_in - W(π) e^{iφ} M_out‖ ≤ eps` in the `ℓ²` operator norm, `M_in` the qelib1 matrix of the
+statements read from the input. Toffoli raising, block cancellation, swap raising and swap
+absorption keep the qelib1 matrix, so the bound of the rounds
+(`ZXStagePhase.exists_phase_norm_compileQGates_sub_le` at `stageBoundEx_zxStage_l2` and
+`stageBoundEx_zxStage_l2r`) carries over to the input.
 The ZX routes record no global phase, so `<phase>` is the phase recorded by the level stages
 (`QrunchRound.sumPhase`) and is not the `φ` of that bound. -/
 def compileFileZX (inp outp : String) (r : Route) (fuel zxRounds : ℕ) (level : Level)

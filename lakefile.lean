@@ -3761,6 +3761,7 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXRefinesWP,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStage,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStagePhase,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.ZXStagePipeline,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinReplace,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinRunStage,
     Lake.Glob.one `CatCrypt.Quantum.PauliPoly,
