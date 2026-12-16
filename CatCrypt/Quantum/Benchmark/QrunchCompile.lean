@@ -10,6 +10,7 @@ public import CatCrypt.Quantum.QrunchRaise
 public import CatCrypt.Quantum.QrunchPhaseFold
 public import CatCrypt.Quantum.QrunchPhaseFoldX
 public import CatCrypt.Quantum.QrunchSwapAbsorb
+public import CatCrypt.Quantum.Optimization.WinRunStage
 
 /-!
 # The compiler executable of the Qrunch bridge
@@ -26,7 +27,10 @@ lowers the statements
 (`OpenQASMImport.lowerQ`), runs one level of the optimizer (`levelStage`): `1` and `2` are
 `fullOptimize .Level1` and `fullOptimize .Level2` (`PassPipeline.levelPasses`), `2r` is the
 resynthesis level `ResynthLevel.resynthAt`: Level 2, then the KAK pass and the ZYZ pass at the
-fits of `QrunchFit`. At `2` and `2r` the level runs on the phase-folded circuit
+fits of `QrunchFit`, then the three-wire pass `WinRunStage.runStage3`, which replaces each run
+of a window on three wires by its phase-polynomial resynthesis (`PhasePoly3.ppCand3With`) when
+the local ball checker bounds it and the pair and T-cost guards keep it. At `2` and `2r` the
+level runs on the phase-folded circuit
 (`QrunchPhaseFoldX.foldStageX`, the fold `QrunchPhaseFoldX.foldPhasesX`, then
 `PhasePolyQ.emitRotsQ`): rotations of one parity that CNOTs, `CZ` gates, or `X` and `Y` gates
 on the parity separate are merged, the unitary is kept up to the phase of the fold
@@ -150,21 +154,25 @@ theorem stageBound_level2Stage {n : ℕ} : QrunchRound.StageBound (level2Stage (
 
 /-- The stage of a round at a level, as a `Resynth` record: at `1` the gates of
 `fullOptimize .Level1` in every stage and no payload; at `2` `level2Stage` and at `2r`
-`resynthAt` at `fits check tSafe`, both on the phase-folded circuit
-(`QrunchPhaseFoldX.foldStageX`). -/
+`resynthAt` at `fits check tSafe` followed by `WinRunStage.runStage3 tSafe`, both on the
+phase-folded circuit (`QrunchPhaseFoldX.foldStageX`). -/
 def levelStage {n : ℕ} (level : Level) (check tSafe : Bool) (c : Circuit n) : Resynth n :=
   match level with
   | .l1 =>
     let l := OpenQASM.toGateList (Optimization.FullOptimizer.fullOptimize .Level1 c)
     ⟨l, l, [], l, []⟩
   | .l2 => QrunchPhaseFoldX.foldStageX level2Stage c
-  | .l2r => QrunchPhaseFoldX.foldStageX (resynthAt (fits check tSafe).1 (fits check tSafe).2) c
+  | .l2r => QrunchPhaseFoldX.foldStageX
+      (Optimization.WinRunStage.runStage3 tSafe
+        (resynthAt (fits check tSafe).1 (fits check tSafe).2)) c
 
 /-- At the checked fits the resynthesis level satisfies its bound, guard on or off
-(`norm_listMatrix_resynthT_sub_le`, `QrunchPhaseFoldX.stageBound_foldStageX`). -/
+(`norm_listMatrix_resynthT_sub_le`, `WinRunStage.stageBound_runStage3`,
+`QrunchPhaseFoldX.stageBound_foldStageX`). -/
 theorem stageBound_levelStage_l2r {n : ℕ} (tSafe : Bool) :
     QrunchRound.StageBound (n := n) (levelStage .l2r true tSafe) :=
-  QrunchPhaseFoldX.stageBound_foldStageX (norm_listMatrix_resynthT_sub_le tSafe)
+  QrunchPhaseFoldX.stageBound_foldStageX
+    (Optimization.WinRunStage.stageBound_runStage3 tSafe (norm_listMatrix_resynthT_sub_le tSafe))
 
 /-- The stage of Level 2 satisfies the bound `0` at the phase of the fold
 (`stageBound_level2Stage`, `QrunchPhaseFoldX.stageBound_foldStageX`). -/
@@ -224,7 +232,8 @@ theorem stagePairs_levelStage_l2 {n : ℕ} (check tSafe : Bool) :
 `QrunchSwapRaise.routed_compileQGates_raiseSwapQ` applies to it. -/
 theorem stagePairs_levelStage_l2r {n : ℕ} (check tSafe : Bool) :
     StagePairs (n := n) (levelStage .l2r check tSafe) :=
-  stagePairs_foldStageX (stagePairs_resynthAt _ _)
+  stagePairs_foldStageX
+    (Optimization.WinRunStage.stagePairs_runStage3 tSafe (stagePairs_resynthAt _ _))
 
 end Connectivity
 
