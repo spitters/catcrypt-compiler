@@ -343,6 +343,6 @@ def regionStage (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : J
 def regionCoStages : List String :=
   ["coClass", "coCfgB", "coEntryFix", "renB", "coResultName", "coResultCopy", "regMerge",
     "regionNopB", "fuseOKL", "fuseResultName", "regionFoldB", "idxInvCheckB", "regionImgB",
-    "cellNamesRB", "cellRegions"]
+    "frameOkB", "cellNamesRB", "cellRegions"]
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionStages

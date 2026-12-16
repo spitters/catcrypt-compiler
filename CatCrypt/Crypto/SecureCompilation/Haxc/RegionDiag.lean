@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked
 import CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW
+import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame
 import CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegionsAbi
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
 import CatCrypt.Crypto.SecureCompilation.X86Backend.LinkShapeComplete
@@ -65,7 +66,7 @@ the same arguments.
 * `regionCoWhy stage σ nm body t code res`: the reason for a refusal of `regionCoB` at the
   stages `coClass`, `coCfgB`, `coEntryFix`, `renB`, `coResultName`, `coResultCopy`,
   `regMerge`, `regionNopB`, `fuseOKL`, `fuseResultName`, `regionFoldB`, `ownedCheckMC`,
-  `regionPrintedB`, `idxInvCheckB`, `regionImgB`, `cellNamesRB` and `cellRegions` of
+  `regionPrintedB`, `idxInvCheckB`, `regionImgB`, `frameOkB` (`frameWhy`), `cellNamesRB` and `cellRegions` of
   `regionCoStage`.
 * `linkFormWhy b`: the first instruction of `b` without a link form
   (`LinkShapeComplete.linkFormB`) and the first conjunct of the link form it fails.
@@ -1245,6 +1246,36 @@ def bitsDeadWhy (frame : String → Option (BitVec 64)) (D : X86Backend.ImageAdd
       [{boundedStr 8 "," (live p)}]"
   | none => ""
 
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameOffs offOf bodyNamesI faRangesOkB pairSepB sep8B) in
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogAsmPrinter (frameSize) in
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes (cmovRedZone) in
+/-- The first conjunct of `frameOkB σ body` that is `false`, in the order of its definition:
+    the frame size and the range of the layout; the first name whose frame word is outside the
+    range, with its offset; the red-zone word; the first two names whose frame words are less
+    than eight bytes apart, with their offsets; or the frame-array check. The empty string when
+    `frameOkB σ body` holds. -/
+def frameWhy (σ : AbiLayout) (body : Lcmd) : String :=
+  let F : Int := Int.ofNat (frameSize body)
+  let ns := (bodyNamesI body).eraseDups.filter fun q => (offOf body q).isSome
+  let rng := s!"frame {F}, range [{σ.frameLo}, {σ.frameHi}]"
+  match ns.find? fun q => !(decide (σ.frameLo ≤ (offOf body q).getD 0 - F
+      ∧ (offOf body q).getD 0 - F ≤ σ.frameHi)) with
+  | some q => s!"name {q} at offset {(offOf body q).getD 0}, from rsp {(offOf body q).getD 0 - F}: outside the range; {rng}"
+  | none =>
+    if !(decide (σ.frameLo ≤ cmovRedZone - F ∧ cmovRedZone - F ≤ σ.frameHi)) then
+      s!"red-zone word at {cmovRedZone - F} outside the range; {rng}"
+    else
+      match ns.find? fun q => ns.any fun q' =>
+          q != q' && !sep8B ((offOf body q).getD 0) ((offOf body q').getD 0) with
+      | some q =>
+        match ns.find? fun q' => q != q' && !sep8B ((offOf body q).getD 0) ((offOf body q').getD 0) with
+        | some q' => s!"names {q} at {(offOf body q).getD 0} and {q'} at {(offOf body q').getD 0} are less than eight bytes apart; {rng}"
+        | none => ""
+      | none =>
+        if !pairSepB (frameOffs body) then "pairSepB refuses the frame offsets"
+        else if !faRangesOkB σ body then s!"faRangesOkB: frame arrays {X86Backend.ImageAddrFrame.faRanges body}; {rng}"
+        else ""
+
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemFuseMulHi (fuseLoPre) in
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (virtImg) in
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (fuseRegs slotRen) in
@@ -1336,6 +1367,7 @@ def regionCoWhy (stage : String) (σ : AbiLayout) (nm : String → String) (body
   else if stage == "idxInvCheckB" then
     let B := (regionCoParts σ nm body t code res cert).ref
     idxWhy (boundFacts σ nm) (idxAnnot (boundFacts σ nm) B) B
+  else if stage == "frameOkB" then frameWhy σ body
   else if stage == "regionImgB" then
     match callee with
     | none =>
