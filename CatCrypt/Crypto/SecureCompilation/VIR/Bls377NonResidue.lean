@@ -67,7 +67,7 @@ theorem legendreSym_bls377Q_five [Fact (Nat.Prime bls377Q)] :
   rw [show ((5 : ℕ) : ℤ) = (5 : ℤ) by norm_num] at hr
   rw [hr, legendreSym.mod]
   have hmod : ((bls377Q : ℤ)) % (5 : ℕ) = 2 := by
-    rw [← Int.natCast_mod, bls377Q_mod_five]; norm_num
+    rw [← Int.natCast_emod, bls377Q_mod_five]; norm_num
   rw [hmod]
   have h2 : legendreSym 5 ((2 : ℕ) : ℤ) = -1 :=
     (legendreSym.eq_neg_one_iff' 5 (a := 2)).mpr two_nonsquare_zmod_five

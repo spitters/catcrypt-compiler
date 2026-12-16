@@ -75,7 +75,7 @@ theorem addCarry_toNat_decomp (a b : BitVec 64) :
   · -- No-carry case: cf = 0, r = a + b.
     have hult : (a + b).toNat ≥ a.toNat := by
       by_contra hlt
-      push_neg at hlt
+      push Not at hlt
       exact h (BitVec.ult_iff_toNat_lt.mpr hlt)
     have h1 : (addCarry a b).1.toNat = 0 := by
       simp [addCarry, h]
@@ -161,7 +161,7 @@ theorem addCarryIn_toNat_decomp (a b cin : BitVec 64) :
       h1 (BitVec.ult_iff_toNat_lt.mpr hh)
     have hnocarry1 : a.toNat + b.toNat < 2^64 := by
       by_contra hge
-      push_neg at hge
+      push Not at hge
       have hmod : (a.toNat + b.toNat) % 2^64 = a.toNat + b.toNat - 2^64 := by
         rw [Nat.mod_eq_sub_mod hge]
         apply Nat.mod_eq_of_lt
@@ -191,12 +191,12 @@ theorem addCarryIn_toNat_decomp (a b cin : BitVec 64) :
         h2 (BitVec.ult_iff_toNat_lt.mpr hh)
       have hsum_lt : s1.toNat + cin01.toNat < 2^64 := by
         by_contra hge
-        push_neg at hge
+        push Not at hge
         rw [hr_toNat] at hnu2
         have heq : s1.toNat + cin01.toNat = 2^64 := by omega
         rw [show s1.toNat + cin01.toNat = 2^64 from heq] at hnu2
         rw [Nat.mod_self] at hnu2
-        push_neg at hnu2
+        push Not at hnu2
         omega
       have hr_eq : r.toNat = s1.toNat + cin01.toNat := by
         rw [hr_toNat, Nat.mod_eq_of_lt hsum_lt]
