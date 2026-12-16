@@ -179,7 +179,7 @@ theorem linGo_alloc_eq [OpSig O] {o : O} {v : ℕ} (hk : OpSig.ok o = true)
   simp [linGo, hk, hi, ho, ofTy, clsOf, clsOk, LinSt.use, LinSt.define, hv]
 
 /-- The number of qubit values among `vs` at the types `tys`. -/
-theorem ofTy_length {tys : List Ty} {vs : List ℕ} (h : vs.length = tys.length) :
+private theorem ofTy_length {tys : List Ty} {vs : List ℕ} (h : vs.length = tys.length) :
     (ofTy .qubit tys vs).length = nQ tys := by
   induction tys generalizing vs with
   | nil => simp [ofTy, nQ]
