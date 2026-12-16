@@ -20,7 +20,9 @@ executable (`QrunchCompile.levelStage`).
 The ZX routes preserve the unitary channel (`unitaryDenote`) and record no global phase, so
 the ZX stage is not shown to satisfy `QrunchRound.StageBound`. What holds is
 `passStage_bound`: the output of the stage is within the bound of the level stage of a circuit
-whose channel is the channel of the input. The executable reports the bound as `unchecked`.
+whose channel is the channel of the input. The executable reports the bound at level `2` and,
+with `--check`, at level `2r`; it holds up to some global phase
+(`ZXStagePhase.exists_phase_norm_compileQGates_zxStage_l2_sub_le`).
 
 The statement-level compiler `zxCompileQ` maps qelib1 statements to qelib1 statements, and
 `compileFileZX` / `request` run it on OpenQASM 2 files (`lake exe catq-zx-compile`).
@@ -153,11 +155,20 @@ def optArg (flag : String) : List String → Option String × List String
 
 /-- Compile the OpenQASM 2 file `inp` into `outp` as `QrunchCompile.compileFile` does, with the
 ZX stage `zxStage r fuel zxRounds level check cost.tFirst` in every round. The answer line is
-that of `compileFile` with the bound `unchecked`. -/
+that of `compileFile`. At level `2`, and at level `2r` with `check`, `<eps>` is the snap bound
+plus `QrunchRound.sumEps`; at level `1`, and at `2r` without `check`, it is `unchecked`.
+
+The bound holds up to some global phase: by
+`ZXStagePhase.exists_phase_norm_compileQGates_zxStage_l2_sub_le` (and `stageBoundEx_zxStage_l2r`
+at `2r`) there is a real `φ` with `‖M_in - W(π) e^{iφ} M_out‖ ≤ eps` in the `ℓ²` operator norm,
+`M_in` the qelib1 matrix of the statement list the rounds start from (after raising, block
+cancellation and swap raising).
+The ZX routes record no global phase, so `<phase>` is the phase recorded by the level stages
+(`QrunchRound.sumPhase`) and is not the `φ` of that bound. -/
 def compileFileZX (inp outp : String) (r : Route) (fuel zxRounds : ℕ) (level : Level)
     (check : Bool) (rounds : ℕ) (elide snap : Bool) (cost : Dialect.Objective) : IO String :=
   compileFileWith inp outp (fun {_} c => zxStage r fuel zxRounds level check cost.tFirst c)
-    false rounds elide snap cost
+    (level == .l2 || (level == .l2r && check)) rounds elide snap cost
 
 /-- The usage line of `catq-zx-compile`. -/
 def usage : String :=

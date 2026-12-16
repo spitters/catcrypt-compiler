@@ -416,16 +416,16 @@ def request (args : List String) : IO String :=
     | some _ => pure "error expected <in.qasm> <out.qasm> [level] [--check] [--no-elide] \
         [--no-snap] [--rounds k] [--cost cx-stmts|tcost-stmts|volume]"
 
-/-- Answer the request lines `<in.qasm> <out.qasm> [level] [--check] [--no-elide] [--no-snap]
-    [--rounds k] [--cost cx-stmts|tcost-stmts|volume]` of standard input until it ends. -/
-partial def serve : IO Unit := do
+/-- Answer the request lines of standard input by `req` until it ends; `catq-compile` passes
+    `RouteCheck.requestRoute`, which answers the lines of `request` and the `--route` lines. -/
+partial def serve (req : List String → IO String) : IO Unit := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   let rec loop : IO Unit := do
     let l ← stdin.getLine
     if l.isEmpty then return
     let args := (l.trimAscii.toString.splitOn " ").filter (· ≠ "")
-    let ans ← try request args catch e => pure s!"error {e}"
+    let ans ← try req args catch e => pure s!"error {e}"
     stdout.putStrLn ans
     stdout.flush
     loop
