@@ -3755,8 +3755,8 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Optimization.UnitarySoundFull,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.UnitarySoundL2,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.UnitarySoundL3,
-    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinReplace,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinGather,
+    Lake.Glob.one `CatCrypt.Quantum.Optimization.WinReplace,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinRunStage,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WinTable,
     Lake.Glob.one `CatCrypt.Quantum.Optimization.WindowEClass,
@@ -3876,10 +3876,10 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.ZYZ,
     Lake.Glob.one `CatCrypt.Quantum.Synthesis.ZYZPass,
     Lake.Glob.one `CatCrypt.Quantum.TensorProduct,
-    Lake.Glob.one `CatCrypt.Quantum.TensorRule,
-    Lake.Glob.one `CatCrypt.Quantum.TwoLevelGates,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.TensorRule,
+    Lake.Glob.one `CatCrypt.Quantum.TwoLevelGates,
     Lake.Glob.one `CatCrypt.Quantum.TwoLevelUniversality,
     Lake.Glob.one `CatCrypt.Quantum.Uncomputation,
     Lake.Glob.one `CatCrypt.Quantum.UnitaryChannel,

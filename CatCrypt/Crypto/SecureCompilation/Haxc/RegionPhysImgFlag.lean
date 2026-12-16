@@ -135,7 +135,8 @@ theorem opToLinstrR_flagForm (op : JasminOp) (dst : String) (srcs : List LOperan
   | regArith bop w =>
     exact flagForm_lopn (noFlag_withWidthTag w (binOpName_colonFree bop) (by cases bop <;> decide)
       (by cases bop <;> decide))
-  | select w => exact flagForm_lopn (noFlag_withWidthTag w (by decide) (by decide) (by decide))
+  | select w =>
+    exact flagForm_lopn (noFlag_withWidthTag (selTagW w) (by decide) (by decide) (by decide))
   | stackLoad w n =>
     dsimp only [opToLinstrR]; split <;> exact flagForm_lopn (by decide)
   | stackStore w n =>
