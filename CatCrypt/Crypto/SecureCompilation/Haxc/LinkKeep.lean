@@ -597,14 +597,15 @@ theorem callStack_mem_layoutMem {σ : AbiLayout} {body : Lcmd} {G : Nat}
     rw [hxe, BitVec.sub_self]
     decide
 
-/-- **The linked bytes of a calling body restore the stack register and keep the memory
-    outside the layout.** Under the hypotheses of `regionBack_correct_linked_multi` at the
-    leaky runs of the decoded blocks `q` of the table `T` that `regionCallee` finds, the bytes
-    decode to a program that halts through the calls from `sa` with the stack register of `sa`
-    and with the memory of `sa` outside `layoutMem σ sa`. The program is placed after a prefix
-    `pre` and before a suffix `post`, with its targets raised by `pre.length`, and runs from the
-    index `pre.length`. -/
-theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
+/-- **The set-up of the keep theorems of a linked calling body.** Under the hypotheses of
+    `regionBack_correct_linked_multi` at the leaky runs of the decoded blocks `q` of the table
+    `T` that `regionCallee` finds, the compile equation, the gate and the decoded bytes give
+    the printed body `b`, its slot map `sl` and dead table `D`, the decoded program `prog` of
+    the body and the facts that the image simulation `haltsO_of_runChain_keep` takes: the
+    separation, the gates, the checks of the body, the callee contracts `kind` at the call
+    sites with their summaries, the image run of the body at the table and the decoding of the
+    linked bytes. -/
+theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
     (h : regionBack σ a p linked = some (P, bytes)) (hcf : p.callFree = false) {T : CalleeTab}
@@ -616,15 +617,74 @@ theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
     {Ec : CallEnv jasminDialect} {PT : ProcTable} (hT : ProcsAgree Ec PT)
     (hwo : ∀ f pr, f ∉ T.names → PT f = some pr → pr.WordOnly ∧ pr.RetWord)
     (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
-    (pre post : List RInstr)
     (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
     (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
     (hv : p.denoteAt Ec fuel V = some v) :
-    ∃ prog sa', decodeLprog bytes = some prog
-      ∧ HaltsC aMachine (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length prog ++ post)
-        pre.length sa sa'
-      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
-      ∧ ∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x := by
+    ∃ (b : Lcmd) (d : CoParts) (sl : String → Option (String × Nat))
+      (D : X86Backend.ImageAddrCall.DeadTab) (ds : _) (prog : List RInstr) (fuel' : Nat)
+      (t' : VIR.JasminLsemMemFlagGuard.LstateMF),
+      decodeLprog bytes = some (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)))
+      ∧ X86Backend.ImageAddrSim.ImgSep (X86Backend.ImageAddrRoute.frameE b sa) sl
+        (FrameSlotMap.baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa)
+      ∧ VIR.JasminLsemAddrImage.physImgB sl b = true
+      ∧ X86Backend.ImageAddrCallW.imgGateCBW
+        (X86Backend.ImageAddrFrame.frameIn b
+          (X86Backend.DecodePrintedAddr.frameP (X86Backend.LprogBytesDecode.Params.ofBody b)
+            (X86Backend.DecodePrintedCFG.frameRsp b sa))) sl b = true
+      ∧ CalleeBodyOKT σ exportReg T sl d.outs b d.ref a.fname
+      ∧ deadTab (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b) d.outs = D
+      ∧ X86Backend.LprogBytesLinkW.CallFactsW b ds
+      ∧ X86Backend.LprogBytesLinkReloc.LinkedProgMap b ds
+        (fun f => prog.length + T.entryIdx (T.symPos f))
+        (X86Backend.LprogBytesDecode.Params.ofBody b).frame prog
+      ∧ (∀ f, X86Backend.ImageAddrCall.CalledIn b f → f ∈ T.names)
+      ∧ (∀ f, X86Backend.ImageAddrCall.CalledIn b f → (kind f).Spec (runOf ctRegime
+        (X86Backend.LprogBytesLinkReloc.regionCode (T.regionEntries q) f)))
+      ∧ X86Backend.ImageAddrCallW.bitsDeadB (X86Backend.ImageAddrRoute.frameE b sa) D b = true
+      ∧ X86Backend.ImageAddrCall.SitesOf PT
+        (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b)
+        (fun p => (kind ((callSymAt b p).getD "")).summary) (siteFn T.lookup sl b)
+      ∧ X86Backend.ImageAddrCall.callDeadSymB (fun f => (kind f).sig) (fun f => (kind f).isOut)
+        (siteFn T.lookup sl b) D.dead b = true
+      ∧ X86Backend.ImageAddrCall.CallerSep (X86Backend.ImageAddrRoute.frameE b sa) sl
+        (FrameSlotMap.baseRF σ sa d.ps b) (X86Backend.DecodePrintedCFG.frameRsp b sa) T.frame
+      ∧ (∀ f, X86Backend.ImageAddrCall.CalledIn b f →
+        (kind f).Ok (X86Backend.ImageAddrRoute.frameE b sa) sl (FrameSlotMap.baseRF σ sa d.ps b)
+          (X86Backend.DecodePrintedCFG.frameRsp b sa) b (siteFn T.lookup sl b) f T.frame)
+      ∧ X86Backend.ImageAddrStore.imgStores (X86Backend.ImageAddrRoute.frameE b sa) sl
+        (FrameSlotMap.baseRF σ sa d.ps b) ⊆ layoutMem σ sa
+      ∧ X86Backend.ImageAddrFrame.frameOkB σ b = true
+      ∧ (X86Backend.CheckedIsaCall.x86IsaK.withProcs PT).lsemFuelMemF
+        (VIR.JasminLsemMemLoop.singletonProgM a.fname
+          (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b)) fuel'
+        { prog :=
+            { base :=
+                X86Backend.ImageAddrRoute.entryV σ (X86Backend.ImageAddrRoute.frameE b sa) sa
+                  (X86Backend.ImageAddrRoute.unren d.ps)
+              lfn := a.fname } } = some t'
+      ∧ (X86Backend.ImageAddrRoute.entryA σ sa).reg.lpc = 0
+      ∧ b ≠ []
+      ∧ X86Backend.ImageAddrCallW.liveW D sl b (X86Backend.ImageAddrRoute.entryA σ sa).reg.lpc
+        = false
+      ∧ (∀ X : List String, X86Backend.ImageAddrCall.ImgRelF
+        (X86Backend.ImageAddrRoute.frameE b sa) sl (FrameSlotMap.baseRF σ sa d.ps b) b X
+        { prog :=
+            { base :=
+                X86Backend.ImageAddrRoute.entryV σ (X86Backend.ImageAddrRoute.frameE b sa) sa
+                  (X86Backend.ImageAddrRoute.unren d.ps)
+              lfn := a.fname } } (X86Backend.ImageAddrRoute.entryA σ sa))
+      ∧ X86Backend.DecodePrintedAddr.ACorr (X86Backend.DecodePrintedCFG.frameRsp b sa)
+        (Ascent.AddrMem.evalInstrA sa (X86Backend.PhysAbiShape.leaFrame
+          (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))
+        (X86Backend.ImageAddrRoute.entryA σ sa)
+      ∧ X86Backend.LprogBytesLinkReloc.RegionBlocks T.bytes T.names
+        (fun g => T.entryOff (T.symPos g)) (fun g => T.entryIdx (T.symPos g))
+        (X86Backend.LprogBytesLinkReloc.regionCode (T.regionEntries q))
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))
+      ∧ prog[0]? = some (RInstr.op (X86Backend.PhysAbiShape.leaFrame
+        (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))
+      ∧ 0 < prog.length := by
   obtain ⟨T', r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
   obtain ⟨r0', hr0', hcT'⟩ := hT0
   rw [hr0, Option.some.injEq] at hr0'
@@ -852,19 +912,54 @@ theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
     rcases hq : prog with _ | ⟨x, xs⟩
     · rw [hq] at hp0; cases hp0
     · simp
+  exact ⟨b, d, sl, D, ds, prog, fuel', t', hbytes ▸ hdec, hsep, hphys, hgateW, hok, hDt, hCF,
+    hLk, hmem, hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF,
+    hacorr, hRB, hp0, hlen0⟩
+
+/-- **The linked bytes of a calling body restore the stack register and keep the memory
+    outside the layout.** Under the hypotheses of `regionBack_correct_linked_multi` at the
+    leaky runs of the decoded blocks `q` of the table `T` that `regionCallee` finds, the bytes
+    decode to a program that halts through the calls from `sa` with the stack register of `sa`
+    and with the memory of `sa` outside `layoutMem σ sa`. The program is placed after a prefix
+    `pre` and before a suffix `post`, with its targets raised by `pre.length`, and runs from the
+    index `pre.length`. -/
+theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
+    (h : regionBack σ a p linked = some (P, bytes)) (hcf : p.callFree = false) {T : CalleeTab}
+    (hT0 : ∃ r0, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
+      ∧ regionCallee linked (legalizeRegion p) r0.code = some (some T))
+    {kind : String → CalleeKind} {q : CalleeData → List RInstr}
+    (hdecq : ∀ c ∈ T.fns, decodeLprog c.bytes = some (q c))
+    (hK : ∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (runOf ctRegime (q c)))
+    {Ec : CallEnv jasminDialect} {PT : ProcTable} (hT : ProcsAgree Ec PT)
+    (hwo : ∀ f pr, f ∉ T.names → PT f = some pr → pr.WordOnly ∧ pr.RetWord)
+    (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
+    (pre post : List RInstr)
+    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
+    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denoteAt Ec fuel V = some v) :
+    ∃ prog sa', decodeLprog bytes = some prog
+      ∧ HaltsC aMachine (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length prog ++ post)
+        pre.length sa sa'
+      ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+      ∧ ∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x := by
+  obtain ⟨b, d, sl, D, ds, prog, fuel', t', hdec, hsep, hphys, hgateW, hok, hDt, hCF, hLk, hmem,
+    hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF, hacorr, hRB,
+    hp0, hlen0⟩ := regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
   obtain ⟨sA', hhalt, hsp, hkeep⟩ := haltsO_of_runChain_keep hsep hphys hgateW hok.callSites
     hCF.carry (fun f hf => CalleeKind.calleeSpec_of_spec (hspec f hf))
-    (O := X86Backend.Callee.oracleOf T'.names
-      (fun f => pre.length + (prog.length + T'.entryIdx (T'.symPos f)))
+    (O := X86Backend.Callee.oracleOf T.names
+      (fun f => pre.length + (prog.length + T.entryIdx (T.symPos f)))
       (fun f => runOf ctRegime
-        (X86Backend.LprogBytesLinkReloc.regionCode (T'.regionEntries q) f)))
+        (X86Backend.LprogBytesLinkReloc.regionCode (T.regionEntries q) f)))
     (fun f hf _ tr _ hx => ⟨f, hmem f hf, rfl, tr, hx⟩)
     hbits (hDt ▸ hok.flags) (hDt ▸ hok.condLive) X86Backend.CheckedIsaCall.x86IsaK_checked
     (hDt ▸ X86Backend.CheckedIsaCall.deadSteps_x86K hok.deadSeg)
     (((NFProgCallTreeCallsImg.byteSegR_of_linked hCF hLk _
       (fun q hq => X86Backend.ImageAddrFrame.frameIn_eq q hq)).relocate pre
       (X86Backend.LprogBytesLink.shiftProg (pre.length + prog.length)
-        (X86Backend.LprogBytesLinkReloc.regionProg (T'.regionEntries q)) ++ post)).toW _)
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)) ++ post)).toW _)
     (fun p _ _ hglue hpc bi ra f l hb hbi =>
       CalleeKind.siteStep hsep hphys (hspec f ⟨p, bi, ra, l, hb, hbi⟩) hS
         (hOk f ⟨p, bi, ra, l, hb, hbi⟩) ⟨bi, ra, l, hb, hbi⟩
@@ -885,7 +980,7 @@ theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
   rw [hpc0, hpos] at hhalt
   have h0 : X86Backend.RInstrSemantics.step aMachine
       (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
-        (X86Backend.LprogBytesLinkReloc.regionProg (T'.regionEntries q))) 0 sa
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) 0 sa
       = some (.go (0 + 1) (aMachine.exec sa (X86Backend.PhysAbiShape.leaFrame
           (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))) := by
     simp only [X86Backend.RInstrSemantics.step, List.getElem?_append_left hlen0, hp0]
@@ -893,12 +988,12 @@ theorem regionBack_linked_keep_at {σ : AbiLayout} {a : AbiNames}
   rw [Nat.add_zero] at hs
   have e : pre ++ X86Backend.LprogBytesLink.shiftProg pre.length
       (prog ++ X86Backend.LprogBytesLink.shiftProg prog.length
-        (X86Backend.LprogBytesLinkReloc.regionProg (T'.regionEntries q))) ++ post
+        (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) ++ post
       = pre ++ X86Backend.LprogBytesLink.shiftProg pre.length prog
         ++ (X86Backend.LprogBytesLink.shiftProg (pre.length + prog.length)
-          (X86Backend.LprogBytesLinkReloc.regionProg (T'.regionEntries q)) ++ post) := by
+          (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)) ++ post) := by
     simp [X86Backend.LprogBytesLink.shiftProg_append, X86Backend.LprogBytesLink.shiftProg_shiftProg]
-  refine ⟨_, sA', hbytes ▸ hdec, .go hs (X86Backend.Callee.haltsC_linked_of_haltsO_blocks
+  refine ⟨_, sA', hdec, .go hs (X86Backend.Callee.haltsC_linked_of_haltsO_blocks
     aMachine pre _ post (fun t s sc ho => ?_) (by rw [e]; exact hhalt)), ?_, fun x hx => ?_⟩
   · obtain ⟨f, hf, rfl, tr, hrunf⟩ := ho
     obtain ⟨A, B, hQ, hA⟩ := hRB.block f hf
