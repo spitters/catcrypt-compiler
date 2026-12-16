@@ -846,13 +846,36 @@ def localGo (ok : String → Bool) (base imms : Nat) : LocalSt → List LinstrRM
 def localOk (code : List LinstrRM) (n : String) : Bool :=
   (regIdx? n).isSome && !(fixedNames code).contains n && !(exposedNames code).contains n
 
-/-- The names `localNames keep` renames: the names of `localOk` that are no name of `keep`,
-    the names read after the code. -/
-def localOkK (keep : List String) (code : List LinstrRM) (n : String) : Bool :=
-  localOk code n && !keep.contains n
+/-- One instruction of `callExposedNames`: `expStep`, except at the shadow instruction of a
+    call (an `Lopn` whose mnemonic starts with `CALL:`), which reads its operands as the only
+    instruction of its block and ends that block. -/
+def callExpStep (st : Std.HashSet String × Std.HashSet String) (i : LinstrRM) :
+    Std.HashSet String × Std.HashSet String :=
+  match i.1 with
+  | .Lopn _ o ss =>
+      if "CALL:".isPrefixOf o then
+        ((ss.flatMap opRegNames).foldl (fun x n => x.insert n) st.1, {})
+      else expStep st i
+  | _ => expStep st i
 
-/-- With no name read after the code, `localOkK` is `localOk`. -/
-@[simp] theorem localOkK_nil (code : List LinstrRM) : localOkK [] code = localOk code := by
+/-- The names some block of the code reads before it writes them, where a block ends at each
+    instruction that is no `Lopn` and at each shadow instruction of a call, and the shadow
+    instruction is a block of its own: the blocks of the image check of a calling body, which
+    compares the names live at a call by name. A name written before a call and read after it
+    is one of them. -/
+def callExposedNames (code : List LinstrRM) : Std.HashSet String :=
+  (code.foldl callExpStep ({}, {})).1
+
+/-- The names `localNames keep` renames: the names of `localOk` that are no name of `keep`,
+    the names read after the code, and no name of `callExposedNames`, the names read after a
+    call before they are written again. -/
+def localOkK (keep : List String) (code : List LinstrRM) (n : String) : Bool :=
+  localOk code n && !(keep.contains n || (callExposedNames code).contains n)
+
+/-- With no name read after the code, `localOkK` is `localOk` without the names read after a
+    call before they are written again. -/
+@[simp] theorem localOkK_nil (code : List LinstrRM) :
+    localOkK [] code = fun n => localOk code n && !(callExposedNames code).contains n := by
   funext n
   simp [localOkK]
 
