@@ -2846,10 +2846,7 @@ theorem lt_get (lb : Std.HashMap STerm Nat) (t : STerm) :
               simp [leByThrL, eraseAll_single, ht]
             rw [hg, thrMin_none_left]
             simp [ht]
-      | ge _ _ => simp [ltStep, leByThrL, thrMin_none_left]
-      | w64 _ => simp [ltStep, leByThrL, thrMin_none_left]
-      | ne _ _ => simp [ltStep, leByThrL, thrMin_none_left]
-      | ale _ _ => simp [ltStep, leByThrL, thrMin_none_left]
+      | _ => simp [ltStep, leByThrL, thrMin_none_left]
 
 theorem thrMin_map_add (o o' : Option Int) (c : Int) :
     thrMin (o.map (· + c)) (o'.map (· + c)) = (thrMin o o').map (· + c) := by
@@ -2861,9 +2858,8 @@ theorem thrAny_shift {α : Type} (g g0 : α → Option Int) (c : Int) :
   | [], _ => rfl
   | x :: l, h => by
       have ih := thrAny_shift g g0 c l (fun y hy => h y (List.mem_cons_of_mem _ hy))
-      have e1 : thrAny g (x :: l) = thrMin (g x) (thrAny g l) := rfl
-      have e2 : thrAny g0 (x :: l) = thrMin (g0 x) (thrAny g0 l) := rfl
-      rw [e1, e2, ih, h x List.mem_cons_self, thrMin_map_add]
+      show thrMin (g x) (thrAny g l) = (thrMin (g0 x) (thrAny g0 l)).map (· + c)
+      rw [ih, h x List.mem_cons_self, thrMin_map_add]
 
 theorem leByThrL_shift (lbs : List STerm → Nat) (as : List STerm) (c : Int) (f : SFact) :
     leByThrL lbs as c f = (leByThrL lbs as 0 f).map (· + c) := by

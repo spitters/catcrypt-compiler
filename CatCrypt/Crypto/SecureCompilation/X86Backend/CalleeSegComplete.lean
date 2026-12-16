@@ -321,58 +321,9 @@ theorem mem_of_mem_bodyAt {b : Block} {T : Term} {i : LinstrRM} (h : i ∈ bodyA
     i ∈ B :=
   List.mem_of_mem_drop (List.mem_of_mem_take h)
 
-theorem exitsOf_free (hk : KeepsReg y B) {ann : Array (List CFact)} (ha : FactFree y ann)
-    {k : Nat} {ss : SSt} {g : List SG} (he : (exitsOf B G symStep ann)[k]? = some (.ok ss g)) :
-    ss.regs y = .reg y := by
-  simp only [exitsOf, Array.getElem?_map, Array.getElem?_range] at he
-  split at he
-  · simp only [Option.map_some, Option.some.injEq] at he
-    rw [symRun_keeps hk _ (fun i hi => mem_of_mem_bodyAt hi) he]
-    exact startC_regs_of_free (ha k)
-  · cases he
-
 theorem getD_map_range {α : Type} (n k : Nat) (f : Nat → α) (d : α) :
     ((Array.range n).map f).getD k d = if k < n then f k else d := by
   by_cases hk : k < n <;> simp [Array.getD, hk]
-
-theorem constGrow_free (hk : KeepsReg y B) {P : Array (Array Nat)} {ann : Array (List CFact)}
-    (ha : FactFree y ann) : FactFree y (constGrow B G symStep P ann) := by
-  intro k f hf
-  unfold constGrow constGrowE at hf
-  rw [getD_map_range] at hf
-  split_ifs at hf with hkn hk0
-  · simp at hf
-  · replace hf := mem_dedupFacts hf
-    rw [List.mem_append] at hf
-    rcases hf with hf | hf
-    · exact ha k f hf
-    · simp only [List.mem_flatMap] at hf
-      obtain ⟨j, -, hj⟩ := hf
-      split at hj
-      · rename_i ss g he
-        exact constExit_free (exitsOf_free hk ha he) f hj
-      · simp at hj
-  · simp at hf
-
-theorem constPass_free {P : Array (Array Nat)} {ann : Array (List CFact)}
-    (ha : FactFree y ann) : FactFree y (constPass B G symStep P ann) := by
-  intro k f hf
-  unfold constPass constPassE at hf
-  rw [getD_map_range] at hf
-  split_ifs at hf with hkn hk0
-  · simp at hf
-  · exact ha k f (List.mem_of_mem_filter hf)
-  · simp at hf
-
-theorem constFix_free {F : Array (List CFact) → Array (List CFact)}
-    (hF : ∀ ann, FactFree y ann → FactFree y (F ann)) :
-    ∀ (n : Nat) (ann : Array (List CFact)), FactFree y ann → FactFree y (constFix F n ann)
-  | 0, _, ha => ha
-  | n + 1, ann, ha => by
-      simp only [constFix]
-      split
-      · exact ha
-      · exact constFix_free hF n _ (hF ann ha)
 
 /-- **The must-constant facts of a body name no register the body keeps.** -/
 theorem constAnnot_free (hk : KeepsReg y B) (k : Nat) :

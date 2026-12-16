@@ -570,9 +570,11 @@ def predsOf (G : CFG) : Array (Array Nat) :=
     (G.blk k).term.succs.foldl (fun P j => P.modify j (·.push k)) P)
     (Array.replicate G.blocks.size #[])
 
-/-- The widening round over the runs `E` of the blocks from the facts `ann`. -/
-def constGrowE (G : CFG) (P : Array (Array Nat)) (E : Array SOut)
-    (ann : Array (List CFact)) : Array (List CFact) :=
+/-- One widening round of the candidates: each block other than `0` adds the facts the runs
+    of its predecessors `P` give. -/
+def constGrow (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+    (P : Array (Array Nat)) (ann : Array (List CFact)) : Array (List CFact) :=
+  let E := exitsOf B G sym ann
   (Array.range G.blocks.size).map fun j =>
     if j = 0 then []
     else
@@ -581,15 +583,11 @@ def constGrowE (G : CFG) (P : Array (Array Nat)) (E : Array SOut)
         | some (.ok ss _) => constExit ss
         | _ => [])
 
-/-- One widening round of the candidates: each block other than `0` adds the facts the runs
-    of its predecessors `P` give. -/
-def constGrow (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
+/-- One restriction round: a fact of a block other than `0` is kept when the run of every
+    predecessor in `P` from its facts gives it. -/
+def constPass (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
     (P : Array (Array Nat)) (ann : Array (List CFact)) : Array (List CFact) :=
-  constGrowE G P (exitsOf B G sym ann) ann
-
-/-- The restriction round over the runs `E` of the blocks from the facts `ann`. -/
-def constPassE (G : CFG) (P : Array (Array Nat)) (E : Array SOut)
-    (ann : Array (List CFact)) : Array (List CFact) :=
+  let E := exitsOf B G sym ann
   (Array.range G.blocks.size).map fun j =>
     if j = 0 then []
     else
@@ -598,12 +596,6 @@ def constPassE (G : CFG) (P : Array (Array Nat)) (E : Array SOut)
           match (E[k]? : Option SOut) with
           | some (.ok ss _) => ss.regs f.1 == .immW f.2.1 f.2.2
           | _ => true
-
-/-- One restriction round: a fact of a block other than `0` is kept when the run of every
-    predecessor in `P` from its facts gives it. -/
-def constPass (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
-    (P : Array (Array Nat)) (ann : Array (List CFact)) : Array (List CFact) :=
-  constPassE G P (exitsOf B G sym ann) ann
 
 /-- The iteration of `f` from `a`, stopped at a fixed point or after `n` rounds. -/
 def constFix (f : Array (List CFact) → Array (List CFact)) :
@@ -626,86 +618,6 @@ def constAnnotArrSync (B : List LinstrRM) (G : CFG)
     let a0 := constFix (constGrow B G sym P) (G.blocks.size + 1)
       (Array.replicate G.blocks.size [])
     constFix (constPass B G sym P) ((a0.toList.map List.length).sum + 1) a0
-
-/-- The runs of the blocks from the facts `ann`, given the runs `E` from the facts `old`:
-    only the blocks whose facts changed are run again. -/
-def exitsUpd (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
-    (old : Array (List CFact)) (E : Array SOut) (ann : Array (List CFact)) : Array SOut :=
-  (Array.range G.blocks.size).map fun k =>
-    match (E[k]? : Option SOut) with
-    | some e =>
-        if ann.getD k [] == old.getD k [] then e
-        else symRun (bodyAt B (G.blk k) (G.blk k).term) (startC (ann.getD k [])) sym
-    | none => symRun (bodyAt B (G.blk k) (G.blk k).term) (startC (ann.getD k [])) sym
-
-theorem exitsUpd_eq (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
-    (old ann : Array (List CFact)) {E : Array SOut} (hE : E = exitsOf B G sym old) :
-    exitsUpd B G sym old E ann = exitsOf B G sym ann := by
-  subst hE
-  unfold exitsUpd exitsOf
-  apply Array.ext
-  · simp
-  · intro k h1 h2
-    have hk : k < G.blocks.size := by simpa using h2
-    simp only [Array.getElem_map, Array.getElem_range, Array.getElem?_map,
-      Array.getElem?_range, hk, ite_true, Option.map_some]
-    by_cases hc : (ann.getD k [] == old.getD k []) = true
-    · have := beq_iff_eq.mp hc
-      simp [this]
-    · simp [hc]
-      grind
-
-/-- The rounds of `step` from `a` as `constFix`, with the runs of the blocks kept between
-    the rounds and renewed only where the facts changed; the result carries the runs of the
-    final facts. -/
-def constFixE (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
-    (step : Array SOut → Array (List CFact) → Array (List CFact)) :
-    Nat → Array (List CFact) → Array SOut → Array (List CFact) × Array SOut
-  | 0, a, E => (a, E)
-  | n + 1, a, E =>
-      let a' := step E a
-      if a' == a then (a, E) else constFixE B G sym step n a' (exitsUpd B G sym a E a')
-
-theorem constFixE_eq (B : List LinstrRM) (G : CFG) (sym : LinstrRM → SSt → SOut)
-    (step : Array SOut → Array (List CFact) → Array (List CFact)) :
-    ∀ (n : Nat) (a : Array (List CFact)) (E : Array SOut), E = exitsOf B G sym a →
-      (constFixE B G sym step n a E).1 = constFix (fun a => step (exitsOf B G sym a) a) n a ∧
-      (constFixE B G sym step n a E).2 = exitsOf B G sym (constFixE B G sym step n a E).1
-  | 0, a, E, hE => ⟨rfl, hE⟩
-  | n + 1, a, E, hE => by
-      simp only [constFixE, constFix]
-      subst hE
-      split
-      · exact ⟨rfl, rfl⟩
-      · exact constFixE_eq B G sym step n _ _ (exitsUpd_eq B G sym _ _ rfl)
-
-/-- The table of `constAnnotArrSync` computed with the runs of the blocks kept between rounds. -/
-def constAnnotArrFast (B : List LinstrRM) (G : CFG)
-    (sym : LinstrRM → SSt → SOut := symStep) : Array (List CFact) :=
-  if G.blocks.size ≤ 1 then #[]
-  else
-    let P := predsOf G
-    let z : Array (List CFact) := Array.replicate G.blocks.size []
-    let r0 := constFixE B G sym (fun E a => constGrowE G P E a) (G.blocks.size + 1) z
-      (exitsOf B G sym z)
-    (constFixE B G sym (fun E a => constPassE G P E a)
-      ((r0.1.toList.map List.length).sum + 1) r0.1 r0.2).1
-
-theorem constAnnotArrFast_eq (B : List LinstrRM) (G : CFG)
-    (sym : LinstrRM → SSt → SOut) :
-    constAnnotArrFast B G sym = constAnnotArrSync B G sym := by
-  unfold constAnnotArrFast constAnnotArrSync
-  split
-  · rfl
-  · have h0 := constFixE_eq B G sym (fun E a => constGrowE G (predsOf G) E a)
-      (G.blocks.size + 1) (Array.replicate G.blocks.size []) _ rfl
-    have hg : constGrow B G sym (predsOf G) =
-        fun a => constGrowE G (predsOf G) (exitsOf B G sym a) a := rfl
-    have hp : constPass B G sym (predsOf G) =
-        fun a => constPassE G (predsOf G) (exitsOf B G sym a) a := rfl
-    dsimp only
-    rw [hg, hp]
-    rw [(constFixE_eq B G sym (fun E a => constPassE G (predsOf G) E a) _ _ _ h0.2).1, h0.1]
 
 abbrev FMap : Type := Std.HashMap String (Option (Nat × Nat))
 

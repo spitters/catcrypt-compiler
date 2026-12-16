@@ -609,3 +609,15 @@ CatCrypt.Crypto.SecureCompilation.Haxc.SignalDhLinked.dh_fnCorres	2026-12-15	Cat
 CatCrypt.Quantum.Dialect.narrowReads	2026-12-16	CatCrypt.Quantum.Dialect.Prog.reads	-	moved to Passes/Basic and generalised to every alphabet
 CatCrypt.Quantum.Dialect.relNext	2026-12-16	CatCrypt.Quantum.Dialect.muGo	-	muGo no longer requires a release after the uncomputing Toffoli; the gadget ends in a reset
 CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constAnnotArr_eq_fast	2026-12-16	CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constAnnotArr	-	the worklist definition is the compiled table; the fast round version is replaced
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegComplete.exitsOf_free	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegComplete.constGrow_free	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegComplete.constPass_free	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegComplete.constFix_free	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constGrowE	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constPassE	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.exitsUpd	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.exitsUpd_eq	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constFixE	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constFixE_eq	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constAnnotArrFast	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
+CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked.constAnnotArrFast_eq	2026-12-16	-	coord/viaduct-verihax.md	synchronous constant-table rounds replaced by the worklist version
