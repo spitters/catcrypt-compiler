@@ -153,7 +153,7 @@ theorem jasminOfA_same_program {m : HaxModule} {σ : AbiLayout}
   obtain ⟨x', hx', hA⟩ := Option.bind_eq_some_iff.mp hA
   rw [hx] at hx'
   cases hx'
-  exact ⟨x, sig, u, hA, hu, hs⟩
+  exact ⟨x, sig, u, compileRegion_of_compileRegionRO hA, hu, hs⟩
 
 /-! ## 4. The Jasmin source in the mirror semantics -/
 

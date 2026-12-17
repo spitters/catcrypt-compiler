@@ -13,6 +13,7 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.NFChain
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NarrowStage
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ExtChain
 public import CatCrypt.Crypto.SecureCompilation.Haxc.TupleTail
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionROGate
 
 @[expose] public section
 
@@ -132,6 +133,19 @@ theorem callFree_of_compileRegion {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jas
   rw [← VIR.NarrowWords.callFree_narrowPrep hq]
   exact callFree_of_regionBack hb
 
+/-- Without linked functions the read-only gate refuses nothing: `compileRegionRO` at no
+    linked function is `compileRegion`. -/
+theorem compileRegionRO_nil (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
+    {t : JasminTy} (p : NFProg jasminDialect Γ [t]) :
+    compileRegionRO σ a p = compileRegion σ a p := by
+  cases h : compileRegion σ a p with
+  | none =>
+      cases h' : compileRegionRO σ a p with
+      | none => rfl
+      | some r => rw [compileRegion_of_compileRegionRO h'] at h; cases h
+  | some r =>
+      rw [compileRegionRO_of_callFree σ a (callFree_of_compileRegion h), h]
+
 /-- The result type of the region front is not an array of narrow words: the conversion
     `catTy` sends every array to a `memref` of 64-bit words. -/
 theorem narrowArrB_mapTy_catTy (x : NFDialect.NfTy) :
@@ -160,13 +174,14 @@ def NFEntry.chainNF (E : NFEntry) (s : E.Src) (σ : AbiLayout) :
 /-- **The compiler at an entry**: the translation `E.toNF` of the source program, the chain
     `extChain` at the declared procedures `E.decls s` of the source program, and the region
     back half `compileRegion` under the export names `E.names fname σ` at the linked
-    functions `linked`. `compileRegion` tests `regionExportableB`; a program with a `call`
-    is compiled only when its callee is among `linked`, so at no linked function (the
-    default) the result is `none` on a source program whose translation keeps a call of a
-    declared procedure. -/
+    functions `linked`, behind the read-only gate `compileRegionRO`. `compileRegion` tests
+    `regionExportableB`; a program with a `call` is compiled only when its callee is among
+    `linked` and its widened program passes the read-only check `LinkKeepRO.regionROTB`, so
+    at no linked function (the default) the result is `none` on a source program whose
+    translation keeps a call of a declared procedure. -/
 def NFEntry.compileR (E : NFEntry) (s : E.Src) (σ : AbiLayout) (fname : String)
     (linked : List CalleeData := []) : Option (Lprog × List (BitVec 8)) :=
-  (E.chainNF s σ).bind fun x => compileRegion σ (E.names fname σ) x.2 linked
+  (E.chainNF s σ).bind fun x => compileRegionRO σ (E.names fname σ) x.2 linked
 
 /-- `compileR` unfolded through its stage `chainNF`: the translation, the chain and the
     region back half as three nested binds. -/
@@ -175,7 +190,7 @@ theorem NFEntry.compileR_eq_bind (E : NFEntry) (s : E.Src) (σ : AbiLayout) (fna
     E.compileR s σ fname linked =
       (E.toNF σ s).bind fun q =>
         ((extChain (E.decls s) _ q.1).run q.2).bind fun p =>
-          compileRegion σ (E.names fname σ) p linked := by
+          compileRegionRO σ (E.names fname σ) p linked := by
   unfold NFEntry.compileR NFEntry.chainNF
   cases E.toNF σ s with
   | none => rfl
@@ -218,6 +233,7 @@ theorem NFEntry.compileR_spec {E : NFEntry} {s : E.Src} {σ : AbiLayout} {fname 
   rw [NFEntry.compileR_eq_bind] at hc
   obtain ⟨q0, hq0, hc⟩ := Option.bind_eq_some_iff.mp hc
   obtain ⟨p, hp, hc⟩ := Option.bind_eq_some_iff.mp hc
+  replace hc := compileRegion_of_compileRegionRO hc
   exact ⟨_, p, NFEntry.frontR_of_compileRegion hq0 hp hc, hc⟩
 
 /-- **The compiler theorem at an entry, with the callee-saved registers.** For a result
@@ -249,6 +265,7 @@ theorem NFEntry.compileR_correct_saved (E : NFEntry) (s : E.Src) (σ : AbiLayout
   rw [NFEntry.compileR_eq_bind] at hc
   obtain ⟨q0, hq0, hc⟩ := Option.bind_eq_some_iff.mp hc
   obtain ⟨q, hp, hJ⟩ := Option.bind_eq_some_iff.mp hc
+  replace hJ := compileRegion_of_compileRegionRO hJ
   have hf := NFEntry.frontR_of_compileRegion hq0 hp hJ
   obtain ⟨V, fuel, x, hV, hx, hv⟩ := E.toFrontLegOfR.leg σ s _ hf sa v hsep hrun
   rw [RouteProgJ.envDenote_regions_of_callFree _ fuel q (callFree_of_compileRegion hJ)] at hx
@@ -286,6 +303,7 @@ theorem NFEntry.compileR_correct (E : NFEntry) (s : E.Src) (σ : AbiLayout) (fna
   rw [NFEntry.compileR_eq_bind] at hc
   obtain ⟨q0, hq0, hc⟩ := Option.bind_eq_some_iff.mp hc
   obtain ⟨q, hp, hJ⟩ := Option.bind_eq_some_iff.mp hc
+  replace hJ := compileRegion_of_compileRegionRO hJ
   have hf := NFEntry.frontR_of_compileRegion hq0 hp hJ
   obtain ⟨V, fuel, x, hV, hx, hv⟩ := E.toFrontLegOfR.leg σ s _ hf sa v hsep hrun
   rw [RouteProgJ.envDenote_regions_of_callFree _ fuel q (callFree_of_compileRegion hJ)] at hx
@@ -504,6 +522,36 @@ theorem linkedNil_compileA_eq {m : HaxModule} (h : m.linked = []) (σ : AbiLayou
     compileA m σ fname = haxEntry.compileR m σ fname := by
   rw [pairTailOf_none_compileA_eq hp fname hn]
   exact linkedNil_compileARegion_eq h σ fname
+
+/-- **A result of the compiler at an entry passes the read-only check.** The chain returns a
+    program `x.2`, whose widened program `q` (`narrowPrep`) `regionBack` compiles to the result
+    at the linked functions, and `q` passes `LinkKeepRO.regionROTB` at the same arguments when
+    it has a `call`. -/
+theorem NFEntry.compileR_regionROTB {E : NFEntry} {s : E.Src} {σ : AbiLayout} {fname : String}
+    {linked : List CalleeData} {r : Lprog × List (BitVec 8)}
+    (hc : E.compileR s σ fname linked = some r) :
+    ∃ x q, E.chainNF s σ = some x ∧ VIR.NarrowWords.narrowPrep x.2 = some q
+      ∧ regionBack σ (E.names fname σ) q linked = some r
+      ∧ (q.callFree = false → LinkKeepRO.regionROTB σ (E.names fname σ) q linked = true) := by
+  unfold NFEntry.compileR at hc
+  obtain ⟨x, hx, hc⟩ := Option.bind_eq_some_iff.mp hc
+  obtain ⟨-, q, hq, hb, hro⟩ := compileRegionRO_eq_some.mp hc
+  exact ⟨x, q, hx, hq, hb, hro⟩
+
+/-- **A result of `compileA` passes the read-only check**: `NFEntry.compileR_regionROTB` at
+    the hax entry, at the module and the layout of the pair stage and the data of the linked
+    functions of the module. The program `q` is the program at which
+    `LinkKeepRO.regionBack_linked_keep_ro` takes its result and its read-only check. -/
+theorem compileA_regionROTB {m : HaxModule} {σ : AbiLayout} {fname : String}
+    {r : Lprog × List (BitVec 8)} (hc : compileA m σ fname = some r) :
+    ∃ x q, haxEntry.chainNF (pairStage m σ).1 (pairStage m σ).2 = some x
+      ∧ VIR.NarrowWords.narrowPrep x.2 = some q
+      ∧ regionBack (pairStage m σ).2 (haxEntry.names fname (pairStage m σ).2) q
+          ((pairStage m σ).1.linked.filterMap CatCrypt.Crypto.Hax.LinkedFn.calleeData) = some r
+      ∧ (q.callFree = false → LinkKeepRO.regionROTB (pairStage m σ).2
+          (haxEntry.names fname (pairStage m σ).2) q
+          ((pairStage m σ).1.linked.filterMap CatCrypt.Crypto.Hax.LinkedFn.calleeData) = true) :=
+  NFEntry.compileR_regionROTB (E := haxEntry) hc
 
 /-- The pair tail stage keeps the linked functions of the module. -/
 theorem pairTailStage_linked (m : HaxModule) (σ : AbiLayout) :

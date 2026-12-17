@@ -26,6 +26,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
 import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
@@ -2457,16 +2458,32 @@ def CalleeTab.names (T : CalleeTab) : List String := T.fns.map (·.name)
   simp [CalleeTab.names, CalleeTab.one]
 
 /-- The table of procedures with the symbols of a table of linked functions, each at its
-    number of arguments and the summary that refuses every argument list. The cut checks read
-    which symbols the table holds. -/
+    number of arguments, its array positions and the summary that refuses every argument
+    list. The cut checks read which symbols the table holds. -/
 def CalleeTab.tab (T : CalleeTab) : LprogIsa.ProcTable := fun g =>
-  (T.lookup g).map fun c => { arity := c.args.length, run := fun _ => none }
+  (T.lookup g).map fun c =>
+    { arity := c.args.length, run := fun _ => none, arrArgs := c.arrArgs }
 
 /-- The table of procedures of one linked function holds its symbol only. -/
 @[simp] theorem CalleeTab.tab_one (c : CalleeData) (g : String) :
     (CalleeTab.one c).tab g
-      = if g = c.name then some { arity := c.args.length, run := fun _ => none } else none := by
+      = if g = c.name then
+          some { arity := c.args.length, run := fun _ => none, arrArgs := c.arrArgs }
+        else none := by
   by_cases h : g = c.name <;> simp [CalleeTab.tab, h]
+
+/-- **The array positions of the functions of a table**: `arrPos T f i` holds when the
+    function of the symbol `f` has an array argument at the position `i`. -/
+def CalleeTab.arrPos (T : CalleeTab) (f : String) (i : Nat) : Bool :=
+  ((T.lookup f).bind (·.arrArgs i)).isSome
+
+/-- Every array position of a table is an array position of the summary of its symbol in
+    the table of procedures `CalleeTab.tab`. -/
+theorem CalleeTab.tab_arrPos (T : CalleeTab) :
+    ∀ f pr, T.tab f = some pr → ∀ i, T.arrPos f i = true → pr.arrArgs i ≠ none := by
+  intro f pr h i hi
+  obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+  simp_all [CalleeTab.arrPos, Option.isSome_iff_ne_none]
 
 /-- The frame of a table: the largest frame of its functions, in bytes. -/
 def CalleeTab.frame (T : CalleeTab) : Nat := T.fns.foldr (fun c m => max c.frame m) 0
@@ -2561,7 +2578,9 @@ def CalleeData.tab (c : CalleeData) : LprogIsa.ProcTable := (CalleeTab.one c).ta
 
 /-- The table of procedures of a linked function holds its symbol only. -/
 theorem CalleeData.tab_apply (c : CalleeData) (g : String) :
-    c.tab g = if g = c.name then some { arity := c.args.length, run := fun _ => none } else none :=
+    c.tab g = if g = c.name then
+        some { arity := c.args.length, run := fun _ => none, arrArgs := c.arrArgs }
+      else none :=
   CalleeTab.tab_one c g
 
 /-- **The parameters of a linked function**: each argument name with its kind, an array of
@@ -5813,7 +5832,8 @@ theorem calleeCodeBT_nodup {T : CalleeTab} {sl : String → Option (String × Na
     `CalleeSegCheck.calleeSegB_soundK` (`calleeBody_imgRun`), and of
     `CalleeStackRoom.callerSep_of_regions` (`calleeBody_callerSep`). -/
 def calleeChecksB (σ : AbiLayout) (nm : String → String) (keep codeOk : Bool)
-    (syms : String → Bool) (decodeOk : Bool) (P : LprogIsa.ProcTable) (img : List LinstrRM)
+    (syms : String → Bool) (decodeOk : Bool) (P : LprogIsa.ProcTable)
+    (arr : String → Nat → Bool) (img : List LinstrRM)
     (dead : (Nat → List String) → Bool) (G : Nat)
     (sl : String → Option (String × Nat)) (outs : List String) (body : Lcmd)
     (ref : List LinstrRM) (fn : String) : Bool :=
@@ -5832,7 +5852,7 @@ def calleeChecksB (σ : AbiLayout) (nm : String → String) (keep codeOk : Bool)
     && !D.live 0
     && X86Backend.CheckedIsaCall.idxInvCheckPB P (boundFacts σ nm)
       (X86Backend.CheckedIsaCall.idxAnnotP P (boundFacts σ nm) ref) ref
-    && X86Backend.CalleeSegCheck.calleeSegB P fn fin (insTab ref outs) outs ref img
+    && X86Backend.CalleeSegCheck.calleeSegB P arr fn fin (insTab ref outs) outs ref img
     && X86Backend.CalleeStackRoom.stackRoomB σ body G
     && X86Backend.ImageAddrCall.frameNonnegB body G
     && X86Backend.ImageAddrCallW.bitsDeadB (frameMark (frameNames body)) D body
@@ -5840,7 +5860,8 @@ def calleeChecksB (σ : AbiLayout) (nm : String → String) (keep codeOk : Bool)
 /-- **The checks of a calling body, as propositions**: the conjuncts of `calleeChecksB`, at the
     dead table `deadTab img outs` and the label `freshLabel (ref ++ img)` of the cut checks. -/
 structure CalleeChecksOK (σ : AbiLayout) (nm : String → String) (keep codeOk : Bool)
-    (syms : String → Bool) (decodeOk : Bool) (P : LprogIsa.ProcTable) (img : List LinstrRM)
+    (syms : String → Bool) (decodeOk : Bool) (P : LprogIsa.ProcTable)
+    (arr : String → Nat → Bool) (img : List LinstrRM)
     (dead : (Nat → List String) → Bool) (G : Nat)
     (sl : String → Option (String × Nat)) (outs : List String) (body : Lcmd)
     (ref : List LinstrRM) (fn : String) : Prop where
@@ -5872,7 +5893,7 @@ structure CalleeChecksOK (σ : AbiLayout) (nm : String → String) (keep codeOk 
   idx : X86Backend.CheckedIsaCall.idxInvCheckPB P (boundFacts σ nm)
     (X86Backend.CheckedIsaCall.idxAnnotP P (boundFacts σ nm) ref) ref = true
   /-- The segments of `ref` and of the image pass `CalleeSegCheck.calleeSegB`. -/
-  seg : X86Backend.CalleeSegCheck.calleeSegB P fn (freshLabel (ref ++ img))
+  seg : X86Backend.CalleeSegCheck.calleeSegB P arr fn (freshLabel (ref ++ img))
     (insTab ref outs) outs ref img = true
   /-- The frame range of `σ` covers the return word and the frame of the callees. -/
   stackRoom : X86Backend.CalleeStackRoom.stackRoomB σ body G = true
@@ -5884,12 +5905,13 @@ structure CalleeChecksOK (σ : AbiLayout) (nm : String → String) (keep codeOk 
 
 /-- **The checks `calleeChecksB` are the fields of `CalleeChecksOK`.** -/
 theorem calleeChecksB_spec {σ : AbiLayout} {nm : String → String} {keep codeOk : Bool}
-    {syms : String → Bool} {decodeOk : Bool} {P : LprogIsa.ProcTable} {img : List LinstrRM}
+    {syms : String → Bool} {decodeOk : Bool} {P : LprogIsa.ProcTable}
+    {arr : String → Nat → Bool} {img : List LinstrRM}
     {dead : (Nat → List String) → Bool} {G : Nat}
     {sl : String → Option (String × Nat)} {outs : List String} {body : Lcmd}
     {ref : List LinstrRM} {fn : String} :
-    calleeChecksB σ nm keep codeOk syms decodeOk P img dead G sl outs body ref fn = true
-      ↔ CalleeChecksOK σ nm keep codeOk syms decodeOk P img dead G sl outs body ref fn := by
+    calleeChecksB σ nm keep codeOk syms decodeOk P arr img dead G sl outs body ref fn = true
+      ↔ CalleeChecksOK σ nm keep codeOk syms decodeOk P arr img dead G sl outs body ref fn := by
   simp only [calleeChecksB, Bool.and_eq_true, Bool.not_eq_true']
   constructor
   · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩, h13⟩,
@@ -5899,6 +5921,17 @@ theorem calleeChecksB_spec {σ : AbiLayout} {nm : String → String} {keep codeO
     exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩, h13⟩,
       h14⟩, h15⟩, h16⟩, h17⟩
 
+/-- **The argument registers of a linked function are a System V prefix**: the argument
+    registers of `c` are the first `c.args.length` registers of `sysvArgRegs`, in order. -/
+def CalleeData.argsSysvB (c : CalleeData) : Bool :=
+  c.args == sysvArgRegs.take c.args.length
+
+/-- `CalleeData.argsSysvB` holds exactly at argument registers that are a System V
+    prefix. -/
+theorem CalleeData.argsSysvB_iff (c : CalleeData) :
+    c.argsSysvB = true ↔ c.args = sysvArgRegs.take c.args.length := by
+  simp [CalleeData.argsSysvB]
+
 /-- **The checks of a calling body against the callee `c`**: `calleeChecksB` at the pool
     `Callee.keepPool` of `c`, `calleeCodeB`, the symbol of `c`, the decode at the table
     `c.lookup` of `c` (`decodeSites`), the table `c.tab`, the image `ImageAddrCall.callImg` of
@@ -5906,9 +5939,10 @@ theorem calleeChecksB_spec {σ : AbiLayout} {nm : String → String} {keep codeO
 def calleeBodyB (σ : AbiLayout) (nm : String → String) (c : CalleeData)
     (sl : String → Option (String × Nat)) (outs : List String) (body : Lcmd)
     (ref : List LinstrRM) (fn : String) : Bool :=
-  calleeChecksB σ nm (X86Backend.Callee.keepPoolB c.sig (X86Backend.Callee.keepPool c.sig))
+  calleeChecksB σ nm
+    (X86Backend.Callee.keepPoolB c.sig (X86Backend.Callee.keepPool c.sig) && c.argsSysvB)
     (calleeCodeB c sl body) (· == c.name) (decodeSites c.lookup sl body).isSome c.tab
-    (X86Backend.ImageAddrCall.callImg sl (calleeSiteAt c sl body) body)
+    (CalleeTab.one c).arrPos (X86Backend.ImageAddrCall.callImg sl (calleeSiteAt c sl body) body)
     (fun E => calleeDeadB c sl E body) c.frame sl outs body ref fn
 
 /-- **The checks of a calling body against `c`, as propositions**: `CalleeChecksOK` at the data
@@ -5917,9 +5951,10 @@ def calleeBodyB (σ : AbiLayout) (nm : String → String) (c : CalleeData)
 abbrev CalleeBodyOK (σ : AbiLayout) (nm : String → String) (c : CalleeData)
     (sl : String → Option (String × Nat)) (outs : List String) (body : Lcmd)
     (ref : List LinstrRM) (fn : String) : Prop :=
-  CalleeChecksOK σ nm (X86Backend.Callee.keepPoolB c.sig (X86Backend.Callee.keepPool c.sig))
+  CalleeChecksOK σ nm
+    (X86Backend.Callee.keepPoolB c.sig (X86Backend.Callee.keepPool c.sig) && c.argsSysvB)
     (calleeCodeB c sl body) (· == c.name) (decodeSites c.lookup sl body).isSome c.tab
-    (X86Backend.ImageAddrCall.callImg sl (calleeSiteAt c sl body) body)
+    (CalleeTab.one c).arrPos (X86Backend.ImageAddrCall.callImg sl (calleeSiteAt c sl body) body)
     (fun E => calleeDeadB c sl E body) c.frame sl outs body ref fn
 
 /-- **The checks `calleeBodyB` are the fields of `CalleeBodyOK`.** -/
@@ -5938,9 +5973,10 @@ def calleeBodyBT (σ : AbiLayout) (nm : String → String) (T : CalleeTab)
     (sl : String → Option (String × Nat)) (outs : List String) (body : Lcmd)
     (ref : List LinstrRM) (fn : String) : Bool :=
   calleeChecksB σ nm
-    (decide T.names.Nodup && T.fns.all fun c => X86Backend.Callee.keepPoolB c.sig T.pool)
+    (decide T.names.Nodup && (T.fns.all fun c => X86Backend.Callee.keepPoolB c.sig T.pool)
+      && T.fns.all (·.argsSysvB))
     (calleeCodeBT T sl body) (fun g => T.names.contains g)
-    (decodeSites T.lookup sl body).isSome T.tab
+    (decodeSites T.lookup sl body).isSome T.tab T.arrPos
     (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl body) body)
     (fun E => calleeDeadBT T sl E body) T.frame sl outs body ref fn
 
@@ -5950,9 +5986,10 @@ abbrev CalleeBodyOKT (σ : AbiLayout) (nm : String → String) (T : CalleeTab)
     (sl : String → Option (String × Nat)) (outs : List String) (body : Lcmd)
     (ref : List LinstrRM) (fn : String) : Prop :=
   CalleeChecksOK σ nm
-    (decide T.names.Nodup && T.fns.all fun c => X86Backend.Callee.keepPoolB c.sig T.pool)
+    (decide T.names.Nodup && (T.fns.all fun c => X86Backend.Callee.keepPoolB c.sig T.pool)
+      && T.fns.all (·.argsSysvB))
     (calleeCodeBT T sl body) (fun g => T.names.contains g)
-    (decodeSites T.lookup sl body).isSome T.tab
+    (decodeSites T.lookup sl body).isSome T.tab T.arrPos
     (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl body) body)
     (fun E => calleeDeadBT T sl E body) T.frame sl outs body ref fn
 
@@ -5974,9 +6011,10 @@ theorem calleeBodyBT_one {σ : AbiLayout} {nm : String → String} {c : CalleeDa
   have hsym : ∀ {p : Nat} {bi : Linstr} {ra : Option String} {t : String × LLabel},
       body[p]? = some bi → bi.li_i = .Lcall ra t → t.1 = c.name :=
     fun hb hbi => callsName_of_decode hd hl hb hbi
-  have hkeep : (decide (CalleeTab.one c).names.Nodup && (CalleeTab.one c).fns.all fun d =>
+  have hkeep : (decide (CalleeTab.one c).names.Nodup && ((CalleeTab.one c).fns.all fun d =>
         X86Backend.Callee.keepPoolB d.sig (CalleeTab.one c).pool)
-      = X86Backend.Callee.keepPoolB c.sig (X86Backend.Callee.keepPool c.sig) := by
+        && (CalleeTab.one c).fns.all (·.argsSysvB))
+      = (X86Backend.Callee.keepPoolB c.sig (X86Backend.Callee.keepPool c.sig) && c.argsSysvB) := by
     have hf : (CalleeTab.one c).fns = [c] := rfl
     rw [CalleeTab.names_one, hf, CalleeTab.pool_one]
     simp
@@ -6059,6 +6097,7 @@ theorem calleeBody_imgRun {σ : AbiLayout} {nm : String → String} {c : CalleeD
     (X86Backend.CheckedIsaCall.refRun_checked hok.idx fn s t hfn hpc hent fuel hrun)
     (fun _ _ _ _ _ _ hf => .inl (by
       grind [CalleeData.tab_apply, LprogIsa.ProcSummary.RetWord]))
+    (CalleeTab.one c).tab_arrPos
 
 /-- **The stack room of a calling body.** A printed body `body` that passes the checks
     `calleeBodyB` against the callee `c` passes the stack room check

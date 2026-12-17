@@ -1095,13 +1095,14 @@ theorem keepsReg_cutAt {y fn : String} {fin : LLabel} {B : List LinstrRM} {e x :
     The added names are observed at the exits of the segments (`segOutsAt`): their words are
     the start words in both runs, so they add no refusal of the comparison of the exits, and
     the live sets of the checker grow only by them. -/
-theorem calleeSegB_mono {T : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
+theorem calleeSegB_mono {T : LprogIsa.ProcTable} {arr : String → Nat → Bool} {fn : String}
+    {fin : LLabel}
     {ins ins' : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
     (hsub : ∀ e, ∀ v ∈ ins e, v ∈ ins' e)
     (hK : ∀ v, (∃ x, v ∈ ins' x ∧ v ∉ ins x) → KeepsReg v ref ∧ KeepsReg v img)
     (hent : ∀ e v, (∃ x, v ∈ ins' x ∧ v ∉ ins x) → v ∈ ins' e)
-    (h : calleeSegB T fn fin ins outs ref img = true) :
-    calleeSegB T fn fin ins' outs ref img = true := by
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
+    calleeSegB T arr fn fin ins' outs ref img = true := by
   unfold calleeSegB at h ⊢
   simp only [Bool.and_eq_true, List.all_eq_true] at h ⊢
   refine ⟨h.1, fun e he x hx => ?_⟩

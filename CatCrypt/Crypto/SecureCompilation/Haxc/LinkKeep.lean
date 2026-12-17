@@ -822,8 +822,9 @@ theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
   obtain ⟨fuel', t', himgrun, -⟩ := RegionLinkCompose.calleeBody_imgRun_tab hcb
     (fun f c hc => by
       obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-      obtain ⟨har, -, -, -, -, -, -, hrw⟩ := (hK c hcm).1.facts
-      exact ⟨_, hTc c hcm, har, hrw.imp id fun hall p _ => hall _ _ p⟩)
+      obtain ⟨har, haa', -, -, -, -, -, hrw⟩ := (hK c hcm).1.facts
+      exact ⟨_, hTc c hcm, har, hrw.imp id fun hall p _ => hall _ _ p,
+        by rw [haa']; exact fun _ h => h⟩)
     ⟨⟨X86Backend.ImageAddrRoute.entryV σ (X86Backend.ImageAddrRoute.frameE b sa) sa
       (X86Backend.ImageAddrRoute.unren d.ps), a.fname⟩, false⟩
     u rfl rfl hbnd k hu
@@ -1220,7 +1221,8 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.halts_keep (E : NF
   obtain ⟨p, hp, hc⟩ := Option.bind_eq_some_iff.mp hc
   cases hcf : p.callFree with
   | true =>
-    rw [compileRegion_of_callFree _ _ hcf] at hc
+    rw [compileRegionRO_of_callFree _ _ hcf, compileRegion_of_callFree _ _ hcf,
+      ← compileRegionRO_of_callFree _ _ hcf []] at hc
     have hc' : E.compileR s σ fname = some (P, bytes) := by
       simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some]
       exact hc
@@ -1229,7 +1231,8 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.halts_keep (E : NF
     obtain rfl : prog' = prog := Option.some.inj (hd'.symm.trans hd)
     obtain rfl := halts_det hh hh'
     exact ⟨hsp, fun x hx => hkeep x (fun h => hx (.inl h)) fun r hr h => hx (.inr ⟨r, hr, h⟩)⟩
-  | false => exact E.linked_keep hnd hk hq0 hp hcf hc sa hsep v hrun hd hh
+  | false =>
+    exact E.linked_keep hnd hk hq0 hp hcf (compileRegion_of_compileRegionRO hc) sa hsep v hrun hd hh
 
 /-- **Every halting run of the bytes of `compileA` restores the stack register and keeps the
     memory outside the stack words and the pointer regions.** Under the hypotheses of

@@ -154,11 +154,61 @@ theorem mapM_reg_congr {R R' : LstateN} : ∀ {args : List String},
       simp only [List.map_cons, List.mapM_cons, evalOperandN, hg,
         mapM_reg_congr (fun r hr => h r (List.mem_cons_of_mem _ hr))]
 
-/-- **The step of a summary on register operands at two states that agree on the operands
-    and on the arrays** writes the same result `x`, a word when the summary has no word-array
+/-- **The word operands of a call**: the names of `xs` from the argument position `i` at the
+    positions that `arr` does not mark as array positions. -/
+def wordRegs (arr : Nat → Bool) : Nat → List String → List String
+  | _, [] => []
+  | i, x :: xs => if arr i then wordRegs arr (i + 1) xs else x :: wordRegs arr (i + 1) xs
+
+theorem mem_wordRegs {arr : Nat → Bool} :
+    ∀ {i : Nat} {xs : List String} {x : String}, x ∈ wordRegs arr i xs → x ∈ xs
+  | _, [], _, h => by simp [wordRegs] at h
+  | i, y :: ys, x, h => by
+      unfold wordRegs at h
+      split at h
+      · exact List.mem_cons_of_mem _ (mem_wordRegs h)
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (mem_wordRegs h)
+
+/-- **The argument words read the registers of the word operands only**: at two states that
+    agree on the array carrier and on the registers of the operands at the positions that
+    `arr` does not mark, where every marked position is an array position of `aa`, the
+    argument words of register operands are equal. -/
+theorem argsRead_wordRegs_congr (aa : Nat → Option Nat) {arr : Nat → Bool}
+    (harr : ∀ i, arr i = true → aa i ≠ none) {b b' : LstateM} (hla : b'.larr = b.larr) :
+    ∀ (i : Nat) (xs : List String), (∀ x ∈ wordRegs arr i xs, b'.reg.lvm x = b.reg.lvm x) →
+      LprogIsa.argsRead aa b' i (xs.map LOperand.reg) = LprogIsa.argsRead aa b i (xs.map LOperand.reg)
+  | _, [], _ => rfl
+  | i, x :: xs, h => by
+      have ht : ∀ y ∈ wordRegs arr (i + 1) xs, b'.reg.lvm y = b.reg.lvm y := fun y hy =>
+        h y (by unfold wordRegs; split <;> simp [hy])
+      have hx : LprogIsa.argRead aa b' i (.reg x) = LprogIsa.argRead aa b i (.reg x) := by
+        unfold LprogIsa.argRead
+        cases ha : aa i with
+        | none =>
+            have hw : x ∈ wordRegs arr i (x :: xs) := by
+              unfold wordRegs
+              cases hai : arr i
+              · simp
+              · exact absurd ha (harr i hai)
+            simp only [evalOperandN]
+            unfold LstateN.getW
+            rw [h x hw]
+        | some n =>
+            simp only
+            unfold LstateM.getArr
+            rw [hla]
+      rw [List.map_cons, LprogIsa.argsRead, LprogIsa.argsRead, hx,
+        argsRead_wordRegs_congr aa harr hla (i + 1) xs ht]
+
+/-- **The step of a summary on register operands at two states that agree on the word
+    operands and on the arrays**, where every position `arr` marks is an array position of the
+    summary, writes the same result `x`, a word when the summary has no word-array
     result. -/
 theorem procStep_congr {pr : ProcSummary} {dst : String} {args : List String}
-    {u u' v : LstateMF} (hag : ∀ r ∈ args, u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r)
+    {arr : Nat → Bool} (harr : ∀ i, arr i = true → pr.arrArgs i ≠ none) {u u' v : LstateMF}
+    (hag : ∀ r ∈ wordRegs arr 0 args, u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r)
     (hla : u'.prog.base.larr = u.prog.base.larr)
     (h : procStep pr dst (args.map LOperand.reg) u = some v) :
     ∃ x, v = LprogIsa.retRes dst x u ∧
@@ -170,7 +220,7 @@ theorem procStep_congr {pr : ProcSummary} {dst : String} {args : List String}
     obtain ⟨vs, hvs, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
     refine ⟨x, rfl, ?_, fun hrw => ?_⟩
-    · rw [ite_eq_left hlen, LprogIsa.argsRead_regs_congr pr.arrArgs hla 0 hag, hvs]
+    · rw [ite_eq_left hlen, argsRead_wordRegs_congr pr.arrArgs harr hla 0 args hag, hvs]
       simp [hx]
     · rw [LprogIsa.ProcSummary.result_of_retWord hrw] at hx
       obtain ⟨w, -, rfl⟩ := Option.map_eq_some_iff.mp hx
@@ -194,14 +244,17 @@ def regsOf (srcs : List LOperand) : List String := srcs.filterMap LOperand.regNa
   simp [regsOf, List.filterMap_map, Function.comp_def, LOperand.regName?]
 
 /-- **The step of the summary at a site of `B` is matched at a site of `B'`** whose shadow
-    instruction equals that of `B`, from a state that agrees on the operands and on the
-    arrays, when the operands are the registers `args`. The result `x` is a word when the
+    instruction equals that of `B`, from a state that agrees on the word operands (the operands
+    at the positions `arr` does not mark, `wordRegs`) and on the arrays, when the operands are
+    the registers `args` and every position `arr` marks is an array position of the summary
+    of the symbol. The result `x` is a word when the
     summary has no word-array result. -/
 theorem glue_congr {T : ProcTable} {fn : String} {B B' : List LinstrRM} {p q : Nat}
     {dst f : String} {args : List String}
     (hp : shadowAt B p = some (dst, f, args.map LOperand.reg))
-    (hpq : shadowAt B' q = shadowAt B p) {u u' v : LstateMF}
-    (hag : ∀ r ∈ args, u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r)
+    (hpq : shadowAt B' q = shadowAt B p) {arr : Nat → Bool}
+    (harr : ∀ pr, T f = some pr → ∀ i, arr i = true → pr.arrArgs i ≠ none) {u u' v : LstateMF}
+    (hag : ∀ r ∈ wordRegs arr 0 args, u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r)
     (hla : u'.prog.base.larr = u.prog.base.larr)
     (hg : Glue T (singletonProgM fn B) p u v) :
     ∃ pr x, T f = some pr ∧ v = LprogIsa.retRes dst x u
@@ -213,7 +266,7 @@ theorem glue_congr {T : ProcTable} {fn : String} {B B' : List LinstrRM} {p q : N
   have hT : T f = some pr ∧ dst = dst1 ∧ args.map LOperand.reg = srcs := by
     simpa [procCall?, hsi] using hpc
   obtain ⟨hT, rfl, rfl⟩ := hT
-  obtain ⟨x, rfl, hstep', hxw⟩ := procStep_congr hag hla hstep
+  obtain ⟨x, rfl, hstep', hxw⟩ := procStep_congr (harr pr hT) hag hla hstep
   have hj : ∃ j, B'[q]? = some j ∧ shadowCall? j.fst = some (dst, f, args.map LOperand.reg) := by
     rw [hp] at hpq
     grind [shadowAt]
@@ -232,14 +285,19 @@ theorem obs_goto {outs : List String} {u t : LstateMF} {q : Nat} :
     Obs outs (goto u q) t ↔ Obs outs u t := Iff.rfl
 
 /-- The names the end states of two segments of `ref` with the exit `x` agree on: `outs` at
-    the end of the body, and at a shadow instruction of `ref` the register names of its
-    operands and the names of `ins` at the entry after it other than its destination. -/
-def segOutsAt (ref : List LinstrRM) (ins : Option Nat → List String) (outs : List String) :
-    Option Nat → List String
+    the end of the body, and at a shadow instruction of `ref` calling `f` the register names of
+    its operands at the positions `arr f` does not mark as array positions (`wordRegs`), and
+    the names of `ins` at the entry after it other than its destination, the destination kept
+    when it is an operand. An operand at an array position is read through the array carrier,
+    so its register is not observed. -/
+def segOutsAt (arr : String → Nat → Bool) (ref : List LinstrRM) (ins : Option Nat → List String)
+    (outs : List String) : Option Nat → List String
   | none => outs
   | some p =>
       match shadowAt ref p with
-      | some (dst, _, srcs) => regsOf srcs ++ (ins (some p)).filter (· != dst)
+      | some (dst, f, srcs) =>
+          wordRegs (arr f) 0 (regsOf srcs)
+            ++ (ins (some p)).filter (fun r => r != dst || (regsOf srcs).contains r)
       | none => []
 
 /-- **The checks of the segments of a calling body**: the shadow instructions at the sites
@@ -247,15 +305,17 @@ def segOutsAt (ref : List LinstrRM) (ins : Option Nat → List String) (outs : L
     instruction at a site of `ref` are registers; and for every entry `e` and every exit `x`
     of `ref`, `ownedCheckMCIn` accepts the cut program of `ref` against the cut program of
     `img` at the sites `siteMap T ref img`, at the function `fn` and the label `fin`, with
-    the entry set `ins e` and the observed names `segOutsAt ref ins outs x`. -/
-def calleeSegB (T : ProcTable) (fn : String) (fin : LLabel) (ins : Option Nat → List String)
+    the entry set `ins e` and the observed names `segOutsAt arr ref ins outs x`, where
+    `arr f` marks the array positions of the symbol `f`. -/
+def calleeSegB (T : ProcTable) (arr : String → Nat → Bool) (fn : String) (fin : LLabel)
+    (ins : Option Nat → List String)
     (outs : List String) (ref img : List LinstrRM) : Bool :=
   let es := none :: (sites T ref).map some
   (sites T ref).map (shadowAt ref) == (sites T img).map (shadowAt img)
     && (sites T ref).all (fun p =>
       (shadowAt ref p).all fun q => q.2.2 == (regsOf q.2.2).map LOperand.reg)
     && es.all fun e => es.all fun x =>
-      ownedCheckMCIn (ins e) (segOutsAt ref ins outs x) (cutAt fn fin ref e x)
+      ownedCheckMCIn (ins e) (segOutsAt arr ref ins outs x) (cutAt fn fin ref e x)
         (cutAt fn fin img (siteMap T ref img e) (siteMap T ref img x))
 
 /-- **The simulation of the cut programs from the checks of the segments**, on an
@@ -263,20 +323,21 @@ def calleeSegB (T : ProcTable) (fn : String) (fin : LLabel) (ins : Option Nat �
     stay in the function. A state at the entry `e` is related to the states that agree with
     it on the function, the names `ins e`, the arrays and the word memory; the end states of
     two segments with the exit `x` are related when they agree on the function, the names
-    `segOutsAt ref ins outs x`, the arrays and the word memory. At every site of `ref`, the
+    `segOutsAt arr ref ins outs x`, the arrays and the word memory. At every site of `ref`, the
     summary of the symbol has no word-array result, or the destination is among the
-    operands. -/
+    operands; every position `arr f` marks is an array position of the summary of `f`. -/
 def segSimI_of_checks {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk true)
     (hS : FnStable I) {T : ProcTable}
-    {fn : String} {fin : LLabel} {ins : Option Nat → List String} {outs : List String}
-    {ref img : List LinstrRM}
+    {arr : String → Nat → Bool} {fn : String} {fin : LLabel} {ins : Option Nat → List String}
+    {outs : List String} {ref img : List LinstrRM}
     (hres : ∀ (p : Nat) (d f : String) (xs : List String) (pr : ProcSummary),
       shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs)
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (harr : ∀ f pr, T f = some pr → ∀ i, arr f i = true → pr.arrArgs i ≠ none)
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimI I T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img) where
   site := siteMap T ref img
   R e s s' := Rel (ins e, false) s s'
-  Q x u u' := Obs (segOutsAt ref ins outs x) u u' ∧ u'.prog.lfn = u.prog.lfn
+  Q x u u' := Obs (segOutsAt arr ref ins outs x) u u' ∧ u'.prog.lfn = u.prog.lfn
   site_none := rfl
   init _ := ⟨rfl, rfl, rfl, fun _ _ => rfl, fun h => by cases h⟩
   seg := by
@@ -322,17 +383,18 @@ def segSimI_of_checks {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk true
       simpa [hsh] using hregs p hmem
     have hsh' : shadowAt ref p = some (res, f, (regsOf srcs).map LOperand.reg) := by
       rw [hsh, ← hsrcs]
-    have hseg : segOutsAt ref ins outs (some p)
-        = regsOf srcs ++ (ins (some p)).filter (· != res) := by
+    have hseg : segOutsAt arr ref ins outs (some p)
+        = wordRegs (arr f) 0 (regsOf srcs)
+          ++ (ins (some p)).filter (fun r => r != res || (regsOf srcs).contains r) := by
       simp only [segOutsAt, hsh]
     obtain ⟨hobs, hfn⟩ := hQ
     rw [hseg] at hobs
-    obtain ⟨pr, x, hT, rfl, hg', hxw⟩ := glue_congr hsh' hpq
+    obtain ⟨pr, x, hT, rfl, hg', hxw⟩ := glue_congr hsh' hpq (harr f)
       (fun r hr => hobs.1 r (List.mem_append_left _ hr)) hobs.2.1 hg
     have hres := hres p res f (regsOf srcs) pr hsh' hT
     have hoff : ∀ r ∈ ins (some p), r ≠ res →
         u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r := fun r hr hrr =>
-      hobs.1 r (List.mem_append_right _ (List.mem_filter.mpr ⟨hr, by simpa using hrr⟩))
+      hobs.1 r (List.mem_append_right _ (List.mem_filter.mpr ⟨hr, by simp [hrr]⟩))
     cases x with
     | word w =>
       refine ⟨q, retWord res w u', hq, hg', hfn, hobs.2.1, hobs.2.2, fun r hr => ?_,
@@ -358,38 +420,42 @@ def segSimI_of_checks {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk true
       · change u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r
         by_cases hrr : r = res
         · subst hrr
-          exact hobs.1 r (List.mem_append_left _ hmem)
+          exact hobs.1 _ (List.mem_append_right _ (List.mem_filter.mpr ⟨hr, by simp [hmem]⟩))
         · exact hoff r hr hrr
 
 /-- **The simulation of the cut programs of a calling body by those of its image** on the
     bounds-checked x86 instruction set, from the checks of the segments, where at every site
     of `ref` the summary of the symbol has no word-array result or the destination is among
-    the operands. -/
-def segSim_of_checks {T : ProcTable} {fn : String} {fin : LLabel}
+    the operands, and every position `arr f` marks is an array position of the summary of
+    `f`. -/
+def segSim_of_checks {T : ProcTable} {arr : String → Nat → Bool} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
     (hres : ∀ (p : Nat) (d f : String) (xs : List String) (pr : ProcSummary),
       shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs)
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (harr : ∀ f pr, T f = some pr → ∀ i, arr f i = true → pr.arrArgs i ≠ none)
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimI x86IsaK T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img) :=
-  segSimI_of_checks x86IsaK_lsemFuelMemF fnStable_x86IsaK hres h
+  segSimI_of_checks x86IsaK_lsemFuelMemF fnStable_x86IsaK hres harr h
 
 /-- **Soundness of the checks of the segments.** Where at every site of `ref` the summary
-    of the symbol has no word-array result or the destination is among the operands, under
+    of the symbol has no word-array result or the destination is among the operands, and
+    every position `arr f` marks is an array position of the summary of `f`, under
     the soundness `CutCheckSoundI` of the validation by segments of the cut programs `cutAt`
     at the function `fn` and the label `fin`, every halting run of `x86IsaK.withProcs T` on
     `ref` from a state of `fn` at the counter `0` is matched by a halting run on `img` from
     the same state, the end states agreeing on the registers `outs`, the arrays and the word
     memory. -/
-theorem calleeSegB_soundK {T : ProcTable} {fn : String} {fin : LLabel}
-    {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
-    (h : calleeSegB T fn fin ins outs ref img = true)
+theorem calleeSegB_soundK {T : ProcTable} {arr : String → Nat → Bool} {fn : String}
+    {fin : LLabel} {ins : Option Nat → List String} {outs : List String}
+    {ref img : List LinstrRM} (h : calleeSegB T arr fn fin ins outs ref img = true)
     (hsound : CutCheckSoundI x86IsaK T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img))
     (s t : LstateMF) (hfn : s.prog.lfn = fn) (hpc : s.prog.base.lpc = 0) (fuel : Nat)
     (hrun : (x86IsaK.withProcs T).lsemFuelMemF (singletonProgM fn ref) fuel s = some t)
     (hres : ∀ (p : Nat) (d f : String) (xs : List String) (pr : ProcSummary),
-      shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs) :
+      shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs)
+    (harr : ∀ f pr, T f = some pr → ∀ i, arr f i = true → pr.arrArgs i ≠ none) :
     ∃ fuel' t', (x86IsaK.withProcs T).lsemFuelMemF (singletonProgM fn img) fuel' s = some t'
       ∧ Obs outs t t' :=
-  hsound (segSim_of_checks hres h) s t hfn hpc fuel hrun
+  hsound (segSim_of_checks hres harr h) s t hfn hpc fuel hrun
 
 end CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck

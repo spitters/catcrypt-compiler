@@ -115,9 +115,9 @@ theorem calleeTab_domEq {c : CalleeData} {T : ProcTable} {pr : ProcSummary}
     the checks of the segments `calleeSegB T₀` accept `ref` and `img`, every shadow
     instruction of `ref` at a position `p` whose symbol has a summary in `T₀` is the shadow
     instruction of `img` at some position. -/
-theorem shadowAt_img_of_calleeSegB {T₀ : ProcTable} {fn : String} {fin : LLabel}
-    {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
-    (h : X86Backend.CalleeSegCheck.calleeSegB T₀ fn fin ins outs ref img = true) {p : Nat}
+theorem shadowAt_img_of_calleeSegB {T₀ : ProcTable} {arr : String → Nat → Bool} {fn : String}
+    {fin : LLabel} {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
+    (h : X86Backend.CalleeSegCheck.calleeSegB T₀ arr fn fin ins outs ref img = true) {p : Nat}
     {x : String × String × List LOperand}
     (hp : X86Backend.CalleeSegCheck.shadowAt ref p = some x) (hx : (T₀ x.2.1).isSome) :
     ∃ q, X86Backend.CalleeSegCheck.shadowAt img q = some x := by
@@ -141,7 +141,7 @@ theorem shadowAt_img_of_calleeSegB {T₀ : ProcTable} {fn : String} {fin : LLabe
     body `body` passes the checks `calleeBodyB` against the reference `ref` at the function
     name `fn`, and the table `T` gives the symbol of `c` a summary `pr` of the arity of `c`
     that has no word-array result or at whose call sites `calleeSiteAt` the destination is
-    among the operands,
+    among the operands, and an array argument at every array position of `c`,
     every halting run of `x86Isa.withProcs T` on `ref`, from a state of `fn` at pc `0` whose
     registers satisfy the entry facts `boundFacts σ nm`, is matched by a halting run of
     `CheckedIsaCall.x86IsaK.withProcs T` on the image `ImageAddrCall.callImg` of `body` at
@@ -152,7 +152,7 @@ theorem calleeBody_imgRun_at {σ : AbiLayout} {nm : String → String} {c : Call
     {sl : String → Option (String × Nat)} {outs : List String} {body : Lcmd}
     {ref : List LinstrRM} {fn : String} (h : calleeBodyB σ nm c sl outs body ref fn = true)
     {T : ProcTable} {pr : ProcSummary} (hT : T c.name = some pr)
-    (ha : pr.arity = c.args.length)
+    (ha : pr.arity = c.args.length) (harr : ∀ i, c.arrArgs i ≠ none → pr.arrArgs i ≠ none)
     (s t : LstateMF) (hfn : s.prog.lfn = fn) (hpc : s.prog.base.reg.lpc = 0)
     (hent : ∀ f ∈ boundFacts σ nm, f.holds s.prog.base.reg.lvm s.prog.base.larr) (fuel : Nat)
     (hrun : (X86Backend.X86Isa.x86Isa.withProcs T).lsemFuelMemF (singletonProgM fn ref)
@@ -211,20 +211,26 @@ theorem calleeBody_imgRun_at {σ : AbiLayout} {nm : String → String} {c : Call
       obtain ⟨rfl, -, hxs⟩ := hm
       rw [List.map_injective_iff.mpr (fun _ _ h => LOperand.reg.inj h) hxs]
       exact hall q
+  have harr' : ∀ f pr', T f = some pr' → ∀ i, (CalleeTab.one c).arrPos f i = true →
+      pr'.arrArgs i ≠ none := by
+    intro f pr' hf i hi
+    simp only [CalleeTab.arrPos, CalleeTab.lookup_one] at hi
+    grind
   exact calleeSegB_soundK_of_domEq hok.seg hDr hDi
     (calleeCutB_soundK (calleeCutB_of_domEq hok.cutRef hDr)
       (calleeCutB_of_domEq hok.cutImg hDi) outs fn)
     s t hfn hpc fuel (refRun_checked_of_domEq hok.idx hDr fn s t hfn hpc hent fuel hrun) hres'
+    harr'
 
 /-- **The image run of a calling body at the word summary of a linked function.**
     `calleeBody_imgRun_at` at a table that gives the symbol of `c` the summary
     `LinkedFnCallee.wordSummary l` of a linked function `l` with as many parameters as `c`
-    has arguments. -/
+    has arguments, for a callee `c` without array arguments. -/
 theorem calleeBody_imgRun_wordSummary {σ : AbiLayout} {nm : String → String}
     {c : CalleeData} {sl : String → Option (String × Nat)} {outs : List String}
     {body : Lcmd} {ref : List LinstrRM} {fn : String}
     (h : calleeBodyB σ nm c sl outs body ref fn = true) {l : CatCrypt.Crypto.Hax.LinkedFn}
-    (hl : l.params.length = c.args.length) {T : ProcTable}
+    (hl : l.params.length = c.args.length) (haa : c.arrArgs = fun _ => none) {T : ProcTable}
     (hT : T c.name = some (X86Backend.LinkedFnCallee.wordSummary l))
     (s t : LstateMF) (hfn : s.prog.lfn = fn) (hpc : s.prog.base.reg.lpc = 0)
     (hent : ∀ f ∈ boundFacts σ nm, f.holds s.prog.base.reg.lvm s.prog.base.larr) (fuel : Nat)
@@ -235,7 +241,8 @@ theorem calleeBody_imgRun_wordSummary {σ : AbiLayout} {nm : String → String}
           (X86Backend.ImageAddrCall.callImg sl (calleeSiteAt c sl body) body))
         fuel' s = some t'
       ∧ X86Backend.OwnedLprogTV.Obs outs t t' :=
-  calleeBody_imgRun_at h hT hl s t hfn hpc hent fuel hrun
+  calleeBody_imgRun_at h hT hl (fun i hi => absurd (congrFun haa i) hi) s t hfn hpc hent fuel
+    hrun
 
 /-! ## 2b. The image run at a table of callees -/
 
@@ -313,7 +320,8 @@ theorem calleeTab_domEqT {T : CalleeTab} {PT : ProcTable}
     passes the checks `calleeBodyBT` at the table `T` against the reference `ref` at the
     function name `fn`, and the procedure table `PT` gives each symbol of `T` a summary of the
     arity of its function that has no word-array result or at whose call sites the
-    destination is among the operands, every halting run of `x86Isa.withProcs PT` on `ref`,
+    destination is among the operands, and an array argument at every array position of the
+    function, every halting run of `x86Isa.withProcs PT` on `ref`,
     from a state of `fn` at pc `0` whose registers satisfy the entry facts `boundFacts σ nm`,
     is matched by a halting run of `CheckedIsaCall.x86IsaK.withProcs PT` on the image
     `ImageAddrCall.callImg` of `body` at the site function `siteFn T.lookup` from the same
@@ -325,7 +333,8 @@ theorem calleeBody_imgRun_tab {σ : AbiLayout} {nm : String → String} {T : Cal
     {PT : ProcTable}
     (hT : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length
       ∧ (pr.RetWord ∨ ∀ q, callSymAt body q = some f →
-        (calleeSiteAt c sl body q).1 ∈ (calleeSiteAt c sl body q).2))
+        (calleeSiteAt c sl body q).1 ∈ (calleeSiteAt c sl body q).2)
+      ∧ ∀ i, c.arrArgs i ≠ none → pr.arrArgs i ≠ none)
     (s t : LstateMF) (hfn : s.prog.lfn = fn) (hpc : s.prog.base.reg.lpc = 0)
     (hent : ∀ f ∈ boundFacts σ nm, f.holds s.prog.base.reg.lvm s.prog.base.larr) (fuel : Nat)
     (hrun : (X86Backend.X86Isa.x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn ref)
@@ -362,7 +371,7 @@ theorem calleeBody_imgRun_tab {σ : AbiLayout} {nm : String → String} {T : Cal
       rw [h1]
       exact hfT
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hs
-    obtain ⟨pr, hpr, -, hres⟩ := hT f c hc
+    obtain ⟨pr, hpr, -, hres, -⟩ := hT f c hc
     rw [hpr] at hf
     cases hf
     refine hres.imp id fun hall => ?_
@@ -382,10 +391,21 @@ theorem calleeBody_imgRun_tab {σ : AbiLayout} {nm : String → String} {T : Cal
         List.map_injective_iff.mpr (fun _ _ h => LOperand.reg.inj h) hxs
       rw [hxs', hd]
       exact hall q hcs
+  have harr' : ∀ f pr', PT f = some pr' → ∀ i, T.arrPos f i = true →
+      pr'.arrArgs i ≠ none := by
+    intro f pr' hf i hi
+    cases hc : T.lookup f with
+    | none => simp [CalleeTab.arrPos, hc] at hi
+    | some c =>
+      obtain ⟨pr, hpr, -, -, ha⟩ := hT f c hc
+      rw [hpr] at hf
+      cases hf
+      exact ha i (by simpa [CalleeTab.arrPos, hc, Option.isSome_iff_ne_none] using hi)
   exact calleeSegB_soundK_of_domEq hok.seg hDr hDi
     (calleeCutB_soundK (calleeCutB_of_domEq hok.cutRef hDr)
       (calleeCutB_of_domEq hok.cutImg hDi) outs fn)
     s t hfn hpc fuel (refRun_checked_of_domEq hok.idx hDr fn s t hfn hpc hent fuel hrun) hres'
+    harr'
 
 /-! ## 3. A region-compiled linked function as a word callee -/
 

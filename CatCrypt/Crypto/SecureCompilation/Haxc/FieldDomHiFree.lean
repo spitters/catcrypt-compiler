@@ -114,7 +114,7 @@ theorem hiFree_lopn {ds ss : List LOperand} {o : String} (h : isMulHiMnem o = fa
 /-- **The instruction of an operation of `opMemB` other than `mulhi` is `HiFree`.** -/
 theorem hiFree_opToLinstrR (op : JasminOp) (h1 : opMemB op = true) (h2 : noMulhiB op = true)
     (dst : String) (srcs : List LOperand) : HiFree (opToLinstrR op dst srcs) := by
-  cases op <;> (try simp [opMemB, noMulhiB] at h1 h2)
+  cases op <;> simp [opMemB, noMulhiB] at h1 h2
   case regArith bop w =>
     refine hiFree_lopn ?_
     cases bop
@@ -122,7 +122,7 @@ theorem hiFree_opToLinstrR (op : JasminOp) (h1 : opMemB op = true) (h2 : noMulhi
     all_goals
       refine isMulHiMnem_withWidthTag w _ [] (List.append_nil _).symm ?_ ?_ <;> decide +kernel
   case select w =>
-    exact hiFree_lopn (isMulHiMnem_withWidthTag w ['C', 'M', 'O', 'V'] [] (by simp)
+    exact hiFree_lopn (isMulHiMnem_withWidthTag (selTagW w) ['C', 'M', 'O', 'V'] [] (by simp)
       (by decide) (by decide))
   case stackLoad w n =>
     simp only [opToLinstrR]

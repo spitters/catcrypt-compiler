@@ -325,9 +325,10 @@ theorem compileR_correct_linked_access (E : NFEntry) (s : E.Src) (σ : AbiLayout
   obtain ⟨p, hp, hc⟩ := Option.bind_eq_some_iff.mp hc
   cases hcf : p.callFree with
   | true =>
-      rw [compileRegion_of_callFree _ _ hcf] at hc
+      rw [compileRegionRO_of_callFree _ _ hcf, compileRegion_of_callFree _ _ hcf] at hc
       have hc' : E.compileR s σ fname = some (P, bytes) := by
-        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some]
+        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some,
+          compileRegionRO_of_callFree _ _ hcf]
         exact hc
       obtain ⟨prog, sa', hd, hh, hR, hsp, hkeep, -⟩ :=
         E.compileR_correct s σ fname P bytes hc' sa hsep v hrun
@@ -335,6 +336,7 @@ theorem compileR_correct_linked_access (E : NFEntry) (s : E.Src) (σ : AbiLayout
       obtain rfl := Option.some.inj (hd.symm.trans hd')
       exact ⟨prog, hd, .inl ⟨sa', hh, hR, hsp, hkeep, hA.of_halts hh⟩⟩
   | false =>
+      replace hc := compileRegion_of_compileRegionRO hc
       obtain ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hdec, hC, hO⟩ :=
         E.call_halts_multi hnd hk hq0 hp hcf hc sa hsep v hrun
       exact ⟨_, hdec, .inr ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, rfl, hC, hO⟩⟩

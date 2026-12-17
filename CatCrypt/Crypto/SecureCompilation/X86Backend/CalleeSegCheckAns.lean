@@ -99,18 +99,19 @@ theorem glueLaws_glueR_and (T : ProcTable) (fn : String) (B : List LinstrRM)
     entries and the exits are those of `segSimI_of_checks`. -/
 def segSimR_of_checksI {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk true)
     (hS : FnStable I) {T : ProcTable}
-    {fn : String} {fin : LLabel} {ins : Option Nat → List String} {outs : List String}
+    {arr : String → Nat → Bool} {fn : String} {fin : LLabel} {ins : Option Nat → List String}
+    {outs : List String}
     {ref img : List LinstrRM} (K : Nat → CallRes → Prop)
     (hres : ∀ (p : Nat) (d f : String) (srcs : List LOperand) (pr : ProcSummary) {n : Nat}
       (a : Fin n → BitVec 64), shadowAt ref p = some (d, f, srcs) → T f = some pr →
       K p (.arr a) → d ∈ ins (some p) → d ∈ regsOf srcs)
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimIA I T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img)
       (fun p u x v => GlueR T (singletonProgM fn ref) p u x v ∧ K p x)
       (GlueR T (singletonProgM fn img)) where
   site := siteMap T ref img
   R e s s' := Rel (ins e, false) s s'
-  Q x u u' := Obs (segOutsAt ref ins outs x) u u' ∧ u'.prog.lfn = u.prog.lfn
+  Q x u u' := Obs (segOutsAt arr ref ins outs x) u u' ∧ u'.prog.lfn = u.prog.lfn
   site_none := rfl
   init _ := ⟨rfl, rfl, rfl, fun _ _ => rfl, fun h => by cases h⟩
   seg := by
@@ -152,15 +153,16 @@ def segSimR_of_checksI {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk tru
       | none => simp [hs] at hpc
       | some r => exact ⟨r.1, r.2.1, r.2.2, by simp [shadowAt, hi, hs]⟩
     obtain ⟨res, f, srcs, hsh⟩ := hsh
-    have hseg : segOutsAt ref ins outs (some p)
-        = regsOf srcs ++ (ins (some p)).filter (· != res) := by
+    have hseg : segOutsAt arr ref ins outs (some p)
+        = wordRegs (arr f) 0 (regsOf srcs)
+          ++ (ins (some p)).filter (fun r => r != res || (regsOf srcs).contains r) := by
       simp only [segOutsAt, hsh]
     obtain ⟨hobs, hfn⟩ := hQ
     rw [hseg] at hobs
     obtain ⟨⟨pr, hT⟩, rfl, hg'⟩ := glue_congrR (u' := u') hsh hpq hg
     have hoff : ∀ r ∈ ins (some p), r ≠ res →
         u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r := fun r hr hrr =>
-      hobs.1 r (List.mem_append_right _ (List.mem_filter.mpr ⟨hr, by simpa using hrr⟩))
+      hobs.1 r (List.mem_append_right _ (List.mem_filter.mpr ⟨hr, by simp [hrr]⟩))
     cases x with
     | word w =>
       refine ⟨q, retWord res w u', hq, hg', hfn, hobs.2.1, hobs.2.2, fun r hr => ?_,
@@ -181,19 +183,20 @@ def segSimR_of_checksI {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk tru
       · change u'.prog.base.reg.lvm r = u.prog.base.reg.lvm r
         by_cases hrr : r = res
         · subst hrr
-          exact hobs.1 r (List.mem_append_left _ (hres p r f srcs pr a hsh hT hKx hr))
+          exact hobs.1 r (List.mem_append_right _ (List.mem_filter.mpr
+            ⟨hr, by simp [hres p r f srcs pr a hsh hT hKx hr]⟩))
         · exact hoff r hr hrr
 
 /-- **The simulation of the cut programs of a calling body by those of its image at the
     steps at admitted call results**, on the bounds-checked x86 instruction set, from the
     checks of the segments. -/
-def segSimR_of_checks {T : ProcTable} {fn : String} {fin : LLabel}
+def segSimR_of_checks {T : ProcTable} {arr : String → Nat → Bool} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
     (K : Nat → CallRes → Prop)
     (hres : ∀ (p : Nat) (d f : String) (srcs : List LOperand) (pr : ProcSummary) {n : Nat}
       (a : Fin n → BitVec 64), shadowAt ref p = some (d, f, srcs) → T f = some pr →
       K p (.arr a) → d ∈ ins (some p) → d ∈ regsOf srcs)
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimIA x86IsaK T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img)
       (fun p u x v => GlueR T (singletonProgM fn ref) p u x v ∧ K p x)
       (GlueR T (singletonProgM fn img)) :=
@@ -208,11 +211,11 @@ def ResKind (T : ProcTable) (B : List LinstrRM) (p : Nat) (x : CallRes) : Prop :
     length**, on the bounds-checked x86 instruction set, from the checks of the segments,
     where at every site of `ref` the summary of the symbol has no word-array result or the
     destination is among the operands. -/
-def segSimK_of_checks {T : ProcTable} {fn : String} {fin : LLabel}
+def segSimK_of_checks {T : ProcTable} {arr : String → Nat → Bool} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
     (hres : ∀ (p : Nat) (d f : String) (xs : List String) (pr : ProcSummary),
       shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs)
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimIA x86IsaK T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img)
       (fun p u x v => GlueR T (singletonProgM fn ref) p u x v ∧ ResKind T ref p x)
       (GlueR T (singletonProgM fn img)) :=
@@ -237,9 +240,10 @@ def segSimK_of_checks {T : ProcTable} {fn : String} {fin : LLabel}
     the segments**: `segSimR_of_checksI` at the word results. -/
 def segSimA_of_checksI {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk true)
     (hS : FnStable I) {T : ProcTable}
-    {fn : String} {fin : LLabel} {ins : Option Nat → List String} {outs : List String}
+    {arr : String → Nat → Bool} {fn : String} {fin : LLabel} {ins : Option Nat → List String}
+    {outs : List String}
     {ref img : List LinstrRM}
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimIA I T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img)
       (GlueA T (singletonProgM fn ref)) (GlueA T (singletonProgM fn img)) :=
   let S := segSimR_of_checksI hK hS (fun _ x => ∃ w, x = .word w)
@@ -251,9 +255,9 @@ def segSimA_of_checksI {I : Isa} (hK : I.lsemFuelMemF = x86Isa.lsemFuelMemFk tru
 /-- **The simulation of the cut programs of a calling body by those of its image at the
     steps at a word answer**, on the bounds-checked x86 instruction set, from the checks of
     the segments. -/
-def segSimA_of_checks {T : ProcTable} {fn : String} {fin : LLabel}
+def segSimA_of_checks {T : ProcTable} {arr : String → Nat → Bool} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
-    (h : calleeSegB T fn fin ins outs ref img = true) :
+    (h : calleeSegB T arr fn fin ins outs ref img = true) :
     CutSimIA x86IsaK T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img)
       (GlueA T (singletonProgM fn ref)) (GlueA T (singletonProgM fn img)) :=
   segSimA_of_checksI x86IsaK_lsemFuelMemF fnStable_x86IsaK h

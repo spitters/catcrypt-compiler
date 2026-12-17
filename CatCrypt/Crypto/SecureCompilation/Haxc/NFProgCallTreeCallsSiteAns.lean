@@ -466,9 +466,10 @@ theorem segRes_of_outC {T : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref : List LinstrRM}
     {frame : String → Option (BitVec 64)} {slotArr : String → Option (String × Nat)}
     {base : String → BitVec 64} {rsp : BitVec 64} {body : Lcmd}
-    {site : Nat → String × List String} {G : Nat} (hcs : callSitesB slotArr body = true)
-    (h : X86Backend.CalleeSegCheck.calleeSegB T fn fin ins outs ref (callImg slotArr site body)
-      = true)
+    {site : Nat → String × List String} {G : Nat} {arr : String → Nat → Bool}
+    (hcs : callSitesB slotArr body = true)
+    (h : X86Backend.CalleeSegCheck.calleeSegB T arr fn fin ins outs ref
+      (callImg slotArr site body) = true)
     {kind : String → CalleeKind}
     (hOk : ∀ f, CalledIn body f → (kind f).Ok frame slotArr base rsp body site f G)
     (hw : ∀ f pr, CalledIn body f → T f = some pr →

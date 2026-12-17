@@ -55,7 +55,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagGuard
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck (shadowAt siteMap siteMapL
-  segOutsAt calleeSegB regsOf regsOf_map_reg)
+  segOutsAt calleeSegB regsOf regsOf_map_reg mem_wordRegs argsRead_wordRegs_congr)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (Obs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrinted (gpOk phys)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (entryOf)
@@ -112,14 +112,17 @@ def BackREK (lf : String → LinkedFn) (T : CalleeTab) (ev : NFCall jasminDialec
 
 /-- **The argument words of an event at an image call are the summary input at the entry of the
     callee.** In the setting of `NFProgCallTreeRefArgs.eventArgs_entry`, at a call site of an
-    event `ev` whose array positions are those of the parameter kinds of `ins`, where the site
+    event `ev` whose array positions are those of the parameter kinds of `ins` and include the
+    positions that `arr` marks at the symbol of `ev`, where the site
     arguments pass the parameters `ins` (`ParamAt`) and the caller is separated (`CallerSep`), the
     argument words of `ev` are the summary input `readIns ins` of the entry state of the callee
     from `sA`. -/
 theorem eventArgs_entry_kinds {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref : List LinstrRM}
     {sl : String → Option (String × Nat)} {site : Nat → String × List String} {b : Lcmd}
-    (hseg : calleeSegB PT fn fin ins outs ref (X86Backend.ImageAddrCall.callImg sl site b) = true)
+    {arr : String → Nat → Bool}
+    (hseg : calleeSegB PT arr fn fin ins outs ref
+      (X86Backend.ImageAddrCall.callImg sl site b) = true)
     (hcs : X86Backend.ImageAddrCall.callSitesB sl b = true)
     {sig : String → X86Backend.Callee.CalleeSig} {out : String → Bool} {E : Nat → List String}
     (hdead : X86Backend.ImageAddrCall.callDeadSymB sig out site E b = true)
@@ -132,7 +135,8 @@ theorem eventArgs_entry_kinds {PT : LprogIsa.ProcTable} {fn : String} {fin : LLa
     (hat : Ascent.IsaCfg.atPc (singletonProgM fn' ref) p u)
     {pins : List (String × ArgKind)}
     (hw : arrArgsOf ev.argTys = CatCrypt.Crypto.Hax.insArrArgs (pins.map (·.2)))
-    {u' : LstateMF} (hO : Obs (segOutsAt ref ins outs (some p)) u u')
+    (harr : ∀ i, arr ev.name i = true → CatCrypt.Crypto.Hax.insArrArgs (pins.map (·.2)) i ≠ none)
+    {u' : LstateMF} (hO : Obs (segOutsAt arr ref ins outs (some p)) u u')
     {q : Nat} (hq : siteMap PT ref (X86Backend.ImageAddrCall.callImg sl site b) (some p) = some q)
     {sa₁ : JasminLsemAddrMem.LstateA} {sA : AState}
     (hrel : X86Backend.ImageAddrCall.ImgRelF frame slotArr base b (E q) (goto u' q) sa₁)
@@ -164,12 +168,12 @@ theorem eventArgs_entry_kinds {PT : LprogIsa.ProcTable} {fn : String} {fin : LLa
   have hrd' : LprogIsa.argsRead (CatCrypt.Crypto.Hax.insArrArgs (pins.map (·.2))) s'.prog.base 0
       ((site q).2.map LOperand.reg) = some (wordsOf ev.args) := by
     rw [← hw, ← hrd, hsrcs]
-    refine LprogIsa.argsRead_regs_congr _ (hag.arr.symm.trans hO.2.1) 0 fun x hx => ?_
-    have hmem : x ∈ segOutsAt ref ins outs (some k) := by
+    refine argsRead_wordRegs_congr _ (hw ▸ harr) (hag.arr.symm.trans hO.2.1) 0 _ fun x hx => ?_
+    have hmem : x ∈ segOutsAt arr ref ins outs (some k) := by
       simp only [segOutsAt, hsh]
       rw [hsrcs, regsOf_map_reg]
       exact List.mem_append_left _ hx
-    exact (hag.regs x (halive x hx)).symm.trans (hO.1 x hmem)
+    exact (hag.regs x (halive x (mem_wordRegs hx))).symm.trans (hO.1 x hmem)
   exact (readIns_entry hsep hS hR hc ret hpar hrd').symm
 
 /-- **The calling body against the target trees at a table of linked kernels, at the answers of
@@ -347,7 +351,10 @@ theorem ruttF_regionRef_kindsR {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
         = CatCrypt.Crypto.Hax.insArrArgs (c.ins.map (·.2)) :=
       hwT.trans hfacts.2.1.symm
     have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat
-      hw' hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
+      hw' (fun i h => by
+        rw [← hw', hwT]
+        simpa [CalleeTab.arrPos, hc, Option.isSome_iff_ne_none] using h)
+      hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
     have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
       (hS.mono hfG) hac hpar (fun r n hr => by rw [hL.result] at hr; cases hr)
       (X86Backend.DecodePrintedCFG.posOf ds q + 1)
@@ -367,7 +374,10 @@ theorem ruttF_regionRef_kindsR {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
         = CatCrypt.Crypto.Hax.insArrArgs (c.ins.map (·.2)) :=
       hwT.trans hfacts.2.1.symm
     have hargs := eventArgs_entry_kinds hseg hok.callSites hdo hsep (hS.mono le_rfl) hcs' hat
-      hw' hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
+      hw' (fun i h => by
+        rw [← hw', hwT]
+        simpa [CalleeTab.arrPos, hc, Option.isSome_iff_ne_none] using h)
+      hO hq hrel hpar hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
     have hroom := X86Backend.ImageAddrCallMeets.entryAt_at_call hsep hL.args hnd hfb
       (hS.mono hfG) hac hpar (hdst q hcallq)
       (X86Backend.DecodePrintedCFG.posOf ds q + 1)

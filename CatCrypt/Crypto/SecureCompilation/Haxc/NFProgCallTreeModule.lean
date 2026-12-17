@@ -388,6 +388,7 @@ theorem r3FG_of_front {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lpr
     (m.linked.filterMap LinkedFn.calleeData)).symm.trans hca
   obtain ⟨q, hq, hca⟩ := Option.bind_eq_some_iff.mp hca'
   obtain ⟨p, hp, h1⟩ := Option.bind_eq_some_iff.mp hca
+  replace h1 := compileRegion_of_compileRegionRO h1
   have hout : OutTy q.1 := outTy_of_outTyB q.1 (haxToNF_eq_some_res hq)
   obtain ⟨q', T, b, pc, hq', hsub, hbs, hpc, hndT, hdec, hR⟩ :=
     ruttF_contracts_targetD hq hp h1 (hcf q p hq hp) tE htE h₂ h₃ hh₂ hh₃

@@ -1613,8 +1613,9 @@ theorem regionBack_correct_linked_multi_at {σ : AbiLayout} {a : AbiNames}
   obtain ⟨fuel', t', himgrun, hobs⟩ := RegionLinkCompose.calleeBody_imgRun_tab hcb
     (fun f c hc => by
       obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-      obtain ⟨har, -, -, -, -, -, -, hrw⟩ := (hK c hcm).1.facts
-      exact ⟨_, hTc c hcm, har, hrw.imp id fun hall q _ => hall _ _ q⟩)
+      obtain ⟨har, haa', -, -, -, -, -, hrw⟩ := (hK c hcm).1.facts
+      exact ⟨_, hTc c hcm, har, hrw.imp id fun hall q _ => hall _ _ q,
+        by rw [haa']; exact fun _ h => h⟩)
     ⟨⟨X86Backend.ImageAddrRoute.entryV σ (X86Backend.ImageAddrRoute.frameE b sa) sa
       (X86Backend.ImageAddrRoute.unren d.ps), a.fname⟩, false⟩
     u rfl rfl hbnd k hu

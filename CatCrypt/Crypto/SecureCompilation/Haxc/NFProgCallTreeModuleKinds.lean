@@ -780,6 +780,7 @@ theorem r3FA_of_frontK {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lp
     (m.linked.filterMap LinkedFn.calleeData)).symm.trans hca
   obtain ⟨q, hq, hca⟩ := Option.bind_eq_some_iff.mp hca'
   obtain ⟨p, hp, h1⟩ := Option.bind_eq_some_iff.mp hca
+  replace h1 := compileRegion_of_compileRegionRO h1
   obtain ⟨q', T, b, pc, hq', hcov, hsub, hbs, hpc, hndT, hdec, hR⟩ :=
     ruttF_contracts_targetDK hq h1 (hcf q p hq hp) tE Sk₁ (hchain q p hq hp) hhC hS Sk₀ hhF
       hnd hk rfl hparA A []

@@ -119,7 +119,7 @@ theorem r3FA_callFreeK {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lp
   obtain ⟨q, hq, hca⟩ := Option.bind_eq_some_iff.mp hca'
   obtain ⟨p, hp, h1⟩ := Option.bind_eq_some_iff.mp hca
   have hcf : p.callFree = true := hcfT q p hq hp
-  rw [compileRegion_of_callFree _ _ hcf] at h1
+  rw [compileRegionRO_of_callFree _ _ hcf, compileRegion_of_callFree _ _ hcf] at h1
   have hlk : ∀ l ∈ m.linked, linkNameOk l.name = true := (haxToNF_eq_some hq).2.2.1
   have hin : ∀ l ∈ m.linked, innerHead l.name = false :=
     fun l hl => R3UGate.innerHead_of_linkNameOk (hlk l hl)
@@ -244,6 +244,6 @@ theorem r3FA_callFree {m : HaxModule} {σ : AbiLayout} {fname : String} {P : Lpr
   obtain rfl : q = q' := Option.some.inj (hq.symm.trans hq')
   obtain ⟨p', hp', h1⟩ := Option.bind_eq_some_iff.mp hca
   obtain rfl : p = p' := Option.some.inj (hp.symm.trans hp')
-  exact callFree_of_compileRegion h1
+  exact callFree_of_compileRegion (compileRegion_of_compileRegionRO h1)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.R3UCallFree

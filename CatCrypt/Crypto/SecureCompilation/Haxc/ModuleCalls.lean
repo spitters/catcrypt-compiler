@@ -376,7 +376,7 @@ theorem compileCallee_compileA {pl : CalleePlan} {f : CatCrypt.Crypto.Hax.ModFn}
       rw [pairTailOf_none_compileA_eq hk.1.2 _ hk.2]
       simp only [compileARegion, NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp,
         Option.map_some]
-      exact hr
+      exact (compileRegionRO_nil _ _ _).trans hr
     · cases h
   · cases h
 
