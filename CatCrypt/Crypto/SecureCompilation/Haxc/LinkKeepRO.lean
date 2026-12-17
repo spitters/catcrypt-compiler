@@ -7,6 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionArrKeep
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionROGate
 
 /-!
 # The read-only check of a linked calling body
@@ -20,11 +21,8 @@ has that array as destination.
 
 ## Main results
 
-* `callOutFreeB`, `callOutFreeB_spec`: no call of a body with an array result writes it to a
-  given array.
-* `roKeepCB`: the read-only check of the image of a calling body at a slot map.
-* `regionROTB`: `RegionArrKeep.regionROB` on a program whose export has no call, and
-  `roKeepCB` at the parts the gate of `regionBack` computes on a program with calls.
+* `callOutFreeB_spec`: no call of a body that passes `callOutFreeB` (`RegionROGate`) with an
+  array result writes it to the given array.
 * `roStores`, `storeIn_callImgW_ro`: the frame words and the words of the arrays outside a
   set of names, and the stores of one step of the image of a calling body that writes none of
   those arrays.
@@ -56,13 +54,6 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LinkedFnContract (isResRegion)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionArrKeep (noArrWriteB regionROB)
 
-/-- **The call clause of the read-only check**: no instruction of `B` is a shadow call to a
-    symbol `f` with an array result (`ao f` is some length) whose destination is `A`. -/
-def callOutFreeB (ao : String → Option Nat) (A : String) (B : List LinstrRM) : Bool :=
-  B.all fun i => match LprogIsa.shadowCall? i.1 with
-    | some (dst, f, _) => (ao f).isNone || dst != A
-    | none => true
-
 /-- A shadow call of a body that passes `callOutFreeB ao A` to a symbol with an array result
     has a destination other than `A`. -/
 theorem callOutFreeB_spec {ao : String → Option Nat} {A : String} {B : List LinstrRM}
@@ -72,54 +63,6 @@ theorem callOutFreeB_spec {ao : String → Option Nat} {A : String} {B : List Li
   have h1 := List.all_eq_true.1 h i hi
   simp only [hc, hn, Option.isNone_some, Bool.false_or, bne_iff_ne] at h1
   exact h1
-
-/-- **The read-only check of the image of a calling body**: each array parameter `j` of `σ`
-    whose region is not the region of an out result has its register, its renamed name
-    `renOf ps (argName j)` names it back (`unren`) and is the slot array of the region's length
-    at the slot of its register in the slot map `sl`, no instruction of the image `img` stores
-    into that array, and no call of `img` with an array result has it as destination. -/
-def roKeepCB (σ : AbiLayout) (nm : String → String) (ps : List (String × String))
-    (sl : String → Option (String × Nat)) (ao : String → Option Nat) (img : List LinstrRM) :
-    Bool :=
-  (List.range σ.args.length).all fun j =>
-    match σ.args[j]? with
-    | some x =>
-        match x.kind with
-        | .words n =>
-            isResRegion σ (x.reg, n)
-              || (sl (slotOfReg (nm x.reg)) == some (renOf ps (argName j), n)
-                && abiReg σ (argName j) == some x.reg
-                && unren ps (renOf ps (argName j)) == argName j
-                && img.all (noArrWriteB (renOf ps (argName j)))
-                && callOutFreeB ao (renOf ps (argName j)) img)
-        | .scalar => true
-    | none => true
-
-/-- **The read-only check of the back half at linked functions**: `regionROB` on a program
-    whose export calls no linked function, and on a program with calls `roKeepCB` at the image
-    `callImg` of the printed body, at the slot map and the pairs of the parts that the gate of
-    `regionBack` computes at the table `regionCallee` finds; `false` when a stage declines. -/
-def regionROTB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
-    (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData) : Bool :=
-  match exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 with
-  | some r0 =>
-      match regionCallee linked (legalizeRegion p) r0.code with
-      | some none => regionROB σ a p
-      | some (some T) =>
-          match regionLprogC a (legalizeRegion p) (some T) (regionWebsEx σ exportReg) with
-          | some (P, cert) =>
-              match firstBody (regionPrinted P) with
-              | some b =>
-                  let r := regionWebsAt (regionWebsEx σ exportReg) (some T) r0
-                  let d := regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res
-                    cert (some T)
-                  let sl := slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)
-                  roKeepCB σ exportReg d.ps sl (calleeAOT (some T))
-                    (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b)
-              | none => false
-          | none => false
-      | none => false
-  | none => false
 
 /-! ## 1. The stores outside the read-only arrays -/
 

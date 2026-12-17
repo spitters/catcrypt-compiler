@@ -1446,6 +1446,7 @@ def pkgModules7 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.LegalizeBy,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeepRegs,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionROGate,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeepRO,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.LinkStepsTyped,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.LinkTable,
