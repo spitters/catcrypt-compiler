@@ -66,12 +66,11 @@ kernel is a theorem about that program, such as constant time for formosa-keccak
 ([`keccakF1600_constant_time`](CatCrypt/Crypto/Jasmin/KeccakJincEmit.lean)). The three ways Jasmin
 meets the framework are stated in [CORRECTNESS.md](CORRECTNESS.md#jasmin-in-the-framework).
 
-A call-free module compiled by `compileA` is itself a kernel that meets the contract
-([`linkedKernel_ofRegion_of_compile`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionKernelCompiled.lean)). Across a call of a
-linked kernel, the memory of the caller outside the frame of the callee and the result locations
-keeps its bytes ([`regionBack_linked_keep_at`](CatCrypt/Crypto/SecureCompilation/Haxc/LinkKeep.lean)), and so do the input
-regions other than the result when no store and no linked call writes them
-([`regionBack_linked_keep_ro`](CatCrypt/Crypto/SecureCompilation/Haxc/LinkKeepRO.lean)).
+The contract, the checks at a call of a linked kernel and the theorems on the memory and
+registers a call keeps are stated in the [Haxc README](CatCrypt/Crypto/SecureCompilation/Haxc/README.md).
+The [hash templates](CatCrypt/Crypto/SecureCompilation/HashTemplate/README.md), the
+[X25519 ladder template](CatCrypt/Crypto/SecureCompilation/CurveTemplate/README.md) and the
+[multi-precision kernels](CatCrypt/Crypto/SecureCompilation/X86Backend/MPN.md) have their own documents.
 
 ## Descent, ascent and transfer
 
@@ -92,22 +91,8 @@ technique applies to Rust extracted by hax
 [Transfer](CORRECTNESS.md#transfer-parametricity-across-representations) proves a fact across a
 change of representation, by parametricity.
 
-The techniques compose as refinement squares. Compilation of a module with linked kernels is a
-square ([`compileLinked_sq`](CatCrypt/Crypto/SecureCompilation/Haxc/CompileSquaresLinked.lean)), and a correspondence proved
-against the table of a module's dependencies carries over to linked kernels that return the
-values of that table, so the correctness of the compiled bytes is the pasting of the two squares
-([`leanFront_correct_deps`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDepsWeld.lean)).
-
-## Quantum circuits
-
-The compiler has an optimizer for quantum circuits whose every level preserves the channel of a
-circuit ([`fullOptimize_unitaryCorrect`](CatCrypt/Quantum/Optimization/UnitarySoundCapstone.lean))
-and refines it in the sense of [refinement-wp](https://github.com/spitters/refinement-wp)
-([`fullOptimize_passRefines`](CatCrypt/Quantum/Optimization/PassRefinesWP.lean)). The
-[quantum README](CatCrypt/Quantum/README.md) states the results on the ZX-calculus, the Hoare logic
-of programs with measurement-guarded loops, stabilizer circuits and error-correcting codes. The
-circuit compiler `catq-compile` ([QRUNCH.md](QRUNCH.md)) optimizes OpenQASM 2 circuits and has a
-Qrisp-like layer in Lean.
+The techniques compose as squares of relations; the squares at linked kernels are in the
+[Haxc README](CatCrypt/Crypto/SecureCompilation/Haxc/README.md#composition).
 
 ## Applications
 
@@ -161,3 +146,4 @@ compiled check of the solver's certificate; the end-to-end theorem `com_arm_e2e`
 - [PIPELINE.md](PIPELINE.md): the stages, each with its check and theorem.
 - [BENCHMARKS.md](BENCHMARKS.md): timings against production implementations and `jasminc`.
 - [NAVIGATION.md](NAVIGATION.md): where each subsystem lives.
+- [Quantum README](CatCrypt/Quantum/README.md): the optimizer and compiler for quantum circuits.

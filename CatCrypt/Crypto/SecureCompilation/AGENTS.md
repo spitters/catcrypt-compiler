@@ -182,9 +182,9 @@ Emit and output.
   reports `compileA` as the stage when the stages accept and `compileA` refuses. `lateRun` runs
   only the stages after `haxToNF` (the chain `extChain`, then `regionStage`) on a given program, so
   a caller that already holds the `haxToNF` output does not evaluate `compileA` twice. `lateRun` and
-  `RegionStages.regionStage` take no linked functions, so on a program with a call of a linked
-  function the refusal is located by unfolding `regionBack` at the callee data of the module
-  (`LinkedFn.calleeData`), check by check. At a region
+  `RegionStages.regionStage` take no linked functions; on a program with a call of a linked function,
+  `LinkedStages.stagesReport` evaluates each check of `regionBack` at the callee data of the module
+  (`LinkedFn.calleeData`) and prints its value and time. At a region
   stage, `compileWhy` gives the reason string: `regionWhy` of the program that stage reads, built from
   `RegionDiag.exportableWhy` for `regionExportableB` and `RegionDiag.regionCoWhy` for `regionPrintedB`,
   `ownedCheckMC` and the stages of `regionCoStages`; it is empty at every other stage.

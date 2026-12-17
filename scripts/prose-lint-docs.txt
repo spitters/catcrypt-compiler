@@ -30,6 +30,7 @@ HEADLINES.md
 NAVIGATION.md
 PROVENANCE.md
 CatCrypt/Crypto/SecureCompilation/AeneasFront/README.md
+CatCrypt/Crypto/SecureCompilation/Haxc/README.md
 THIRD_PARTY_NOTICES.md
 THIR_GENERATOR.md
 BENCHMARKS.md
@@ -55,6 +56,7 @@ CatCrypt/Crypto/SecureCompilation/VIR/AGENTS.md
 CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md
 CatCrypt/Crypto/SecureCompilation/VIR/SEMANTICS.md
 CatCrypt/Crypto/SecureCompilation/X86Backend/AGENTS.md
+CatCrypt/Crypto/SecureCompilation/X86Backend/MPN.md
 docs/CompilerManual.lean
 docs/ManualMain.lean
 blueprint/src/content.tex
@@ -78,6 +80,8 @@ third_party/mlkem-libjade/MODIFICATIONS.md
 third_party/mlkem-libjade/README.md
 bench/hash_linked_compare/README.md
 CatCrypt/Crypto/SecureCompilation/HashTemplate/AGENTS.md
+CatCrypt/Crypto/SecureCompilation/HashTemplate/README.md
+CatCrypt/Crypto/SecureCompilation/CurveTemplate/README.md
+CatCrypt/Quantum/README.md
 crates/catcrypt-mpn/README.md
-bench/spec_kat/README.md
 bench/qasm/nam/README.md
