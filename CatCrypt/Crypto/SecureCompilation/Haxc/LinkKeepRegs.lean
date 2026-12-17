@@ -36,14 +36,16 @@ no single final state.
   writes.
 * `haltsO_of_runChain_keep_regs`: `LinkKeep.haltsO_of_runChain_keep` with every register of
   a name the body never writes and no callee clobbers at its entry value.
+* `noDstB`, `noDstB_spec`: no instruction of a body has a name among its destination
+  names.
 * `noWrite_of_wireKeepsRegB`: a body whose wire passes the keep check of a name never writes it.
 * `regionBack_linked_keep_regs_at`: `LinkKeep.regionBack_linked_keep_at` with the registers of
-  the names whose wire passes `wireKeepsRegB` on the printed body and that no kind of the table
-  clobbers.
+  the names that no instruction of the printed body writes (`noDstB`) and that no kind of the
+  table clobbers.
 * `kernelKind_clob_calleeSaved`: a linked kernel whose clobber list omits a callee-saved
   register does not clobber it at its kind.
 * `NFEntry.linked_keep_regs_at`: `NFEntry.linked_keep_at` with the callee-saved registers of
-  the names whose wire passes `wireKeepsRegB` on the printed body, when no linked kernel
+  the names that no instruction of the printed body writes (`noDstB`), when no linked kernel
   clobbers a callee-saved register.
 -/
 
@@ -89,6 +91,21 @@ open CatCrypt.Crypto.SecureCompilation.SepLogic.Addr (StoreIn)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState InRange8)
 open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
 open CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep (keep_of_stepA storeIn_callImgW)
+
+section NoDst
+
+/-- **No instruction of `b` writes the name `x`**: the destination names `dstNames` of each
+    instruction of `b` omit `x`. -/
+def noDstB (x : String) (b : List Linstr) : Bool :=
+  b.all fun i => !(VIR.JasminLsemStepFrame.dstNames i.li_i).contains x
+
+/-- **The check `noDstB` holds** exactly when no instruction of `b` has `x` among its
+    destination names. -/
+theorem noDstB_spec {x : String} {b : List Linstr} :
+    noDstB x b = true ↔ ∀ i ∈ b, x ∉ VIR.JasminLsemStepFrame.dstNames i.li_i := by
+  simp [noDstB]
+
+end NoDst
 
 variable {frame : String → Option (BitVec 64)} {slotArr : String → Option (String × Nat)}
   {base : String → BitVec 64} {rsp : BitVec 64} {body : Lcmd}
@@ -428,12 +445,14 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeep (regionBack_linked_setup
     the layout and keep the registers the body never writes.** The conclusion of
     `LinkKeep.regionBack_linked_keep_at` for a printed body `b` whose decoded program is
     `prog` (`LinkedProgMap`), together with the register conjunct of the same run: the
-    machine register of every general-purpose name `x` whose wire passes the keep check
-    `wireKeepsRegB` on `b` and that the kind of no symbol of the table clobbers holds its
-    value in `sa` at the return. A callee-saved register that the body saves to its slot
-    `qsave.x` and restores (`restoreRegAtB`) is outside this conjunct. The body `b` is the
-    first body of the printed program `P`, and the keep check is stated at every first body of
-    `P`. -/
+    machine register of every general-purpose name `x` that no instruction of `b` has among
+    its destination names (`noDstB`) and that the kind of no symbol of the table clobbers holds
+    its value in `sa` at the return. The check is on destination names alone: the keep check
+    `wireKeepsRegB` is false on compiled bodies through its conjunct `restKindB`, while no
+    instruction of them writes a callee-saved register. A callee-saved register that the body
+    saves to its slot `qsave.x` and restores (`restoreRegAtB`) is outside this conjunct. The
+    body `b` is the first body of the printed program `P`, and the check is stated at every
+    first body of `P`. -/
 theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
@@ -464,7 +483,7 @@ theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
       ∧ (∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x)
       ∧ firstBody P = some b
       ∧ ∀ x, gpOk x = true →
-        (∀ b', firstBody P = some b' → wireKeepsRegB (b'.map Linstr.li_i) x = true) →
+        (∀ b', firstBody P = some b' → noDstB x b' = true) →
         (∀ f ∈ T.names, (kind f).sig.clob (phys x) = false) →
         sa'.regs (phys x) = sa.regs (phys x) := by
   obtain ⟨b, d, sl, D, ds, prog, fuel', t', hdec, hsep, hphys, hgateW, hok, hDt, hCF, hLk, hmem,
@@ -533,7 +552,8 @@ theorem regionBack_linked_keep_regs_at {σ : AbiLayout} {a : AbiNames}
     simp only [X86Backend.DecodePrintedCFG.frameRsp, BitVec.add_assoc, ← BitVec.ofInt_add]
     simp
   · rw [hkeep x hx, (X86Backend.DecodePrinted.evalInstrA_leaFrame sa _).2]
-  · rw [hregs x hx (noWrite_of_wireKeepsRegB (hw b hfb)) (fun f hf => hcl f (hmem f hf)),
+  · rw [hregs x hx (noWrite_of_dstNames (noDstB_spec.mp (hw b hfb)))
+        (fun f hf => hcl f (hmem f hf)),
       (X86Backend.DecodePrinted.evalInstrA_leaFrame sa _).1, ite_eq_right (phys_ne_rsp hx)]
 
 /-- **The clobber set of a linked kernel at its kind** is the clobber list of the kernel. -/
@@ -557,8 +577,11 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink (shiftProg) in
     writes.** The conclusion of `NFEntry.linked_keep_at`, together with the register conjunct of
     `regionBack_linked_keep_regs_at`: when no linked kernel lists a callee-saved register in its
     clobber list, the machine register of every general-purpose name `x` with a callee-saved
-    register `phys x`, whose wire passes the keep check `wireKeepsRegB` at every first body of
-    the printed program `P`, holds its value in `sa` at the return. -/
+    register `phys x`, that no instruction of a first body of the printed program `P` has among
+    its destination names (`noDstB`), holds its value in `sa` at the return. The check is on
+    destination names alone, since the keep check `wireKeepsRegB` is false on compiled bodies
+    through its conjunct `restKindB`, while no instruction of them writes a callee-saved
+    register. -/
 theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.linked_keep_regs_at (E : NFEntry)
     {s : E.Src} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hnd : ((E.linked s).map (·.name)).Nodup)
@@ -581,7 +604,7 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.linked_keep_regs_a
     sa'.regs "%rsp" = sa.regs "%rsp"
       ∧ (∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x)
       ∧ ∀ x, gpOk x = true → phys x ∈ DecodedCT.calleeSaved →
-        (∀ b', firstBody P = some b' → wireKeepsRegB (b'.map Linstr.li_i) x = true) →
+        (∀ b', firstBody P = some b' → noDstB x b' = true) →
         sa'.regs (phys x) = sa.regs (phys x) := by
   obtain ⟨-, w, -, h1, hcfw, hden⟩ := compileRegion_ctx (nfCtx_wide σ) h1
   have hcf' := hcfw.trans hcf
