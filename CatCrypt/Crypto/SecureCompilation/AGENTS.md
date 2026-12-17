@@ -175,6 +175,16 @@ Emit and output.
   generic capability shares no identifier with the monomorphic form a name search
   looks for, so list the owning directory before concluding that a capability is
   missing.
+- To place a refusal of `compileA`, use the functions of `Haxc/CensusCore.lean`. `pipeRun m fname σ`
+  runs the stages in the order of `compileA` and returns a `Run`: the refusing stage
+  (`module`, `front`, `impToNF`, `inline`, `chain<i>:<name>`, a region stage, or `accepted`), the
+  construct that caused it, and `regionWhy`. It evaluates `compileA` once more to compare, and
+  reports `compileA` as the stage when the stages accept and `compileA` refuses. `lateRun` runs
+  only the stages after `haxToNF` (the chain `extChain`, then `regionStage`) on a given program, so
+  a caller that already holds the `haxToNF` output does not evaluate `compileA` twice. At a region
+  stage, `compileWhy` gives the reason string: `regionWhy` of the program that stage reads, built from
+  `RegionDiag.exportableWhy` for `regionExportableB` and `RegionDiag.regionCoWhy` for `regionPrintedB`,
+  `ownedCheckMC` and the stages of `regionCoStages`; it is empty at every other stage.
 - Do not claim a backend capability from a kernel docstring; read the printer or
   encoder source.
 
