@@ -84,6 +84,13 @@ QPL programs has rules for gate lists, sequencing and register measurement
 ([`wpQPL_applyGates_val`](QPLWPRules.lean), [`wpQPL_bind`](QPLWPRules.lean),
 [`wpQPL_measReg_val`](QPLWPRules.lean)).
 
+Dynamic circuits refine each other up to ε on a set of states `S`: on every positive operator of
+`S`, the outcome expectation of one circuit is at most that of the other plus ε times the trace
+([`DRefinesOn`](Optimization/DRefinesOn.lean)). Exact refinement is the case ε = 0, the relation
+composes with the errors added ([`DRefinesOn.trans`](Optimization/DRefinesOn.lean)), and it
+carries a lower bound on an outcome probability at a cost of ε
+([`DRefinesOn.prob_ge`](Optimization/DRefinesOn.lean)).
+
 [The circuit compiler](../../QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
 bound or an equality on the matrix of its output. A [Python adapter](../../bridge/README.md) sends the
 circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it, and a
@@ -91,3 +98,15 @@ circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it,
 registers and [uncomputation](https://arxiv.org/abs/2307.11417) as a typed
 [language](QrispLang.lean) whose elaboration to gates is proved sound
 ([`elab_sound`](QrispLang.lean)), with these [example programs](Programs/QrispPrograms.lean).
+
+Stages of the circuit compiler take the output of an external search only through a verified
+checker, so the search is outside the trusted base. A window of the circuit is replaced by a
+candidate when a sound checker accepts it and its CNOT count does not grow, and the replacement
+stays within the bound of the checker ([`norm_winReplace_sub_le`](Optimization/WinReplace.lean));
+the checker that encloses the matrices of windows on a few wires in balls is sound
+([`checkSound_checkLocal`](Synthesis/LocalBall.lean)). A routed circuit whose CNOTs lie on edges
+of the device and which equals the program up to commuting statements has the matrix of the
+program up to the tracked permutation of wires
+([`routeChecked_sound`](Optimization/RouteCheck.lean)), and a resynthesised run of reversible
+gates that agrees with the original run on every basis state has the same matrix
+([`revCheck_sound`](Dialect/Passes/RevResynth.lean)).

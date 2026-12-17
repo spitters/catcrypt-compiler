@@ -14,7 +14,9 @@ of the source on a model of x86-64
 ([`haxc_correct_auto`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean)), and two runs
 that agree on public inputs have equal leakage traces
 ([`haxc_ct_proved_all`](CatCrypt/Crypto/SecureCompilation/Haxc/ComposeCTStraight.lean)). Both
-theorems are about the decoded bytes, so the trusted base has no assembler.
+theorems are about the decoded bytes, so the trusted base has no assembler. The correctness
+theorem holds for the code placed at any address, between arbitrary code before and after it
+([`compileA_correct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean)).
 
 ```mermaid
 flowchart LR
@@ -64,6 +66,13 @@ kernel is a theorem about that program, such as constant time for formosa-keccak
 ([`keccakF1600_constant_time`](CatCrypt/Crypto/Jasmin/KeccakJincEmit.lean)). The three ways Jasmin
 meets the framework are stated in [CORRECTNESS.md](CORRECTNESS.md#jasmin-in-the-framework).
 
+A call-free module compiled by `compileA` is itself a kernel that meets the contract
+([`linkedKernel_ofRegion_of_compile`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionKernelCompiled.lean)). Across a call of a
+linked kernel, the memory of the caller outside the frame of the callee and the result locations
+keeps its bytes ([`regionBack_linked_keep_at`](CatCrypt/Crypto/SecureCompilation/Haxc/LinkKeep.lean)), and so do the input
+regions other than the result when no store and no linked call writes them
+([`regionBack_linked_keep_ro`](CatCrypt/Crypto/SecureCompilation/Haxc/LinkKeepRO.lean)).
+
 ## Descent, ascent and transfer
 
 Correctness proofs use [three techniques](CORRECTNESS.md), which compose.
@@ -82,6 +91,12 @@ technique applies to Rust extracted by hax
 
 [Transfer](CORRECTNESS.md#transfer-parametricity-across-representations) proves a fact across a
 change of representation, by parametricity.
+
+The techniques compose as refinement squares. Compilation of a module with linked kernels is a
+square ([`compileLinked_sq`](CatCrypt/Crypto/SecureCompilation/Haxc/CompileSquaresLinked.lean)), and a correspondence proved
+against the table of a module's dependencies carries over to linked kernels that return the
+values of that table, so the correctness of the compiled bytes is the pasting of the two squares
+([`leanFront_correct_deps`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontDepsWeld.lean)).
 
 ## Quantum circuits
 
