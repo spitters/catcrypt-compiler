@@ -10,7 +10,7 @@ nested_use=0
 point_mass=0
 point_mass_use=0
 same_body=0
-free_witness=27
+free_witness=29
 returned_arg=0
 sites=single
 sites=multiline
@@ -26,6 +26,8 @@ sites=point_mass_use
 sites=same_body
 sites=free_witness
 sites=returned_arg
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/CompileSquares.lean	Frame
+site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/CompileSquares.lean	compileR_correct'
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/ComposeV1.lean	NFEntry.compileR_correct
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/ComposeV1.lean	NFEntry.compileR_correct_saved
 site	free_witness	CatCrypt/Crypto/SecureCompilation/Haxc/CrateStructs.lean	haxc_correct_structImage

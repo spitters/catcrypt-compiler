@@ -147,7 +147,6 @@ theorem hzh_correctU (q : Fin n) :
 
 -- The X-conjugation rule `X; Rz(θ); X = Rz(-θ)` holds only up to the global
 -- phase `e^{iθ}`, so it needs a `unitaryChannel (c • U) = unitaryChannel U`
--- (‖c‖=1) phase-invariance lemma not yet in the GateUnitarity layer. Deferred
--- to the gate-commutation/phase infrastructure task (#46/#47 follow-up).
+-- (‖c‖=1) phase-invariance lemma, which `GateUnitarity` does not state.
 
 end CatCrypt.Quantum.Optimization.FusionSound
