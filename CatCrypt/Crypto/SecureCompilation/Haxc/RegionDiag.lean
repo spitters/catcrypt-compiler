@@ -484,7 +484,11 @@ def ownedWhy (outs : List String) (B B' : List LinstrRM) : String :=
                 else ""
 
 open CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheck (IdxFact entails startF annAt
-  blockInvOk idxAnnot boundFacts)
+  blockInvOk idxAnnot boundFacts SFact oblsOk guardW64 edgeFacts hiOf)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (symStep symDec)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.CheckedIsaCall (blockInvOkP callFacts)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked (oblOf)
+open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsa (ProcTable procCall?)
 
 /-- A rendering of a fact of the bounds invariant: `r1+r2<=b`, `r>=k`, `a[*]<=b` or `r:64`. -/
 def factStr : IdxFact → String
@@ -526,6 +530,139 @@ def idxWhy (entry : List IdxFact) (ann : List (List IdxFact)) (B : List LinstrRM
                     "bounded by a layout bound, a loop or conditional guard, a mask or a " ++
                     "constant)"
               | none => hd ++ "the facts of a successor do not follow"
+      | none =>
+          match (annAt ann 0).find? fun f =>
+              !entails (startF entry) (f.toS STerm.reg SArr.cell) with
+          | some f => s!"the entry facts do not give {factStr f} of block 0"
+          | none => ""
+
+/-- The register names of a symbolic word or array to the depth `d`, with an entry of the term
+    table `E` replaced by its node; the names below the depth are not listed. -/
+def symRegs (E : Array TEnt) : Nat → STerm ⊕ SArr → List String
+  | 0, _ => []
+  | d + 1, .inl t =>
+      let w := fun (x : STerm) => symRegs E d (.inl x)
+      match t with
+      | .reg r => [r]
+      | .immW _ _ => []
+      | .immAt _ x => w x
+      | .bin _ x y => w x ++ w y
+      | .un _ x => w x
+      | .shImm _ _ x => w x
+      | .aget a _ _ i => symRegs E d (.inr a) ++ w i
+      | .cin _ => []
+      | .aluF _ _ x y o => w x ++ w y ++ w o
+      | .carryW _ x y c => w x ++ w y ++ w c
+      | .carryF _ _ x y c => w x ++ w y ++ w c
+      | .mulx _ x y => w x ++ w y
+      | .cout _ x y c => w x ++ w y ++ w c
+      | .sel x y c => w x ++ w y ++ w c
+      | .setcc _ x y => w x ++ w y
+      | .ref k =>
+          match E[k]? with
+          | some e => symRegs E d (.inl e.node)
+          | none => []
+  | d + 1, .inr a =>
+      match a with
+      | .cell r => [r]
+      | .zero _ _ => []
+      | .aset b _ _ i v => symRegs E d (.inr b) ++ symRegs E d (.inl i) ++ symRegs E d (.inl v)
+
+/-- The register names of a symbolic fact, to the depth `d`. -/
+def sfactRegs (E : Array TEnt) (d : Nat) : SFact → List String
+  | .le ts _ => ts.flatMap fun t => symRegs E d (.inl t)
+  | .ge t _ => symRegs E d (.inl t)
+  | .w64 t => symRegs E d (.inl t)
+  | .ne t _ => symRegs E d (.inl t)
+  | .ale a _ => symRegs E d (.inr a)
+
+/-- A rendering of a symbolic fact to the depth `d`: `t1+t2<=b`, `t>=k`, `t:64`, `t!=c` or
+    `a[*]<=b`. -/
+def sfactStr (E : Array TEnt) (d : Nat) : SFact → String
+  | .le ts b => s!"{"+".intercalate (ts.map fun t => symStr E d (.inl t))}<={b}"
+  | .ge t k => s!"{symStr E d (.inl t)}>={k}"
+  | .w64 t => s!"{symStr E d (.inl t)}:64"
+  | .ne t c => s!"{symStr E d (.inl t)}!={c}"
+  | .ale a b => s!"{symStr E d (.inr a)}[*]<={b}"
+
+/-- The segmented walk of `segWalk` over a stretch, reporting why it rejects. The result is
+    the reason when the walk is rejected, `none` when it goes through a step that always
+    fails, and otherwise the facts and the symbolic state of the last segment. The reason
+    names the segment (a call of a procedure of `T` starts a new one) and the instruction of
+    the stretch, and for an index obligation the term rendered to the depth `10`, the array
+    length, the bound `hiOf` of each register of the term and the facts in force that mention a register of the term. -/
+def segWhyP (T : ProcTable) (cs : List IdxFact) (seg : Nat) :
+    Nat → List SFact → SSt → List LinstrRM → String ⊕ Option (List SFact × SSt)
+  | _, F, ss, [] => .inr (some (F, ss))
+  | j, F, ss, i :: is =>
+      match procCall? T i.fst with
+      | some q =>
+          segWhyP T cs (seg + 1) (j + 1) (startF (callFacts cs F ss q.2.1)) SSt.start is
+      | none =>
+          match symStep i ss with
+          | .ok ss1 g1 =>
+              let Fg := F ++ g1.flatMap guardW64
+              match (oblOf i ss).find? fun o => !oblsOk Fg [o] with
+              | some o =>
+                  let rs := symRegs #[] 10 (.inl o.1)
+                  let rel := Fg.filter fun f => (sfactRegs #[] 10 f).any rs.contains
+                  .inl (s!"segment {seg}, instruction {j} of the block body: index " ++
+                    s!"{symStr #[] 10 (.inl o.1)} of an array of length {o.2} is not bounded " ++
+                    s!"by the facts in force; the upper bounds of its registers: " ++
+                    s!"[{boundedStr 12 "," (rs.eraseDups.map fun r =>
+                      s!"{r}<={hiOf Fg Fg (.reg r)}")}]; the facts that mention a register of the index " ++
+                    s!"({rel.length} of {Fg.length}): " ++
+                    s!"[{boundedStr 12 "," (rel.map (sfactStr #[] 10))}]")
+              | none => segWhyP T cs seg (j + 1) Fg ss1 is
+          | .fail => .inr none
+          | .unk =>
+              .inl s!"segment {seg}, instruction {j} of the block body: the symbolic run is \
+                outside the fragment"
+
+/-- The first component of `idxInvCheckPB T entry ann B` that is `false`, in the order of its
+    definition: an absent control-flow graph; the first block `blockInvOkP` refuses, with its
+    instruction range and the facts `annAt ann k` of the annotation (cut after twelve), and
+    there the reason of `segWhyP` when the segmented walk is rejected, or else the first
+    successor whose facts do not follow from the facts of the last segment with the first such
+    fact (a terminator that is no conditional branch is named); or the entry facts not giving a
+    fact of block `0`. The empty string when no component is `false`. -/
+def idxWhyP (T : ProcTable) (entry : List IdxFact) (ann : List (List IdxFact))
+    (B : List LinstrRM) : String :=
+  match cfgOf (B.map Prod.fst) with
+  | none => "cfgOf of the reference body is none"
+  | some G =>
+      match (List.range G.blocks.size).find? fun k => !blockInvOkP T ann B G k with
+      | some k =>
+          let Tm := (G.blk k).term
+          let hd := s!"block {k} of {G.blocks.size} (reference instructions " ++
+            s!"{(G.blk k).start} to {(G.blk k).stop}; facts " ++
+            s!"[{boundedStr 12 "," ((annAt ann k).map factStr)}]): "
+          match segWhyP T ann.flatten 0 0 (startF (annAt ann k)) SSt.start
+              (bodyAt B (G.blk k) Tm) with
+          | .inl m => hd ++ m
+          | .inr none => hd ++ "the walk goes through a step that always fails"
+          | .inr (some (F, ss)) =>
+              let succs : Option (List (Nat × List SFact)) :=
+                match Tm with
+                | .fall (some j) => some [(j, F)]
+                | .fall none => some []
+                | .goto tg => some [(tg, F)]
+                | .cond tg nx =>
+                    match B[(G.blk k).stop - 1]? with
+                    | some (.Lcond c _, _) =>
+                        some ((tg, F ++ edgeFacts (symDec ss c) true) ::
+                          (nx.toList.map fun j => (j, F ++ edgeFacts (symDec ss c) false)))
+                    | _ => none
+                | .ret => some []
+              match succs with
+              | none => hd ++ "the terminator is no conditional branch"
+              | some ss' =>
+                  match ss'.findSome? fun p => ((annAt ann p.1).find? fun f =>
+                      !entails p.2 (f.toS ss.regs ss.arrs)).map (p.1, ·) with
+                  | some (j, f) =>
+                      hd ++ s!"the facts of successor block {j} do not follow; the first is " ++
+                        s!"{factStr f}"
+                  | none => hd ++ "the facts of a successor do not follow"
       | none =>
           match (annAt ann 0).find? fun f =>
               !entails (startF entry) (f.toS STerm.reg SArr.cell) with

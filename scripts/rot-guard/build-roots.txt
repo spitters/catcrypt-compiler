@@ -458,7 +458,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDepsWeld
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontEc
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontMixed
-CatCrypt.Crypto.SecureCompilation.Haxc.LinkRestoreRegs
 CatCrypt.Crypto.SecureCompilation.Haxc.LinkedSigRefusal
 CatCrypt.Crypto.SecureCompilation.Haxc.LinkedStagesMain
 CatCrypt.Crypto.SecureCompilation.Haxc.LowCTEntryCompile

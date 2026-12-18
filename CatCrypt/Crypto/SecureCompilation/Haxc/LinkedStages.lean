@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionDiag
+import CatCrypt.Crypto.SecureCompilation.Haxc.LinkRestoreRegs
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionROGate
 
 /-!
@@ -20,7 +21,8 @@ printed and flushed before the stage is evaluated, so a stage that does not end 
 last line. The report stops at the first conjunct that is `false` or `none`, after the
 reason `RegionDiag` gives for it where there is one. On a program with a `call` the read-only
 check `regionROTB` (`Haxc/RegionROGate.lean`), which is a hypothesis of the keep theorems and no
-conjunct of `compileA`, is printed beside them and does not enter the result.
+conjunct of `compileA`, is printed beside them and does not enter the result, as is the
+callee-saved restore check `restoreCallB` (`Haxc/LinkRestoreRegs.lean`) when every stage holds.
 
 The order is that of `regionBack`: the export `exportR`, the callee table `regionCallee`,
 the allocation `regionLprogC`, the printed body `firstBody (regionPrinted P)`, the bytes
@@ -95,6 +97,19 @@ def why (pre s : String) : IO Unit := do
     e.putStrLn s!"{pre}  reason: {s}"
     e.flush
 
+/-- The reason the check `calleeChecksB 01` is `false`: the first of the conditions it joins that
+    fails, with the function it fails at. The empty string when it holds. -/
+def keepPoolWhy (T : CalleeTab) : String :=
+  if !decide T.names.Nodup then "the names of the linked functions are not distinct"
+  else
+    match T.fns.find? fun c => !X86Backend.Callee.keepPoolB c.sig T.pool with
+    | some c => s!"{c.name}: the signature does not pass keepPoolB at the pool of the table"
+    | none =>
+        match T.fns.find? fun c => !c.argsSysvB with
+        | some c => s!"{c.name}: the argument registers of a linked function are not a prefix \
+          of the System V registers"
+        | none => ""
+
 /-- **The checks of `calleeBodyBT` one by one**: the seventeen conjuncts of `calleeChecksB` at
     the arguments `calleeBodyBT σ nm T sl outs body ref fn` passes, numbered as in its
     definition, stopping at the first `false` one. At a `false` check `calleeSegB` (14), its
@@ -112,7 +127,9 @@ def calleeChecksReport (pre : String) (σ : AbiLayout) (nm : String → String) 
   let c (k : String) (f : Unit → Bool) : IO Bool := check pre s!"calleeChecksB {k}" f
   unless ← c "01 keepPool" (fun _ => decide T.names.Nodup
       && (T.fns.all fun c => X86Backend.Callee.keepPoolB c.sig T.pool)
-      && T.fns.all (·.argsSysvB)) do return false
+      && T.fns.all (·.argsSysvB)) do
+    why pre (keepPoolWhy T)
+    return false
   unless ← c "02 code" (fun _ => calleeCodeBT T sl body) do return false
   unless ← c "03 callSyms" (fun _ => callSymsB (fun g => T.names.contains g) ref) do
     return false
@@ -130,7 +147,9 @@ def calleeChecksReport (pre : String) (σ : AbiLayout) (nm : String → String) 
   unless ← c "12 entryDead" (fun _ => !D.live 0) do return false
   let bf := boundFacts σ nm
   unless ← c "13 idxInv" (fun _ => X86Backend.CheckedIsaCall.idxInvCheckPB P bf
-      (X86Backend.CheckedIsaCall.idxAnnotP P bf ref) ref) do return false
+      (X86Backend.CheckedIsaCall.idxAnnotP P bf ref) ref) do
+    why pre (RegionDiag.idxWhyP P bf (X86Backend.CheckedIsaCall.idxAnnotP P bf ref) ref)
+    return false
   let ins := insTab ref outs
   let arr := T.arrPos
   unless ← c "14 calleeSeg" (fun _ => calleeSegB P arr fn fin ins outs ref img) do
@@ -265,7 +284,11 @@ def backReport (pre : String) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminD
           regionCoB σ exportReg b t g.code g.res cert none a.fname) do return false
   | some T =>
       unless ← regionCoReport pre σ exportReg b t g.code g.res cert T a.fname do return false
-  check pre "calleeCtB" (fun _ => calleeCtB σ exportReg callee b t g.code g.res cert)
+  let ok ← check pre "calleeCtB" (fun _ => calleeCtB σ exportReg callee b t g.code g.res cert)
+  if ok && !q.callFree then
+    let _ ← check pre "callee-saved restore check (not a conjunct)" (fun _ =>
+      LinkRestoreRegs.restoreCallB P)
+  return ok
 
 /-- **The stages of `compileA m σ₀ fname`**, printed one per line on standard error with the
     prefix `haxc: fname: stage`: `pairStage`, the front `haxEntry.chainNF`,
