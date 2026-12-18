@@ -44,7 +44,9 @@ element bound of an array holds by a fact on it, and across a store when the sto
 within the bound (`arrOk`). A sum with a linear form that is one product with an immediate at
 width `64` plus a constant is bounded through a bound on the other factor (`mulLe`); with the
 immediate as the first factor the other factor must have width `64`, which a width fact
-states. The index obligations of a block are
+states. A product of two terms, the second of width `64`, is bounded by the product of their
+bounds (`atomHi`), so a product of two registers is an atom of an affine form with a bound
+of its own. The index obligations of a block are
 checked from its facts and the width facts of the guards of its symbolic run (`guardW64`).
 Every reader of a form tries each form the arms admit (`linAlts`, `splitAlts`, `affAlts`), so
 that a form a fact enables does not replace one the reader needed: the check is monotone in
@@ -1080,6 +1082,50 @@ theorem hiOf_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C O
         exact le_min (by omega) ih
       · exact ih
 
+/-- The low `64` bits of a product of two terms, the second of width `64`, are at most the
+    product of the values. -/
+theorem wval_mul_le (V : String → Σ w, BitVec w) (A : String → ArrCell) (C O : Bool)
+    (x y : STerm) (hy : (y.ev V A C O).1 = 64) :
+    wval ((STerm.bin "MUL" x y).ev V A C O) ≤ wval (x.ev V A C O) * wval (y.ev V A C O) := by
+  rw [wval_bin]
+  split
+  · simp only [binW, show ("MUL" = "MULXHI") = False by decide, ite_false, applyOpnN,
+      Option.getD_some, extW_of_eq hy, BitVec.toNat_mul]
+    exact Nat.mod_le _ _
+  · omega
+
+/-- An upper bound on the value of the atom `t`: its bound `hiOf`, and for a product `MUL x y`
+    with `y` of width `64` (`widOk`) also the product of the bounds of `x` and `y`. -/
+def atomHi (F : List SFact) : STerm → Nat
+  | .bin m x y =>
+      if m = "MUL" ∧ widOk F y = true then
+        min (hiOf F F (.bin m x y)) (hiOf F F x * hiOf F F y)
+      else hiOf F F (.bin m x y)
+  | t => hiOf F F t
+
+theorem atomHi_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C O : Bool}
+    {F : List SFact} (hF : ∀ f ∈ F, f.holds V A C O) (t : STerm) :
+    wval (t.ev V A C O) ≤ atomHi F t := by
+  cases t with
+  | bin m x y =>
+      by_cases h : m = "MUL" ∧ widOk F y = true
+      · obtain ⟨hm, hw⟩ := h
+        subst hm
+        simp only [atomHi, hw, and_self, ite_true]
+        exact le_min (hiOf_sound hF F _ hF)
+          ((wval_mul_le V A C O x y (widOk_sound hF hw)).trans
+            (Nat.mul_le_mul (hiOf_sound hF F x hF) (hiOf_sound hF F y hF)))
+      · simp only [atomHi, h, ite_false]
+        exact hiOf_sound hF F _ hF
+  | _ => exact hiOf_sound hF F _ hF
+
+theorem atomHi_le_hiOf (F : List SFact) (t : STerm) : atomHi F t ≤ hiOf F F t := by
+  cases t with
+  | bin m x y =>
+      unfold atomHi
+      split <;> grind
+  | _ => grind [atomHi]
+
 /-- The value of an affine form: the sum of the coefficients times the values of the atoms. -/
 def affEv (V : String → Σ w, BitVec w) (A : String → ArrCell) (C O : Bool) :
     List (STerm × Int) → Int
@@ -1132,11 +1178,12 @@ theorem affEv_scale (V : String → Σ w, BitVec w) (A : String → ArrCell) (C 
       ring
 
 /-- An upper bound on the value of an affine form: an atom with a non-negative coefficient at
-    its upper bound `hiOf`, one with a negative coefficient at its lower bound `lbOf`. -/
+    its upper bound `atomHi` (`hiOf`, and for a product of two terms, the second of width `64`,
+    also the product of their bounds), one with a negative coefficient at its lower bound `lbOf`. -/
 def affHi (F : List SFact) : List (STerm × Int) → Int
   | [] => 0
   | p :: L =>
-      (if 0 ≤ p.2 then p.2 * (hiOf F F p.1 : Int) else p.2 * (lbOf F p.1 : Int)) + affHi F L
+      (if 0 ≤ p.2 then p.2 * (atomHi F p.1 : Int) else p.2 * (lbOf F p.1 : Int)) + affHi F L
 
 /-- A lower bound on the value of an affine form: an atom with a non-negative coefficient at
     its lower bound `lbOf`, one with a negative coefficient at its upper bound `hiOf`. -/
@@ -1151,8 +1198,8 @@ theorem affHi_sound {V : String → Σ w, BitVec w} {A : String → ArrCell} {C 
   | [] => by simp [affEv, affHi]
   | p :: L => by
       have ih := affHi_sound hF L
-      have hh : ((wval (p.1.ev V A C O) : Nat) : Int) ≤ (hiOf F F p.1 : Int) :=
-        Int.ofNat_le.mpr (hiOf_sound hF F p.1 hF)
+      have hh : ((wval (p.1.ev V A C O) : Nat) : Int) ≤ (atomHi F p.1 : Int) :=
+        Int.ofNat_le.mpr (atomHi_sound hF p.1)
       have hl : ((lbOf F p.1 : Nat) : Int) ≤ (wval (p.1.ev V A C O) : Int) :=
         Int.ofNat_le.mpr (lbOf_le F p.1 hF)
       simp only [affEv, affHi]
@@ -2125,11 +2172,21 @@ def leMixQ (F : List SFact) (ts : List STerm) (b' : Nat) : Bool :=
   funext F ts b'
   rw [leMixQ, leMixX_geOnly]
 
-/-- `affHi` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
-def affHiX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
+/-- `atomHi` with the upper bound `hi` in place of `hiOf F F`; the width of the second
+    factor is tested for a product only. -/
+def atomHiX (F : List SFact) (hi : STerm → Nat) : STerm → Nat
+  | .bin m x y =>
+      if m = "MUL" ∧ widOk F y = true then min (hi (.bin m x y)) (hi x * hi y)
+      else hi (.bin m x y)
+  | t => hi t
+
+/-- `affHi` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`; the atoms
+    are bounded by `atomHiX` over the facts `F`. -/
+def affHiX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) : List (STerm × Int) → Int
   | [] => 0
   | p :: L =>
-      (if 0 ≤ p.2 then p.2 * (hi p.1 : Int) else p.2 * (lbOf Fg p.1 : Int)) + affHiX Fg hi L
+      (if 0 ≤ p.2 then p.2 * (atomHiX F hi p.1 : Int) else p.2 * (lbOf Fg p.1 : Int)) +
+        affHiX Fg hi F L
 
 /-- `affLo` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
 def affLoX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
@@ -2138,10 +2195,10 @@ def affLoX (Fg : List SFact) (hi : STerm → Nat) : List (STerm × Int) → Int
       (if 0 ≤ p.2 then p.2 * (lbOf Fg p.1 : Int) else p.2 * (hi p.1 : Int)) + affLoX Fg hi L
 
 /-- `affComb` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
-def affCombX (Fg : List SFact) (hi : STerm → Nat) (m : String)
+def affCombX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (m : String)
     (L M : List (STerm × Int) × Int) : Option (List (STerm × Int) × Int) :=
   if m = "ADD" then
-    if affHiX Fg hi L.1 + L.2 + (affHiX Fg hi M.1 + M.2) < 2 ^ 64 then
+    if affHiX Fg hi F L.1 + L.2 + (affHiX Fg hi F M.1 + M.2) < 2 ^ 64 then
       some (affAdd L.1 M.1, L.2 + M.2)
     else none
   else if m = "SUB" then
@@ -2149,7 +2206,7 @@ def affCombX (Fg : List SFact) (hi : STerm → Nat) (m : String)
       some (affAdd L.1 (affScale (-1) M.1), L.2 - M.2)
     else none
   else if m = "MUL" then
-    if max 0 (affHiX Fg hi L.1 + L.2) * max 0 (affHiX Fg hi M.1 + M.2) < 2 ^ 64 then
+    if max 0 (affHiX Fg hi F L.1 + L.2) * max 0 (affHiX Fg hi F M.1 + M.2) < 2 ^ 64 then
       if M.1 = [] then some (affScale M.2 L.1, L.2 * M.2)
       else if L.1 = [] then some (affScale L.2 M.1, L.2 * M.2)
       else none
@@ -2164,20 +2221,24 @@ def affAltsX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) :
       if widOk F x ∧ widOk F y then
         ([(.bin m x y, 1)], 0) ::
           (affAltsX Fg hi F x).flatMap fun L =>
-            (affAltsX Fg hi F y).filterMap (affCombX Fg hi m L)
+            (affAltsX Fg hi F y).filterMap (affCombX Fg hi F m L)
       else [([(.bin m x y, 1)], 0)]
   | t => [([(t, 1)], 0)]
 
 /-- `affLe` with the bounds `lbOf` read from `Fg` and `hi` in place of `hiOf`. -/
 def affLeX (Fg : List SFact) (hi : STerm → Nat) (F : List SFact) (t : STerm) (b' : Nat) :
     Bool :=
-  (affAltsX Fg hi F t).any fun p => decide (affHiX Fg hi p.1 + p.2 ≤ b')
+  (affAltsX Fg hi F t).any fun p => decide (affHiX Fg hi F p.1 + p.2 ≤ b')
 
-theorem affHiX_geOnly (F : List SFact) : affHiX (geOnly F) (hiOf F F) = affHi F := by
+theorem atomHiX_hiOf (F : List SFact) : atomHiX F (hiOf F F) = atomHi F := by
+  funext t
+  cases t <;> grind [atomHiX, atomHi]
+
+theorem affHiX_geOnly (F : List SFact) : affHiX (geOnly F) (hiOf F F) F = affHi F := by
   funext L
   induction L with
   | nil => rfl
-  | cons p L ih => simp only [affHiX, affHi, lbOf_geOnly, ih]
+  | cons p L ih => simp only [affHiX, affHi, lbOf_geOnly, ih, atomHiX_hiOf]
 
 theorem affLoX_geOnly (F : List SFact) : affLoX (geOnly F) (hiOf F F) = affLo F := by
   funext L
@@ -2185,7 +2246,7 @@ theorem affLoX_geOnly (F : List SFact) : affLoX (geOnly F) (hiOf F F) = affLo F 
   | nil => rfl
   | cons p L ih => simp only [affLoX, affLo, lbOf_geOnly, ih]
 
-theorem affCombX_geOnly (F : List SFact) : affCombX (geOnly F) (hiOf F F) = affComb F := by
+theorem affCombX_geOnly (F : List SFact) : affCombX (geOnly F) (hiOf F F) F = affComb F := by
   funext m L M
   simp only [affCombX, affComb, affHiX_geOnly, affLoX_geOnly]
 
