@@ -105,6 +105,7 @@ pattern is a tuple of variables.
 * `collectStructs`, `collectDeps`, `ascendExtraction`, `coverageRun`
 * `instCarriers`, `monoSurface`, `resolveMethod`, `renameApps` — the specialisation of
   trait-generic functions
+* `hasLeafHyp`, `runtimeLeavesFreeFirst` — the order in which the runtime leaf lemmas are tried
 * the commands `hax_ascend` and `#hax_coverage`
 -/
 
@@ -534,6 +535,20 @@ structure MonoInfo where
   /-- The theorem `monomorphise tbl insts lit = monoLit`. -/
   eqn : Name
 
+/-- The leaf lemma `lem` has a propositional hypothesis. -/
+def hasLeafHyp (lem : Name) : MetaM Bool := do
+  forallTelescope (← inferType (← mkConstWithFreshMVarLevels lem)) fun xs _ =>
+    xs.anyM fun x => do isProp (← inferType x)
+
+/-- The runtime leaf lemmas of `HaxAscent/Ascent/RuntimeOps.lean`, those without a
+    propositional hypothesis first. A call is matched with the first lemma that applies, so
+    `index_int` is tried before `index_pos` whatever order the environment lists them in: the
+    declaration ranges `moduleConsts` orders by are absent at the exported import level. -/
+def runtimeLeavesFreeFirst : MetaM (Std.HashMap String (Array Name)) := do
+  let lems ← moduleConsts ``Hax.Ascent.RuntimeOps.index_int `Hax.Ascent.RuntimeOps
+  let hyp ← lems.filterM hasLeafHyp
+  indexLeaves {} (lems.filter (!hyp.contains ·) ++ hyp)
+
 /-- Run the generator on every function of the extraction `ns`: declare the struct and
     dependency table, the leaf lemmas, and for each function its generated surface, its
     correspondence theorems, its oracle equation and its call lemma. With `only?`, the
@@ -829,7 +844,7 @@ def ascendExtraction (ns : Name) (only? : Option (List String) := none) :
       (← mkLambdaFVars insts (← mkAppM ``Hax.Ascent.extBuiltins #[T, mkAppN (mkConst (gen "fns")) insts]))
     -- the generator, in dependency order
     let rtIdx ← withCurrHeartbeats do
-      indexLeaves (← runtimeLeaves)
+      indexLeaves (← runtimeLeavesFreeFirst)
         (← moduleConsts ``Hax.Ascent.CheckedLeaves.add_size `Hax.Ascent.CheckedLeaves)
     let mut idx ← withCurrHeartbeats (indexLeaves rtIdx leafNames)
     let tableNames : List String := (structs.toList.flatMap fun s =>
