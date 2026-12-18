@@ -130,7 +130,8 @@ proof of equality with the definitions they replace, such as the pointer-equalit
 compiled [fusion check](CatCrypt/Crypto/SecureCompilation/VIR/JasminLsemFuseMulHiFast.lean).
 Theorems of this kind include the compile checks of [`LeanFrontFields`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontFields.lean),
 [`FieldDomAssemble`](CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomAssemble.lean) and
-[`LeanFrontMixed`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontMixed.lean), which evaluate `compileA`, and the closed
+[`LeanFrontMixed`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontMixed.lean), and of the SHA-256 module in
+[`R3ULinkedInstance`](CatCrypt/Crypto/SecureCompilation/Haxc/R3ULinkedInstance.lean), which evaluate `compileA`, and the closed
 checks of the linked kernels [`Sha256Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Sha256Linked.lean),
 [`ChaChaLinked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/ChaChaLinked.lean),
 [`Gf128Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Gf128Linked.lean) and
@@ -138,6 +139,9 @@ checks of the linked kernels [`Sha256Linked`](CatCrypt/Crypto/SecureCompilation/
 
 A theorem proved by `bv_decide` depends in the same way on axioms that record the result of a
 compiled check of the solver's certificate; the end-to-end theorem `com_arm_e2e` is of this kind.
+
+No library of this package declares an axiom. The benchmark driver
+[`msm_from_rustcmd`](bench/msm_compare/msm_from_rustcmd.lean) assumes one, `MsmEcTermLeanCorrect`.
 
 ## Further reading
 
