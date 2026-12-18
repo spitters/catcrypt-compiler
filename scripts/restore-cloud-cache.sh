@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ci-gates-local: network (reads a release of the cache repository; builds nothing)
 # Restores the Lean build outputs of this package and of the packages it shares with the dev
-# workspace from a dev cache release of spitters/catcrypt-cloud-cache, so that CI elaborates
-# only the modules changed since the cache snapshot.
+# workspace from a release of the cache repository CLOUD_CACHE_REPO (owner/name), so that CI
+# elaborates only the modules changed since the cache snapshot.
 #
 # The release holds devbuild.tar.zst.NN, a tar of the build directories of the dev workspace
 # (one top-level directory per repository), and SHA256SUMS. The parts are streamed into tar and
@@ -11,7 +11,7 @@
 # after `lake update`, so that the package directories exist. A build whose sources differ
 # from the snapshot is rebuilt by Lake from its trace; the build that follows is the verdict.
 #
-# Needs zstd and GH_TOKEN with read access to the cache repository; without either it restores
+# Needs zstd, CLOUD_CACHE_REPO and GH_TOKEN with read access to it; without one of them it restores
 # nothing and exits 0, so the build that follows elaborates from source. CATCRYPT_DEV_TAG selects
 # the release (default: the latest). Exit 1 on a checksum mismatch. On GitHub Actions
 # (GITHUB_ACTIONS=true) the extracted builds are then removed; elsewhere they are kept, since
@@ -21,7 +21,9 @@ command -v zstd >/dev/null 2>&1 \
   || { echo "restore-cloud-cache: zstd not found; nothing restored" >&2; exit 0; }
 [ -n "${GH_TOKEN:-}" ] \
   || { echo "restore-cloud-cache: GH_TOKEN not set; nothing restored" >&2; exit 0; }
-REPO=spitters/catcrypt-cloud-cache
+[ -n "${CLOUD_CACHE_REPO:-}" ] \
+  || { echo "restore-cloud-cache: CLOUD_CACHE_REPO not set; nothing restored" >&2; exit 0; }
+REPO="$CLOUD_CACHE_REPO"
 TAG="${CATCRYPT_DEV_TAG:-$(gh api "repos/$REPO/releases/latest" -q .tag_name)}"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
@@ -47,11 +49,11 @@ done < "$T/assets" | zstd -d -q | tar -xf - --wildcards \
   --transform "s#^hax-lean/#$PK/hax-lean/#" \
   --transform "s#^ParamTransfer/#$PK/paramTransfer/#" \
   --transform "s#^nominal-lean/#$PK/nominalLean/#" \
-  --transform "s#^SSProve-lean/\.lake/packages/#$PK/#" \
+  --transform "s#^[^/]*/\.lake/packages/#$PK/#" \
   'catcrypt-compiler/.lake/build/*' 'CatCrypt-core/.lake/build/*' 'hax-lean/.lake/build/*' \
   'ParamTransfer/.lake/build/*' 'nominal-lean/.lake/build/*' \
-  'SSProve-lean/.lake/packages/Veir/.lake/build/*' \
-  'SSProve-lean/.lake/packages/CompPoly/.lake/build/*' || true
+  '*/.lake/packages/Veir/.lake/build/*' \
+  '*/.lake/packages/CompPoly/.lake/build/*' || true
 
 sleep 2
 want=$(grep ' devbuild.tar.zst.' "$T/SHA256SUMS" | tr -s ' ' | sort)

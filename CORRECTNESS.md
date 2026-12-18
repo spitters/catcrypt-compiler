@@ -204,8 +204,8 @@ tables with the accepted programs.
   denotation. `xcheck_sound` (`AeneasFront/XCheck.lean`) states that when the canonical forms of
   the hax and the Aeneas translations of a function are equal, a hax run and an Aeneas run from
   one entry state return the same value. The flat certificate `f xs = .ok y` is the result `ok y` of upstream's
-  interaction-tree monad: `toUp` with `toUp_eq_ok_iff` and `AgreesUp.loop` (package catcrypt-aeneas,
-  `CatCryptAeneas.Agree`).
+  interaction-tree monad: `toUp` with `toUp_eq_ok_iff` and `AgreesUp.loop`, in a separate
+  package against upstream Aeneas.
   The Lean front `reifyImp%` / `reifyField%` reads a Lean function as a typed
   hax-lean literal that enters `compileA`, with `leanFront_correct` and
   `leanFront_correct_mixed` (section "The Lean front" below). On a module with linked functions,

@@ -150,7 +150,7 @@ jobs:
   build:
     # A gate failure stops the run before the build. The build runs on pull requests and on a
     # dispatch from master; a work branch is built by a cloud routine that restores the
-    # catcrypt-cloud-cache release, not by Actions.
+    # build cache, not by Actions.
     needs: gates
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
@@ -172,9 +172,10 @@ jobs:
       # An overrun of the scaled budget is a warning by default; CI makes it an error.
       CATCRYPT_KAT_MS_SCALE: "4"
       CATCRYPT_KAT_STRICT: "1"
-      # Read access to the releases of spitters/catcrypt-cloud-cache. When the secret is set,
-      # the build outputs are restored from the latest dev cache release; otherwise from the
+      # The cache repository (owner/name) and read access to its releases. When both secrets
+      # are set, the build outputs are restored from its latest release; otherwise from the
       # Actions cache of earlier runs.
+      CLOUD_CACHE_REPO: ${{ secrets.CLOUD_CACHE_REPO }}
       CLOUD_CACHE_TOKEN: ${{ secrets.CLOUD_CACHE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -215,13 +216,13 @@ jobs:
       # the pass/fail signal. The build step itself is time-bounded so the VM
       # survives to the save step instead of dying mid-elaboration.
       - name: Restore the build outputs from the cloud cache
-        if: env.CLOUD_CACHE_TOKEN != ''
+        if: env.CLOUD_CACHE_TOKEN != '' && env.CLOUD_CACHE_REPO != ''
         env:
           GH_TOKEN: ${{ env.CLOUD_CACHE_TOKEN }}
         run: bash scripts/restore-cloud-cache.sh
 
       - name: Restore the package build cache
-        if: env.CLOUD_CACHE_TOKEN == ''
+        if: env.CLOUD_CACHE_TOKEN == '' || env.CLOUD_CACHE_REPO == ''
         uses: actions/cache/restore@v4
         with:
           path: |
