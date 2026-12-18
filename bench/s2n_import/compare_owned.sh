@@ -8,8 +8,8 @@
 #   MODULE     a module name from owned_kernels.txt; default: every module there
 #   REEMIT_DIR (environment) the directory holding MODULE.s; default gen/owned
 #   OWNED_ASM  (environment) the directory holding the source files; default
-#              ../SSProve-lean/crates/catcrypt-ed25519/asm relative to this
-#              repository
+#              $CATCRYPT_DEV_ROOT/crates/catcrypt-ed25519/asm when
+#              CATCRYPT_DEV_ROOT is set
 #
 # For each module, reads gen/owned/MODULE.s (written by reemit_owned.lean: the
 # prologue, the body and the epilogue) and the function SYMBOL of the source file
@@ -22,7 +22,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-asm="${OWNED_ASM:-$repo/../SSProve-lean/crates/catcrypt-ed25519/asm}"
+asm="${OWNED_ASM:-${CATCRYPT_DEV_ROOT:+$CATCRYPT_DEV_ROOT/crates/catcrypt-ed25519/asm}}"
+[ -d "$asm" ] || { echo "compare_owned: no source directory '$asm'; set OWNED_ASM or CATCRYPT_DEV_ROOT" >&2; exit 2; }
 manifest="$here/owned_kernels.txt"
 redir="${REEMIT_DIR:-$here/gen/owned}"
 

@@ -5,7 +5,7 @@ The machine library is the set of modules whose tier (scripts/machine-boundary-t
 is listed on that file's `machine:` line: machine models, decoders and encoders, the flag
 and address machines, the ISA records, ascent, separation logic, constant time, the ARM
 and RISC-V back ends and the x86 back half. The script reads the import headers of every
-module of the workspace (catcrypt-compiler, CatCrypt-core, SSProve-lean, ParamTransfer,
+module of the workspace (catcrypt-compiler, CatCrypt-core, the development checkout, ParamTransfer,
 hax-lean, nominal-lean; module name = path, `.lake` skipped) and computes
 
   edge   a machine module imports a module whose tier is neither a machine tier nor an
@@ -28,10 +28,11 @@ baseline in the commit that adds it, after checking that its edges are intended.
         rank the edge targets by the lines their closure pulls into the library
 
 Sibling checkouts are found next to this repository; CATCRYPT_WORKSPACE overrides the
-parent directory and CATCRYPT_DEV_ROOT the SSProve-lean checkout. This repository and
+parent directory and CATCRYPT_DEV_ROOT the development checkout (unset: that checkout is
+skipped, and the check is skipped with a notice). This repository and
 CatCrypt-core are required; a missing other checkout is reported and its modules count as
 unresolved (no module of this repository or CatCrypt-core imports a dev module, so the
-dev tree changes no entry). Families are read from SSProve-lean
+dev tree changes no entry). Families are read from the development checkout's
 scripts/code-map/annotations.txt (`--annotations` overrides). The script uses the Python
 standard library only and loads no Lean.
 """
@@ -46,7 +47,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMP = os.path.dirname(HERE)
 WS = os.environ.get('CATCRYPT_WORKSPACE', os.path.dirname(COMP))
-DEV = os.environ.get('CATCRYPT_DEV_ROOT', os.path.join(WS, 'SSProve-lean'))
+DEV = os.environ.get('CATCRYPT_DEV_ROOT', '')
 
 # repo letter -> (checkout, scanned paths relative to it, required)
 REPOS = {
@@ -61,7 +62,7 @@ REPOS = {
 }
 TIERS = os.path.join(HERE, 'machine-boundary-tiers.txt')
 BASELINE = os.path.join(HERE, 'machine-boundary-baseline.txt')
-ANNOTATIONS = os.path.join(DEV, 'scripts', 'code-map', 'annotations.txt')
+ANNOTATIONS = os.path.join(DEV, 'scripts', 'code-map', 'annotations.txt') if DEV else ''
 HEADER_WORDS = ('module', 'prelude', 'public', 'meta', 'private')
 BLOCK = re.compile(r'/-|-/')
 WORD = re.compile(r'\S+')
@@ -120,10 +121,10 @@ def header_imports(text):
 def scan():
     mods, missing = {}, []
     for repo, (root, paths, required) in REPOS.items():
-        if not os.path.isdir(root):
+        if not root or not os.path.isdir(root):
             if required:
                 die(f'checkout {root} not found (set CATCRYPT_WORKSPACE or CATCRYPT_DEV_ROOT)')
-            missing.append(root)
+            missing.append(root or '(CATCRYPT_DEV_ROOT unset)')
             continue
         for p in paths:
             full = os.path.join(root, p)
@@ -434,8 +435,10 @@ def main():
     args = ap.parse_args()
 
     if not os.path.isfile(args.annotations):
-        print(f'machine-boundary: skipped, no family annotation file {args.annotations} '
-              '(it is part of the development tree; --annotations names another)')
+        why = (f'no family annotation file {args.annotations}' if DEV
+               else 'CATCRYPT_DEV_ROOT is unset')
+        print(f'machine-boundary: skipped, {why} '
+              '(the file is part of the development checkout; --annotations names another)')
         return 0
 
     t0 = time.monotonic()

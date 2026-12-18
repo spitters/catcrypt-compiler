@@ -167,8 +167,7 @@ theorem emits_selector_inclusive_quotient_sizing :
 
 /-! ## 5. Bridge theorems
 
-Per `../SSProve-lean/bench/framework/AUDIT_HAX_BRIDGE.md` policy (file not present at write
-time — the canonical hax-bridge audit doc has not yet been authored), the
+The
 orchestrator uses a **named hypothesis** for the bridge to the
 haxpipe-extracted Rust prover in `plonky3-hax/src/plonky3.rs`. Reason: the
 existing Tier C `Plonky3ProveEmit.lean` was authored before the haxpipeT

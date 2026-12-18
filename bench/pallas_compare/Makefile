@@ -30,13 +30,18 @@ CC      ?= cc
 CFLAGS  ?= -O3 -Wall -Wextra -march=native
 REPS    ?= 100000
 
-MEASLIB_DIR  := ../../../SSProve-lean/bench/measurement_lib
+-include ../../bench/local.mk
+MEASLIB_DIR  := $(CATCRYPT_DEV_ROOT)/bench/measurement_lib
+ifeq ($(wildcard $(MEASLIB_DIR)/Makefile.inc),)
+$(error $(MEASLIB_DIR)/Makefile.inc not found: set CATCRYPT_DEV_ROOT to the development checkout, in bench/local.mk or in the environment)
+endif
 include $(MEASLIB_DIR)/Makefile.inc
 
 JASMINC ?= $(HOME)/.opam/rocq-9/bin/jasminc
 COMPILER := $(abspath $(CURDIR)/../..)
-# Lake root: a sibling development checkout when present, this repository otherwise.
-DEV      := $(or $(wildcard $(abspath $(COMPILER)/../SSProve-lean)),$(COMPILER))
+# Lake root: the development checkout named by CATCRYPT_DEV_ROOT (set in bench/local.mk or in
+# the environment), this repository otherwise.
+DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 # lake env/build from the dev root (one-root rule); the command runs in the compiler tree
 LEAN_IN_COMPILER := cd $(DEV) && lake env sh -c 'cd $(COMPILER) && exec "$$@"' sh
 

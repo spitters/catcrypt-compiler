@@ -15,8 +15,10 @@
 CC     ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
 COMPILER := $(abspath $(CURDIR)/../..)
-# Lake root: a sibling development checkout when present, this repository otherwise.
-DEV      := $(or $(wildcard $(abspath $(COMPILER)/../SSProve-lean)),$(COMPILER))
+# Lake root: the development checkout named by CATCRYPT_DEV_ROOT (set in bench/local.mk or in
+# the environment), this repository otherwise.
+-include $(COMPILER)/bench/local.mk
+DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 # A command prefix for the Lean build, empty by default (for instance a build-lock wrapper).
 BUILD_PREFIX ?=
 GEN    := $(CURDIR)/gen

@@ -24,8 +24,10 @@
 
 CARGO ?= cargo --offline
 # The s2n-bignum checkout; build.rs links $(S2N_BIGNUM_DIR)/x86/libs2nbignum.a.
-# The default is the checkout in the sibling SSProve-lean tree.
-S2N_BIGNUM_DIR ?= $(abspath ../../../SSProve-lean/bench/reference_install/s2n-bignum)
+# The default is bench/reference_install/s2n-bignum under CATCRYPT_DEV_ROOT, the development
+# checkout (set in bench/local.mk or in the environment); empty when that is unset.
+-include ../../bench/local.mk
+S2N_BIGNUM_DIR ?= $(if $(CATCRYPT_DEV_ROOT),$(abspath $(CATCRYPT_DEV_ROOT)/bench/reference_install/s2n-bignum))
 export S2N_BIGNUM_DIR
 # The s2n-bignum leaf backend is behind a feature so the other backends can
 # be built without the archive; every target below turns it on.

@@ -38,7 +38,7 @@ process.
 ## What is where
 
 The P-384 and s2n-bignum material spans three repositories:
-catcrypt-compiler (this repository), the development tree SSProve-lean, and
+catcrypt-compiler (this repository), the development checkout (`CATCRYPT_DEV_ROOT`), and
 the AUCurves tree at `../BLS/AUCurves`. A path of the form `../X` in prose is
 relative to the root of this repository; commands run from this directory. Paths in
 the table are relative to the root of
@@ -807,7 +807,7 @@ Further paths are read, never written, and are not cargo dependencies:
 
     s2n-bignum   -> $S2N_BIGNUM_DIR/x86/libs2nbignum.a
                     (feature `s2n`; S2N_BIGNUM_DIR is the s2n-bignum checkout,
-                     default ../../../SSProve-lean/bench/reference_install/s2n-bignum)
+                     default $CATCRYPT_DEV_ROOT/bench/reference_install/s2n-bignum)
     emitted montmul -> ../p384_compare/gen/p384_montmul_proven.s
     emitted solinas -> ../p384_fieldmul_compare/gen_com/p384_mul_x86_from_lean.s
                     (feature `emit-field`, the `fieldbench` binary only;
@@ -836,9 +836,9 @@ Further paths are read, never written, and are not cargo dependencies:
 `S2N_BIGNUM_DIR` is the single setting for the s2n-bignum checkout: `build.rs`,
 the `Makefile` of this directory (which also derives `S2N_FIELD` from it for
 `make bench-dhkem`) and every script in `bench/s2n_import` read it. The default
-names the checkout of the sibling SSProve-lean tree, the one s2n-bignum checkout
-on the development machine; the build stops with the path it looked for when
-`x86/libs2nbignum.a` is absent there. The checkout must be at the commit the
+is `bench/reference_install/s2n-bignum` under `CATCRYPT_DEV_ROOT`, the development checkout,
+which must hold an s2n-bignum checkout with a built `x86/libs2nbignum.a`; the build stops with
+the path it looked for, or with a message when neither variable is set. The checkout must be at the commit the
 importer pins (`bench/s2n_import/kernels/bignum_montmul_p384.sh`) for
 `make import` in `bench/s2n_import`; the archive is built in the checkout with
 its own makefile.
@@ -849,8 +849,8 @@ regenerates them; regenerate them before recording a figure from them. Their
 emitters are `emitMainP384` (module
 `CatCrypt.Crypto.SecureCompilation.X86Backend.Curve6MontMulProvenEmit`) and
 `emitP384` (module `CatCrypt.Crypto.SecureCompilation.X86Backend.P384FieldKernel`),
-both in this repository. The drivers that call them are in SSProve-lean and
-write relative to the working directory, so run from the root of SSProve-lean (`../SSProve-lean`)
+both in this repository. The drivers that call them are in the development checkout and
+write relative to the working directory, so run from the root of that checkout (`$CATCRYPT_DEV_ROOT`)
 they write under that tree's `bench/`:
 
     lake env lean bench/sm2_compare/p384_montmul_proven_emit.lean

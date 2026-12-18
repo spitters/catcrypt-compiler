@@ -2,7 +2,7 @@
 Compile the Plonky3 coset-FFT low-degree extension **from a pure Lean
 function**, through the full verified compiler chain — the LDE-layer analogue
 of `bench/plonky3_compare/merkle_from_rustcmd.lean` and
-`../SSProve-lean/bench/fndsa_compare/verify_from_rustcmd.lean`:
+the FN-DSA verifier compiled the same way:
 
   ldeCosetFftLean_NxK (pure Lean)                      -- spec
     --(reflect surface; Plonky3LdeReflect)-->  LowCT -- 4-step bb chain

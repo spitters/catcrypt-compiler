@@ -34,8 +34,10 @@
 CC  ?= cc
 PIN ?= taskset -c 0
 COMPILER := $(abspath $(CURDIR)/../..)
-# Lake root: a sibling development checkout when present, this repository otherwise.
-DEV      := $(or $(wildcard $(abspath $(COMPILER)/../SSProve-lean)),$(COMPILER))
+# Lake root: the development checkout named by CATCRYPT_DEV_ROOT (set in bench/local.mk or in
+# the environment), this repository otherwise.
+-include $(COMPILER)/bench/local.mk
+DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 # lake env/build from the dev root (one-root rule); the command runs in the compiler tree
 LEAN_IN_COMPILER := cd $(DEV) && lake env sh -c 'cd $(COMPILER) && exec "$$@"' sh
 

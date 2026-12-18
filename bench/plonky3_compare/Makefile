@@ -21,8 +21,10 @@ JASMINC ?= $(HOME)/.opam/rocq-9/bin/jasminc
 CC      ?= gcc
 
 COMPILER := $(abspath $(CURDIR)/../..)
-# Lake root: a sibling development checkout when present, this repository otherwise.
-DEV      := $(or $(wildcard $(abspath $(COMPILER)/../SSProve-lean)),$(COMPILER))
+# Lake root: the development checkout named by CATCRYPT_DEV_ROOT (set in bench/local.mk or in
+# the environment), this repository otherwise.
+-include $(COMPILER)/bench/local.mk
+DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 # lake env/build from the dev root (one-root rule); the command runs in the compiler tree
 LEAN_IN_COMPILER := cd $(DEV) && lake env sh -c 'cd $(COMPILER) && exec "$$@"' sh
 # A command prefix for the Lean builds, empty by default (for instance a build-lock wrapper).
@@ -263,7 +265,7 @@ plonky3-ntt-butterfly-rustcmd-kat: ntt_butterfly_from_rustcmd.s ntt_butterfly_fr
 # ldeButterfly. The straight-line body's denotation is proved equal to the field
 # butterfly (butterfly_out0_spec / butterfly_out1_spec).
 gen_com/ntt_butterfly_x86_from_lean.s:
-	$(LEAN_IN_COMPILER) lean --run ../SSProve-lean/scripts/emit_butterfly_x86.lean
+	$(LEAN_IN_COMPILER) lean --run $(DEV)/scripts/emit_butterfly_x86.lean
 
 plonky3-ntt-butterfly-x86-lean-kat: gen_com/ntt_butterfly_x86_from_lean.s ntt_butterfly_x86_from_lean_kat.c
 	$(CC) -O2 -o ntt_butterfly_x86_from_lean_kat ntt_butterfly_x86_from_lean_kat.c gen_com/ntt_butterfly_x86_from_lean.s
@@ -276,7 +278,7 @@ plonky3-ntt-butterfly-x86-lean-kat: gen_com/ntt_butterfly_x86_from_lean.s ntt_bu
 # Bench: cyc/chain for each form → the per-leaf ABI tax the inline+RA closes.
 # The inline+RA denotation preservation is InlinedNttKernel.inlineThenRA_denote_preserves.
 gen_com/ntt_bf2chain_abi.s gen_com/ntt_bf2chain_inlined.s:
-	$(LEAN_IN_COMPILER) lean --run ../SSProve-lean/scripts/emit_bf2chain_x86.lean
+	$(LEAN_IN_COMPILER) lean --run $(DEV)/scripts/emit_bf2chain_x86.lean
 
 plonky3-ntt-bf2chain-kat: gen_com/ntt_bf2chain_abi.s gen_com/ntt_bf2chain_inlined.s ntt_bf2chain_kat.c
 	$(CC) -O2 -o ntt_bf2chain_kat ntt_bf2chain_kat.c gen_com/ntt_bf2chain_abi.s gen_com/ntt_bf2chain_inlined.s
@@ -491,8 +493,6 @@ plonky3-prove-fib-tierc-bench: prove_fib_tierc.s bench_prove_fib_tierc.c
 #
 # This rule is the sole producer of bench/plonky3_compare/plonky3_honest_prove.s:
 # jasminc lowers the hand-written .jinc, and no Lean module writes that path.
-# ../SSProve-lean/bench/framework/AUDIT_EMIT_BYPASS.md classifies it NO-LEAN-PRODUCER for that
-# reason.
 plonky3_honest_prove.s: plonky3_honest_prove_link.jazz include/plonky3_honest_prover.jinc \
                         include/plonky3_poseidon2_hash.jinc include/plonky3_prove_leaves.jinc
 	$(JASMINC) -arch x86-64 -nowarning -o $@ $<
@@ -503,11 +503,11 @@ plonky3-honest-prove-bench: plonky3_honest_prove.s honest_prove_kat.c
 
 # Reroute the honest prover's Poseidon2 hashing (Merkle commit, FRI fold-layer
 # commit, Fiat-Shamir, PoW) from the SCALAR verified jasmin leaf to the FAST
-# AVX-512 (ZMM Montgomery) emitted leaf in ../SSProve-lean/bench/poseidon2_compare. The harness
+# AVX-512 (ZMM Montgomery) emitted leaf in $(P2_AVX512_DIR). The harness
 # replicates hp_prove's algorithm over a pluggable permutation backend and GATES
 # on byte-identical proof (C-replica==jasmin monolith AND scalar==avx512) before
 # reporting timing, plus an Amdahl breakdown of the Poseidon2 fraction.
-P2_AVX512_DIR = ../../../SSProve-lean/bench/poseidon2_compare
+P2_AVX512_DIR = $(DEV)/bench/poseidon2_compare
 plonky3-honest-prove-reroute-bench: plonky3_honest_prove.s honest_prove_reroute.c \
                                     $(P2_AVX512_DIR)/poseidon2_avx512_mont_mlir.c \
                                     $(P2_AVX512_DIR)/poseidon2_avx512_mont_kernels.o
@@ -522,10 +522,10 @@ plonky3-honest-prove-reroute-bench: plonky3_honest_prove.s honest_prove_reroute.
 # marshalling (rate-overwrite absorb of each block + rate squeeze) is rendered
 # from the verified front's `Lcmd` straight to AT&T `.s` via
 # `renderLprogAtt` (Plonky3PaddingFreeSpongeEmit), composing the EMITTED
-# OWNED Poseidon2 permute leaf `poseidon2_bb` (../SSProve-lean/bench/poseidon2_compare/gen_com/
-# poseidon2_bb_owned.s, itself rendered owned and KAT-matched) via `call`. The
+# OWNED Poseidon2 permute leaf `poseidon2_bb` (`P2_PERM_OWNED`, itself rendered owned
+# and KAT-matched) via `call`. The
 # two `.s` relink into p2_hash_kat.c byte-identically.
-P2_PERM_OWNED = ../../../SSProve-lean/bench/poseidon2_compare/gen_com/poseidon2_bb_owned.s
+P2_PERM_OWNED = $(DEV)/bench/poseidon2_compare/gen_com/poseidon2_bb_owned.s
 
 gen_com/p2_sponge_owned.s: ../../CatCrypt/Crypto/SecureCompilation/VIR/Plonky3PaddingFreeSpongeEmit.lean
 	$(LEAN_IN_COMPILER) lean --run CatCrypt/Crypto/SecureCompilation/VIR/Plonky3PaddingFreeSpongeEmit.lean

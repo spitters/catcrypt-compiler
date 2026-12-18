@@ -13,7 +13,7 @@ compute the field operation modulo `2^255 - 19` under `JasminModel` and end with
 `%rbx`, `%rbp`, `%r12`, `%r13`, `%r14`, `%r15` at their entry values;
 `Fe25519KernelsBytes.KFramedBytes_constant_time` states that their leakage trace does not
 depend on the state. The symbols and the argument registers are those of the files in
-`crates/catcrypt-ed25519/asm/` of the SSProve-lean tree: `z = %rdi`, `x = %rsi`,
+`crates/catcrypt-ed25519/asm/` of the development checkout: `z = %rdi`, `x = %rsi`,
 `y = %rdx`.
 
 MEASUREMENT ARTIFACT for the entry marker and the return only. The literal lines are the

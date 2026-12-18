@@ -24,9 +24,7 @@ round count.
 | `Sha2LinkedData`, `Blake2LinkedData`, `KeccakLinkedData`, `ChaChaLinkedData` | the layouts, store policies and clobber sets of the linked kernels, in modules that define no constant whose value runs the back half |
 | `LinkedKernelEmit`, `LinkedKernelEmitMain` | the emitter executable `linked-kernel-emit`: the SHA-512, SHA-256, BLAKE2b, Keccak-f and ChaCha20 objects used by `bench/hash_linked_compare/Makefile`, each written only when its check holds |
 
-The parameter tables are checked against the standards outside Lean, in the development
-checkout SSProve-lean: `bench/sha2_template_h0`, `bench/blake2_template_params`,
-`bench/keccak_template_params`.
+The parameter tables are checked against the standards outside Lean.
 
 ## Compiling a template with `compileRegion`
 

@@ -8,20 +8,26 @@
 #   make run        # KAT + microbench (min-of-5, pinned to core PINCORE)
 #
 # Legs:
-#   field-mul : ../../../SSProve-lean/bench/bls12381_fieldmul_compare/gen_com/bls12381_mont_mul_x86_from_lean.s
-#   inverse   : ../../../SSProve-lean/bench/bls12381_safegcd_compare/shim staticlib (bls12_invert_divstep_sat)
+#   field-mul : $(CATCRYPT_DEV_ROOT)/bench/bls12381_fieldmul_compare/gen_com/bls12381_mont_mul_x86_from_lean.s
+#   inverse   : $(CATCRYPT_DEV_ROOT)/bench/bls12381_safegcd_compare/shim staticlib (bls12_invert_divstep_sat)
+#
+# CATCRYPT_DEV_ROOT names the development checkout; set it in bench/local.mk or in the environment.
 
 CC       ?= cc
 CFLAGS   ?= -O2 -march=native -mbmi2 -Wall -Wno-unused-function
 REPS     ?= 200
 PINCORE  ?= 3
 
-BLST_DIR := ../../../SSProve-lean/bench/reference_install/blst/src
-SAFEGCD  := ../../../SSProve-lean/bench/bls12381_safegcd_compare
-FIELDMUL := ../../../SSProve-lean/bench/bls12381_fieldmul_compare
+-include ../../bench/local.mk
+BLST_DIR := $(CATCRYPT_DEV_ROOT)/bench/reference_install/blst/src
+SAFEGCD  := $(CATCRYPT_DEV_ROOT)/bench/bls12381_safegcd_compare
+FIELDMUL := $(CATCRYPT_DEV_ROOT)/bench/bls12381_fieldmul_compare
 LEAN_S   := $(FIELDMUL)/gen_com/bls12381_mont_mul_x86_from_lean.s
 
-MEASLIB_DIR := ../../../SSProve-lean/bench/measurement_lib
+MEASLIB_DIR := $(CATCRYPT_DEV_ROOT)/bench/measurement_lib
+ifeq ($(wildcard $(MEASLIB_DIR)/Makefile.inc),)
+$(error $(MEASLIB_DIR)/Makefile.inc not found: set CATCRYPT_DEV_ROOT to the development checkout, in bench/local.mk or in the environment)
+endif
 include $(MEASLIB_DIR)/Makefile.inc
 
 # AUCurves safegcd staticlib (same as the #488 inverse-vs-blst target; the

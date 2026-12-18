@@ -211,8 +211,8 @@ No emit driver calls the three searches, and no shipped kernel is a search outpu
 The scheduler on the emit path is the deterministic `LprogScheduler.scheduleLprog`
 inside `optimizeLprog` and `renderOwned`; it swaps only adjacent independent
 instructions (`bubble_only_indep_swaps`) and preserves `lsemStraight`
-(`scheduleBody_lsemStraight`). The development repository's
-`bench/cryptopt_search/search_variants.lean` runs the joint search on the printed body
+(`scheduleBody_lsemStraight`). A driver outside this
+package runs the joint search on the printed body
 of the P-256 template multiply and on the linked kernel `fe25519_mul_x86_from_lean`
 and writes the searched variants as assembly for timing.
 

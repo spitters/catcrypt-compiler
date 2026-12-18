@@ -20,16 +20,19 @@
 #
 # Variables:
 #   S2N_BIGNUM_DIR  the s2n-bignum checkout; the archive is
-#                   $(S2N_BIGNUM_DIR)/x86/libs2nbignum.a. Default: the checkout
-#                   in the sibling SSProve-lean tree.
+#                   $(S2N_BIGNUM_DIR)/x86/libs2nbignum.a. Default:
+#                   bench/reference_install/s2n-bignum under CATCRYPT_DEV_ROOT.
 #   OWNED_ASM       the directory of the shipped owned-backend files named in
-#                   owned_kernels.txt. Default: crates/catcrypt-ed25519/asm in
-#                   the sibling SSProve-lean tree.
+#                   owned_kernels.txt. Default: crates/catcrypt-ed25519/asm under
+#                   CATCRYPT_DEV_ROOT.
+#   CATCRYPT_DEV_ROOT  the development checkout; set in bench/local.mk or in the
+#                   environment.
 #   BUILD_PREFIX    a command prefix for the `lake lean` commands (for
 #                   instance a build-lock wrapper). Default: none.
 
 REPO := $(abspath ../..)
-S2N_BIGNUM_DIR ?= $(abspath $(REPO)/../SSProve-lean/bench/reference_install/s2n-bignum)
+-include $(REPO)/bench/local.mk
+S2N_BIGNUM_DIR ?= $(if $(CATCRYPT_DEV_ROOT),$(abspath $(CATCRYPT_DEV_ROOT)/bench/reference_install/s2n-bignum))
 export S2N_BIGNUM_DIR
 BUILD_PREFIX ?=
 DEMOS := $(REPO)/CatCrypt/Crypto/SecureCompilation/Ascent/Demos
@@ -103,7 +106,7 @@ field: $(REEMITTED) $(ENCODED) $(SQR_REEMITTED) $(SQR_ENCODED)
 
 # The owned backend's shipped functions (owned_kernels.txt): import them,
 # print them back with reemit_owned.lean, compare with the sources.
-OWNED_ASM ?= $(abspath $(REPO)/../SSProve-lean/crates/catcrypt-ed25519/asm)
+OWNED_ASM ?= $(if $(CATCRYPT_DEV_ROOT),$(abspath $(CATCRYPT_DEV_ROOT)/crates/catcrypt-ed25519/asm))
 IMPORTED := $(REPO)/CatCrypt/Crypto/SecureCompilation/Ascent/Imported
 OWNED_MODULES := $(shell awk '(NF == 3 || NF == 4) && substr($$1, 1, 1) != "\043" { print $$1 }' owned_kernels.txt)
 OWNED_STAMP := gen/owned/.reemitted

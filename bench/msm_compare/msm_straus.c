@@ -1,6 +1,6 @@
 /* Windowed (Straus) multi-scalar multiplication over the verified HACL* Ed25519
  * group — the bucketed MSM that replaces the per-term variable-base ladder used
- * by ../SSProve-lean/bench/bulletproofs_compare/ipa_prover_prod_kat.c.
+ * by the Bulletproofs inner-product-argument prover KAT.
  *
  * Algorithm (window-4, 64 windows, interleaved across all m terms — Straus):
  *   for each base P_i: precompute T_i[0..15] = {0, P_i, 2P_i, ..., 15P_i}
@@ -31,8 +31,8 @@
  *
  * Build:
  *   gcc -O2 -march=native -o msm_straus msm_straus.c \
- *       ../../../SSProve-lean/bench/ed25519_compare/hacl_ed25519.o ../../../SSProve-lean/bench/ed25519_compare/hacl_curve25519_51.o \
- *       ../../../SSProve-lean/bench/ed25519_compare/hacl_hash_sha2.o
+ *       $CATCRYPT_DEV_ROOT/bench/ed25519_compare/hacl_ed25519.o $CATCRYPT_DEV_ROOT/bench/ed25519_compare/hacl_curve25519_51.o \
+ *       $CATCRYPT_DEV_ROOT/bench/ed25519_compare/hacl_hash_sha2.o
  *   taskset -c 3 ./msm_straus
  */
 #include <stdint.h>

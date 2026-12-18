@@ -18,8 +18,8 @@
 //! Under the `s2n` feature this also links the AWS s2n-bignum archive, which
 //! the third leaf backend calls.  The archive is `x86/libs2nbignum.a` under
 //! the s2n-bignum checkout named by `S2N_BIGNUM_DIR`; unset, the checkout is
-//! `../../../SSProve-lean/bench/reference_install/s2n-bignum` relative to
-//! this crate, the one in the sibling SSProve-lean tree.  Nothing is built here — the
+//! `bench/reference_install/s2n-bignum` under `CATCRYPT_DEV_ROOT`, the root of the
+//! development checkout; with neither variable set the build stops.  Nothing is built here — the
 //! checkout is read, never modified, and a missing archive is a hard error
 //! rather than a silent fallback, because a backend that does not link is
 //! not a backend that was measured.
@@ -36,12 +36,21 @@ use std::path::PathBuf;
 ///
 /// `S2N_BIGNUM_DIR` names the s2n-bignum checkout, the directory holding
 /// `x86/` and `x86_att/`; the archive is `$S2N_BIGNUM_DIR/x86/libs2nbignum.a`.
-fn link_s2n_bignum(manifest: &PathBuf) {
+fn link_s2n_bignum(_manifest: &PathBuf) {
     println!("cargo:rerun-if-env-changed=S2N_BIGNUM_DIR");
+    println!("cargo:rerun-if-env-changed=CATCRYPT_DEV_ROOT");
 
-    let root = env::var_os("S2N_BIGNUM_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        manifest.join("../../../SSProve-lean/bench/reference_install/s2n-bignum")
-    });
+    let nonempty = |name: &str| env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let root = nonempty("S2N_BIGNUM_DIR")
+        .or_else(|| {
+            nonempty("CATCRYPT_DEV_ROOT").map(|d| d.join("bench/reference_install/s2n-bignum"))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "feature `s2n` needs an s2n-bignum checkout: set S2N_BIGNUM_DIR, or \
+                 CATCRYPT_DEV_ROOT to a checkout that holds bench/reference_install/s2n-bignum"
+            )
+        });
     let dir = root.join("x86");
     let archive = dir.join("libs2nbignum.a");
     assert!(

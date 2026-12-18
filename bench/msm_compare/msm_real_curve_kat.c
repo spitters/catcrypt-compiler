@@ -14,8 +14,8 @@
  * Point equality via the verified Hacl_EC_Ed25519_point_equal.
  *
  * Build: gcc -O2 -o msm_real_curve_kat msm_real_curve_kat.c \
- *        ../../../SSProve-lean/bench/ed25519_compare/hacl_ed25519.o ../../../SSProve-lean/bench/ed25519_compare/hacl_curve25519_51.o \
- *        ../../../SSProve-lean/bench/ed25519_compare/hacl_hash_sha2.o
+ *        $CATCRYPT_DEV_ROOT/bench/ed25519_compare/hacl_ed25519.o $CATCRYPT_DEV_ROOT/bench/ed25519_compare/hacl_curve25519_51.o \
+ *        $CATCRYPT_DEV_ROOT/bench/ed25519_compare/hacl_hash_sha2.o
  */
 #include <stdint.h>
 #include <stdio.h>

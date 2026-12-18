@@ -688,8 +688,8 @@ over `ZMod p` through a registered relation.
 
 Descent and ascent meet in one judgement, the refinement square of the
 [refinement-wp](https://github.com/spitters/refinement-wp) package (`Refines`), whose double
-categories are in CatCrypt-core (`CatCryptCore/Refinement/WRPDouble.lean`,
-`CatCryptCore/Refinement/WRPRelSemantics.lean`).
+categories are in CatCrypt-core ([`WRPDouble`](https://github.com/spitters/CatCrypt-core/blob/main/CatCryptCore/Refinement/WRPDouble.lean),
+[`WRPRelSemantics`](https://github.com/spitters/CatCrypt-core/blob/main/CatCryptCore/Refinement/WRPRelSemantics.lean)).
 [RefinementSquares.lean](CatCrypt/Crypto/SecureCompilation/RefinementSquares.lean) maps the
 lax squares of the pass chains and of the ascent levels into refinement squares by
 `WRPRelSemantics.relDouble`, which is full on squares (`WRPRelSemantics.relDouble_sq_iff`).
