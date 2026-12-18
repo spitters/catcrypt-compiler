@@ -301,5 +301,51 @@ theorem segExactR_callImg {frame : String → Option (BitVec 64)}
       omega
     exact ⟨sa', zf', sA', hrel', hst'.corr, hend, hk⟩
 
+section RelocByteSeg
+
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (RInstr)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink
+  (shiftProg getElem?_relocated reaches_relocated halts_relocated)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallW (ByteSegW)
+open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
+open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport (Lcmd)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrMem (LstateA)
+
+/-- **Relocation of the byte simulation by paths.** A simulation `ByteSegR` of a body by the
+    program `prog` gives one by `pre ++ shiftProg pre.length prog ++ post`, with every index
+    and every call target raised by `pre.length`. -/
+theorem ByteSegR.relocate {frame : String → Option (BitVec 64)} {rsp : BitVec 64} {body : Lcmd}
+    {prog : List RInstr} {pos : Nat → Nat} {tgt : String → Nat}
+    {FinA : LstateA → AState → Prop} (h : ByteSegR frame rsp body prog pos tgt FinA)
+    (pre post : List RInstr) :
+    ByteSegR frame rsp body (pre ++ shiftProg pre.length prog ++ post)
+      (fun p => pre.length + pos p) (fun f => pre.length + tgt f) FinA := by
+  refine ⟨fun sa zf sa' zf' sA hsafe hst hc hz hcy => ?_, fun sa sA hend hc => ?_,
+    fun p bi ra t hb hbi => ?_, fun p bi ra t hb hbi => ?_⟩
+  · obtain ⟨sA', h1, h2, h3, h4, hR⟩ := h.step sa zf sa' zf' sA hsafe hst hc hz hcy
+    exact ⟨sA', h1, h2, h3, h4, reaches_relocated aMachine pre prog post hR⟩
+  · obtain ⟨sA', hH, hF⟩ := h.halt sa sA hend hc
+    exact ⟨sA', halts_relocated aMachine pre prog post hH, hF⟩
+  · exact getElem?_relocated pre prog post (h.call p bi ra t hb hbi)
+  · have := h.pos_call p bi ra t hb hbi
+    grind
+
+/-- **The run form of the byte simulation by paths.** A simulation `ByteSegR` gives the
+    simulation `ImageAddrCallW.ByteSegW` under every oracle, at the same program, index, call
+    targets and end. -/
+theorem ByteSegR.toW {frame : String → Option (BitVec 64)} {rsp : BitVec 64} {body : Lcmd}
+    {prog : List RInstr} {pos : Nat → Nat} {tgt : String → Nat}
+    {FinA : LstateA → AState → Prop} (h : ByteSegR frame rsp body prog pos tgt FinA)
+    (O : Nat → AState → AState → Prop) : ByteSegW frame rsp body O prog pos tgt FinA := by
+  refine ⟨fun sa zf sa' zf' sA hsafe hst hc hz hcy => ?_, fun sa sA hend hc => ?_,
+    h.call, h.pos_call⟩
+  · obtain ⟨sA', h1, h2, h3, h4, hR⟩ := h.step sa zf sa' zf' sA hsafe hst hc hz hcy
+    exact ⟨sA', h1, h2, h3, h4, fun _ hr =>
+      X86Backend.LprogBytesLinkReloc.haltsO_of_reaches hR hr⟩
+  · obtain ⟨sA', hH, hF⟩ := h.halt sa sA hend hc
+    exact ⟨sA', X86Backend.Callee.haltsO_of_haltsNoCall O hH, hF⟩
+
+end RelocByteSeg
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsImg

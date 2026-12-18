@@ -27,10 +27,12 @@ NRAND    ?= 10000
 RUNS     ?= 1 2 3
 
 COMPILER := $(abspath $(CURDIR)/../..)
-# Lake root and the scripts heavy-run.sh and run-exe-rows.sh: the sibling development
-# checkout (one build root). The executable writes its objects relative to the directory it
-# runs in; `gen` copies them here.
-DEV      := $(abspath $(COMPILER)/../SSProve-lean)
+-include ../../bench/local.mk
+# Lake root, with the scripts heavy-run.sh and run-exe-rows.sh and bench/measurement_lib: the
+# development checkout named by CATCRYPT_DEV_ROOT (set in bench/local.mk or in the
+# environment). The executable writes its objects relative to the directory it runs in; `gen`
+# copies them here.
+DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 
 # Peers, by default checkouts beside this package; set LIBCRUX and XKCP_DIR to override.
 LIBCRUX  ?= $(abspath $(COMPILER)/../libcrux)
@@ -56,6 +58,9 @@ HDR_DEFS = -DHARNESS_CC='"$(CC) = $(CC_VERSION)"' -DHARNESS_CFLAGS='"$(OPTFLAGS)
   -DHARNESS_SIMDFLAGS='"$(OPTFLAGS) $(SIMDFLAGS)"'
 
 MEASLIB_DIR := $(DEV)/bench/measurement_lib
+ifeq ($(wildcard $(MEASLIB_DIR)/Makefile.inc),)
+$(error $(MEASLIB_DIR)/Makefile.inc not found: set CATCRYPT_DEV_ROOT to the development checkout, in bench/local.mk or in the environment)
+endif
 include $(MEASLIB_DIR)/Makefile.inc
 
 # Our objects: written by the rows sha512_compress, sha256_compress, blake2b_compress,

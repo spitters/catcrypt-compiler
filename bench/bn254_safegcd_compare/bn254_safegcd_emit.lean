@@ -2,7 +2,7 @@
 Compile the AUCurves verified-CT Bernstein-Yang safegcd inversion leaf
 **from a pure-Lean wrapper** through the full verified compiler chain —
 the BN254 (alt_bn128) Fp sibling of
-`../SSProve-lean/bench/p256_safegcd_compare/p256_safegcd_emit.lean`:
+the P-256 safegcd emitter:
 
   safegcdBN254InvertLean       (pure Lean, opaque single-call body)
     --(reflect surface; LowCTReflect)--->  LowCT

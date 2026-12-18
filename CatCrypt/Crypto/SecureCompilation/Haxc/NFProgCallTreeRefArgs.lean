@@ -43,7 +43,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagGuard
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck (shadowAt siteMap siteMapL
-  segOutsAt calleeSegB regsOf regsOf_map_reg)
+  segOutsAt calleeSegB regsOf regsOf_map_reg wordRegs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTV (Obs)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrinted (gpOk phys)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCallProbe (argWord argWord_congr entryOf)
@@ -66,20 +66,28 @@ theorem siteMapL_shadow {B B' : List LinstrRM} :
       · exact siteMapL_shadow h.2 hq
 
 
+/-- At a marking with no marked position, `wordRegs` keeps every name. -/
+theorem wordRegs_of_forall_false {arr : Nat → Bool} (harr : ∀ i, arr i = false) :
+    ∀ (i : Nat) (xs : List String), wordRegs arr i xs = xs
+  | _, [] => by simp [wordRegs]
+  | i, x :: xs => by simp [wordRegs, harr i, wordRegs_of_forall_false harr (i + 1) xs]
+
 /-- **The arguments of an image call from the call of the reference.** Let the segment check
     `calleeSegB` accept the reference `ref` and the image `callImg sl site b` of a printed body
     `b` that passes `callSitesB`, and let the dead table `E` keep the site arguments of every call
-    alive (`callDeadSymB`). At the shadow instruction of a call at `p` in
-    `ref`, from a state `u` and an image state `u'` agreeing on the names `segOutsAt` of the exit
-    at `p`, at the site `q` that the site map gives, whose arguments are general-purpose names,
-    and at a state `sA` of the address machine that `ACorr` relates to a state `sa₁` that
-    `ImgRelF` relates to `u'` at `q`: the operands of the call are the registers of the site
-    arguments, and the registers of the site arguments at the entry of the callee from `sA`
-    hold their words in `u`. -/
+    alive (`callDeadSymB`). At the shadow instruction of a call of `f` at `p` in `ref`, where
+    `arr f` marks no array position, from a state `u` and an image state `u'` agreeing on the
+    names `segOutsAt` of the exit at `p`, at the site `q` that the site map gives, whose
+    arguments are general-purpose names, and at a state `sA` of the address machine that `ACorr`
+    relates to a state `sa₁` that `ImgRelF` relates to `u'` at `q`: the operands of the call
+    are the registers of the site arguments, and the registers of the site arguments at the entry
+    of the callee from `sA` hold their words in `u`. -/
 theorem siteArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref : List LinstrRM}
+    {arr : String → Nat → Bool}
     {sl : String → Option (String × Nat)} {site : Nat → String × List String} {b : Lcmd}
-    (hseg : calleeSegB PT fn fin ins outs ref (X86Backend.ImageAddrCall.callImg sl site b) = true)
+    (hseg : calleeSegB PT arr fn fin ins outs ref
+      (X86Backend.ImageAddrCall.callImg sl site b) = true)
     (hcs : X86Backend.ImageAddrCall.callSitesB sl b = true)
     {sig : String → X86Backend.Callee.CalleeSig} {out : String → Bool} {E : Nat → List String}
     (hdead : X86Backend.ImageAddrCall.callDeadSymB sig out site E b = true)
@@ -87,8 +95,8 @@ theorem siteArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {base : String → BitVec 64} {rsp : BitVec 64}
     (hsep : X86Backend.ImageAddrSim.ImgSep frame slotArr base rsp)
     {p : Nat} {dst f : String} {srcs : List LOperand} {tag : MemTag}
-    (hp : ref[p]? = some (LprogIsa.callShadow dst f srcs, tag))
-    {u u' : LstateMF} (hO : Obs (segOutsAt ref ins outs (some p)) u u')
+    (hp : ref[p]? = some (LprogIsa.callShadow dst f srcs, tag)) (harr : ∀ i, arr f i = false)
+    {u u' : LstateMF} (hO : Obs (segOutsAt arr ref ins outs (some p)) u u')
     {q : Nat} (hq : siteMap PT ref (X86Backend.ImageAddrCall.callImg sl site b) (some p) = some q)
     (hgp : ∀ a ∈ (site q).2, gpOk a = true)
     {sa₁ : JasminLsemAddrMem.LstateA} {sA : Ascent.AddrMem.AState}
@@ -121,9 +129,9 @@ theorem siteArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
   obtain ⟨s', zf, hag, hR⟩ := hrel
   rw [X86Backend.ImageAddrCall.args_entry hsep hgp hR hc ret]
   refine List.map_congr_left fun a ha => ?_
-  have hmem : a ∈ segOutsAt ref ins outs (some p) := by
+  have hmem : a ∈ segOutsAt arr ref ins outs (some p) := by
     simp only [segOutsAt, hsh]
-    rw [hsrcs, regsOf_map_reg]
+    rw [hsrcs, regsOf_map_reg, wordRegs_of_forall_false harr]
     exact List.mem_append_left _ ha
   refine argWord_congr ?_
   rw [← hag.regs a (halive a ha)]
@@ -132,12 +140,15 @@ theorem siteArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
 
 /-- **The argument words of an event at an image call are the callee-entry registers of the site
     arguments.** In the setting of `siteArgs_entry`, at a call site of a word event `ev` at `u`
-    in `ref`, whose argument types have no array position, the argument words of `ev` are the
+    in `ref`, whose argument types have no array position and whose symbol `arr` marks at no
+    position, the argument words of `ev` are the
     registers of the site arguments at the entry of the callee from `sA`. -/
 theorem eventArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref : List LinstrRM}
+    {arr : String → Nat → Bool}
     {sl : String → Option (String × Nat)} {site : Nat → String × List String} {b : Lcmd}
-    (hseg : calleeSegB PT fn fin ins outs ref (X86Backend.ImageAddrCall.callImg sl site b) = true)
+    (hseg : calleeSegB PT arr fn fin ins outs ref
+      (X86Backend.ImageAddrCall.callImg sl site b) = true)
     (hcs : X86Backend.ImageAddrCall.callSitesB sl b = true)
     {sig : String → X86Backend.Callee.CalleeSig} {out : String → Bool} {E : Nat → List String}
     (hdead : X86Backend.ImageAddrCall.callDeadSymB sig out site E b = true)
@@ -147,8 +158,8 @@ theorem eventArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {ev : NFProgCallTree.NFCall JasminDialect.jasminDialect} {u : LstateMF} {p : Nat}
     (hsi : NFProgCallTreeExport.CallSite (singletonProgM fn' ref) ev u)
     (hat : Ascent.IsaCfg.atPc (singletonProgM fn' ref) p u)
-    (hw : ExportRegions.arrArgsOf ev.argTys = fun _ => none)
-    {u' : LstateMF} (hO : Obs (segOutsAt ref ins outs (some p)) u u')
+    (hw : ExportRegions.arrArgsOf ev.argTys = fun _ => none) (harr : ∀ i, arr ev.name i = false)
+    {u' : LstateMF} (hO : Obs (segOutsAt arr ref ins outs (some p)) u u')
     {q : Nat} (hq : siteMap PT ref (X86Backend.ImageAddrCall.callImg sl site b) (some p) = some q)
     (hgp : ∀ a ∈ (site q).2, gpOk a = true)
     {sa₁ : JasminLsemAddrMem.LstateA} {sA : Ascent.AddrMem.AState}
@@ -157,18 +168,20 @@ theorem eventArgs_entry {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     ExportRegions.wordsOf ev.args = (site q).2.map (fun a => (entryOf ret sA).regs (phys a)) := by
   obtain ⟨dst, srcs, tag, k, hat', hf, -, hrd⟩ := hsi
   obtain rfl : k = p := hat'.2.symm.trans hat.2
-  obtain ⟨hsrcs, hent⟩ := siteArgs_entry hseg hcs hdead hsep hf hO hq hgp hrel hc ret
+  obtain ⟨hsrcs, hent⟩ := siteArgs_entry hseg hcs hdead hsep hf harr hO hq hgp hrel hc ret
   rw [hent]
   rw [hw, LprogIsa.argsRead_none, hsrcs] at hrd
   exact X86Backend.ImageAddrCall.mapM_reg_argWord _ _ _ hrd
 
 
-/-- **The symbol of an image call matched to a call of the reference is the symbol of the call.**
-    -/
+/-- **The symbol of an image call matched to a call of the reference is the symbol of the
+    call.** -/
 theorem callSym_eq {PT : LprogIsa.ProcTable} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref : List LinstrRM}
+    {arr : String → Nat → Bool}
     {sl : String → Option (String × Nat)} {site : Nat → String × List String} {b : Lcmd}
-    (hseg : calleeSegB PT fn fin ins outs ref (X86Backend.ImageAddrCall.callImg sl site b) = true)
+    (hseg : calleeSegB PT arr fn fin ins outs ref
+      (X86Backend.ImageAddrCall.callImg sl site b) = true)
     (hcs : X86Backend.ImageAddrCall.callSitesB sl b = true)
     {p : Nat} {dst g : String} {srcs : List LOperand} {tag : MemTag}
     (hp : ref[p]? = some (LprogIsa.callShadow dst g srcs, tag))

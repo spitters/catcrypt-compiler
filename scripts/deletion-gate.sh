@@ -14,7 +14,9 @@
 #   (a) a move: a declaration of the same fully qualified name exists after the
 #       commit somewhere in the workspace, that is, in the staged tree of this
 #       repository or in the working tree of a sibling repository (the list of
-#       siblings is SIBLINGS below). A hit in
+#       siblings is SIBLINGS below, with the development checkout named by
+#       CATCRYPT_DEV_ROOT or `git config catcrypt.devroot`; it is not searched
+#       when both are unset). A hit in
 #       a sibling at the same relative path as the file it was removed from is a
 #       republished copy of that file and does not count.
 #   (b) a row of the staged ledger `scripts/deletion-ledger.tsv`, columns
@@ -80,7 +82,15 @@ def _decisions_dir():
                        capture_output=True, text=True)
     return os.path.expanduser(r.stdout.strip()) if r.returncode == 0 else ""
 PRIV = _decisions_dir()
-SIBLINGS = ["SSProve-lean", "CatCrypt-core", "ParamTransfer", "hax-lean", "veir", "nominal-lean",
+def _dev_root():
+    d = os.environ.get("CATCRYPT_DEV_ROOT")
+    if d:
+        return d
+    r = subprocess.run(["git", "config", "--get", "catcrypt.devroot"],
+                       capture_output=True, text=True)
+    return os.path.expanduser(r.stdout.strip()) if r.returncode == 0 else ""
+DEV_ROOT = _dev_root()
+SIBLINGS = ["CatCrypt-core", "ParamTransfer", "hax-lean", "veir", "nominal-lean",
             "catcrypt-easycrypt", "catcrypt-compiler", "catcrypt-vcvio", "catcrypt-arklib"]
 
 def git(*args, inp=None):
@@ -343,6 +353,11 @@ if roots_env is not None:
 else:
     base = os.path.dirname(TOP)
     roots = [os.path.join(base, d) for d in SIBLINGS]
+    if DEV_ROOT:
+        roots.append(DEV_ROOT)
+    else:
+        print("deletion-gate: neither CATCRYPT_DEV_ROOT nor git config catcrypt.devroot is set; "
+              "the development checkout is not searched", file=sys.stderr)
 top_real = os.path.realpath(TOP)
 roots = [r for r in roots if os.path.isdir(r) and os.path.realpath(r) != top_real]
 

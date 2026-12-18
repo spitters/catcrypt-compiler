@@ -9,7 +9,7 @@
  *                         KAT-matched to Plonky3 PaddingFreeSponge<16,8,8>).
  *   backend 1 (avx512):  the fast AVX-512 (ZMM 8-lane Montgomery) leaf
  *                        poseidon2_bb_avx512_mont
- *                        (../SSProve-lean/bench/poseidon2_compare, ~0.92x vs Plonky3 prod;
+ *                        (bench/poseidon2_compare of the development checkout, ~0.92x vs Plonky3 prod;
  *                         KAT-matched to the SAME upstream
  *                         test_default_babybear_poseidon2_width_16 vector).
  *

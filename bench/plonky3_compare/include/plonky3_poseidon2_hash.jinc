@@ -3,7 +3,7 @@
 //
 // PROVENANCE: `_p2_poseidon2_bb_core` below is COPIED VERBATIM (constants,
 // helpers, round structure) from the verified-emitted Poseidon2 leaf
-//   ../SSProve-lean/bench/poseidon2_compare/include/poseidon2_leaves.jinc  (`_leaf_*`).
+//   bench/poseidon2_compare/include/poseidon2_leaves.jinc of the development checkout (`_leaf_*`).
 // That leaf KAT-matches upstream Plonky3 `test_default_babybear_poseidon2_width_16`
 // and the `PaddingFreeSponge<16,8,8>` digest exactly (poseidon2_hash.c gate).
 // Identifiers are renamed `LEAF_`->`P2_` / `_leaf_`->`_p2_` so this file is a

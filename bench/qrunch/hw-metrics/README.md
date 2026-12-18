@@ -32,7 +32,7 @@ Suites: `bench/qasm/qsynth/*.qasm` (12), `bench/qasm/qasmbench/small/*.qasm` (12
 `../qrisp_compare.py` built the same way (7; `shor15_mcm` is left out: it has 153 qubits and
 mid-circuit measurements, more qubits than any map).
 
-Each suite writes `SUITE-routed.tsv` (one row per circuit and device) and `SUITE-ft.tsv` (one row
+Each suite writes `<suite>-routed.tsv` (one row per circuit and device) and `<suite>-ft.tsv` (one row
 per circuit).
 
 ## Variants
@@ -111,7 +111,8 @@ Per-qubit and per-coupler values are used, not the medians.
   https://github.com/iqm-finland/qiskit-on-iqm/blob/bbd2e4816bd3b57ce15df73c1dc4d19dcd222c20/src/iqm/qiskit_iqm/fake_backends/fake_aphrodite.py
 - Kolkata: `FakeKolkataV2` data, calibration of 2021-12-09,
   https://github.com/Qiskit/qiskit-ibm-runtime/tree/2a396172c25aa2971e99b434b430177745878a53/qiskit_ibm_runtime/fake_provider/backends/kolkata
-  (`conf_kolkata.json`, `props_kolkata.json`)
+  ([conf_kolkata.json](https://github.com/Qiskit/qiskit-ibm-runtime/blob/2a396172c25aa2971e99b434b430177745878a53/qiskit_ibm_runtime/fake_provider/backends/kolkata/conf_kolkata.json),
+  [props_kolkata.json](https://github.com/Qiskit/qiskit-ibm-runtime/blob/2a396172c25aa2971e99b434b430177745878a53/qiskit_ibm_runtime/fake_provider/backends/kolkata/props_kolkata.json))
 
 ## (3) Route, then catq-compile
 
@@ -136,8 +137,8 @@ measurements.
 ## (4) Compile times
 
 `*_wall` is wall-clock seconds and `*_cpu` user plus system CPU seconds of one compile:
-`ours_*` and `qk_*` in `SUITE-ft.tsv` for the unrouted compiles, `rto_*`, `oro_*` and `qkr_*` in
-`SUITE-routed.tsv` (`qkr` covers its 20 seeded transpiles; `oro` covers the compile after routing,
+`ours_*` and `qk_*` in `<suite>-ft.tsv` for the unrouted compiles, `rto_*`, `oro_*` and `qkr_*` in
+`<suite>-routed.tsv` (`qkr` covers its 20 seeded transpiles; `oro` covers the compile after routing,
 the one before it being `ours_*`). The CPU of catq-compile is that of the
 `catq-compile --serve` process (psutil, read before and after the call) plus the bridge's own
 Python CPU during the call; the wall time includes the bridge's QASM writing and reading, and the

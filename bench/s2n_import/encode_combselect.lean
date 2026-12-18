@@ -14,7 +14,7 @@ the table at `%rdi` under `JasminModel`, leave the table unchanged, and end with
 `CombSelectBytes.KBytes_constant_time` states that their leakage trace does not depend on
 the state. The symbols and the argument registers are those of
 `crates/catcrypt-ed25519/asm/ed25519_comb_select_x86_from_lean.s` and of
-`bench/ed25519_comb_compare/gen_com/` in the SSProve-lean tree: `tbl = %rdi`, `d = %rsi`,
+`bench/ed25519_comb_compare/gen_com/` of the development checkout: `tbl = %rdi`, `d = %rsi`,
 `z = %rdx`. The blocks write no callee-saved register, so the files carry no frame.
 
 MEASUREMENT ARTIFACT for the entry marker and the return only. The literal lines are the

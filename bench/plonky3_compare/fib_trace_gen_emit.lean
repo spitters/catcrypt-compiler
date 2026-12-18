@@ -58,7 +58,7 @@ Ground truth is `Plonky3AirEmit.fibTrace 10` (column 1 = the first ten Fibonacci
 numbers, `kat_fibonacci_trace_values`). The C KAT
 (`fib_trace_gen_kat.c`) reproduces the same `bbAdd` recurrence and byte-matches
 the emitted leaf's full 20-word output against it; the ARM sibling
-(`../SSProve-lean/bench/arm_compare/plonky3_air_a64_emit.lean`) emits the same recurrence as an
+emitter emits the same recurrence as an
 A64 `BOp` block and KATs it under qemu.
 
 Invoke: `lake env lean bench/plonky3_compare/fib_trace_gen_emit.lean`

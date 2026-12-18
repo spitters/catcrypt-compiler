@@ -1,8 +1,7 @@
 /-
 Compile the Plonky3 Merkle-tree commitment **from a pure Lean function**,
 through the full verified compiler chain — the STARK-Merkle analogue of
-`../SSProve-lean/bench/fndsa_compare/verify_from_rustcmd.lean` and
-`../SSProve-lean/bench/mlkem_compare/keygen_from_rustcmd.lean`:
+the FN-DSA verifier and the ML-KEM key generation compiled the same way:
 
   merkleBuildRootLean_N (pure Lean)                  -- spec
     --(reflect surface; Plonky3Reflect)-->  LowCT  -- N=1/2/4/1024 unrolls

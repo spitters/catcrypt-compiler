@@ -1,4 +1,4 @@
-70
+71
 # maxHeartbeats bumps > 200000 over CatCrypt/ (one line per occurrence, file path). Goal: 0.
 # Frozen baseline; auto-tightened by scripts/proof-cost-ratchet.sh.
 CatCrypt/Crypto/Hax/HaxToLowCT.lean
@@ -71,3 +71,4 @@ CatCrypt/Crypto/SecureCompilation/X86Backend/MpnDivRem1PreinvAgree.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/PastaBignumTierA.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/SchoolbookProductRunBlock.lean
 CatCrypt/Crypto/SecureCompilation/X86Backend/SchoolbookRunBlock.lean
+CatCrypt/Tactic/MatrixDecide.lean

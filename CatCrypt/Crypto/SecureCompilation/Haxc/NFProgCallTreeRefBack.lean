@@ -175,7 +175,7 @@ theorem ruttF_regionRef_back {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
         (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
           NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
           atPc (singletonProgM a.fname d.ref) p u →
-          ∀ u' q v', Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
+          ∀ u' q v', Obs (segOutsAt T.arrPos d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
@@ -256,7 +256,7 @@ theorem ruttF_regionRef_backS {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
         (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
           NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
           atPc (singletonProgM a.fname d.ref) p u →
-          ∀ u' q v', Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
+          ∀ u' q v', Obs (segOutsAt T.arrPos d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
@@ -389,7 +389,8 @@ theorem ruttF_regionRef_word {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
   have hw' : arrArgsOf ev.argTys = fun _ => none := by
     rw [(hGT ev hev).1]
     simp [calleeAAT, hc, haa]
-  have hargs := NFProgCallTreeRefArgs.eventArgs_entry hseg hok.callSites hdead hsep hcs' hat hw' hO
+  have hargs := NFProgCallTreeRefArgs.eventArgs_entry hseg hok.callSites hdead hsep hcs' hat hw'
+    (fun i => by simp [CalleeTab.arrPos, hc, haa]) hO
     hq (by rw [hsite]; exact hgp) hrel hac (X86Backend.DecodePrintedCFG.posOf ds q + 1)
   rw [hsite] at hargs
   have hmem : ev.name ∈ T.names := by simpa using hfT

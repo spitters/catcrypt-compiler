@@ -6,7 +6,7 @@
 //
 // This dumps the deterministic scalar OUTPUTS of the intermediate sub-proofs
 // the #429/#431 bench skipped (the #435 residual), so the CatCrypt C replica
-// (../SSProve-lean/bench/spartan_compare/spartan_prover_prod_kat.c) can KAT against them:
+// (`spartan_prover_prod_kat.c` of the development checkout) can KAT against them:
 //
 //   * ProductProof::prove (nizk/mod.rs:159) over the phase-1 claims
 //     (x=Az_claim, y=Bz_claim, z=Az_claim*Bz_claim):

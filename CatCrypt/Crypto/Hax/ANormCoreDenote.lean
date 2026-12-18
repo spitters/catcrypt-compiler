@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.Hax.ANormCore
 public import HaxLean.Phase.InlineLocalClosures
 public import CatCrypt.Crypto.Hax.DenoteKeeps
+public import Std.Data.HashSet
 
 /-!
 # `aNormalizeTotal` refines the control-flow semantics `denote'`
@@ -166,8 +167,30 @@ theorem ANormDOkList_mem {ok : String → Bool} {es : List ImpExpr}
 /-- The condition of `aNormalizeTotal_denote'`: the input of the hoisting pass satisfies
     `ANormDOk` with every name distinct from the fresh names `aNormalizeTotal e` mints. -/
 def aNormTDenoteOk (e : ImpExpr) : Bool :=
-  ANormDOk (fun n => (List.range (aNormalizeTotalCount e)).all (fun j => n != anormName j))
-    (bindTails e)
+  let K := aNormalizeTotalCount e
+  ANormDOk (fun n => (List.range K).all (fun j => n != anormName j)) (bindTails e)
+
+/-- `aNormTDenoteOk` with the fresh names in a hash set: a name is tested in constant time and
+    not by building each fresh name. -/
+def aNormTDenoteOkFast (e : ImpExpr) : Bool :=
+  let S : Std.HashSet String :=
+    Std.HashSet.ofList ((List.range (aNormalizeTotalCount e)).map anormName)
+  ANormDOk (fun n => !S.contains n) (bindTails e)
+
+theorem aNormTDenoteOkFast_eq (e : ImpExpr) : aNormTDenoteOkFast e = aNormTDenoteOk e := by
+  have h : ∀ n : String, (!(Std.HashSet.ofList
+      ((List.range (aNormalizeTotalCount e)).map anormName)).contains n) =
+      (List.range (aNormalizeTotalCount e)).all (fun j => n != anormName j) := by
+    intro n
+    rw [Bool.eq_iff_iff]
+    simp [Std.HashSet.contains_ofList, List.all_eq_true]
+    grind
+  unfold aNormTDenoteOkFast aNormTDenoteOk
+  simp only [h]
+
+/-- The compiled front check runs `aNormTDenoteOkFast`; the proofs read `aNormTDenoteOk`. -/
+@[csimp] theorem aNormTDenoteOk_eq_fast : @aNormTDenoteOk = @aNormTDenoteOkFast := by
+  funext e; exact (aNormTDenoteOkFast_eq e).symm
 
 /-! ## §2  Runs of bindings -/
 

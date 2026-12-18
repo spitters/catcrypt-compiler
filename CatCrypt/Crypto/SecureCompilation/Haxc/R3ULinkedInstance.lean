@@ -27,6 +27,8 @@ linked function `Sha256Linked.sha256Kernel`. The module has no function besides 
 
 * `sha256Module_compiles`: `compileA` succeeds on the module.
 * `sha256Module_r3Concl`: `compileA` returns a program and bytes for which `R3Concl` holds.
+* `sha256Module_correct_at`: `compileA_correct_at` at the module, at any position of the decoded
+  program in a larger one.
 -/
 
 @[expose] public section
@@ -38,6 +40,12 @@ namespace CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance
 open CatCrypt.Crypto.SecureCompilation.Haxc
 open CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
   (sha256Kernel sha256Kernel_linked)
+open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState)
+open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (decodeLprog RInstr)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics (HaltsC)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink (shiftProg)
+open CatCrypt.Crypto.SecureCompilation.SepLogic.X86 (wordsLocs frameWords regionWords)
 open CatCrypt.Crypto.Hax (HaxModule)
 open _root_.Hax (TExpr ImpType)
 
@@ -95,6 +103,32 @@ theorem sha256Module_r3Concl :
       R3UNarrow.R3Concl sha256Module sha256EntryAbi bytes := by
   obtain ⟨⟨P, bytes⟩, hc⟩ := Option.isSome_iff_exists.mp sha256Module_compiles
   refine ⟨P, bytes, hc, NFCallTreeR3Universal.r3FA_compileA hc (List.nodup_singleton _) ?_ rfl⟩
+  intro l hl
+  obtain rfl := List.mem_singleton.mp hl
+  exact sha256Kernel_linked
+
+/-- **The correctness theorem at any position, at a module with a linked kernel**: `compileA`
+    returns a program `P` and bytes `bytes` on `sha256Module`, and the bytes decode to a program
+    that, between any instruction lists `pre` and `post` and from every entry state that satisfies
+    `sha256EntryAbi.Regions` and has a source run to `v`, halts in a state from which the layout
+    reads back `v`, with the entry stack register and the entry memory outside the frame and the
+    two regions. It is `compileA_correct_at` at `sha256Module`. -/
+theorem sha256Module_correct_at :
+    ∃ P bytes, compileA sha256Module sha256EntryAbi "sha256_entry" = some (P, bytes) ∧
+      ∀ (pre post : List RInstr) (sa : AState), sha256EntryAbi.Regions sa →
+        ∀ v : _root_.Hax.Value, haxRuns sha256EntryAbi sha256Module sa v →
+          ∃ prog, decodeLprog bytes = some prog ∧
+            ∃ sa', HaltsC aMachine (pre ++ shiftProg pre.length prog ++ post) pre.length sa sa'
+              ∧ sha256EntryAbi.ResultOf sa sa' v ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+              ∧ ∀ x, SepLogic.X86.Loc.mem x ∉ wordsLocs
+                  (frameWords (sa.regs "%rsp") sha256EntryAbi.frameLo sha256EntryAbi.frameHi) →
+                (∀ p ∈ sha256EntryAbi.regions,
+                  SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+                sa'.mem x = sa.mem x := by
+  obtain ⟨⟨P, bytes⟩, hc⟩ := Option.isSome_iff_exists.mp sha256Module_compiles
+  refine ⟨P, bytes, hc, fun pre post sa hsep v hrun =>
+    compileA_correct_at sha256Module sha256EntryAbi "sha256_entry" P bytes hc
+      (List.nodup_singleton _) ?_ pre post sa hsep v hrun⟩
   intro l hl
   obtain rfl := List.mem_singleton.mp hl
   exact sha256Kernel_linked

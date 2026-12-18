@@ -12,25 +12,27 @@ CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/EcLadderSelectDialect.lean
 CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/EcLadderNF.lean	# module of the development package, marked "(dev)"
 CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	scripts/gen-lowering-graph.sh	# generator script of the development tree, named in the generated block
 CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	CatCrypt/Quantum	# directory of the development tree the generator excludes
-CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/Dialects/ArithToNatKernel.lean	# development-tree file, marked "(SSProve-lean)" in the generated block
-CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	CatCrypt/Crypto/Poseidon2/FieldDescentBB.lean	# development-tree file, marked "(SSProve-lean)" in the generated block
-CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	CatCrypt/Crypto/Poseidon2/FieldDescentBBMont32.lean	# development-tree file, marked "(SSProve-lean)" in the generated block
-CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/FieldDialectBlockDescentBB.lean	# development-tree file, marked "(SSProve-lean)" in the generated block
-CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	FieldDescent.lean	# development-tree file, marked "(SSProve-lean)" in the generated block
-CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/ThirToFieldDialect.lean	# development-tree file, marked "(SSProve-lean)" in the generated block
+CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/Dialects/ArithToNatKernel.lean	# development-tree file, marked "(development tree)" in the generated block
+CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	CatCrypt/Crypto/Poseidon2/FieldDescentBB.lean	# development-tree file, marked "(development tree)" in the generated block
+CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	CatCrypt/Crypto/Poseidon2/FieldDescentBBMont32.lean	# development-tree file, marked "(development tree)" in the generated block
+CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/FieldDialectBlockDescentBB.lean	# development-tree file, marked "(development tree)" in the generated block
+CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	FieldDescent.lean	# development-tree file, marked "(development tree)" in the generated block
+CatCrypt/Crypto/SecureCompilation/VIR/DIALECTS.md	VIR/ThirToFieldDialect.lean	# development-tree file, marked "(development tree)" in the generated block
 docs/CompilerManual.lean	bench/cryptopt_safegcd/README.md	# measurement record of the development repository, named as such
 docs/CompilerManual.lean	bench/slothy_perf/README.md	# measurement record of the development repository, named as such
 docs/CompilerManual.lean	bench/x25519_fieldmul_compare/README.md	# measurement record of the development repository, named as such
 third_party/mlkem-libjade/MODIFICATIONS.md	src/mlkem768_amd64_avx2/mlkem768_amd64_avx2.s	# upstream libjade file the document states is not distributed
 third_party/mlkem-libjade/README.md	MAINTAINERS.md	# file of the upstream libjade repository, named as such
-CatCrypt/Crypto/SecureCompilation/HashTemplate/AGENTS.md	bench/sha2_template_h0	# directory of the development checkout SSProve-lean, named as such
-CatCrypt/Crypto/SecureCompilation/HashTemplate/AGENTS.md	bench/blake2_template_params	# directory of the development checkout SSProve-lean, named as such
-CatCrypt/Crypto/SecureCompilation/HashTemplate/AGENTS.md	bench/keccak_template_params	# directory of the development checkout SSProve-lean, named as such
 bench/hash_linked_compare/README.md	gen/	# output path of `lake exe linked-kernel-emit`, not tracked
 bench/hash_linked_compare/README.md	gen/sha512_compress.o	# output path of `lake exe linked-kernel-emit`, not tracked
 bench/hash_linked_compare/README.md	gen/blake2b_compress.o	# output path of `lake exe linked-kernel-emit`, not tracked
 bench/hash_linked_compare/README.md	gen/keccak_f1600.o	# output path of `lake exe linked-kernel-emit`, not tracked
 bench/hash_linked_compare/README.md	Hacl_Hash_Blake2b.c	# file of the libcrux tree, named as such
-bench/hash_linked_compare/README.md	SSProve-lean/bench/measurement_lib/tscbench.h	# file of the development checkout SSProve-lean, named as such
-bench/hash_linked_compare/README.md	SSProve-lean/bench/framework/geomean_ratios.tsv	# file of the development checkout SSProve-lean, named as such
-bench/hash_linked_compare/README.md	SSProve-lean/bench/hash_linked_compare/results/conform.txt	# file of the development checkout SSProve-lean, named as such
+bench/hash_linked_compare/README.md	bench/framework/geomean_ratios.tsv	# file of the development checkout, named as such
+bench/hash_linked_compare/README.md	bench/hash_linked_compare/results/conform.txt	# file of the development checkout, named as such
+bench/hash_linked_compare/README.md	bench/measurement_lib/tscbench.h	# file of the development checkout (CATCRYPT_DEV_ROOT), named as such
+bench/p384_ecdsa_rust/README.md	bench/reference_install/s2n-bignum	# s2n-bignum checkout under CATCRYPT_DEV_ROOT, named as such
+bench/s2n_import/README.md	bench/reference_install/s2n-bignum	# s2n-bignum checkout under CATCRYPT_DEV_ROOT, named as such
+bench/s2n_import/README.md	crates/catcrypt-ed25519/asm	# directory of the development checkout (CATCRYPT_DEV_ROOT), named as such
+bench/hash_linked_compare/README.md	gen/sha256_compress.o	# output path of `lake exe linked-kernel-emit`, not tracked
+bench/hash_linked_compare/README.md	gen/chacha20_block.o	# output path of `lake exe linked-kernel-emit`, not tracked

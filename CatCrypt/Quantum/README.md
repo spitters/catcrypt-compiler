@@ -1,0 +1,78 @@
+# Quantum circuits
+
+The compiler has an optimizer for quantum circuits. Every level of the optimizer, and every list
+of its passes, preserves the channel of a circuit
+([`fullOptimize_unitaryCorrect`](Optimization/UnitarySoundCapstone.lean),
+[`runNamed_unitaryCorrect`](Optimization/PassPipeline.lean)). Through the
+[weakest precondition of channels](https://github.com/spitters/CatCrypt-core/blob/main/CatCryptCore/Refinement/RRelWRPQuantum.lean)
+in CatCrypt-core, each circuit and its optimized circuit refine each other in the sense of
+[refinement-wp](https://github.com/spitters/refinement-wp), on arbitrary nonnegative observations
+of states ([`fullOptimize_passRefines`](Optimization/PassRefinesWP.lean),
+[`runNamed_passRefines`](Optimization/PassRefinesWP.lean)). A pass refines
+exactly when it preserves channels
+([`passRefines_iff`](Optimization/PassRefinesWP.lean)), and composition of passes
+is pasting of refinements
+([`runPasses_passRefines`](Optimization/PassRefinesWP.lean)).
+
+The ZX-calculus is used both to reason about and to optimize circuits. The translation of a circuit
+to a ZX diagram denotes its matrix up to a nonzero scalar, so circuits on `m + 3` wires whose diagrams
+are ZX-equivalent have the same channel
+([`unitaryDenote_eq_of_circuitToZX_equiv`](Optimization/ZXBridge.lean)). On graph-like
+diagrams, with a denotation that depends on every edge and phase
+([`graphDenote`](ZXGraphDenote.lean)), local complementation at a vertex of phase π/2
+and pivoting preserve the denotation up to a nonzero scalar, under the stated conditions on phases and
+neighbours
+([`localComplementLC_preserves_clifford`](ZXGraphDenote.lean),
+[`pivotLC_preserves`](ZXGraphDenote.lean)). The circuit extractor is sound: the graph
+denotes a nonzero multiple of the matrix of the circuit it extracts
+([`extractFrontier_sound`](ZXExtractSound.lean)), and circuits whose reduced graphs
+agree have the same channel
+([`unitaryDenote_eq_of_zxEquivCheckReduced`](ZXEquivCheck.lean)). The ZX pass of the
+optimizer preserves channels and does not increase the T-count
+([`zxPass_unitaryCorrect`](Optimization/ZXGraphPass.lean),
+[`tCount_zxPass_le`](ZXTCountPass.lean)).
+
+Quantum programs with measurement-guarded loops have a Hoare logic over effects: a total-correctness
+triple is the Löwner inequality against the weakest precondition of the instrument
+([`qTotal_iff_le_wpQComp`](https://github.com/spitters/CatCrypt-core/blob/main/CatCryptCore/Quantum/QHLTotal.lean)), a loop has a partial-correctness rule from an
+invariant ([`qwhile_partial`](Loop/While.lean)) and a total-correctness rule from a ranking
+function ([`qwhile_total_of_isRanking`](Loop/Total.lean)), and a loop terminates exactly when it
+has a ranking function ([`qwhileTerminates_iff_exists_isRanking`](Loop/Ranking.lean)). The
+language of QPL programs with such loops embeds the loop-free language with its denotation
+([`denote_toQPLW`](QPLLoop.lean)). Dynamic circuits, with measurements, classically controlled
+gates and loops on a classical bit, have a weakest precondition that agrees with that of their denotation
+([`wp_eq_wpQComp_denoteCP`](DynCircuitWP.lean)), an unfolding of the loop
+([`wp_whileBit_unfold`](DynCircuitWP.lean)), a loop rule from an invariant
+([`le_wlp_whileBit`](DynCircuitWP.lean)) and a frame rule
+([`wp_lift`](DynCircuitWP.lean)); a QPL program with loops translates to a dynamic circuit
+with the same denotation ([`denoteCP_ofQPLW`](QPLWToDyn.lean)).
+
+Stabilizer circuits are simulated on a tableau: the tableau of a Clifford circuit on `|0…0⟩` denotes its state
+([`Tableau.state_applyGate`](StabilizerTableau.lean)), a gate costs at most `36 n` entry updates
+([`applyGateM_cost_le`](StabilizerTableau.lean)), and the branch of a measurement at outcome `b`
+is the weighted sum of the states of the runs with outcome `b`
+([`Tableau.measQubitPM_branch_state`](StabilizerMeasure.lean)). The outcome probability of a
+Clifford circuit on a qubit is `0`, `1/2` or `1`, and `1/2` exactly when the measured Pauli string has an `X` part
+([`prob0_eq`](GottesmanKnillMeasure.lean)). Pauli polynomials have a sound decision procedure for
+equations between operators, with the conjugation of Clifford gates computed on Pauli strings
+([`PauliPoly.mat_eq_of_isZero`](PauliPoly.lean),
+[`conj_cliff`](PauliPoly.lean)). A CSS code has a Hermitian projector onto its code space fixed
+by its stabilizers ([`CSSCode.codeProj_mul_self`](CSSCode.lean)), and a correctable set of Pauli
+errors satisfies the Knill–Laflamme condition and has a recovery channel
+([`CSSCode.knillLaflamme_of_correctable`](CSSCodeKL.lean),
+[`CSSCode.isCorrectableBy_of_correctable`](CSSCodeKL.lean)). A two-level unitary on two basis
+states that differ in one bit is a product of `X` gates and one gate controlled on the other qubits
+([`twoLevel_flip_isMCtrlProd`](TwoLevelGates.lean)). Amplitude amplification with `k`
+iterations succeeds with probability `sin²((2k + 1) θ)`
+([`wpQPL_aaSearch_apply_z0`](Programs/AmplitudeAmplification.lean)), and the weakest precondition of
+QPL programs has rules for gate lists, sequencing and register measurement
+([`wpQPL_applyGates_val`](QPLWPRules.lean), [`wpQPL_bind`](QPLWPRules.lean),
+[`wpQPL_measReg_val`](QPLWPRules.lean)).
+
+[The circuit compiler](../../QRUNCH.md) `catq-compile` optimizes OpenQASM 2 circuits, each stage with a
+bound or an equality on the matrix of its output. A [Python adapter](../../bridge/README.md) sends the
+circuits of [Qrisp](https://github.com/eclipse-qrisp/Qrisp) programs through it, and a
+[Qrisp-like layer](../../QRUNCH.md#programs-in-the-qrisp-like-layer) in Lean provides Qrisp's control on
+registers and [uncomputation](https://arxiv.org/abs/2307.11417) as a typed
+[language](QrispLang.lean) whose elaboration to gates is proved sound
+([`elab_sound`](QrispLang.lean)), with these [example programs](Programs/QrispPrograms.lean).

@@ -1,8 +1,8 @@
 /-
 Compile the Plonky3 AIR transition evaluator **from a pure Lean function**,
 through the full verified compiler chain — the AIR analogue of
-`bench/plonky3_compare/merkle_from_rustcmd.lean` (Wave 1) and
-`../SSProve-lean/bench/fndsa_compare/verify_from_rustcmd.lean`:
+`bench/plonky3_compare/merkle_from_rustcmd.lean` and
+the FN-DSA verifier compiled the same way:
 
   airTransitionLean3xH (pure Lean)                       -- spec
     --(reflect surface; Plonky3AirReflect)-->  LowCT   -- height-8 / 16 unrolls
@@ -166,8 +166,7 @@ theorem emits_export_abi_3x8 :
 
 /-! ## 5. Bridge theorems
 
-Per `../SSProve-lean/bench/framework/AUDIT_HAX_BRIDGE.md` (file not present at write time —
-the canonical hax-bridge audit doc has not yet been authored), the AIR layer
+The AIR layer
 uses a **named hypothesis** for the bridge to the haxpipe-extracted Rust
 implementation in `plonky3-hax/src/air.rs`. The hypothesis names the
 denotation equality:

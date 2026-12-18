@@ -24,7 +24,7 @@
  * (N, k) ∈ {(64, 4), (256, 4)} with several input shapes.
  *
  * This is the Plonky3-LDE analogue of bench/plonky3_compare/merkle_from_rustcmd_kat.c
- * and ../SSProve-lean/bench/fndsa_compare/verify_from_rustcmd_kat.c.
+ * and the FN-DSA verify KAT.
  *
  * Build:
  *   jasminc -arch x86-64 -o lde_64x4_link.s \

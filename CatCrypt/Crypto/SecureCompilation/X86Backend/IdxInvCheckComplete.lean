@@ -237,7 +237,8 @@ theorem affHi_le_of_bounds (F : List SFact) (u : STerm → Nat) :
   | p :: L, h => by
       have ih := affHi_le_of_bounds F u fun q hq => h q (List.mem_cons_of_mem _ hq)
       obtain ⟨hc, hm⟩ := h p List.mem_cons_self
-      have hb : ((hiOf F F p.1 : Nat) : Int) ≤ (u p.1 : Int) := Int.ofNat_le.mpr hm
+      have hb : ((atomHi F p.1 : Nat) : Int) ≤ (u p.1 : Int) :=
+        Int.ofNat_le.mpr ((atomHi_le_hiOf F p.1).trans hm)
       simp only [affHi, List.map_cons, List.sum_cons, ite_eq_left hc]
       have := Int.mul_le_mul_of_nonneg_left hb hc
       omega
@@ -755,14 +756,26 @@ theorem leMix_mono {F F' : List SFact} (hF : ∀ f ∈ F, f ∈ F') {ts : List S
   exact ⟨p, sumAlts_mono hF ts p hp, q, splitsAlts_mono hF p.1 q hq, f, hF f hf,
     leMixBy_mono hF hl⟩
 
+/-- **`atomHi` does not grow when facts are added.** -/
+theorem atomHi_mono {F F' : List SFact} (hF : ∀ f ∈ F, f ∈ F') (t : STerm) :
+    atomHi F' t ≤ atomHi F t := by
+  have hh := fun x => hiOf_mono hF x F hF
+  cases t with
+  | bin m x y =>
+      by_cases h : m = "MUL" ∧ widOk F y = true
+      · simp only [atomHi, h, widOk_mono hF h.2, and_self, ite_true]
+        exact min_le_min (hh _) (Nat.mul_le_mul (hh x) (hh y))
+      · exact ((atomHi_le_hiOf F' _).trans (hh _)).trans_eq (by simp only [atomHi, h, ite_false])
+  | _ => exact hh _
+
 /-- **`affHi` does not grow when facts are added.** -/
 theorem affHi_mono {F F' : List SFact} (hF : ∀ f ∈ F, f ∈ F') :
     ∀ L : List (STerm × Int), affHi F' L ≤ affHi F L
   | [] => le_rfl
   | p :: L => by
       have ih := affHi_mono hF L
-      have hh : ((hiOf F' F' p.1 : Nat) : Int) ≤ (hiOf F F p.1 : Int) :=
-        Int.ofNat_le.mpr (hiOf_mono hF p.1 F hF)
+      have hh : ((atomHi F' p.1 : Nat) : Int) ≤ (atomHi F p.1 : Int) :=
+        Int.ofNat_le.mpr (atomHi_mono hF p.1)
       have hl : ((lbOf F p.1 : Nat) : Int) ≤ (lbOf F' p.1 : Int) :=
         Int.ofNat_le.mpr (lbOf_mono hF p.1)
       simp only [affHi]

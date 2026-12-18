@@ -114,7 +114,7 @@ theorem toNat_ofInt_and_mask (z : Int) {w : Nat} (hw : w ≤ 64) :
   have hmod := Int.emod_emod_of_dvd z hd
   have hnn : 0 ≤ z % ((2 ^ 64 : Nat) : Int) := Int.emod_nonneg _ (by positivity)
   have h2 : (((z % ((2 ^ 64 : Nat) : Int)).toNat % 2 ^ w : Nat) : Int) = z % 2 ^ w := by
-    rw [Int.natCast_mod, Int.toNat_of_nonneg hnn]
+    rw [Int.natCast_emod, Int.toNat_of_nonneg hnn]
     push_cast at hmod ⊢
     exact hmod
   rw [← h2, Int.toNat_natCast]

@@ -19,9 +19,7 @@ whole file. The `g1MsmFold_eq_msm` / `eip197VerifyCom_denote` /
 `pairingCom_denote` denotation theorems hold over the `Com` model, not over the
 assembled `.jazz` text. The `#guard`/`strContains`/`splitOn` checks are
 substring assertions on that text. It is a bench/interop reference. The verified
-emit path is the FRONT-SOURCED descent; see
-`../SSProve-lean/bench/framework/AUDIT_EMIT_BYPASS.md` and `EMIT_PROVENANCE.md`
-§"Which emit is verified?".
+emit path is the FRONT-SOURCED descent.
 
 Emits fixed-size jazz kernels over the production
 BN254 leaves declared in `CatCrypt.Crypto.Pairing.Bn254Emit`:

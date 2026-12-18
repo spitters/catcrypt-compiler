@@ -4,7 +4,7 @@
 // order q = 2^252 + 27742317777372353535851937790883648493).
 //
 // This dumps the deterministic prover transcript so the CatCrypt C replica (in
-// ../SSProve-lean/bench/spartan_compare/spartan_prover_prod_kat.c) can KAT against it:
+// `spartan_prover_prod_kat.c` of the development checkout) can KAT against it:
 //   * phase-1: `num_rounds_x` rounds of `prove_cubic_with_additive_term` over the
 //     combination eq(tau,x) * (Az(x)*Bz(x) - Cz(x))  (degree-3 round polys)
 //   * phase-2: `num_rounds_y` rounds of `prove_quad` over Z(y) * ABC(y), with ABC

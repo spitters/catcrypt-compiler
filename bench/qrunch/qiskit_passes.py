@@ -64,10 +64,11 @@ OUT_DIR = os.path.join(HERE, "qiskit-passes")
 MAX_RUNS = 12
 LEGACY = qasm2.LEGACY_CUSTOM_INSTRUCTIONS + (
     qasm2.CustomInstruction("ccz", 0, 3, CCZGate, builtin=True),)
-# The Nam circuits are fetched by fetch-nam.sh into bench/qasm/nam of a checkout; the dev
-# workspace keeps a copy beside this repository.
-NAM_DIRS = [os.path.join(ROOT, "bench", "qasm", "nam"),
-            os.path.join(os.path.dirname(ROOT), "SSProve-lean", "bench", "qasm", "nam")]
+# The Nam circuits are fetched by fetch-nam.sh into bench/qasm/nam of a checkout; the
+# development checkout named by CATCRYPT_DEV_ROOT may keep a copy.
+NAM_DIRS = [os.path.join(ROOT, "bench", "qasm", "nam")]
+if os.environ.get("CATCRYPT_DEV_ROOT"):
+    NAM_DIRS.append(os.path.join(os.environ["CATCRYPT_DEV_ROOT"], "bench", "qasm", "nam"))
 
 
 # --------------------------------------------------------------------------- figures, checks

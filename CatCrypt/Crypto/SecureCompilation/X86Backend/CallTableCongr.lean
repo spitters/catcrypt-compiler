@@ -249,10 +249,10 @@ theorem idxInvCheckPB_congr {entry : List IdxFact} {ann : List (List IdxFact)}
 
 /-- **The checks of the segments are the same under tables that agree on the reference and
     on the image.** -/
-theorem calleeSegB_congr {fn : String} {fin : LLabel}
+theorem calleeSegB_congr {arr : String → Nat → Bool} {fn : String} {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
     (hr : ProcTable.DomEq T T' ref) (hi : ProcTable.DomEq T T' img) :
-    calleeSegB T fn fin ins outs ref img = calleeSegB T' fn fin ins outs ref img := by
+    calleeSegB T arr fn fin ins outs ref img = calleeSegB T' arr fn fin ins outs ref img := by
   simp only [calleeSegB, siteMap, sites_congr hr, sites_congr hi]
 
 /-- **Tables that agree on the symbols accepted by `ok` agree on a body whose every shadow
@@ -288,17 +288,20 @@ theorem refRun_checked_of_domEq {T₀ : ProcTable} {entry : List IdxFact}
     `x86IsaK.withProcs T` on `ref` from a state of `fn` at the counter `0` is matched by a
     halting run on `img` from the same state, the end states agreeing on `outs`, the arrays
     and the word memory. -/
-theorem calleeSegB_soundK_of_domEq {T₀ : ProcTable} {fn : String} {fin : LLabel}
+theorem calleeSegB_soundK_of_domEq {T₀ : ProcTable} {arr : String → Nat → Bool} {fn : String}
+    {fin : LLabel}
     {ins : Option Nat → List String} {outs : List String} {ref img : List LinstrRM}
-    (h : calleeSegB T₀ fn fin ins outs ref img = true)
+    (h : calleeSegB T₀ arr fn fin ins outs ref img = true)
     (hDr : ProcTable.DomEq T₀ T ref) (hDi : ProcTable.DomEq T₀ T img)
     (hsound : CutCheckSoundI x86IsaK T outs fn ref img (cutAt fn fin ref) (cutAt fn fin img))
     (s t : LstateMF) (hfn : s.prog.lfn = fn) (hpc : s.prog.base.lpc = 0) (fuel : Nat)
     (hrun : (x86IsaK.withProcs T).lsemFuelMemF (singletonProgM fn ref) fuel s = some t)
     (hres : ∀ (p : Nat) (d f : String) (xs : List String) (pr : ProcSummary),
-      shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs) :
+      shadowAt ref p = some (d, f, xs.map LOperand.reg) → T f = some pr → pr.RetWord ∨ d ∈ xs)
+    (harr : ∀ f pr, T f = some pr → ∀ i, arr f i = true → pr.arrArgs i ≠ none) :
     ∃ fuel' t', (x86IsaK.withProcs T).lsemFuelMemF (singletonProgM fn img) fuel' s = some t'
       ∧ Obs outs t t' :=
   calleeSegB_soundK ((calleeSegB_congr hDr hDi).symm.trans h) hsound s t hfn hpc fuel hrun hres
+    harr
 
 end CatCrypt.Crypto.SecureCompilation.X86Backend.CallTableCongr

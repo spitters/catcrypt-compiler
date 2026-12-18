@@ -352,7 +352,7 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
         (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
           NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
           atPc (singletonProgM a.fname d.ref) p u →
-          ∀ u' q v', Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
+          ∀ u' q v', Obs (segOutsAt T.arrPos d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           Glue PT (singletonProgM a.fname (imgOf σ T b d.ps)) q u' v' →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
@@ -387,11 +387,12 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
   have hT : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length
       ∧ (pr.RetWord ∨ ∀ q, callSymAt b q = some f →
         (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).1
-          ∈ (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2) := by
+          ∈ (calleeSiteAt c (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b q).2)
+      ∧ ∀ i, c.arrArgs i ≠ none → pr.arrArgs i ≠ none := by
     intro f c hc
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-    obtain ⟨har, -, -, -, -, -, -, hres⟩ := (hK c hcm).1.facts
-    exact ⟨_, hTc c hcm, har, hres.imp id fun h q _ => h _ _ q⟩
+    obtain ⟨har, haa, -, -, -, -, -, hres⟩ := (hK c hcm).1.facts
+    exact ⟨_, hTc c hcm, har, hres.imp id fun h q _ => h _ _ q, fun i hi => haa ▸ hi⟩
   have hsymB : X86Backend.ImageAddrCall.bodyCallSymsB (fun g => T.names.contains g) b
       = true := by
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
@@ -399,7 +400,7 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
   have hsi := callSymsB_callImg (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf d.ps)) b)
     hok.callSites hsymB
   have hT' : ∀ f c, T.lookup f = some c → ∃ pr, PT f = some pr ∧ pr.arity = c.args.length :=
-    fun f c hc => let ⟨pr, hpr, ha, _⟩ := hT f c hc; ⟨pr, hpr, ha⟩
+    fun f c hc => let ⟨pr, hpr, ha, _, _⟩ := hT f c hc; ⟨pr, hpr, ha⟩
   have hDr := calleeTab_domEqT hT' hok.symsRef
   have hDi := calleeTab_domEqT hT' hsi
   have hres' : ∀ (p : Nat) (d' f : String) (xs : List String) (pr' : LprogIsa.ProcSummary),
@@ -419,7 +420,7 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
       rw [h1]
       exact hfT
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hs
-    obtain ⟨pr, hpr, -, hres⟩ := hT f c hc
+    obtain ⟨pr, hpr, -, hres, -⟩ := hT f c hc
     rw [hpr] at hf
     cases hf
     refine hres.imp id fun hall => ?_
@@ -441,7 +442,17 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
       rw [hxs', hd']
       exact hall q hcs
   have hseg := (X86Backend.CallTableCongr.calleeSegB_congr hDr hDi).symm.trans hok.seg
-  exact hR h₁ RE RA sym rd (segSim_of_checks hres' hseg) hglue
+  have harr' : ∀ f pr', PT f = some pr' → ∀ i, T.arrPos f i = true →
+      pr'.arrArgs i ≠ none := by
+    intro f pr' hf i hi
+    cases hc : T.lookup f with
+    | none => simp [CalleeTab.arrPos, hc] at hi
+    | some c =>
+      obtain ⟨pr, hpr, -, -, ha⟩ := hT f c hc
+      rw [hpr] at hf
+      cases hf
+      exact ha i (by simpa [CalleeTab.arrPos, hc, Option.isSome_iff_ne_none] using hi)
+  exact hR h₁ RE RA sym rd (segSim_of_checks hres' harr' hseg) hglue
     (fun ev u p hev hsi hat u' q v' hQ hq => hsite ev u p hev hsi hat u' q v' hQ.1 hQ.2 hq)
 
 end Seg

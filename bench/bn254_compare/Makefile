@@ -29,8 +29,10 @@
 JASMINC ?= $(HOME)/.opam/rocq-9/bin/jasminc
 AS      ?= as
 COMPILER := $(abspath $(CURDIR)/../..)
-# Lake root: a sibling development checkout when present, this repository otherwise.
-DEV      := $(or $(wildcard $(abspath $(COMPILER)/../SSProve-lean)),$(COMPILER))
+# Lake root: the development checkout named by CATCRYPT_DEV_ROOT (set in bench/local.mk or in
+# the environment), this repository otherwise.
+-include $(COMPILER)/bench/local.mk
+DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 # lake env/build from the dev root (one-root rule); the command runs in the compiler tree
 LEAN_IN_COMPILER := cd $(DEV) && lake env sh -c 'cd $(COMPILER) && exec "$$@"' sh
 
@@ -46,7 +48,7 @@ emit:
 # `call`-orchestrations over the opaque AUCurves leaves, via the array-ABI
 # gather/scatter (comToLfundefArrAbi -> renderLprogAtt). Assembles with `as`/`cc`.
 gen_com/bn254_orch_owned.s:
-	$(LEAN_IN_COMPILER) lean --run ../SSProve-lean/bench/bls12381_compare/ec_pairing_owned_emit.lean
+	$(LEAN_IN_COMPILER) lean --run $(DEV)/bench/bls12381_compare/ec_pairing_owned_emit.lean
 
 orch-owned: gen_com/bn254_orch_owned.s
 	$(AS) --64 -o gen_com/bn254_orch_owned.o gen_com/bn254_orch_owned.s

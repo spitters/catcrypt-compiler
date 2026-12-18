@@ -18,8 +18,7 @@ with `++`, with no verified-printer descent for the whole file. `msmKernel_dot`/
 `msmKernel_isSum` pin the abstract `msm = scalarFold = Σ_i k_i·P_i` denotation over
 the EC group, not the emitted `.jazz` text; the `strContains` theorems are substring
 assertions on that text. It is a bench/interop reference. The verified emit path is
-the front-sourced descent; see `../SSProve-lean/bench/framework/AUDIT_EMIT_BYPASS.md` and
-`EMIT_PROVENANCE.md`.
+the front-sourced descent.
 
 The prover/commitment core of Groth16, KZG, and Bulletproofs is the
 multi-scalar multiplication `Σ_{i=0}^{L-1} k_i · P_i` over an elliptic-curve

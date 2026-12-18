@@ -63,6 +63,7 @@ docs/lake-manifest.json
 /bench/*/Cargo.lock
 /bench/*/shim/Cargo.lock
 /bench/**/target/
+/bench/local.mk
 !/bench/msm_compare/msm_term_rustcmd_link.s
 !/bench/plonky3_compare/*_link.s
 !/bench/pallas_compare/shim/Cargo.lock

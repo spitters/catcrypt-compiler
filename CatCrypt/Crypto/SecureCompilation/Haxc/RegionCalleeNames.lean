@@ -581,7 +581,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemLabeled (isLabel)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck (segOutsAt shadowAt regsOf
   calleeSegB siteMap)
 
-variable {B : List LinstrRM} {outs : List String}
+variable {B : List LinstrRM} {outs : List String} {arr : String → Nat → Bool}
 
 private theorem mem_defNames_of_mem_regDefs (i : LinstrRM) :
     ∀ y ∈ regDefs i, y ∈ JasminLsemExportRegAlloc.defNames i.1 := by
@@ -778,7 +778,7 @@ theorem tabClosed_liveTabX (hB : ∀ q i, B[q]? = some i → RefShape B q i) :
     read after the body at its end, and at a shadow instruction its register operands and the
     names of the table after it other than its destination. -/
 theorem segOutsAt_sub {x : Option Nat} :
-    ∀ y ∈ segOutsAt B (insTab B outs) outs x, y ∈ tabAt (liveRegTab B outs) (stopPos B x) := by
+    ∀ y ∈ segOutsAt arr B (insTab B outs) outs x, y ∈ tabAt (liveRegTab B outs) (stopPos B x) := by
   intro y hy
   cases x with
   | none => exact mem_liveRegTab_iff.mpr (.out hy)
@@ -793,13 +793,16 @@ theorem segOutsAt_sub {x : Option Nat} :
             rw [hi, Option.bind_some] at hsh
             obtain ⟨opn, he⟩ := shadowCall?_eq_some hsh
             rw [mem_liveRegTab_iff]
-            simp only [List.mem_append, List.mem_filter, bne_iff_ne, ne_eq] at hy
-            rcases hy with hy | ⟨hy1, hy2⟩
+            by_cases hys : y ∈ regsOf srcs
             · refine .read hi ?_
               rw [he]
-              simp only [regsOf, List.mem_filterMap] at hy
-              obtain ⟨o, ho, hoy⟩ := hy
+              simp only [regsOf, List.mem_filterMap] at hys
+              obtain ⟨o, ho, hoy⟩ := hys
               exact List.mem_flatMap.mpr ⟨o, ho, mem_opNames_of_regName hoy⟩
+            simp only [List.mem_append, List.mem_filter, Bool.or_eq_true, bne_iff_ne, ne_eq,
+              List.contains_iff_mem, hys, or_false] at hy
+            rcases hy with hy | ⟨hy1, hy2⟩
+            · exact absurd (X86Backend.CalleeSegCheck.mem_wordRegs hy) hys
             · refine .next hi (fun z => by rw [he]; exact fun e => by cases e)
                 (fun _ _ _ _ hd => hy2 ?_) (mem_liveRegTab_iff.mp hy1)
               have := mem_defNames_of_mem_regDefs i y hd
@@ -830,8 +833,8 @@ theorem tabClosed_cutAt_ref {fn : String} {fin : LLabel} {e x : Option Nat}
     (hfin : FinFree fin B)
     (huniq : LabelsOnce B)
     (he : SiteOk B e) (hx : SiteOk B x) :
-    TabClosed (cutAt fn fin B e x) (segOutsAt B (insTab B outs) outs x)
-      (cutTab B (liveTabX B outs) (segOutsAt B (insTab B outs) outs x) e) :=
+    TabClosed (cutAt fn fin B e x) (segOutsAt arr B (insTab B outs) outs x)
+      (cutTab B (liveTabX B outs) (segOutsAt arr B (insTab B outs) outs x) e) :=
   tabClosed_cutAt he hx hfin huniq (tabClosed_liveTabX hB)
     (fun y hy => mem_liveTabX.mpr (Or.inl (segOutsAt_sub y hy)))
 
@@ -849,15 +852,15 @@ theorem livePost_cutAt {fn : String} {fin : LLabel} {e x : Option Nat}
     {F F' : Nat → List CFact}
     (hgd : ∀ k r, (runsOfC F F' (cutAt fn fin B e x) C' G G' symStep)[k]? = some r →
       (G.blk k).term ≠ .ret → GuardsIn r) :
-    LivePost (segOutsAt B (insTab B outs) outs x) (cutAt fn fin B e x) G
+    LivePost (segOutsAt arr B (insTab B outs) outs x) (cutAt fn fin B e x) G
       (runsOfC F F' (cutAt fn fin B e x) C' G G' symStep)
-      (tabLive G (cutTab B (liveTabX B outs) (segOutsAt B (insTab B outs) outs x) e)) :=
+      (tabLive G (cutTab B (liveTabX B outs) (segOutsAt arr B (insTab B outs) outs x) e)) :=
   livePost_tab hG (tabClosed_cutAt_ref hB hfin huniq he hx) hgd
 
 /-- **The live names at the entry of a cut program lie in the entry set of the liveness
     table.** For a reference `B` of the shape `RefShape` with labels declared once and no use
     of the label `fin`, an entry `e` and an exit `x` that are the end of the body or shadow
-    instructions of calls, and the observed names `segOutsAt B (insTab B outs) outs x`, the
+    instructions of calls, and the observed names `segOutsAt arr B (insTab B outs) outs x`, the
     names that the live-set iteration of the checker finds live at the entry of the cut
     program `cutAt fn fin B e x` are names of `insTab B outs e`. The image enters through one
     assumption, `hgd`: at every block that does not return, the normalised image guards are
@@ -870,7 +873,7 @@ theorem entry_live_sub_insTab {fn : String} {fin : LLabel} {e x : Option Nat}
     (hG : cfgOf ((cutAt fn fin B e x).map Prod.fst) = some G) {F F' : Nat → List CFact}
     (hgd : ∀ k r, (runsOfC F F' (cutAt fn fin B e x) C' G G' symStep)[k]? = some r →
       (G.blk k).term ≠ .ret → GuardsIn r) (n : Nat) :
-    ∀ v ∈ ((liveIter (segOutsAt B (insTab B outs) outs x) (cutAt fn fin B e x) G
+    ∀ v ∈ ((liveIter (segOutsAt arr B (insTab B outs) outs x) (cutAt fn fin B e x) G
       (runsOfC F F' (cutAt fn fin B e x) C' G G' symStep) n
       (Array.replicate G.blocks.size ([], false))).getD 0 ([], false)).1,
         v ∈ insTab B outs e := by
@@ -893,9 +896,9 @@ theorem ownedCheckMCIn_insTab {fn : String} {fin : LLabel} {e x : Option Nat}
     (hfin : FinFree fin B)
     (huniq : LabelsOnce B)
     (he : SiteOk B e) (hx : SiteOk B x)
-    (h : ownedCheckMCIn ins (segOutsAt B (insTab B outs) outs x) (cutAt fn fin B e x) C' =
+    (h : ownedCheckMCIn ins (segOutsAt arr B (insTab B outs) outs x) (cutAt fn fin B e x) C' =
       true) :
-    ownedCheckMCIn (insTab B outs e) (segOutsAt B (insTab B outs) outs x)
+    ownedCheckMCIn (insTab B outs e) (segOutsAt arr B (insTab B outs) outs x)
       (cutAt fn fin B e x) C' = true := by
   refine ownedCheckMCIn_of_tab (tabClosed_cutAt_ref hB hfin huniq he hx) (fun v hv => ?_) h
   unfold cutTab at hv
@@ -923,12 +926,12 @@ theorem calleeSegB_insTab_iff {T : LprogIsa.ProcTable} {fn : String} {fin : LLab
     {ref img : List LinstrRM} (hB : ∀ q i, ref[q]? = some i → RefShape ref q i)
     (hfin : FinFree fin ref)
     (huniq : LabelsOnce ref) :
-    calleeSegB T fn fin (insTab ref outs) outs ref img = true ↔
+    calleeSegB T arr fn fin (insTab ref outs) outs ref img = true ↔
       ((sites T ref).map (shadowAt ref) == (sites T img).map (shadowAt img) &&
         (sites T ref).all (fun p =>
           (shadowAt ref p).all fun q => q.2.2 == (regsOf q.2.2).map LOperand.reg)) = true ∧
       ∀ e ∈ none :: (sites T ref).map some, ∀ x ∈ none :: (sites T ref).map some,
-        ∃ ins, ownedCheckMCIn ins (segOutsAt ref (insTab ref outs) outs x)
+        ∃ ins, ownedCheckMCIn ins (segOutsAt arr ref (insTab ref outs) outs x)
           (cutAt fn fin ref e x)
           (cutAt fn fin img (siteMap T ref img e) (siteMap T ref img x)) = true := by
   unfold calleeSegB

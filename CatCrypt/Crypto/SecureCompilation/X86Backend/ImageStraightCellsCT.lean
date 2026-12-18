@@ -542,12 +542,12 @@ structure ArmLeaksW (P : Params) (rsp : BitVec 64) : Prop where
 /-! ## 5. One step of the traced simulation -/
 
 /-- **A skippable store step with leakage.** At a store `skipStB` of a general-purpose name to a
-    frame word, at position `k` of a body in `printedAddrWB`, the step of the address machine is
-    matched by the decoded instructions of the store arm. The store keeps the zero flag of the
-    address machine and of the machine, so the flag at the branch after it is the flag
-    `hz` carries from the compare before it. The events of the decoded instructions are `gW` of
-    the events of the step. -/
-theorem lopn_stepW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
+    frame word, at position `k` of a body with the facts `BodyFactsCW2`, the step of the address
+    machine is matched by the decoded instructions of the store arm. The store keeps the zero
+    flag of the address machine and of the machine, so the flag at the branch after it is the
+    flag `hz` carries from the compare before it. The events of the decoded instructions are
+    `gW` of the events of the step. -/
+theorem lopn_stepW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body shs)
     (rsp : BitVec 64) (hAL : ArmLeaksW (Params.ofBody body) rsp) {k : Nat}
     (hk : k < body.length) (hkn : k + 1 < body.length) (hks : k < shs.length) {ii : Nat}
     {li : LinstrR} (hbk : body[k]'hk = ⟨ii, li⟩) (hskip : skipStB li = true)
@@ -566,7 +566,10 @@ theorem lopn_stepW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body 
   set P := Params.ofBody body with hP
   set frame := frameP P rsp
   obtain ⟨hl, hsh⟩ := shapesOf_spec P body shs hF.shapes
-  have hok0 := hF.instr k hkn
+  have hok0 := (hF.instr k hkn).resolve_left (by
+    obtain ⟨_, _, _, rfl, -⟩ := skipStB_spec hskip
+    rw [hbk]
+    simp [remoteSym])
   have hget : body[s.reg.lpc]? = some (body[k]'hk) := by
     rw [hpc]; exact List.getElem?_eq_getElem hk
   have hshk := hsh k hk hks
@@ -627,7 +630,7 @@ theorem lopn_stepW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body 
     simp only [Option.some.injEq, Linstr.mk.injEq, LinstrR.Lopn.injEq] at h
     rcases hm with rfl | rfl <;> simp at h
   have hcy' : CarryReq frame body (k + 1) (aMachine.runBlock sa ((AArm.st m q S).js P)) s' :=
-    no_carryReq hF hkn hna frame _ _
+    no_carryReqC2 hF hkn hna frame _ _
   have hops : shs[k].ops' = (AArm.st m q S).js P := AArm.shape_ops hok' hshk
   have hc' : ACorrW rsp (aMachine.runBlock sa ((AArm.st m q S).js P)) s' := by
     by_cases h1b : bitSrc body s = []
@@ -664,13 +667,14 @@ theorem lopn_stepW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body 
   exact ⟨_, hops, hpc', hc', hz', hcy', hlk⟩
 
 /-- **One `Lopn` step on both machines, with leakage.** At an `Lopn` at position `k` of a
-    body in `printedAddrWB`, from states related by `ACorrW` with the carry-out requirement
-    and the safety condition `SafeWN`, a step of the address machine is matched by the
-    decoded instructions `js` of the shape at `k`: the address machine moves to `k + 1`, the
-    states after `js` are related by `ACorrW`, the machine zero flag is the flag before a
-    conditional branch and before a skippable store directly before one (`needB`), the carry-out requirement holds at `k + 1`, and the events of `js`
-    under `doitm` are `gW` of the events of the step. -/
-theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
+    body with the facts `BodyFactsCW2`, which may hold remote transfers, from states related by
+    `ACorrW` with the carry-out requirement and the safety condition `SafeWN`, a step of the
+    address machine is matched by the decoded instructions `js` of the shape at `k`: the address
+    machine moves to `k + 1`, the states after `js` are related by `ACorrW`, the machine zero
+    flag is the flag before a conditional branch and before a skippable store directly before
+    one (`needB`), the carry-out requirement holds at `k + 1`, and the events of `js` under
+    `doitm` are `gW` of the events of the step. -/
+theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body shs)
     (rsp : BitVec 64) (hAL : ArmLeaksW (Params.ofBody body) rsp) {k : Nat}
     (hk : k < body.length) (hkn : k + 1 < body.length) (hks : k < shs.length) {ii : Nat}
     {ds : List LOperand} {o : String} {ss : List LOperand}
@@ -694,14 +698,14 @@ theorem lopn_stepW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
   set P := Params.ofBody body with hP
   set frame := frameP P rsp
   obtain ⟨hl, hsh⟩ := shapesOf_spec P body shs hF.shapes
-  have hok := hF.instr k hkn
+  have hok := (hF.instr k hkn).resolve_left (by rw [hbk]; simp [remoteSym])
   have hget : body[s.reg.lpc]? = some (body[k]'hk) := by
     rw [hpc]; exact List.getElem?_eq_getElem hk
   have hshk := hsh k hk hks
   have hnoadd : (∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩) →
       ∀ sa s, CarryReq frame body (k + 1) sa s :=
-    fun h sa s => no_carryReq hF hkn h frame sa s
+    fun h sa s => no_carryReqC2 hF hkn h frame sa s
   have hcondNext : needB body (k + 1) = true →
       ((classifyA (body[k]'hk).li_i).any cmpArmB) = true :=
     fun hcnd => cmp_of_needB_succ hF.cond (List.getElem?_eq_getElem hk) hskip' hcnd
@@ -1618,7 +1622,7 @@ theorem run_simWL {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
       | some p =>
         obtain ⟨s', zf'⟩ := p
         obtain ⟨js, hops, hpc', hc', hz', hcy', hlk⟩ :=
-          lopn_stepW hF rsp hAL hk hkn hks hbk sa s zf hpc hc hcy hsafe.1 s' zf' hz hst
+          lopn_stepW hF.toCW2 rsp hAL hk hkn hks hbk sa s zf hpc hc hcy hsafe.1 s' zf' hz hst
         have hG : stepGW rsp body s.reg.lpc
               (stepLeakA (frameP (Params.ofBody body) rsp) body s zf)
             = gW (Params.ofBody body) rsp (.Lopn ds o ss)

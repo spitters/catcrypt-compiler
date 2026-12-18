@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 
 Pallas base-field subtract leaf, verified-bytes-direct + text-path differential KAT.
 
-Mirrors `../SSProve-lean/bench/bytes_direct_p256_fesub/fesub_bytes_emit.lean`, but for the Pasta
+Mirrors the P-256 field-subtract bytes-direct emitter, but for the Pasta
 Pallas base field
   p = 2^254 + 45560315531419706090280762371685220353
     = 0x40000000…224698fc094cf91b992d30ed00000001  (255-bit).

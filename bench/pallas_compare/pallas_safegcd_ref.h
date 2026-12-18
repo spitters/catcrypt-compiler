@@ -17,7 +17,7 @@
  * `CatCrypt/Crypto/Vale/Pallas.lean` (axiom
  * `Safegcd_Pallas_invert_denote`, registered as RustCmdPattern).
  * The verified-front emit driver is in `pallas_emit.lean`
- * (same pattern as `../SSProve-lean/bench/bls12381_safegcd_compare/bls12381_safegcd_emit.lean`).
+ * (same pattern as the BLS12-381 safegcd emitter).
  */
 #ifndef PALLAS_SAFEGCD_REF_H
 #define PALLAS_SAFEGCD_REF_H

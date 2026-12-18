@@ -219,23 +219,13 @@ theorem tabOracle_one (c : CalleeData) (n : Nat) (q : List RInstr) :
   · rintro ⟨rfl, tr, hx⟩
     exact ⟨c.name, rfl, rfl, tr, hsig.symm ▸ hx⟩
 
-/-- **The runs of the bytes of a calling body at its table, at an entry.** Let the linked functions
-    of the source program `s` of the entry `E` have distinct names and each be a linked kernel, let
-    the translation of `E` return `q0` on `s`, the chain with the declared procedures of `s` return
-    a program `p` with a `call`, and `compileRegion` at the data of the linked functions of `s`
-    return `(P, bytes)` on `p`. The table `T` that `regionCallee` finds at the export `r0` of the
-    legalised program is a nonempty sublist of these data with distinct names, whose code is
-    nonempty and decodes, at each function `c`, to the block `moduleBlock (E.linked s) c.name`
-    without `call`. At the interfaces `sg` of the kinds `kernelKind` of the linked kernels, from
-    every entry state `sa` satisfying `σ.Regions` with a source run of `s` to `v`, the bytes decode
-    to a caller `pc` followed by the region of the blocks of `T` with its targets raised by
-    `pc.length`, the program halts through the calls (`HaltsC`) in a state from which `σ` reads back
-    `v`, and `pc` halts in such a state with its calls answered by the oracle of the blocks guarded
-    by the preconditions of `sg`, at the entries of the functions of `T`. The source run denotes the
-    source value at the environment of the functions of `T` alone (`denoteAt_linkedEnvOn`), whose
-    table of summaries agrees with it (`procsAgree_summaryTableL`), and the runs are
-    `regionBack_correct_linked_multi` at the kinds `kernelKind` of the linked kernels. -/
-theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab (E : NFEntry)
+/-- **The runs of the bytes of a calling body at its table, at an entry, at a base index.** The
+    statement of `NFEntry.call_halts_tab` with the bytes placed after a prefix `pre` and before a
+    suffix `post`, with their targets raised by `pre.length`: the program halts through the calls
+    from the index `pre.length`, and the calling body `pc` so placed halts from `pre.length` with
+    its calls answered at the entries of the functions of `T` raised by `pre.length`. The runs are
+    `regionBack_correct_linked_multi_at`. -/
+theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab_at (E : NFEntry)
     {s : E.Src} {σ : AbiLayout} {fname : String} {P : Lprog}
     {bytes : List (BitVec 8)} (hnd : ((E.linked s).map (·.name)).Nodup)
     (hk : ∀ l ∈ E.linked s, LinkedKernel l)
@@ -247,7 +237,7 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab (E 
       [CryptoToJasminCom.mapTy (CatCrypt.Crypto.Hax.NFToCat.catTy q0.1)]}
     (hp : (extChain (E.decls s) _ q0.1).run q0.2 = some p) (hcf : p.callFree = false)
     (h1 : compileRegion σ (E.names fname σ) p ((E.linked s).filterMap LinkedFn.calleeData)
-      = some (P, bytes)) :
+      = some (P, bytes)) (pre post : List RInstr) :
     ∃ T : CalleeTab, (∃ w r0, VIR.NarrowWords.narrowPrep p = some w
         ∧ exportR (nfCtx σ).length (E.names fname σ).fname
           (legalizeRegion (VIR.NarrowWords.castProg (nfCtx_wide σ) rfl w)) (nfCtx σ).length 0
@@ -267,18 +257,20 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab (E 
             decodeLprog bytes = some (pc ++ shiftProg pc.length
               (X86Backend.LprogBytesLinkReloc.regionProg
                 (T.regionEntries fun c => moduleBlock (E.linked s) c.name)))
-            ∧ (∃ sa', HaltsC aMachine (pc ++ shiftProg pc.length
+            ∧ (∃ sa', HaltsC aMachine (pre ++ shiftProg pre.length (pc ++ shiftProg pc.length
                 (X86Backend.LprogBytesLinkReloc.regionProg
-                  (T.regionEntries fun c => moduleBlock (E.linked s) c.name))) 0 sa sa'
+                  (T.regionEntries fun c => moduleBlock (E.linked s) c.name))) ++ post)
+                pre.length sa sa'
               ∧ σ.ResultOf sa sa' v)
             ∧ ∃ sa', HaltsO aMachine (oracleOf T.names
-                (fun f => pc.length + T.entryIdx (T.symPos f))
-                (fun f => guarded (sg f) (runOf ctRegime (moduleBlock (E.linked s) f)))) pc 0 sa sa'
+                (fun f => pre.length + (pc.length + T.entryIdx (T.symPos f)))
+                (fun f => guarded (sg f) (runOf ctRegime (moduleBlock (E.linked s) f))))
+                (pre ++ shiftProg pre.length pc ++ post) pre.length sa sa'
               ∧ σ.ResultOf sa sa' v := by
   obtain ⟨-, w, hw, h1, hcfw, hden⟩ := compileRegion_ctx (nfCtx_wide σ) h1
   have hcf' := hcfw.trans hcf
   obtain ⟨T, hpin, hsub, hne, hndT, hcalls, hnoc, hrest⟩ :=
-    regionBack_correct_linked_multi h1 hcf'
+    regionBack_correct_linked_multi_at h1 hcf'
   -- The linked function of each function of the table, the first with its name.
   have hlc : ∀ c ∈ T.fns, ∃ l ∈ E.linked s, l.calleeData = some c ∧
       (E.linked s).find? (·.name == c.name) = some l := by
@@ -387,15 +379,143 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab (E 
         some (HVector.cons (VIR.NarrowWords.transTy x) .nil) := by
     rw [denoteAt_linkedEnvOn hcalls, hden, hx]
     rfl
-  obtain ⟨pc, -, ⟨sO, hO, hRO⟩, hC⟩ :=
+  obtain ⟨pc, -, hOa, hC⟩ :=
     hrest (moduleKind (E.linked s) (.ins l0 [] ""))
       (fun f => runOf ctRegime (moduleBlock (E.linked s) f)) hK hT hwo hTc
       sa V hV hsep k hx'
-  obtain ⟨hdecB, sC, hhC, hRC⟩ := hC (fun c => moduleBlock (E.linked s) c.name) hdecq
+  obtain ⟨sO, hO, hRO⟩ := hOa pre post
+  obtain ⟨hdecB, hCa⟩ := hC (fun c => moduleBlock (E.linked s) c.name) hdecq
     (fun c hc => hnoc c hc _ (hdecq c hc)) (fun _ _ => rfl)
+  obtain ⟨sC, hhC, hRC⟩ := hCa pre post
   have hval := denVal_wideTy_transTy (narrowArrB_mapTy_catTy q0.1) x
   exact ⟨pc, hdecB, ⟨sC, hhC, by rw [hvx, ← hval]; exact hRC⟩, sO, hO,
     by rw [hvx, ← hval]; exact hRO⟩
+
+/-- **The runs of the bytes of a calling body at its table, at an entry.** Let the linked functions
+    of the source program `s` of the entry `E` have distinct names and each be a linked kernel, let
+    the translation of `E` return `q0` on `s`, the chain with the declared procedures of `s` return
+    a program `p` with a `call`, and `compileRegion` at the data of the linked functions of `s`
+    return `(P, bytes)` on `p`. The table `T` that `regionCallee` finds at the export `r0` of the
+    legalised program is a nonempty sublist of these data with distinct names, whose code is
+    nonempty and decodes, at each function `c`, to the block `moduleBlock (E.linked s) c.name`
+    without `call`. At the interfaces `sg` of the kinds `kernelKind` of the linked kernels, from
+    every entry state `sa` satisfying `σ.Regions` with a source run of `s` to `v`, the bytes decode
+    to a caller `pc` followed by the region of the blocks of `T` with its targets raised by
+    `pc.length`, the program halts through the calls (`HaltsC`) in a state from which `σ` reads back
+    `v`, and `pc` halts in such a state with its calls answered by the oracle of the blocks guarded
+    by the preconditions of `sg`, at the entries of the functions of `T`. The source run denotes the
+    source value at the environment of the functions of `T` alone (`denoteAt_linkedEnvOn`), whose
+    table of summaries agrees with it (`procsAgree_summaryTableL`), and the runs are
+    `regionBack_correct_linked_multi` at the kinds `kernelKind` of the linked kernels. -/
+theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab (E : NFEntry)
+    {s : E.Src} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hnd : ((E.linked s).map (·.name)).Nodup)
+    (hk : ∀ l ∈ E.linked s, LinkedKernel l)
+    {q0 : Σ t : NFDialect.NfTy,
+      NFProg NFDialect.nfDialect (CatCrypt.Crypto.Hax.ImpToNF.entryCtx (NFToRoute.abiEntry σ))
+        [t]}
+    (hq0 : E.toNF σ s = some q0)
+    {p : NFProg jasminDialect (nfCtx σ)
+      [CryptoToJasminCom.mapTy (CatCrypt.Crypto.Hax.NFToCat.catTy q0.1)]}
+    (hp : (extChain (E.decls s) _ q0.1).run q0.2 = some p) (hcf : p.callFree = false)
+    (h1 : compileRegion σ (E.names fname σ) p ((E.linked s).filterMap LinkedFn.calleeData)
+      = some (P, bytes)) :
+    ∃ T : CalleeTab, (∃ w r0, VIR.NarrowWords.narrowPrep p = some w
+        ∧ exportR (nfCtx σ).length (E.names fname σ).fname
+          (legalizeRegion (VIR.NarrowWords.castProg (nfCtx_wide σ) rfl w)) (nfCtx σ).length 0
+          = some r0
+        ∧ regionCallee ((E.linked s).filterMap LinkedFn.calleeData)
+          (legalizeRegion (VIR.NarrowWords.castProg (nfCtx_wide σ) rfl w)) r0.code
+          = some (some T))
+      ∧ T.fns.Sublist ((E.linked s).filterMap LinkedFn.calleeData) ∧ T.fns ≠ [] ∧ T.names.Nodup
+      ∧ (∀ c ∈ T.fns, c.bytes ≠ [])
+      ∧ (∀ c ∈ T.fns, decodeLprog c.bytes = some (moduleBlock (E.linked s) c.name))
+      ∧ (∀ c ∈ T.fns, ∀ tg, RInstr.call tg ∉ moduleBlock (E.linked s) c.name)
+      ∧ ∃ sg : String → X86Backend.Callee.CalleeSig,
+        (∀ c ∈ T.fns, ∃ l ∈ E.linked s, l.calleeData = some c
+          ∧ sg c.name = (kernelKind l c).sig)
+        ∧ ∀ (sa : AState), σ.Regions sa → ∀ (v : _root_.Hax.Value), E.Runs σ s sa v →
+          ∃ pc : List RInstr,
+            decodeLprog bytes = some (pc ++ shiftProg pc.length
+              (X86Backend.LprogBytesLinkReloc.regionProg
+                (T.regionEntries fun c => moduleBlock (E.linked s) c.name)))
+            ∧ (∃ sa', HaltsC aMachine (pc ++ shiftProg pc.length
+                (X86Backend.LprogBytesLinkReloc.regionProg
+                  (T.regionEntries fun c => moduleBlock (E.linked s) c.name))) 0 sa sa'
+              ∧ σ.ResultOf sa sa' v)
+            ∧ ∃ sa', HaltsO aMachine (oracleOf T.names
+                (fun f => pc.length + T.entryIdx (T.symPos f))
+                (fun f => guarded (sg f) (runOf ctRegime (moduleBlock (E.linked s) f)))) pc 0 sa sa'
+              ∧ σ.ResultOf sa sa' v := by
+  obtain ⟨T, h0, hsub, hne, hndT, hneB, hdecq, hnoq, sg, hsg, H⟩ :=
+    E.call_halts_tab_at hnd hk hq0 hp hcf h1 [] []
+  refine ⟨T, h0, hsub, hne, hndT, hneB, hdecq, hnoq, sg, hsg, fun sa hsep v hrun => ?_⟩
+  simpa only [X86Backend.LprogBytesLink.shiftProg_zero, List.length_nil, List.nil_append,
+    List.append_nil, Nat.zero_add] using H sa hsep v hrun
+
+/-- **The runs of the bytes of a program with calls of several linked kernels, at an entry, at a
+    base index.** The statement of `NFEntry.call_halts_multi` with the bytes placed after a prefix
+    `pre` and before a suffix `post`, with their targets raised by `pre.length`: the program halts
+    through the calls from the index `pre.length`, and `pc` so placed halts from `pre.length` with
+    its calls answered by the oracle `tabOracle cs (pre.length + pc.length) k q`. It is
+    `NFEntry.call_halts_tab_at`. -/
+theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_multi_at
+    (E : NFEntry) {s : E.Src} {σ : AbiLayout} {fname : String} {P : Lprog}
+    {bytes : List (BitVec 8)} (hnd : ((E.linked s).map (·.name)).Nodup)
+    (hk : ∀ l ∈ E.linked s, LinkedKernel l)
+    {q0 : Σ t : NFDialect.NfTy,
+      NFProg NFDialect.nfDialect (CatCrypt.Crypto.Hax.ImpToNF.entryCtx (NFToRoute.abiEntry σ))
+        [t]}
+    (hq0 : E.toNF σ s = some q0)
+    {p : NFProg jasminDialect (nfCtx σ)
+      [CryptoToJasminCom.mapTy (CatCrypt.Crypto.Hax.NFToCat.catTy q0.1)]}
+    (hp : (extChain (E.decls s) _ q0.1).run q0.2 = some p) (hcf : p.callFree = false)
+    (h1 : compileRegion σ (E.names fname σ) p ((E.linked s).filterMap LinkedFn.calleeData)
+      = some (P, bytes))
+    (pre post : List RInstr) (sa : AState) (hsep : σ.Regions sa) (v : _root_.Hax.Value)
+    (hrun : E.Runs σ s sa v) :
+    ∃ cs : List CalleeData, cs.Sublist ((E.linked s).filterMap LinkedFn.calleeData) ∧ cs ≠ []
+      ∧ (cs.map (·.name)).Nodup
+      ∧ ∃ (pc Q : List RInstr) (k : String → Nat) (q : String → List RInstr),
+        (∀ c ∈ cs, decodeLprog c.bytes = some (q c.name))
+        ∧ decodeLprog (cs.flatMap (·.bytes)) = some Q
+        ∧ (∀ c ∈ cs, ∃ A B, Q = A ++ shiftProg A.length (q c.name) ++ B ∧ A.length = k c.name)
+        ∧ decodeLprog bytes = some (pc ++ shiftProg pc.length Q)
+        ∧ (∃ sa', HaltsC aMachine
+            (pre ++ shiftProg pre.length (pc ++ shiftProg pc.length Q) ++ post) pre.length sa sa'
+          ∧ σ.ResultOf sa sa' v)
+        ∧ ∃ sa', HaltsO aMachine (tabOracle cs (pre.length + pc.length) k q)
+            (pre ++ shiftProg pre.length pc ++ post) pre.length sa sa'
+          ∧ σ.ResultOf sa sa' v := by
+  obtain ⟨T, -, hsub, hne, hndT, hneB, hdecq, hnoq, sg, hsg, H⟩ :=
+    E.call_halts_tab_at hnd hk hq0 hp hcf h1 pre post
+  obtain ⟨pc, hdecB, hCC, sO, hO, hRO⟩ := H sa hsep v hrun
+  have hR := T.regionBlocks hne (fun c => moduleBlock (E.linked s) c.name) hdecq hneB hnoq T.names
+    (fun _ h => h)
+  obtain ⟨xs₂, hd, hr, -⟩ := hR.decode
+  refine ⟨T.fns, hsub, hne, hndT, pc,
+    X86Backend.LprogBytesLinkReloc.regionProg
+      (T.regionEntries fun c => moduleBlock (E.linked s) c.name),
+    fun f => T.entryIdx (T.symPos f), moduleBlock (E.linked s), hdecq,
+    by show decodeLprog T.bytes = _; simp [decodeLprog, hd, hr], fun c hc => ?_, hdecB,
+    hCC, sO, hO.mono fun t s s' ho => ?_, hRO⟩
+  · obtain ⟨c', hc'⟩ := T.lookup_of_mem (List.mem_map_of_mem (f := (·.name)) hc)
+    obtain ⟨A, B, hQ, hA⟩ := hR.block c.name (List.mem_map_of_mem hc)
+    rw [CalleeTab.regionCode_lookup T _ hc', (CalleeTab.lookup_spec hc').2] at hQ
+    exact ⟨A, B, hQ, hA⟩
+  · obtain ⟨f, hf, ht, tr, hgx⟩ := ho
+    refine ⟨f, hf, by grind, tr, ?_, hgx.2⟩
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hf
+    obtain ⟨l, hl, hlc, hsgc⟩ := hsg c hc
+    obtain ⟨-, -, -, hpre⟩ := (hk l hl).kind_facts hlc
+    have hsig : CalleeTab.sigOf ⟨T.fns⟩ c.name = c.sig := by
+      obtain ⟨c', hc'⟩ := T.lookup_of_mem (List.mem_map_of_mem (f := (·.name)) hc)
+      obtain ⟨hcm', hn'⟩ := CalleeTab.lookup_spec hc'
+      have hcc : c' = c := List.inj_on_of_nodup_map hndT hcm' hc hn'
+      subst hcc
+      simp [CalleeTab.sigOf, show CalleeTab.lookup ⟨T.fns⟩ c'.name = some c' from hc']
+    rw [hsig]
+    exact hpre s (hsgc ▸ hgx.1)
 
 /-- **The runs of the bytes of a program with calls of several linked kernels, at an entry.** Let
     the linked functions of the source program `s` of the entry `E` have distinct names and each be
@@ -434,39 +554,131 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_multi
         ∧ (∃ sa', HaltsC aMachine (pc ++ shiftProg pc.length Q) 0 sa sa' ∧ σ.ResultOf sa sa' v)
         ∧ ∃ sa', HaltsO aMachine (tabOracle cs pc.length k q) pc 0 sa sa'
           ∧ σ.ResultOf sa sa' v := by
-  obtain ⟨T, -, hsub, hne, hndT, hneB, hdecq, hnoq, sg, hsg, H⟩ :=
-    E.call_halts_tab hnd hk hq0 hp hcf h1
-  obtain ⟨pc, hdecB, hCC, sO, hO, hRO⟩ := H sa hsep v hrun
-  have hR := T.regionBlocks hne (fun c => moduleBlock (E.linked s) c.name) hdecq hneB hnoq T.names
-    (fun _ h => h)
-  obtain ⟨xs₂, hd, hr, -⟩ := hR.decode
-  refine ⟨T.fns, hsub, hne, hndT, pc,
-    X86Backend.LprogBytesLinkReloc.regionProg
-      (T.regionEntries fun c => moduleBlock (E.linked s) c.name),
-    fun f => T.entryIdx (T.symPos f), moduleBlock (E.linked s), hdecq,
-    by show decodeLprog T.bytes = _; simp [decodeLprog, hd, hr], fun c hc => ?_, hdecB,
-    hCC, sO, hO.mono fun t s s' ho => ?_, hRO⟩
-  · obtain ⟨c', hc'⟩ := T.lookup_of_mem (List.mem_map_of_mem (f := (·.name)) hc)
-    obtain ⟨A, B, hQ, hA⟩ := hR.block c.name (List.mem_map_of_mem hc)
-    rw [CalleeTab.regionCode_lookup T _ hc', (CalleeTab.lookup_spec hc').2] at hQ
-    exact ⟨A, B, hQ, hA⟩
-  · obtain ⟨f, hf, ht, tr, hgx⟩ := ho
-    refine ⟨f, hf, ht, tr, ?_, hgx.2⟩
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hf
-    obtain ⟨l, hl, hlc, hsgc⟩ := hsg c hc
-    obtain ⟨-, -, -, hpre⟩ := (hk l hl).kind_facts hlc
-    have hsig : CalleeTab.sigOf ⟨T.fns⟩ c.name = c.sig := by
-      obtain ⟨c', hc'⟩ := T.lookup_of_mem (List.mem_map_of_mem (f := (·.name)) hc)
-      obtain ⟨hcm', hn'⟩ := CalleeTab.lookup_spec hc'
-      have hcc : c' = c := List.inj_on_of_nodup_map hndT hcm' hc hn'
-      subst hcc
-      simp [CalleeTab.sigOf, show CalleeTab.lookup ⟨T.fns⟩ c'.name = some c' from hc']
-    rw [hsig]
-    exact hpre s (hsgc ▸ hgx.1)
+  obtain ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hdec, hC, hO⟩ :=
+    E.call_halts_multi_at hnd hk hq0 hp hcf h1 [] [] sa hsep v hrun
+  refine ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hdec, ?_, ?_⟩
+  · simpa only [X86Backend.LprogBytesLink.shiftProg_zero, List.length_nil, List.nil_append,
+      List.append_nil] using hC
+  · simpa only [X86Backend.LprogBytesLink.shiftProg_zero, List.length_nil, List.nil_append,
+      List.append_nil, Nat.zero_add] using hO
 
 end Linked
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
+
+namespace CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsBack
+
+section NoCall
+
+open CatCrypt.Crypto.SecureCompilation.VIR
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport (Lcmd Lprog)
+open CatCrypt.Crypto.SecureCompilation.X86Backend
+open CatCrypt.Crypto.SecureCompilation.X86Backend.RInstrSemantics
+open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysAbiShape (DShape leaFrame)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGen (shapeOf shapesD shapeOfBytes_ok)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeLayout
+  (decodableLcmd decodeLprog_encodeLfundefBytes fundefLayout fundefItems)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG
+  (blkOf shapesOf_spec expectedFrom_fundef)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW
+  (printedAddrWB bodyFactsW_of targetsOK_ofW)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (decodeLprog Params RInstr)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes (encodeLfundefBytes)
+open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState)
+
+/-- A decoded instruction `call` of a shape comes from a shape of a call. -/
+theorem shape_of_mem_blkOf {body : Lcmd} {shs : List DShape} {sh : DShape} {tg : Nat}
+    (h : RInstr.call tg ∈ blkOf body shs sh) :
+    ∃ l, sh = .one (.call l) ∨ sh = .one (.callSym l) := by
+  rcases sh with (_ | _ | _ | _ | _) | pcs <;>
+    simp_all [blkOf, DShape.ops']
+
+/-- An instruction whose shape is that of a call is a call. -/
+theorem lcall_of_shapeOf {P : Params} {i : JasminLprogExport.LinstrR}
+    {l : JasminLprogExport.LLabel} {sh : DShape} (hs : shapeOf P i = some sh)
+    (hc : sh = .one (.call l) ∨ sh = .one (.callSym l)) :
+    ∃ ra f l', i = .Lcall ra (f, l') := by
+  cases i with
+  | Lopn ds o ss =>
+    simp only [shapeOf] at hs
+    rcases shapeOfBytes_ok hs with ⟨q, rfl, -⟩ | ⟨pcs, rfl, -⟩ <;> rcases hc with h | h <;>
+      cases h
+  | Lcall ra t => exact ⟨ra, t.1, t.2, rfl⟩
+  | _ => rcases hc with rfl | rfl <;> simp only [shapeOf] at hs <;> (try split at hs) <;> simp_all
+
+/-- **The decoded program of a body of `printedAddrWB` holds no `call`.** -/
+theorem noCall_of_printedAddrWB {body : Lcmd} (h : printedAddrWB body = true)
+    {prog : List RInstr} (hd : decodeLprog (encodeLfundefBytes body) = some prog) :
+    ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg) := by
+  obtain ⟨shs, hF⟩ := bodyFactsW_of h
+  have hdec : decodableLcmd body = true := by
+    simp only [printedAddrWB, Bool.and_eq_true] at h
+    exact h.1.1.1.1.1
+  obtain ⟨hl, hsh⟩ := shapesOf_spec _ body shs hF.shapes
+  have hdecode : decodeLprog (encodeLfundefBytes body) =
+      some (.op (leaFrame (-(Int.ofNat (Params.ofBody body).frame)))
+        :: (shs.flatMap (blkOf body shs)
+          ++ [.op (leaFrame (Int.ofNat (Params.ofBody body).frame)), .ret])) := by
+    refine decodeLprog_encodeLfundefBytes hdec ?_
+    rw [fundefLayout, fundefItems,
+      show shapesD (Params.ofBody body) body = shs by
+        rw [shapesD, show DecodeGen.shapesOf (Params.ofBody body) body = some shs from hF.shapes]; rfl]
+    exact expectedFrom_fundef body shs hl.symm (targetsOK_ofW hF)
+  rw [hd, Option.some.injEq] at hdecode
+  subst hdecode
+  have hcall := Haxc.callsTabB_iff.mp (Haxc.callsTabB_nil_of_printedAddrWB h)
+  intro i tg hi
+  have hm := List.mem_of_getElem? hi
+  simp only [List.mem_cons, List.mem_append, List.mem_flatMap] at hm
+  rcases hm with hm | ⟨sh, hsh', hm⟩ | hm
+  · cases hm
+  · obtain ⟨l, hl'⟩ := shape_of_mem_blkOf hm
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hsh'
+    obtain ⟨ra, f, l', hx⟩ := lcall_of_shapeOf (hsh k (by omega) hk) hl'
+    exact absurd (hcall _ (List.getElem_mem _) ra f l' hx) (by simp)
+  · simp at hm
+
+/-- **On a program without `call`, a halting run is a halting path without call.** -/
+theorem haltsNoCall_of_halts {M : Machine AState} {prog : List RInstr}
+    (hnc : ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg)) {pc : Nat} {s s' : AState}
+    (h : Halts M prog pc s s') : HaltsNoCall M prog pc s s' := by
+  suffices H : ∀ {pc : Nat} {s s' : AState}, HaltsC M prog pc s s' → HaltsNoCall M prog pc s s'
+    from H h
+  intro pc s s' h
+  induction h with
+  | ret hret => exact ⟨_, .refl _ _, hret⟩
+  | go hs _ ih =>
+    obtain ⟨pc'', hr, hret⟩ := ih
+    exact ⟨pc'', .next hs hr, hret⟩
+  | call hp _ _ _ _ => exact absurd hp (hnc _ _)
+
+/-- **The decoded program of the back half without a table holds no `call`.** -/
+theorem noCall_of_regionBack {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
+    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
+    {bytes : List (BitVec 8)} (h : Haxc.regionBack σ a p = some (P, bytes))
+    {prog : List RInstr} (hd : decodeLprog bytes = some prog) :
+    ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg) := by
+  obtain ⟨-, r0, r, b, cert, -, rfl, hb, hco, -⟩ := Haxc.regionBack_spec h
+  rw [LprogBytes.encodeLfundefBytesChecked_eq hb] at hd
+  have hpr : printedAddrWB b = true := by
+    simp only [Haxc.regionCoB, Haxc.renImageB, Haxc.calleeImgBT_none, Bool.and_eq_true] at hco
+    exact Haxc.regionPrintedB_of_regionImgB hco.2.2.1.1.1.1.2
+  exact noCall_of_printedAddrWB hpr hd
+
+/-- **The decoded program of `compileRegion` holds no `call`.** -/
+theorem noCall_of_compileRegion {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
+    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
+    {bytes : List (BitVec 8)} (h : Haxc.compileRegion σ a p = some (P, bytes))
+    {prog : List RInstr} (hd : decodeLprog bytes = some prog) :
+    ∀ (i tg : Nat), prog[i]? ≠ some (RInstr.call tg) := by
+  obtain ⟨-, q, -, hb⟩ := Haxc.compileRegion_eq_some.mp h
+  exact noCall_of_regionBack hb hd
+
+
+end NoCall
+
+end CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsBack
 
 namespace CatCrypt.Crypto.SecureCompilation.Haxc
 
@@ -480,6 +692,8 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCTCall (guarded)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink (shiftProg)
 open CatCrypt.Crypto.Hax (HaxModule LinkedFn)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
+open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCallsBack
+  (haltsNoCall_of_halts noCall_of_compileRegion)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (entryA)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG (RunSafe)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrRun (runA)
@@ -596,6 +810,49 @@ theorem NFEntry.compileR_correct_linked (E : NFEntry) (s : E.Src) (σ : AbiLayou
   · exact .inl ⟨sa', hh, hR, hsp, hkeep, hA⟩
   · exact .inr h
 
+/-- **The compiler theorem at an entry, at a base index.** Let the linked functions of the source
+    program `s` of the entry `E` have distinct names and each be a linked kernel. For a result of
+    `E.compileR` at the data of these functions, the bytes decode to a program `prog`, and from
+    every entry state `sa` satisfying `σ.Regions` with a source run of `s` to `v`, the program
+    `prog` placed after `pre` and before `post`, with its targets raised by `pre.length`, halts
+    through its calls from the index `pre.length` in a state from which `σ` reads back `v`, with the
+    stack register of `sa` and the memory of `sa` outside `layoutMem σ sa`. A program with a `call`
+    is the case of `NFEntry.call_halts_multi_at` and `NFEntry.linked_keep_at`; a program without
+    `call` is that of `NFEntry.compileR_correct_saved`, whose run is relocated. -/
+theorem NFEntry.compileR_correct_at (E : NFEntry) (s : E.Src) (σ : AbiLayout)
+    (fname : String) (P : Lprog) (bytes : List (BitVec 8))
+    (hc : E.compileR s σ fname ((E.linked s).filterMap LinkedFn.calleeData) = some (P, bytes))
+    (hnd : ((E.linked s).map (·.name)).Nodup) (hk : ∀ l ∈ E.linked s, LinkedKernel l)
+    (pre post : List RInstr)
+    (sa : AState) (hsep : σ.Regions sa) (v : _root_.Hax.Value) (hrun : E.Runs σ s sa v) :
+    ∃ prog, decodeLprog bytes = some prog ∧
+      ∃ sa', HaltsC aMachine (pre ++ shiftProg pre.length prog ++ post) pre.length sa sa'
+        ∧ σ.ResultOf sa sa' v ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+        ∧ ∀ x, x ∉ layoutMem σ sa → sa'.mem x = sa.mem x := by
+  rw [NFEntry.compileR_eq_bind] at hc
+  obtain ⟨q0, hq0, hc⟩ := Option.bind_eq_some_iff.mp hc
+  obtain ⟨p, hp, hc⟩ := Option.bind_eq_some_iff.mp hc
+  cases hcf : p.callFree with
+  | true =>
+      rw [compileRegion_of_callFree _ _ hcf] at hc
+      have hc' : E.compileR s σ fname = some (P, bytes) := by
+        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some]
+        exact hc
+      obtain ⟨prog, sa', hd, hh, hR, hsp, -, hkeep, -⟩ :=
+        E.compileR_correct_saved s σ fname P bytes hc' sa hsep v hrun
+      have hrel : HaltsC aMachine (pre ++ shiftProg pre.length prog ++ post) pre.length sa sa' := by
+        have hr := X86Backend.LprogBytesLink.halts_relocated aMachine pre prog post
+          (haltsNoCall_of_halts (noCall_of_compileRegion hc hd) hh)
+        exact X86Backend.RInstrSemantics.halts_of_haltsNoCall (by simpa using hr)
+      exact ⟨prog, hd, sa', hrel, hR, hsp,
+        fun x hx => hkeep x (fun h => hx (.inl h)) fun r hr h => hx (.inr ⟨r, hr, h⟩)⟩
+  | false =>
+      obtain ⟨cs, -, -, -, pc, Q, k, q, -, -, -, hdec, ⟨sa', hC, hR⟩, -⟩ :=
+        E.call_halts_multi_at hnd hk hq0 hp hcf hc pre post sa hsep v hrun
+      obtain ⟨hsp, hkeep⟩ :=
+        E.linked_keep_at hnd hk hq0 hp hcf hc pre post sa hsep v hrun hdec hC
+      exact ⟨_, hdec, sa', hC, hR, hsp, hkeep⟩
+
 /-- **The general compiler theorem with no witness, on a module, with the callee-saved
     registers**: the statement of `haxc_correct_auto`, whose first case adds that every
     System V callee-saved register (`DecodedCT.calleeSaved`) holds its value in `sa`. The
@@ -703,6 +960,34 @@ theorem haxc_correct_auto (m : HaxModule) (σ : AbiLayout) (fname : String) (P :
   · exact .inr ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hp,
       ⟨sa', hh, hR, LinkKeep.haxc_halts_keep m σ fname P bytes hc sa hsep v hrun hd hh hnd hk⟩,
       hO⟩
+
+/-- **The compiler theorem on a module, at a base index.** Let the linked functions of `m` have
+    distinct names and each be a linked kernel. For the result of `compileA` on `m`, the bytes
+    decode to a program `prog`, and from every entry state `sa` satisfying `σ.Regions` with a source
+    run of `m` to `v`, the program `prog` placed after `pre` and before `post`, with its targets
+    raised by `pre.length`, halts through its calls from the index `pre.length` in a state from
+    which `σ` reads back `v`, with the stack register of `sa` and the memory of `sa` outside the
+    stack words and the pointer regions of `σ`. It is `NFEntry.compileR_correct_at` at the hax entry
+    `haxEntry` and the pair stage. -/
+theorem compileA_correct_at (m : HaxModule) (σ : AbiLayout) (fname : String) (P : Lprog)
+    (bytes : List (BitVec 8)) (hc : compileA m σ fname = some (P, bytes))
+    (hnd : (m.linked.map (·.name)).Nodup) (hk : ∀ l ∈ m.linked, LinkedKernel l)
+    (pre post : List RInstr) (sa : AState) (hsep : σ.Regions sa) (v : _root_.Hax.Value)
+    (hrun : haxRuns σ m sa v) :
+    ∃ prog, decodeLprog bytes = some prog ∧
+      ∃ sa', HaltsC aMachine (pre ++ shiftProg pre.length prog ++ post) pre.length sa sa'
+        ∧ σ.ResultOf sa sa' v ∧ sa'.regs "%rsp" = sa.regs "%rsp"
+        ∧ ∀ x, SepLogic.X86.Loc.mem x
+            ∉ wordsLocs (frameWords (sa.regs "%rsp") σ.frameLo σ.frameHi) →
+          (∀ p ∈ σ.regions, SepLogic.X86.Loc.mem x ∉ wordsLocs (regionWords (sa.regs p.1) p.2)) →
+          sa'.mem x = sa.mem x := by
+  obtain ⟨x, hrun', hback⟩ := haxRuns_pairStage hrun
+  have hl : haxEntry.linked (pairStage m σ).1 = m.linked := pairStage_linked m σ
+  obtain ⟨prog, hd, sa', hh, hR, hsp, hkeep⟩ := haxEntry.compileR_correct_at _ _ fname P bytes
+    hc (hl ▸ hnd) (hl ▸ hk) pre post sa ((pairStage_regions m σ sa).2 hsep) x hrun'
+  rw [layoutMem_pairStage] at hkeep
+  exact ⟨prog, hd, sa', hh, hback _ hR, hsp,
+    fun y hf hr => hkeep y fun hy => hy.elim hf fun ⟨p, hp, h⟩ => hr p hp h⟩
 
 /-- **The general compiler theorem at one linked function.** On a module `m` with at most one
     linked function, a linked kernel (`hk`), the conclusion of `haxc_correct_auto` holds with

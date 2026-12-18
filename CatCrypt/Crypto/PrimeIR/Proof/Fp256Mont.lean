@@ -121,7 +121,7 @@ theorem shr_of_lt {w : Nat} {x : Int} (b : Nat) (h0 : 0 ≤ x) (h : x < 2 ^ w) :
 theorem shl_of_nonneg {w : Nat} {x : Int} (b : Nat) (h0 : 0 ≤ x) :
     Hax.shl_w w x (b : Int) = x * 2 ^ b % 2 ^ w := by
   simp only [Hax.shl_w, Hax.mod2w, Int.toNat_natCast, Nat.shiftLeft_eq]
-  rw [Int.natCast_mod]
+  rw [Int.natCast_emod]
   push_cast [Int.toNat_of_nonneg h0]
   rfl
 

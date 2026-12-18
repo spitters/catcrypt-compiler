@@ -433,7 +433,7 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
         (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
           NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
           atPc (singletonProgM a.fname d.ref) p u →
-          ∀ u' q, Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
+          ∀ u' q, Obs (segOutsAt T.arrPos d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
           ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))
@@ -583,7 +583,7 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
         (∀ (ev : NFCall jasminDialect) (u : LstateMF) (p : Nat), G ev →
           NFProgCallTreeExport.CallSite (singletonProgM a.fname d.ref) ev u →
           atPc (singletonProgM a.fname d.ref) p u →
-          ∀ u' q, Obs (segOutsAt d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
+          ∀ u' q, Obs (segOutsAt T.arrPos d.ref (insTab d.ref d.outs) d.outs (some p)) u u' →
           u'.prog.lfn = u.prog.lfn → siteMap PT d.ref (imgOf σ T b d.ps) (some p) = some q →
           ∀ bi ra f l, b[q]? = some bi → bi.li_i = .Lcall ra (f, l) →
           ∀ sa₁ sA, ImgRelF (frameE b sa) (slotRen (slotArrR σ exportReg b) (renOf d.ps))

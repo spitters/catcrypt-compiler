@@ -1,8 +1,8 @@
 /-
 Compile the Plonky3 FRI commit + query layer **from a pure Lean function**,
 through the full verified compiler chain — the STARK-FRI analogue of
-`bench/plonky3_compare/merkle_from_rustcmd.lean` (Wave 1) and
-`../SSProve-lean/bench/fndsa_compare/verify_from_rustcmd.lean`:
+`bench/plonky3_compare/merkle_from_rustcmd.lean` and
+the FN-DSA verifier compiled the same way:
 
   friProverLean_N (pure Lean)                       -- spec
     --(reflect surface; Plonky3FriReflect)-->  LowCT  -- N=2/4/1024 unrolls

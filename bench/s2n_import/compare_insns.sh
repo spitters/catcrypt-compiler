@@ -7,8 +7,8 @@
 #   KERNEL       the s2n-bignum symbol; default bignum_montmul_p384
 #   S2N_ARCHIVE  default: $S2N_BIGNUM_DIR/x86/libs2nbignum.a, with
 #                S2N_BIGNUM_DIR defaulting to
-#                ../SSProve-lean/bench/reference_install/s2n-bignum relative
-#                to this repository
+#                $CATCRYPT_DEV_ROOT/bench/reference_install/s2n-bignum when
+#                CATCRYPT_DEV_ROOT is set
 #
 # Assembles gen/KERNEL_reemitted.s (and gen/KERNEL_encoded.s, when present)
 # with `as`, disassembles them and KERNEL from the archive, and prints for
@@ -21,9 +21,10 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 sym="${1:-bignum_montmul_p384}"
-archive="${2:-${S2N_BIGNUM_DIR:-$repo/../SSProve-lean/bench/reference_install/s2n-bignum}/x86/libs2nbignum.a}"
+s2n_root="${S2N_BIGNUM_DIR:-${CATCRYPT_DEV_ROOT:+$CATCRYPT_DEV_ROOT/bench/reference_install/s2n-bignum}}"
+archive="${2:-${s2n_root:+$s2n_root/x86/libs2nbignum.a}}"
 [ -f "$archive" ] || {
-  echo "compare_insns: no archive $archive; set S2N_BIGNUM_DIR or pass S2N_ARCHIVE" >&2
+  echo "compare_insns: no archive '$archive'; set S2N_BIGNUM_DIR (or CATCRYPT_DEV_ROOT) or pass S2N_ARCHIVE" >&2
   exit 2
 }
 src="$here/gen/${sym}_reemitted.s"

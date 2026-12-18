@@ -21,8 +21,8 @@
  * runs the SAME u64-lane hash logic, asserting byte-equality of the 32-byte
  * root digest. 4 test cases covering N ∈ {1, 2, 4, 1024}.
  *
- * This is the Plonky3-Merkle analogue of ../SSProve-lean/bench/fndsa_compare/verify_from_rustcmd_kat.c
- * and ../SSProve-lean/bench/mlkem_compare/*_kat.c.
+ * This is the Plonky3-Merkle analogue of the FN-DSA verify KAT
+ * and the ML-KEM KATs.
  *
  * Build:
  *   jasminc -arch x86-64 -o merkle_build_root_4_link.s \

@@ -7,7 +7,7 @@ Authors: CatCrypt Contributors
 /-
 Compile the BN254 EIP-197 2-pair pairing-product **from a pure Lean function**
 through the full verified compiler chain — the EVM-precompile analogue of
-`../SSProve-lean/bench/groth16_compare/verifier_from_rustcmd.lean`:
+the Groth16 verifier compiled the same way:
 
   eip197VerifyLean    (pure Lean: e(P₁,Q₁) · e(P₂,Q₂))
     --(reflect surface; Bn254Reflect)--->  LowCT

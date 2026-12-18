@@ -1,7 +1,7 @@
 /-
 Compile the AUCurves verified-CT Bernstein-Yang safegcd inversion leaf
 **from a pure-Lean wrapper** through the full verified compiler chain —
-the Pallas Fp sibling of `../SSProve-lean/bench/bls12381_safegcd_compare/bls12381_safegcd_emit.lean`:
+the Pallas Fp sibling of the BLS12-381 safegcd emitter:
 
   safegcdPallasInvertLean    (pure Lean, opaque single-call body)
     --(reflect surface; LowCTReflect)--->  LowCT

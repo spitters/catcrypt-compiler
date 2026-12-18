@@ -10,7 +10,7 @@
 //! prover can match. This harness instead builds the config from
 //! `default_babybear_poseidon2_16()` — the canonical default BabyBear
 //! Poseidon2 constants. Those are EXACTLY the constants the CatCrypt emitted
-//! Poseidon2 leaf KAT-matches (`../SSProve-lean/bench/poseidon2_compare`,
+//! Poseidon2 leaf KAT-matches (the Poseidon2 compare harness,
 //! `test_default_babybear_poseidon2_width_16`). So under this config p3's
 //! hash == our emitted hash, byte-for-byte.
 //!

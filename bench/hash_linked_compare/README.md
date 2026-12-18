@@ -35,20 +35,20 @@ hashes of our objects.
 | all | ours | `gen/*.o`, linked as is and called directly under the System V convention; SHA-512, SHA-256, BLAKE2b and ChaCha20 through the wrappers `ours_sha512_block`, `ours_sha256_block`, `ours_blake2b_block`, `ours_chacha20_block` of `tramp.c` | objects as emitted; wrappers `OPTFLAGS` | yes: compiler output whose meaning is the reference, proved in Lean | no |
 | SHA-512 compression | openssl | `SHA512_Transform`, system libcrypto (OpenSSL 3.0.13), x86_64 assembly with run-time CPU dispatch | prebuilt | no | message schedule in the AVX and AVX2 paths |
 | SHA-512 compression | hacl | `Hacl_Hash_SHA2_sha512_update_nblocks` (one block), HACL\* C from libcrux `sys/hacl/c` | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
-| SHA-512 compression, 4 lanes | hacl_vec256 | static `sha512_update4` of `Hacl_SHA2_Vec256.c` (included by `refs_hacl_vec256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, four independent lanes |
+| SHA-512 compression, 4 lanes | hacl_vec256 | static `sha512_update4` of `<libcrux>/sys/hacl/c/src/Hacl_SHA2_Vec256.c` (included by `refs_hacl_vec256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, four independent lanes |
 | SHA-256 compression | openssl | `SHA256_Transform`, system libcrypto, run-time CPU dispatch | prebuilt | no | depends on the path libcrypto selects (SHA extensions, AVX or scalar) |
 | SHA-256 compression | hacl | `Hacl_Hash_SHA2_sha256_update_nblocks` (one block), HACL\* C from libcrux `sys/hacl/c` | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
-| ChaCha20 block | hacl | static `chacha20_core` of `Hacl_Chacha20.c` (included by `refs_hacl_chacha20.c`, object `hacl_chacha20_block.o`) | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
-| ChaCha20, stream cipher (not like for like) | openssl_evp_stream | `EVP_chacha20` encrypting 64 bytes on one running context; OpenSSL exports no block function through `evp.h`, so this arm includes the EVP layer and the XOR with the input | prebuilt | no | run-time CPU dispatch |
+| ChaCha20 block | hacl | static `chacha20_core` of `<libcrux>/sys/hacl/c/src/Hacl_Chacha20.c` (included by `refs_hacl_chacha20.c`, object `hacl_chacha20_block.o`) | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
+| ChaCha20, stream cipher (not like for like) | openssl_evp_stream | `EVP_chacha20` encrypting 64 bytes on one running context; OpenSSL exports no block function through `<openssl/evp.h>`, so this arm includes the EVP layer and the XOR with the input | prebuilt | no | run-time CPU dispatch |
 | BLAKE2b compression | hacl | static `update_block` of `Hacl_Hash_Blake2b.c` (included by `refs.c`) | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
-| BLAKE2b compression | hacl_simd256 | static `update_block` of `Hacl_Hash_Blake2b_Simd256.c` (included by `refs_hacl_blake2b_simd256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, one state as four rows of four words |
+| BLAKE2b compression | hacl_simd256 | static `update_block` of `<libcrux>/sys/hacl/c/src/Hacl_Hash_Blake2b_Simd256.c` (included by `refs_hacl_blake2b_simd256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, one state as four rows of four words |
 | BLAKE2b compression | rustcrypto | `Blake2bVarCore::update_blocks` of RustCrypto `blake2` 0.10.6 on one block, on its own state (`rust_refs/lib.rs`); conformance on whole BLAKE2b-512 digests against OpenSSL | rustc opt-level 3, LTO, `-C target-cpu=native` | no | no (portable Rust) |
 | BLAKE2b compression | libcrux | one 128-byte `Blake2b::update` of `libcrux-blake2` (Rust generated from HACL\*) on its own state, through one indirect call; the streaming state copies each block into its buffer | rustc opt-level 3, LTO, `-C target-cpu=native` | yes (HACL\*) | no |
 | Keccak-f[1600] | xkcp | `KeccakP1600_Permute_24rounds`, XKCP `opt64` (generic 64-bit, all rounds unrolled, no lane complementing) as vendored in faest-ref v3.0.2 `sha3/opt64` | `OPTFLAGS` | no | no |
-| Keccak-f[1600] | xkcp_avx2 | `KeccakP1600_AVX2_Permute_24rounds`, XKCP `lib/low/KeccakP-1600/AVX2/KeccakP-1600-AVX2.s` (CRYPTOGAMS assembly), the XKCP submodule of formosa-keccak | assembly | no | AVX2, one state |
-| Keccak-f[1600] | xkcp_avx512 | `KeccakP1600_AVX512_Permute_24rounds`, XKCP `lib/low/KeccakP-1600/AVX512/KeccakP-1600-AVX512.s` (CRYPTOGAMS assembly), same checkout | assembly | no | AVX-512, one state |
+| Keccak-f[1600] | xkcp_avx2 | `KeccakP1600_AVX2_Permute_24rounds`, `<XKCP>/lib/low/KeccakP-1600/AVX2/KeccakP-1600-AVX2.s` (CRYPTOGAMS assembly), the XKCP submodule of formosa-keccak | assembly | no | AVX2, one state |
+| Keccak-f[1600] | xkcp_avx512 | `KeccakP1600_AVX512_Permute_24rounds`, `<XKCP>/lib/low/KeccakP-1600/AVX512/KeccakP-1600-AVX512.s` (CRYPTOGAMS assembly), same checkout | assembly | no | AVX-512, one state |
 | Keccak-f[1600] | hacl | `Hacl_Hash_SHA3_state_permute` | `OPTFLAGS` | yes (HACL\*) | no (portable C) |
-| Keccak-f[1600], 4 states | hacl_simd256_absorb | `Hacl_Hash_SHA3_Simd256_shake128_absorb_nblocks` over one 168-byte block of zeros per state (`Hacl_Hash_SHA3_Simd256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, four states |
+| Keccak-f[1600], 4 states | hacl_simd256_absorb | `Hacl_Hash_SHA3_Simd256_shake128_absorb_nblocks` over one 168-byte block of zeros per state (`<libcrux>/sys/hacl/c/src/Hacl_Hash_SHA3_Simd256.c`) | `OPTFLAGS SIMDFLAGS` | yes (HACL\*) | AVX2, four states |
 
 Interface: every arm is timed one block (one permutation) per call, in chained calls. The
 SHA-512, SHA-256 and BLAKE2b arms all take the message block and load its message words
@@ -144,7 +144,7 @@ inputs, the high halves of the output slots, and the callee-saved registers.
 ## Timing (`make run`)
 
 `compare bench` prints, per kernel and arm, the median and minimum over `SAMPLES` samples of
-TSC cycles per call (`SSProve-lean/bench/measurement_lib/tscbench.h`, CPUID/RDTSC/RDTSCP fences, pinned to
+TSC cycles per call (`bench/measurement_lib/tscbench.h`, CPUID/RDTSC/RDTSCP fences, pinned to
 `CPU`). Each sample runs `INNER` calls, chained: a peer updates its state in place; ours
 alternates two input arrays, each call writing its output into the chaining words (or the
 lanes) of the other, so every call depends on the previous one. The peers' state stays
@@ -156,7 +156,7 @@ on one running context. The 4-lane rows divide by 4 as stated under Arms. TSC cy
 
 ## Ratios
 
-`SSProve-lean/bench/framework/geomean_ratios.tsv` carries one row per kernel and peer; the ratio is
+`bench/framework/geomean_ratios.tsv` of the development checkout (`CATCRYPT_DEV_ROOT`) carries one row per kernel and peer; the ratio is
 ours/peer of the median of the three per-run medians.
 
 ## Results
@@ -221,7 +221,7 @@ inputs per call and have no single-call counterpart here.
 The figures below were measured with the previous adapter, which converted the SHA-512
 message words outside the timed loop and copied the BLAKE2b block once before it, and without
 the vector arms. Run of 2026-11-01 (label `2026-11-01 night, load ~3.5, pinned core`), AMD Ryzen 7 PRO 7840U
-(`/proc/cpuinfo`), one pinned core, three runs, each a separate process, after `make conform` passed (`SSProve-lean/bench/hash_linked_compare/results/conform.txt`: the four official
+(`/proc/cpuinfo`), one pinned core, three runs, each a separate process, after `make conform` passed (`bench/hash_linked_compare/results/conform.txt`: the four official
 vectors and 10000 random inputs per kernel, ours equal to every peer). The host carried a
 load average of about 3.5 from other jobs; all arms of a kernel were measured in one process
 on the same pinned core, so the ratios compare like with like, while the absolute figures may
@@ -229,7 +229,7 @@ sit above those of an idle host. Objects written by `lake exe linked-kernel-emit
 2026-11-01. Each row runs in 11 to 31 s of wall time, almost all of it the compile; the
 executable imports the layouts and bodies from the `*LinkedData` modules, so its start-up
 evaluates none of the closed checks of the `*Linked` modules. TSC
-cycles per call, median of the three per-run medians (`SSProve-lean/bench/hash_linked_compare/results/run{1,2,3}.tsv`; the results files stay in the development checkout):
+cycles per call, median of the three per-run medians (`bench/hash_linked_compare/results/run{1,2,3}.tsv`; the results files stay in the development checkout, `CATCRYPT_DEV_ROOT`):
 
 | kernel | ours | peer | peer cyc | ours / peer |
 |---|---|---|---|---|

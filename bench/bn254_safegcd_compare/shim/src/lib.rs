@@ -1,6 +1,6 @@
 //! C-linkable shim re-exporting AUCurves' safegcd_bn254 BY-inversion leaf.
 //!
-//! Mirrors `../SSProve-lean/bench/p256_safegcd_compare/shim/src/lib.rs`: we include AUCurves'
+//! Mirrors the P-256 safegcd shim: we include AUCurves'
 //! generic divstep core `safegcd.rs` and the BN254 wrapper `safegcd_bn254.rs`
 //! by `#[path]` (no FFI, pure Rust), and re-export the single inversion entry
 //! point under the C symbol `safegcd_bn254_invert` (matching the leaf name the

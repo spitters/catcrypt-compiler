@@ -7,6 +7,7 @@ import CatCrypt.Crypto.SecureCompilation.Haxc.CensusCore
 import CatCrypt.Crypto.SecureCompilation.Haxc.LinkTable
 import CatCrypt.Crypto.SecureCompilation.X86Backend.LprogAsmPrinter
 import HaxLean.CertifiedTExprs
+import CatCrypt.Crypto.SecureCompilation.Haxc.LinkedStages
 
 /-!
 # The command line of `haxc` at a table of linkable kernels
@@ -19,7 +20,7 @@ the crate, and runs `compileA` (`Haxc/ComposeV1.lean`) on one function of it, wi
 functions the command line declares as linked replaced by the kernels of the table:
 
 ```
-haxc <hax_frontend_export.json> [--fn NAME] [--name CRATE] [--link FN]...
+haxc <hax_frontend_export.json> [--fn NAME] [--name CRATE] [--link FN]... [--stages]
 ```
 
 ## Main definitions
@@ -68,6 +69,11 @@ and the names of the linked kernels the module reaches; the printed assembly hol
 of the function and not that of the kernels it calls. It exits `0`. On a refusal it prints
 the first refusing stage and its construct as the census reports them (`censusRow`,
 `pipeRun`) and exits `2`. The target is x86-64 only.
+
+With `--stages`, before `compileA` runs, the conjuncts of `compileA` on the linked module are
+evaluated one by one at the data of its linked functions (`LinkedStages.stagesReport`), one
+line each on standard error with its value and time; when one is `false` or `none` the program
+exits `2` without running `compileA`.
 -/
 
 set_option autoImplicit false
@@ -195,6 +201,8 @@ structure Opts where
   fn? : Option String := none
   name : String := "crate"
   link : List String := []
+  /-- Print the stages of `compileA` one by one (`LinkedStages.stagesReport`). -/
+  stages : Bool := false
 
 /-- The options of a command line. -/
 def parseOpts : List String → Opts → Except String Opts
@@ -202,16 +210,20 @@ def parseOpts : List String → Opts → Except String Opts
   | "--fn" :: f :: rest, o => parseOpts rest { o with fn? := some f }
   | "--name" :: n :: rest, o => parseOpts rest { o with name := n }
   | "--link" :: g :: rest, o => parseOpts rest { o with link := o.link ++ [g] }
+  | "--stages" :: rest, o => parseOpts rest { o with stages := true }
   | a :: rest, o =>
       if a.startsWith "-" then .error s!"unknown option {a}"
       else parseOpts rest { o with export? := some a }
 
 /-- The usage line of the executable `exe` at the kernel names `kernels` of its table. -/
 def usage (exe : String) (kernels : List String) : String :=
-  s!"usage: {exe} <hax_frontend_export.json> [--fn NAME] [--name CRATE] [--link FN]...\n" ++
+  s!"usage: {exe} <hax_frontend_export.json> [--fn NAME] [--name CRATE] [--link FN]... " ++
+  "[--stages]\n" ++
   "Runs compileA on the function NAME (default: the last extracted function), with each\n" ++
   "function FN replaced by the kernel of its name, and prints its x86-64 AT&T assembly\n" ++
   "without the code of the kernels; exit 2 when compileA or the linking refuses it.\n" ++
+  "--stages: print each stage of compileA with its value and time first; exit 2 at a\n" ++
+  "refused stage.\n" ++
   s!"Kernels: {if kernels.isEmpty then "none" else " ".intercalate kernels}"
 
 /-- The report of a refusal of `compileA` on the function `fname` of the crate `c`: the first
@@ -266,6 +278,11 @@ def run (exe : String) (T : Table) (args : List String) : IO UInt32 := do
             IO.eprintln s!"haxc: no function '{fname}'. Functions: {listed}"
             return 1
           let c := exportCrate o.name fs (exportStructs input)
+          if o.stages then
+            match linkInputs T c te o.link with
+            | .ok (some (σ, m, ls)) =>
+                unless ← LinkedStages.stagesReport (linkReached ls m) σ fname do return 2
+            | _ => IO.eprintln s!"haxc: {fname}: --stages: no layout or module to evaluate"
           match compileLinked T c te fname o.link with
           | .error e =>
               IO.eprintln s!"haxc: {fname}: {e}"

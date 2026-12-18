@@ -123,7 +123,7 @@ Aeneas translations.
 
 **The interaction-tree monad of upstream Aeneas.** Upstream types generated code against
 `Result α := ITree RustEffect α`; the certificate of this front, `fn a = .ok y`, is in the flat
-`RustM`. The map `toUp` of the package catcrypt-aeneas (`CatCryptAeneas.Agree`) from the flat
+`RustM`. The map `toUp`, defined in a separate package against upstream Aeneas, from the flat
 `RustM` to upstream `RustM` is a monad morphism (`toUp_bind`, `toUp_pure`) and injective, with
 `toUp x = ok y ↔ x = .ok y` (`toUp_eq_ok_iff`), and the flat and upstream `loop` agree on
 agreeing bodies, divergence included (`AgreesUp.loop`). A value of the Aeneas front is thus the

@@ -17,41 +17,23 @@ holds for every input, whatever the floating-point fits return.
 ## The pipeline
 
 ```
-OpenQASM 2 ─read─▶ qelib1 statements ─cancel blocks─▶ ─elide swaps─▶ ─snap angles─▶
-  ─lower─▶ gates over exact angles ─fold phases─▶ ─Level 2─▶ ─KAK on two-qubit blocks─▶
+OpenQASM 2 ─read─▶ qelib1 statements ─elide swaps─▶ ─snap angles─▶
+  ─lower─▶ gates over exact angles ─Level 2─▶ ─KAK on two-qubit blocks─▶
   ─ZYZ/XYX on one-qubit runs─▶ ─Qrunch basis─▶ ─fuse─▶ ─commute back across cx─▶
   ─Clifford frame─▶ ─shorten one-qubit runs─▶ ─fuse─▶ OpenQASM 2, phase and permutation
 ```
 
-A `cx`, `cz`, `cp`, `ccx` or `ccz` statement moves forward over the statements it commutes with,
-at most 128 of them, until it meets an equal statement. The two are deleted, and two `cp` on the
-same qubits merge by adding their angles; a Toffoli commutes with diagonal statements on its
-controls and with X-type statements on its target. The pass keeps the matrix exactly
-([`qelibListMatrix_blockCancelQ`](CatCrypt/Quantum/QrunchBlock.lean)), raises neither the statement
-count, the CX count nor the T-cost
-([`length_blockCancelQ_le`](CatCrypt/Quantum/QrunchBlock.lean),
-[`cxCount_blockCancelQ_le`](CatCrypt/Quantum/QrunchBlock.lean),
-[`tCost_blockCancelQ_le`](CatCrypt/Quantum/QrunchBlock.lean)) and adds no qubit pair
-([`cxPairs_blockCancelQ_subset`](CatCrypt/Quantum/QrunchBlock.lean)).
 Swap statements are removed and the statements after them relabelled; the permutation is
 returned with the phase ([`qelibListMatrix_elideQ`](CatCrypt/Quantum/SwapElide.lean)). An angle
 within 10⁻¹² of a multiple of π/1024 read from a decimal is replaced by that multiple, and the
 distance moved enters the bound
-([`norm_qelibListMatrix_snapQ_sub_le`](CatCrypt/Quantum/AngleSnap.lean)). At levels `2` and `2r`
-the level runs on the phase-folded circuit: a diagonal rotation is carried backwards as the phase
-of a parity through CNOTs, rotations and gates on other wires, and added to the earlier rotation of
-the same parity. The fold keeps the unitary, so a stage keeps its bound behind it
-([`stageBound_foldStage`](CatCrypt/Quantum/QrunchPhaseFold.lean)), and it keeps the gates that are
-not diagonal rotations, in order, hence the CNOT count
-([`filter_notRot_phasePolyQPass`](CatCrypt/Quantum/QrunchPhaseFold.lean),
-[`cnotCount_phasePolyQPass`](CatCrypt/Quantum/QrunchPhaseFold.lean)). The statements after
+([`norm_qelibListMatrix_snapQ_sub_le`](CatCrypt/Quantum/AngleSnap.lean)). The statements after
 the last pass are the input of the next round. Rounds repeat while the CX count, or at equal CX
 count the statement count, falls, at most eight times (`--rounds k`); the bounds of the rounds
 add up, and so do their exact phases
 ([`norm_runRounds_sub_le`](CatCrypt/Quantum/QrunchRound.lean)), and the whole run satisfies
 `M_in ≈ P_π · e^{i·phase} M_out` within the snapping bound plus the bounds of the rounds
-([`norm_compileQGates_sub_le`](CatCrypt/Quantum/QrunchRound.lean)), also behind the block pass
-([`norm_compileQGates_blockCancelQ_sub_le`](CatCrypt/Quantum/QrunchBlock.lean)). The bridge applies π by
+([`norm_compileQGates_sub_le`](CatCrypt/Quantum/QrunchRound.lean)). The bridge applies π by
 relabelling later operations and the qubits final measurements read, and appends a swap
 network where neither absorbs it.
 
@@ -175,8 +157,7 @@ increase the gate count ([`peepholePass_gateCount_le`](CatCrypt/Quantum/QSSAPeep
 
 Every stage keeps two-qubit gates on the qubit pairs of its input, so a circuit routed on a
 coupling map stays routed
-([`cxPairs_compileQGates_subset`](CatCrypt/Quantum/QrunchConnect.lean),
-[`routed_compileQGates_blockCancelQ`](CatCrypt/Quantum/QrunchBlock.lean)); swap elision, which relabels, is
+([`cxPairs_compileQGates_subset`](CatCrypt/Quantum/QrunchConnect.lean)); swap elision, which relabels, is
 off for routed input. The bridge's
 [`compile_for_device`](bridge/catq/routing.py) compiles, routes with Qiskit's Sabre router and
 compiles again. On IQM Garnet, IQM Aphrodite and IBM Kolkata

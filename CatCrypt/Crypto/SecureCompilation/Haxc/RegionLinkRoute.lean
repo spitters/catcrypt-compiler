@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeets
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallMeetsAt
 import Mathlib.Tactic.Linter.Style
 
 @[expose] public section
@@ -533,13 +534,26 @@ theorem regionCallee_fns_ne_nil {linked : List CalleeData} {Γ : Ctxt jasminDial
   obtain ⟨c, hc, rfl⟩ := hall f (by simp [hfs])
   exact List.ne_nil_of_mem (List.mem_filter.mpr ⟨hc, by simp [hfs]⟩)
 
+/-- A result of `regionEncode` at an optional table has the first body `b` of the printed
+    program `regionPrinted P`; the program of the result is `regionPrinted P`, the bytes
+    `calleeBytes` of `b` at the table are the bytes of the result and `b` passes the gate. -/
+theorem regionEncode_spec_body {P : Lprog} {gate : Lcmd → Bool}
+    {callee : Option CalleeTab} {out : Lprog × List (BitVec 8)}
+    (h : regionEncode P gate callee = some out) :
+    ∃ b, firstBody (regionPrinted P) = some b ∧ out.1 = regionPrinted P
+      ∧ calleeBytes callee b = some out.2 ∧ gate b = true := by
+  unfold regionEncode at h
+  grind
+
 /-- **A result of the back half on a program with `call`, at its table.** For a result of
     `regionBack σ a p linked` on a program `p` with a `call`, the legalised program has an
     export `r0` at whose code `regionCallee` finds the table `T`, the program passes
     `regionExportableB`, and a printed body `b` has the bytes
     `calleeBytes` at `T`, passes the gate `regionCoB` at `T` and the function name `a.fname`
     at the code and returned operands of the webs `r` and the allocation certificate `cert` of
-    `regionLprogC`, and passes the constant-time check `calleeCtB` at `T`. -/
+    `regionLprogC`, and passes the constant-time check `calleeCtB` at `T`. The allocated program
+    `P0` of `regionLprogC` has the printed program `P = regionPrinted P0`, whose first body is
+    `b`. -/
 theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
     {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {linked : List CalleeData} {P : Lprog}
     {bytes : List (BitVec 8)} (h : regionBack σ a p linked = some (P, bytes))
@@ -554,7 +568,8 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
         ∧ regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true
         ∧ calleeCtB σ exportReg (some T) b t r.code r.res cert = true
         ∧ ∃ P0, regionLprogC a (legalizeRegion p) (some T) (regionWebsEx σ exportReg)
-          = some (P0, cert) := by
+          = some (P0, cert)
+          ∧ P = regionPrinted P0 ∧ firstBody P = some b := by
   unfold regionBack at h
   split at h
   · rename_i hB
@@ -569,10 +584,11 @@ theorem regionBack_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDia
         | some T =>
           split at h
           · rename_i P0 cert hP
-            obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
+            obtain ⟨b, hfb, hPP, hbs, hg⟩ := regionEncode_spec_body h
             simp only [regionGateOkB, Bool.true_and, Bool.and_eq_true] at hg
+            have hPP' : P = regionPrinted P0 := hPP
             exact ⟨T, r, hr, hc, hB, _, b, cert, rfl, hbs, hg.1,
-              hg.2, P0, hP⟩
+              hg.2, P0, hP, hPP', by rw [hPP']; exact hfb⟩
           · cases h
       · cases h
     · cases h
@@ -1409,8 +1425,14 @@ theorem tabAt_liveRegTab_length (body : List LinstrRM) (outs : List String) :
     `ImageAddrCallMeets.haltsO_of_contracts` and the run through the calls
     `ImageAddrCallMeets.haltsC_of_contracts`, with the hypotheses of the calls of each symbol
     from `CalleeKind.Top.ok` and the region of the code of `T` from `CalleeTab.regionBlocks`.
-    The correctness theorems at one linked function are its instances at `linked = [c]`. -/
-theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
+    The correctness theorems at one linked function are its instances at `linked = [c]`.
+
+    Both runs are stated at every base index: the program is placed after a prefix `pre` and
+    before a suffix `post` with its targets raised by `pre.length`, it runs from the index
+    `pre.length`, and the oracle answers at the indices raised by `pre.length`
+    (`LinkCompiled2BaseK.haltsO_of_contracts_at`, `LinkCompiled2BaseK.haltsC_of_contracts_at`).
+    `regionBack_correct_linked_multi` is the case `pre = post = []`. -/
+theorem regionBack_correct_linked_multi_at {σ : AbiLayout} {a : AbiNames}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
     {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
     (h : regionBack σ a p linked = some (P, bytes)) (hcf : p.callFree = false) :
@@ -1431,11 +1453,11 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
           (∃ b, calleeBytes (some T) b = some bytes
             ∧ X86Backend.ImageAddrCallW.printedAddrCWB T.frame b = true
             ∧ calleeProg T b = some pc)
-          ∧ (∃ sa', X86Backend.Callee.HaltsO aMachine
+          ∧ (∀ pre post : List RInstr, ∃ sa', X86Backend.Callee.HaltsO aMachine
               (X86Backend.Callee.oracleOf T.names
-                (fun f => pc.length + T.entryIdx (T.symPos f))
+                (fun f => pre.length + (pc.length + T.entryIdx (T.symPos f)))
                 (fun f => guarded (kind f).sig (X f)))
-              pc 0 sa sa'
+              (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length pc ++ post) pre.length sa sa'
             ∧ σ.ResultOf sa sa' (denVal t
               (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
           ∧ ∀ q : CalleeData → List RInstr, (∀ c ∈ T.fns, decodeLprog c.bytes = some (q c)) →
@@ -1443,8 +1465,11 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
             (∀ c ∈ T.fns, X c.name = X86Backend.Callee.runOf ctRegime (q c)) →
             decodeLprog bytes = some (pc ++ X86Backend.LprogBytesLink.shiftProg pc.length
               (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)))
-            ∧ ∃ sa', HaltsC aMachine (pc ++ X86Backend.LprogBytesLink.shiftProg pc.length
-                (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) 0 sa sa'
+            ∧ ∀ pre post : List RInstr, ∃ sa', HaltsC aMachine
+                (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length
+                  (pc ++ X86Backend.LprogBytesLink.shiftProg pc.length
+                    (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) ++ post)
+                pre.length sa sa'
               ∧ σ.ResultOf sa sa' (denVal t
                 (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
   obtain ⟨T, r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ := regionBack_spec_tab h hcf
@@ -1588,8 +1613,9 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
   obtain ⟨fuel', t', himgrun, hobs⟩ := RegionLinkCompose.calleeBody_imgRun_tab hcb
     (fun f c hc => by
       obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-      obtain ⟨har, -, -, -, -, -, -, hrw⟩ := (hK c hcm).1.facts
-      exact ⟨_, hTc c hcm, har, hrw.imp id fun hall q _ => hall _ _ q⟩)
+      obtain ⟨har, haa', -, -, -, -, -, hrw⟩ := (hK c hcm).1.facts
+      exact ⟨_, hTc c hcm, har, hrw.imp id fun hall q _ => hall _ _ q,
+        by rw [haa']; exact fun _ h => h⟩)
     ⟨⟨X86Backend.ImageAddrRoute.entryV σ (X86Backend.ImageAddrRoute.frameE b sa) sa
       (X86Backend.ImageAddrRoute.unren d.ps), a.fname⟩, false⟩
     u rfl rfl hbnd k hu
@@ -1715,33 +1741,8 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
         b) d.outs) b = true :=
     (bitsDeadB_frameMark b _ _).trans hok.bitsDead
   have hlenP := X86Backend.LprogBytesLinkReloc.expectedRelocMap_length _ _ _ _ hP
-  -- The run under the oracle of the guarded callees.
-  obtain ⟨sO, hhaltO, hfinalO⟩ := X86Backend.ImageAddrCallMeets.haltsO_of_contracts hsep hphys
-    hgateW hsites (kind := kind) (X := fun f => guarded (kind f).sig (X f))
-    (fun f ⟨_, bi, ra, l, hb, hbi⟩ => by
-      obtain ⟨c, hc⟩ := hcall hb hbi
-      obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-      exact X86Backend.ImageAddrCallMeets.CalleeKind.spec_guard (hK c hcm).2)
-    hS hOk hcls hss (fun q hq => X86Backend.ImageAddrFrame.frameIn_eq q hq) (calleeSym T b) _
-    (fun f => prog.length + T.entryIdx (T.symPos f))
-    (fun it f j t _ hs ht => by
-      simp only [X86Backend.LprogBytesLinkReloc.symTgt, hs, Option.bind_some,
-        CalleeTab.linkMap, Option.some.injEq, Prod.mk.injEq] at ht
-      rw [← ht.1, hlenP])
-    hP
-    (O := X86Backend.Callee.oracleOf T.names (fun f => prog.length + T.entryIdx (T.symPos f))
-      (fun f => guarded (kind f).sig (X f)))
-    (fun f ⟨_, bi, ra, l, hb, hbi⟩ s tr s' hx => by
-      obtain ⟨c, hc⟩ := hcall hb hbi
-      obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
-      exact ⟨c.name, List.mem_map_of_mem hcm, rfl, tr, hx⟩)
-    hbits hdead' hflags hcond hsit hpr X86Backend.CheckedIsaCall.x86IsaK_checked
-    (X86Backend.CheckedIsaCall.deadSteps_x86K hseg) hfin hFin fuel' himgrun rfl hlen hLv
-    (hrelF _) hacorr
-  rw [hpc0] at hhaltO
   have hpos : X86Backend.DecodePrintedCFG.posOf ds 0 = 0 + 1 := by
     simp [X86Backend.DecodePrintedCFG.posOf]
-  rw [hpos] at hhaltO
   have hlen0 : 0 < prog.length := by
     rcases hq : prog with _ | ⟨x, xs⟩
     · rw [hq] at hp0; cases hp0
@@ -1781,10 +1782,55 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
       unfold JasminLsemWidthN.LstateN.getW at h1 ⊢
       rw [← hobs.1 y hy]
       exact h1
-  refine ⟨prog, ⟨b, hbs, hcls, hprog⟩, ⟨sO, .go ?_ hhaltO, hR sO hfinalO⟩,
-    fun q hdecq hnoc hXq => ?_⟩
-  · simp only [X86Backend.RInstrSemantics.step, hp0]
-    rfl
+  -- The entry step of the caller program, at every base index.
+  have hent : ∀ (pre post : List RInstr) (Q : List RInstr),
+      X86Backend.RInstrSemantics.step aMachine
+        (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length (prog ++ Q) ++ post) pre.length sa
+        = some (.go (pre.length + (0 + 1)) (aMachine.exec sa (X86Backend.PhysAbiShape.leaFrame
+          (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))) := by
+    intro pre post Q
+    have h0 : X86Backend.RInstrSemantics.step aMachine (prog ++ Q) 0 sa
+        = some (.go (0 + 1) (aMachine.exec sa (X86Backend.PhysAbiShape.leaFrame
+          (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))) := by
+      simp only [X86Backend.RInstrSemantics.step, List.getElem?_append_left hlen0, hp0]
+    simpa using X86Backend.LprogBytesLink.step_relocated aMachine pre (prog ++ Q) post h0
+  -- The run under the oracle of the guarded callees.
+  have hO : ∀ pre post : List RInstr, ∃ sa', X86Backend.Callee.HaltsO aMachine
+      (X86Backend.Callee.oracleOf T.names
+        (fun f => pre.length + (prog.length + T.entryIdx (T.symPos f)))
+        (fun f => guarded (kind f).sig (X f)))
+      (pre ++ X86Backend.LprogBytesLink.shiftProg pre.length prog ++ post) pre.length sa sa'
+    ∧ σ.ResultOf sa sa' (denVal t
+      (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
+    intro pre post
+    obtain ⟨sO, hhaltO, hfinalO⟩ := LinkCompiled2BaseK.haltsO_of_contracts_at hsep hphys
+      hgateW hsites (kind := kind) (X := fun f => guarded (kind f).sig (X f))
+      (fun f ⟨_, bi, ra, l, hb, hbi⟩ => by
+        obtain ⟨c, hc⟩ := hcall hb hbi
+        obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
+        exact X86Backend.ImageAddrCallMeets.CalleeKind.spec_guard (hK c hcm).2)
+      hS hOk hcls hss (fun q hq => X86Backend.ImageAddrFrame.frameIn_eq q hq) (calleeSym T b) _
+      (fun f => prog.length + T.entryIdx (T.symPos f))
+      (fun it f j t _ hs ht => by
+        simp only [X86Backend.LprogBytesLinkReloc.symTgt, hs, Option.bind_some,
+          CalleeTab.linkMap, Option.some.injEq, Prod.mk.injEq] at ht
+        rw [← ht.1, hlenP])
+      hP pre post
+      (O := X86Backend.Callee.oracleOf T.names
+        (fun f => pre.length + (prog.length + T.entryIdx (T.symPos f)))
+        (fun f => guarded (kind f).sig (X f)))
+      (fun f ⟨_, bi, ra, l, hb, hbi⟩ s tr s' hx => by
+        obtain ⟨c, hc⟩ := hcall hb hbi
+        obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
+        exact ⟨c.name, List.mem_map_of_mem hcm, rfl, tr, hx⟩)
+      hbits hdead' hflags hcond hsit hpr X86Backend.CheckedIsaCall.x86IsaK_checked
+      (X86Backend.CheckedIsaCall.deadSteps_x86K hseg) hfin hFin fuel' himgrun rfl hlen hLv
+      (hrelF _) hacorr
+    rw [hpc0, hpos] at hhaltO
+    have hs := hent pre post []
+    rw [List.append_nil] at hs
+    exact ⟨sO, .go hs hhaltO, hR sO hfinalO⟩
+  refine ⟨prog, ⟨b, hbs, hcls, hprog⟩, hO, fun q hdecq hnoc hXq => ?_⟩
   -- The run through the calls, at the region of the blocks of the table.
   have hfsR := remoteSym_mem_names hcls hok.decode
   have hRB := T.regionBlocks (regionCallee_fns_ne_nil hcT) q hdecq hne hnoc T.names
@@ -1799,7 +1845,7 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
     have h1 := bodyCallSymsB_of_decodeSites hok.decode
     rw [CalleeTab.lookup_isSome] at h1
     simpa using h1
-  obtain ⟨hdec, sA', hhalt, hfinal⟩ := X86Backend.ImageAddrCallMeets.haltsC_of_contracts hsep
+  have hC := fun pre post => LinkCompiled2BaseK.haltsC_of_contracts_at hsep
     hphys hgateW hsites ctRegime hRB (kind := kind)
     (fun f ⟨_, bi, ra, l, hb, hbi⟩ => by
       obtain ⟨c, hc⟩ := hcall hb hbi
@@ -1808,12 +1854,60 @@ theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
       exact (hK c hcm).2)
     hfsB hS hOk hcls hss (fun q hq => X86Backend.ImageAddrFrame.frameIn_eq q hq) (calleeSym T b)
     hbr' hP' hbits hdead' hflags hcond hsit hpr X86Backend.CheckedIsaCall.x86IsaK_checked
-    (X86Backend.CheckedIsaCall.deadSteps_x86K hseg) hfin hFin fuel' himgrun rfl hlen hLv
+    (X86Backend.CheckedIsaCall.deadSteps_x86K hseg) hfin hFin pre post fuel' himgrun rfl hlen hLv
     (hrelF _) hacorr
+  refine ⟨hbytes ▸ (hC [] []).1, fun pre post => ?_⟩
+  obtain ⟨-, sA', hhalt, hfinal⟩ := hC pre post
   rw [hpc0, hpos] at hhalt
-  refine ⟨hbytes ▸ hdec, sA', .go ?_ hhalt, hR sA' hfinal⟩
-  simp only [X86Backend.RInstrSemantics.step, List.getElem?_append_left hlen0, hp0]
-  rfl
+  exact ⟨sA', .go (hent pre post _) hhalt, hR sA' hfinal⟩
+
+/-- **Correctness of a calling body with a table of linked functions**, at index `0`:
+    `regionBack_correct_linked_multi_at` at the empty prefix and suffix. -/
+theorem regionBack_correct_linked_multi {σ : AbiLayout} {a : AbiNames}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
+    {linked : List CalleeData} {P : Lprog} {bytes : List (BitVec 8)}
+    (h : regionBack σ a p linked = some (P, bytes)) (hcf : p.callFree = false) :
+    ∃ T : CalleeTab, (∃ r0, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
+        ∧ regionCallee linked (legalizeRegion p) r0.code = some (some T))
+      ∧ T.fns.Sublist linked ∧ T.fns ≠ [] ∧ T.names.Nodup
+      ∧ callsToAny T.names p = true
+      ∧ (∀ c ∈ T.fns, ∀ q, decodeLprog c.bytes = some q → ∀ tg, RInstr.call tg ∉ q)
+      ∧ ∀ (kind : String → CalleeKind) (X : String → CalleeRun),
+        (∀ c ∈ T.fns, (kind c.name).Top c ∧ (kind c.name).Spec (X c.name)) →
+        ∀ {Ec : CallEnv jasminDialect} {PT : ProcTable}, ProcsAgree Ec PT →
+        (∀ f pr, f ∉ T.names → PT f = some pr → pr.WordOnly ∧ pr.RetWord) →
+        (∀ c ∈ T.fns, PT c.name = some (kind c.name).summary) →
+        ∀ (sa : AState) (V : Ctxt.Valuation Γ), AbiValOf σ sa V → σ.Regions sa →
+        ∀ (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]},
+        p.denoteAt Ec fuel V = some v →
+        ∃ pc : List RInstr,
+          (∃ b, calleeBytes (some T) b = some bytes
+            ∧ X86Backend.ImageAddrCallW.printedAddrCWB T.frame b = true
+            ∧ calleeProg T b = some pc)
+          ∧ (∃ sa', X86Backend.Callee.HaltsO aMachine
+              (X86Backend.Callee.oracleOf T.names
+                (fun f => pc.length + T.entryIdx (T.symPos f))
+                (fun f => guarded (kind f).sig (X f)))
+              pc 0 sa sa'
+            ∧ σ.ResultOf sa sa' (denVal t
+              (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
+          ∧ ∀ q : CalleeData → List RInstr, (∀ c ∈ T.fns, decodeLprog c.bytes = some (q c)) →
+            (∀ c ∈ T.fns, ∀ tg, RInstr.call tg ∉ q c) →
+            (∀ c ∈ T.fns, X c.name = X86Backend.Callee.runOf ctRegime (q c)) →
+            decodeLprog bytes = some (pc ++ X86Backend.LprogBytesLink.shiftProg pc.length
+              (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q)))
+            ∧ ∃ sa', HaltsC aMachine (pc ++ X86Backend.LprogBytesLink.shiftProg pc.length
+                (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) 0 sa sa'
+              ∧ σ.ResultOf sa sa' (denVal t
+                (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
+  obtain ⟨T, h0, hsub, hne, hnd, hca, hnc, hrest⟩ := regionBack_correct_linked_multi_at h hcf
+  refine ⟨T, h0, hsub, hne, hnd, hca, hnc, fun kind X hK Ec PT hT hwo hTc sa V hV hreg fuel v hv =>
+    ?_⟩
+  obtain ⟨pc, hb, hO, hC⟩ := hrest kind X hK hT hwo hTc sa V hV hreg fuel hv
+  refine ⟨pc, hb, ?_, fun q h1 h2 h3 => ?_⟩
+  · simpa [X86Backend.LprogBytesLink.shiftProg_zero] using hO [] []
+  · obtain ⟨hd, hC'⟩ := hC q h1 h2 h3
+    exact ⟨hd, by simpa [X86Backend.LprogBytesLink.shiftProg_zero] using hC' [] []⟩
 
 end Table
 

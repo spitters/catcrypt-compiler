@@ -28,9 +28,8 @@ figures are in [PERF.md](../p384_ecdsa_rust/PERF.md) of that directory.
 `S2N_BIGNUM_DIR` names the s2n-bignum checkout, a directory holding `x86_att/`
 and a built `x86/libs2nbignum.a`. The `Makefile`, `import_s2n.sh` and
 `compare_insns.sh` read it, as does `bench/p384_ecdsa_rust`; its default is
-the checkout of the sibling SSProve-lean tree,
-`../SSProve-lean/bench/reference_install/s2n-bignum` relative to the root of
-this repository. A target or script that needs the checkout stops with the path
+`bench/reference_install/s2n-bignum` under `CATCRYPT_DEV_ROOT`, the root of the
+development checkout. A target or script that needs the checkout stops with the path
 it looked for when the checkout is absent. `make import` also requires the
 checkout to be at the commit pinned in `kernels/<kernel>.sh`.
 
@@ -212,7 +211,7 @@ commit, whether the file is tracked and unchanged there, and its SHA-256. With
 repository (`git show`), and the docstring records that commit.
 `owned_kernels.txt` lists the imported functions, with an optional fourth column
 giving that commit; `make import-owned` regenerates them from `OWNED_ASM` (default
-`../SSProve-lean/crates/catcrypt-ed25519/asm`).
+`crates/catcrypt-ed25519/asm` under `CATCRYPT_DEV_ROOT`).
 
 The file is read as printed; no preprocessor runs. Comments (`# ...`) are dropped.
 A directive or label inside the function stops the import; other functions of the

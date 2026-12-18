@@ -8,7 +8,7 @@ them.
 
 | Area | Theorem |
 |---|---|
-| The hax compiler | [`haxc_correct_auto`, `r3FA_compileA`, `haxc_ct_proved_all`, `haxc_rc_proved_all`](#the-hax-compiler) |
+| The hax compiler | [`haxc_correct_auto`, `compileA_correct_at`, `r3FA_compileA`, `haxc_ct_proved_all`, `haxc_rc_proved_all`](#the-hax-compiler) |
 | Dialect lowering | [`cryptoDialectToJasminCom_denote_eq'`](#dialect-lowering), [`fieldToJasminWord_denote`](#dialect-lowering) |
 | LowCT front | [`transU_denote`](#lowct-front), [`translateDialectControlV_denote`](#lowct-front), [`fullScalarmultCovered_denote`](#lowct-front) (control skeleton; leaves opaque) |
 | LowCT to the Jasmin dialect | [`rustToJasminCom_endToEnd_unconditional`](#lowct-to-the-jasmin-dialect), [`rustToJasminCom_endToEnd_rustexec_adeq_topLevel`](#lowct-to-the-jasmin-dialect), [`transU_to_jasminCom_endToEnd`](#lowct-to-the-jasmin-dialect) |
@@ -33,6 +33,17 @@ the run goes through the call to the decoded callee. The statement is partial
 correctness: it concerns source runs that reach a value. Hypotheses: the linked
 functions have distinct names and are linked kernels (`LinkedKernel`); both hold
 without linked functions.
+
+`Haxc.compileA_correct_at` (`Haxc/RegionLinkCall.lean`). Value correctness of the code at
+any position in a larger program. When `compileA m σ fname` returns `(P, bytes)`, the
+bytes decode to a program `prog`. Let `prog` stand between arbitrary instruction lists
+`pre` and `post`, with its jump and call targets raised by the length of `pre`. Every
+value of a source run of `m` from an entry state satisfying `σ.Regions` is read back by
+`σ` from a halting run of the larger program on `aMachine` that starts at the first
+instruction of `prog`, goes through the calls of the linked functions, restores the stack
+register and leaves memory outside the frame and the pointer regions unchanged. The
+statement is partial correctness: it concerns source runs that reach a value. Hypotheses:
+the linked functions have distinct names and are linked kernels (`LinkedKernel`).
 
 `Haxc.NFCallTreeR3Universal.r3FA_compileA` (`Haxc/NFCallTreeR3Universal.lean`). The
 interaction-tree statement at every result of `compileA`: the bytes decode, and from every
