@@ -460,6 +460,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontEc
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontMixed
 CatCrypt.Crypto.SecureCompilation.Haxc.LinkRestoreRegs
 CatCrypt.Crypto.SecureCompilation.Haxc.LinkedSigRefusal
+CatCrypt.Crypto.SecureCompilation.Haxc.LinkedStagesMain
 CatCrypt.Crypto.SecureCompilation.Haxc.LowCTEntryCompile
 CatCrypt.Crypto.SecureCompilation.Haxc.MpnBytes
 CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeStatements
@@ -467,7 +468,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeTransEv
 CatCrypt.Crypto.SecureCompilation.Haxc.NFTreeFuelMono
 CatCrypt.Crypto.SecureCompilation.Haxc.NttInstances
 CatCrypt.Crypto.SecureCompilation.Haxc.ProducerBytes
-CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerLazyKey
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerRealize
 CatCrypt.Crypto.SecureCompilation.Haxc.RCPerStateFuel

@@ -588,7 +588,6 @@ theorem compileR_haltsIn (E : NFEntry) (s : E.Src) (σ : AbiLayout) (fname : Str
   rw [NFEntry.compileR_eq_bind] at hc
   obtain ⟨q0, hq0, hc⟩ := Option.bind_eq_some_iff.mp hc
   obtain ⟨q, hp, hJ⟩ := Option.bind_eq_some_iff.mp hc
-  replace hJ := compileRegion_of_compileRegionRO hJ
   have hf := NFEntry.frontR_of_compileRegion hq0 hp hJ
   obtain ⟨V, fuel, x, hV, hx, -⟩ := E.toFrontLegOfR.leg σ s _ hf sa v hsep hrun
   rw [RouteProgJ.envDenote_regions_of_callFree _ fuel q (callFree_of_compileRegion hJ)] at hx
@@ -673,13 +672,11 @@ theorem haxc_correct_auto_access (m : HaxModule) (σ : AbiLayout) (fname : Strin
   obtain ⟨p, hp, hc0⟩ := Option.bind_eq_some_iff.mp hc0
   cases hcf : p.callFree with
   | true =>
-      replace hc0 := (compileRegion_of_callFree _ _ hcf _).symm.trans
-        ((compileRegionRO_of_callFree _ _ hcf _).symm.trans hc0)
+      replace hc0 := (compileRegion_of_callFree _ _ hcf _).symm.trans hc0
       have hc' : haxEntry.compileR (pairStage m σ).1 (pairStage m σ).2 fname
           = some (P, bytes) :=
         (haxEntry.compileR_eq_bind _ _ _ _).trans (Option.bind_eq_some_iff.mpr
-          ⟨q0, hq0, Option.bind_eq_some_iff.mpr
-            ⟨p, hp, (compileRegionRO_of_callFree _ _ hcf _).trans hc0⟩⟩)
+          ⟨q0, hq0, Option.bind_eq_some_iff.mpr ⟨p, hp, hc0⟩⟩)
       obtain ⟨prog, sa', hd, hh, hR, hsp, hkeep, -⟩ :=
         haxEntry.compileR_correct _ _ fname P bytes hc' sa hsep' x hrun'
       obtain ⟨prog', sa'', hd', hA⟩ :=
@@ -689,7 +686,6 @@ theorem haxc_correct_auto_access (m : HaxModule) (σ : AbiLayout) (fname : Strin
       rw [layoutMem_pairStage] at hA
       exact ⟨prog, hd, .inl ⟨sa', hh, hback _ hR, hsp, hkeep, hA.of_halts hh⟩⟩
   | false =>
-      replace hc0 := compileRegion_of_compileRegionRO hc0
       obtain ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hdec, ⟨sa', hC, hR⟩, sa'', hO, hR'⟩ :=
         haxEntry.call_halts_multi (hl ▸ hnd) (hl ▸ hk) hq0 hp hcf hc0 sa hsep' x hrun'
       rw [hl] at hsub

@@ -708,9 +708,6 @@ theorem compileA_isSome_of_fieldDom (S : FieldDomStages) {e : _root_.Hax.TExpr}
   have hco := fieldDom_regionCoStage S h hB
   have hct := fieldDom_regionCtB S h hB
   rw [← RegionFrameCode.regionGateExp_of_roots_nil hfr] at hco hct
-  rw [show compileRegionRO σ (haxEntry.names fname σ) (⟨t0, q⟩ : (t : _) × _).snd =
-      compileRegion σ (haxEntry.names fname σ) q from
-    compileRegionRO_of_callFree _ _ (S.callFree h hq) []]
   exact compileRegion_isSome_of_stages hE (S.callFree h hq) hq' hL hr0 hP hb
     (S.encode h hB) (RegionFrameCode.regionFrameOkB_of_roots_nil σ hfr) hco hct
 

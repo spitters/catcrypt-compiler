@@ -22,7 +22,7 @@ termination of the source at one fuel, public labels that agree with the layout 
 names ([`haxc_ct_proved_all`](ComposeCTStraight.lean)); under the Boolean level check in place of
 the first hypothesis, value correctness and constant time hold together as robust compilation
 ([`haxc_rc_proved_all`](RCInstance.lean)). [HEADLINES.md](../../../../HEADLINES.md#the-hax-compiler)
-states the first, third and fourth in full, and the [main README](../../../../README.md) places them
+states these theorems in full, and the [main README](../../../../README.md) places them
 in the compiler.
 
 ## Linked kernels
@@ -82,11 +82,6 @@ write the slot, that the linked calls lie strictly between the save and the rest
 instruction after the restore write the register, and when the frame range of the layout is at most
 `2 ^ 64 - 8` bytes wide, every callee-saved register holds its entry value at the return
 ([`regionBack_linked_restore_regs_at`](LinkRestoreRegs.lean)).
-
-The back half of `compileA` is `compileRegion` behind the read-only gate: on a program without a
-call it is `compileRegion`, and on a program with a call it is `compileRegion` when the widened
-program passes the read-only check and refuses otherwise
-([`compileRegionRO_eq`](RegionROGate.lean)).
 
 ## Composition
 

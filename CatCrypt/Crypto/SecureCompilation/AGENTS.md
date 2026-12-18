@@ -183,9 +183,13 @@ Emit and output.
   only the stages after `haxToNF` (the chain `extChain`, then `regionStage`) on a given program, so
   a caller that already holds the `haxToNF` output does not evaluate `compileA` twice. `lateRun` and
   `RegionStages.regionStage` take no linked functions; on a program with a call of a linked function,
-  `LinkedStages.stagesReport` evaluates each check of `regionBack` at the callee data of the module
-  (`LinkedFn.calleeData`) and prints its value and time. At a region
-  stage, `compileWhy` gives the reason string: `regionWhy` of the program that stage reads, built from
+  `LinkedStages.stagesReport` (`Haxc/LinkedStages.lean`) evaluates each check of `regionBack` at the
+  callee data of the module (`LinkedFn.calleeData`) and prints its value and time, up to the first
+  check that fails. `lake exe haxc-linked` with `--stages` runs it on a function of a hax export, and
+  `lake exe linked-stages <entry>` on a module of the list `LinkedStagesMain.entries`. The report
+  also prints the read-only check `regionROTB`, which is a hypothesis of
+  `LinkKeepRO.regionBack_linked_keep_ro`, is no conjunct of `compileA` and does not enter the result.
+  At a region stage, `compileWhy` gives the reason string: `regionWhy` of the program that stage reads, built from
   `RegionDiag.exportableWhy` for `regionExportableB` and `RegionDiag.regionCoWhy` for `regionPrintedB`,
   `ownedCheckMC` and the stages of `regionCoStages`; it is empty at every other stage.
 - Do not claim a backend capability from a kernel docstring; read the printer or

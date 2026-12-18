@@ -348,7 +348,7 @@ theorem NFEntry.compileR_ct (E : NFEntry) (sec : _root_.Hax.FnSecrecy) (s : E.Sr
   obtain ⟨pj, hpj, hJ⟩ := Option.bind_eq_some_iff.mp hc
   cases hcf : pj.callFree with
   | true =>
-      rw [compileRegionRO_of_callFree _ _ hcf, compileRegion_of_callFree _ _ hcf] at hJ
+      rw [compileRegion_of_callFree _ _ hcf] at hJ
       have hf0 := NFEntry.frontR_of_compileRegion hq hpj hJ
       have hpj' : (extChain ((E.decls s).map (·.atTable (E.bi s k))) _ q.1).run q.2 =
           some pj := by
@@ -397,7 +397,6 @@ theorem NFEntry.compileR_ct (E : NFEntry) (sec : _root_.Hax.FnSecrecy) (s : E.Sr
       obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.mp hx
       exact H sa₁ sa₂ u₁ u₂ ⟨hag, h₁, h₂, hP₁, hP₂, V, fuel, hV, by rw [hy]; rfl⟩ hb₁ hb₂
   | false =>
-      replace hJ := compileRegion_of_compileRegionRO hJ
       obtain ⟨-, w, hw, hJb, hcfw, -⟩ := compileRegion_ctx (nfCtx_wide σ) hJ
       obtain ⟨T, ⟨r0, hr0, hcT⟩, hsub, hne, -, pr, hCT⟩ :=
         regionBack_call_bytes_ct hJb (hcfw.trans hcf)

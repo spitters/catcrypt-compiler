@@ -736,15 +736,13 @@ theorem NFEntry.compileR_correct_linked_saved (E : NFEntry) (s : E.Src) (σ : Ab
   obtain ⟨p, hp, hc⟩ := Option.bind_eq_some_iff.mp hc
   cases hcf : p.callFree with
   | true =>
-      rw [compileRegionRO_of_callFree _ _ hcf, compileRegion_of_callFree _ _ hcf] at hc
+      rw [compileRegion_of_callFree _ _ hcf] at hc
       have hc' : E.compileR s σ fname = some (P, bytes) := by
-        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some,
-          compileRegionRO_of_callFree _ _ hcf]
+        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some]
         exact hc
       obtain ⟨prog, sa', hd, h⟩ := E.compileR_correct_saved s σ fname P bytes hc' sa hsep v hrun
       exact ⟨prog, hd, .inl ⟨sa', h⟩⟩
   | false =>
-      replace hc := compileRegion_of_compileRegionRO hc
       obtain ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, hdec, hC, hO⟩ :=
         E.call_halts_multi hnd hk hq0 hp hcf hc sa hsep v hrun
       exact ⟨_, hdec, .inr ⟨cs, hsub, hne, hndc, pc, Q, k, q, hq, hQ, hB, rfl, hC, hO⟩⟩
@@ -836,10 +834,9 @@ theorem NFEntry.compileR_correct_at (E : NFEntry) (s : E.Src) (σ : AbiLayout)
   obtain ⟨p, hp, hc⟩ := Option.bind_eq_some_iff.mp hc
   cases hcf : p.callFree with
   | true =>
-      rw [compileRegionRO_of_callFree _ _ hcf, compileRegion_of_callFree _ _ hcf] at hc
+      rw [compileRegion_of_callFree _ _ hcf] at hc
       have hc' : E.compileR s σ fname = some (P, bytes) := by
-        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some,
-          compileRegionRO_of_callFree _ _ hcf]
+        simp only [NFEntry.compileR, NFEntry.chainNF, hq0, Option.bind_some, hp, Option.map_some]
         exact hc
       obtain ⟨prog, sa', hd, hh, hR, hsp, -, hkeep, -⟩ :=
         E.compileR_correct_saved s σ fname P bytes hc' sa hsep v hrun
@@ -850,7 +847,6 @@ theorem NFEntry.compileR_correct_at (E : NFEntry) (s : E.Src) (σ : AbiLayout)
       exact ⟨prog, hd, sa', hrel, hR, hsp,
         fun x hx => hkeep x (fun h => hx (.inl h)) fun r hr h => hx (.inr ⟨r, hr, h⟩)⟩
   | false =>
-      replace hc := compileRegion_of_compileRegionRO hc
       obtain ⟨cs, -, -, -, pc, Q, k, q, -, -, -, hdec, ⟨sa', hC, hR⟩, -⟩ :=
         E.call_halts_multi_at hnd hk hq0 hp hcf hc pre post sa hsep v hrun
       obtain ⟨hsp, hkeep⟩ :=

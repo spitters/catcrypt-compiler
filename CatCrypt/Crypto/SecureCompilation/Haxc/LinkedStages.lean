@@ -5,24 +5,27 @@ Authors: CatCrypt Contributors
 -/
 import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1
 import CatCrypt.Crypto.SecureCompilation.Haxc.RegionDiag
+import CatCrypt.Crypto.SecureCompilation.Haxc.RegionROGate
 
 /-!
 # The stages of `compileA` at linked callees, evaluated one by one
 
 `compileA` (`Haxc/ComposeV1.lean`) on a module with linked functions is `pairStage`, the
-front `haxEntry.chainNF`, `regionExportableB`, `narrowPrep` and the fused back half
-`regionBackRO` (`Haxc/RegionROGate.lean`) at the data `LinkedFn.calleeData` of the linked
+front `haxEntry.chainNF`, `regionExportableB`, `narrowPrep` and the back half
+`regionBack` at the data `LinkedFn.calleeData` of the linked
 functions. `stagesReport` evaluates the conjuncts of this composite in the order in which
 `compileA` evaluates them, at the same arguments, and prints on standard error one line per
 conjunct with its value and its time in milliseconds (`IO.monoMsNow`). The name of a stage is
 printed and flushed before the stage is evaluated, so a stage that does not end is named by the
 last line. The report stops at the first conjunct that is `false` or `none`, after the
-reason `RegionDiag` gives for it where there is one.
+reason `RegionDiag` gives for it where there is one. On a program with a `call` the read-only
+check `regionROTB` (`Haxc/RegionROGate.lean`), which is a hypothesis of the keep theorems and no
+conjunct of `compileA`, is printed beside them and does not enter the result.
 
-The order is that of `regionBackRO`: the export `exportR`, the callee table `regionCallee`,
+The order is that of `regionBack`: the export `exportR`, the callee table `regionCallee`,
 the allocation `regionLprogC`, the printed body `firstBody (regionPrinted P)`, the bytes
-`calleeBytes` (at a table the checks `calleeLinkB`), then the gate: the read-only check on a
-program with a `call`, `regionGateOkB`, the conjuncts of `regionCoB` with the seventeen
+`calleeBytes` (at a table the checks `calleeLinkB`), then the read-only check on a program with a
+`call`, which is no part of the gate, and the gate: `regionGateOkB`, the conjuncts of `regionCoB` with the seventeen
 checks of `calleeChecksB` in the place of `calleeBodyBT`, and `calleeCtB`. When the check
 `calleeSegB` is `false`, its parts and the first refused pair of entry and exit
 (`RegionDiag.ownedWhy`) are printed.
@@ -32,7 +35,7 @@ checks of `calleeChecksB` in the place of `calleeBodyBT`, and `calleeCtB`. When 
 * `stage`: one timed and flushed line of the report.
 * `calleeChecksReport`: the checks of `calleeChecksB` at the arguments of `calleeBodyBT`.
 * `regionCoReport`: the conjuncts of `regionCoB` at a callee table.
-* `backReport`: the stages of `regionBackRO`.
+* `backReport`: the stages of `regionBack`.
 * `stagesReport`: the stages of `compileA` on a module at a layout.
 -/
 
@@ -212,13 +215,13 @@ def regionCoReport (pre : String) (σ : AbiLayout) (nm : String → String) (bod
   unless ← c "regionFoldB" (fun _ => regionFoldB d) do return false
   c "renImageB" (fun _ => renImageB σ nm d.ps d.cells (d.outs ++ d.cellOuts) body d.ref callee)
 
-/-- **The stages of `regionBackRO`** on the widened program `q` at the linked data `linked`:
+/-- **The stages of `regionBack`** on the widened program `q` at the linked data `linked`:
     `regionExportableB` of the legalized program, `exportR`, `regionCallee`, `regionLprogC`,
     the first body of `regionPrinted`, the bytes `calleeBytes` (`calleeLinkB` at a table),
-    then the conjuncts of the gate: the read-only check on a program with a `call`
-    (`regionROB` without a table, `roKeepCB` at the parts the gate computes at a table),
-    `regionGateOkB`, `regionCoB` (`regionCoReport` at a table) and `calleeCtB`. The value is
-    whether every stage holds. -/
+    then the conjuncts of the gate: `regionGateOkB`, `regionCoB` (`regionCoReport` at a
+    table) and `calleeCtB`. The value is whether every stage holds. On a program with a `call`
+    the read-only check `regionROTB` (`regionROB` without a table, `roKeepCB` at the parts the
+    gate computes at a table) is printed before the gate and does not enter the value. -/
 def backReport (pre : String) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
     {t : JasminTy} (q : NFProg jasminDialect Γ [t]) (linked : List CalleeData) : IO Bool := do
   let lq := legalizeRegion q
@@ -246,18 +249,15 @@ def backReport (pre : String) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminD
   | some T =>
       unless ← check pre "calleeLinkB" (fun _ => calleeLinkB T b) do
         why pre (RegionDiag.calleeLinkWhy T b); return false
-  if q.callFree then
-    let _ ← check pre "callFree (read-only check not taken)" (fun _ => true)
-  else
-    unless ← check pre "read-only check" (fun _ => match callee with
+  unless q.callFree do
+    let _ ← check pre "read-only check (not a conjunct)" (fun _ => match callee with
         | none => regionROB σ a q
         | some T =>
             let d := regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert
               (some T)
             let sl := slotRen (slotArrR σ exportReg b) (renOf d.ps)
             roKeepCB σ exportReg d.ps sl (calleeAOT (some T))
-              (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b)) do
-      return false
+              (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b))
   unless ← check pre "regionGateOkB" (fun _ => regionGateOkB σ a callee t r) do return false
   match callee with
   | none =>
@@ -269,7 +269,7 @@ def backReport (pre : String) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminD
 
 /-- **The stages of `compileA m σ₀ fname`**, printed one per line on standard error with the
     prefix `haxc: fname: stage`: `pairStage`, the front `haxEntry.chainNF`,
-    `regionExportableB`, `narrowPrep` and the stages of `regionBackRO` (`backReport`) at
+    `regionExportableB`, `narrowPrep` and the stages of `regionBack` (`backReport`) at
     the data `LinkedFn.calleeData` of the linked functions of the module after `pairStage`, as
     `compileARegion` passes them; a last line states whether every stage holds. -/
 def stagesReport (m : HaxModule) (σ₀ : AbiLayout) (fname : String) : IO Bool := do

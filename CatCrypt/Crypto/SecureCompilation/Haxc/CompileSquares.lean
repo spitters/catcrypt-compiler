@@ -286,8 +286,7 @@ theorem compile_sq {fname : String} {P : Lprog} {bytes : List (BitVec 8)}
   rw [NFEntry.compileR_eq_bind] at hc
   obtain ⟨q, hq, hc⟩ := Option.bind_eq_some_iff.mp hc
   obtain ⟨p, hp, hJ⟩ := Option.bind_eq_some_iff.mp hc
-  have h := ((back_sq E s (compileRegion_of_compileRegionRO hJ)
-    (narrowArrB_mapTy_catTy _)).vcomp (chainRow_sq hq hp)).vcomp
+  have h := ((back_sq E s hJ (narrowArrB_mapTy_catTy _)).vcomp (chainRow_sq hq hp)).vcomp
     (front_sq hq)
   rw [lsq_iff] at h ⊢
   rintro _ _ ⟨sa, v⟩ ⟨rfl, hreg⟩ ⟨rfl, hrun⟩
