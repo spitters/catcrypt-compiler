@@ -40,7 +40,7 @@ module with a reached entry definition is marked otherwise.
 | `part-of` | 117 |
 | `superseded-by` | 30 |
 | `rejected` | 5 |
-| `research` | 88 |
+| `research` | 89 |
 | `kernel-producer` | 134 |
 
 ## On a route
@@ -303,6 +303,7 @@ module with a reached entry definition is marked otherwise.
 | [SecureCompilation.Dialects.RorImmSelect](CatCrypt/Crypto/SecureCompilation/Dialects/RorImmSelect.lean) | pass | `research` | - | - | `ArithIselPass.lean` builds the denotation-preserving ISel *framework* on the cleanest same-shape case (commutative operand canonicalization), and its docstring §"What needs a multi-op rewrite" names this case. |
 | [SecureCompilation.Dialects.StraightLineLeafCallPassGates](CatCrypt/Crypto/SecureCompilation/Dialects/StraightLineLeafCallPassGates.lean) | support | `research` | - | - | Sibling of `StraightLineLeafCallEmit` (which holds the render-level shape gates + emit driver). |
 | [SecureCompilation.Haxc.CrateRewrite](CatCrypt/Crypto/SecureCompilation/Haxc/CrateRewrite.lean) | pass | `research` | - | - | A module of a crate function passes three source rewrites before `compileA`. |
+| [SecureCompilation.Haxc.IselStep](CatCrypt/Crypto/SecureCompilation/Haxc/IselStep.lean) | pass | `research` | - | - | Native-operation selection at `jasminDialect`: an e-graph rule set whose cost prefers `andn` for an and with a complemented operand and `rorImm` for the or of two opposite shifts of one value, with its soundness and constant-time certificate for the step chain. |
 | [SecureCompilation.Haxc.LegalizeBy](CatCrypt/Crypto/SecureCompilation/Haxc/LegalizeBy.lean) | pass | `research` | 0 | - | A legalisation of a structured program of `jasminDialect` rewrites every binding into a block of `jasminDialect` that denotes the value of the binding. |
 | [SecureCompilation.MLIR.VectorDialect.AutoVectorize.Vectorize](CatCrypt/Crypto/SecureCompilation/MLIR/VectorDialect/AutoVectorize/Vectorize.lean) | pass | `research` | - | - | This is the proven half of the auto-vectorize pass. |
 | [SecureCompilation.RISCVBackend.RiscvRegAlloc](CatCrypt/Crypto/SecureCompilation/RISCVBackend/RiscvRegAlloc.lean) | pass | `research` | - | - | `Optimizer.GenericRegAlloc` factors the x86 `SpillingRegAlloc` and the A64 `ArmRegAlloc` into a single `MachineModel`-parameterized validated allocator. |
