@@ -22,9 +22,12 @@ linked function `Sha256Linked.sha256Kernel`. The module has no function besides 
 
 * `sha256Entry`, `sha256EntryAbi`: the extraction of the entry and its layout.
 * `sha256Module`: the module of the entry with the linked SHA-256 kernel.
+* `sha256ModuleLit`: the same module with the kernel at its literal code, at which `compileA`
+  is evaluated.
 
 ## Main results
 
+* `sha256Module_eq_lit`: `sha256Module` is `sha256ModuleLit`.
 * `sha256Module_compiles`: `compileA` succeeds on the module.
 * `sha256Module_r3Concl`: `compileA` returns a program and bytes for which `R3Concl` holds.
 * `sha256Module_correct_at`: `compileA_correct_at` at the module, at any position of the decoded
@@ -39,7 +42,7 @@ namespace CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance
 
 open CatCrypt.Crypto.SecureCompilation.Haxc
 open CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
-  (sha256Kernel sha256Kernel_linked)
+  (sha256Kernel sha256KernelLit sha256Kernel_eq_lit sha256Kernel_linked)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState)
 open CatCrypt.Crypto.SecureCompilation.Ascent.RInstrAddrMem (aMachine)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode (decodeLprog RInstr)
@@ -90,10 +93,19 @@ def sha256EntryAbi : AbiLayout :=
 /-- The module of `sha256Entry` with the linked SHA-256 compression kernel. -/
 def sha256Module : HaxModule := ⟨sha256Entry, [], 0, [sha256Kernel]⟩
 
+/-- The module of `sha256Entry` with the linked SHA-256 compression kernel at its literal
+    code. -/
+def sha256ModuleLit : HaxModule := ⟨sha256Entry, [], 0, [sha256KernelLit]⟩
+
+/-- The module with the linked kernel is the module with the kernel at its literal code. -/
+theorem sha256Module_eq_lit : sha256Module = sha256ModuleLit := by
+  rw [sha256Module, sha256Kernel_eq_lit, sha256ModuleLit]
+
 set_option linter.style.native false in
 /-- `compileA` succeeds on `sha256Module`. -/
 theorem sha256Module_compiles :
     (compileA sha256Module sha256EntryAbi "sha256_entry").isSome = true := by
+  rw [sha256Module_eq_lit]
   native_decide
 
 /-- **The universal correctness theorem at a module with a linked kernel**: `compileA` returns a

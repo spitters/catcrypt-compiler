@@ -11,6 +11,8 @@ public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha2Linked
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha2Linked
 public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
+public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256LinkedCode
+public import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256LinkedCode
 
 /-!
 # The SHA-256 compression template as a narrow-width linked function
@@ -33,14 +35,19 @@ other initial hash values, which the kernel does not contain, so SHA-224 uses th
 * `sha256KData`: the data of the narrow-width template kernel at a frame size.
 * `sha256Kernel`, `sha256KernelAbi`: the linked function of the compiled template, and its
   System V form.
+* `sha256KernelLit`: the linked function `sha256Kernel` with the literal frame size and bytes
+  of module `Sha256LinkedCode`, whose evaluation does not compile the template.
 
 ## Main statements
 
+* `sha256KLitCheck_true`: the template compiles to the literal frame size and bytes, and passes
+  the footprint, read-only, level and clobber checks; one evaluation of the back half.
 * `sha256KCICheck_true`, `sha256K_check`: the template compiles at the frame of its code and
   passes the footprint, read-only, level and clobber checks.
 * `sha256Kernel_meets`, `sha256Kernel_linked`: the code of the kernel meets the contract of
   its record, and the kernel is a linked kernel.
 * `sha256KernelAbi_meets`, `sha256KernelAbi_linked`: the same at the System V convention.
+* `sha256Kernel_eq_lit`: `sha256Kernel` is `sha256KernelLit`.
 -/
 
 @[expose] public section
@@ -192,13 +199,56 @@ def sha256KCICheck : Bool :=
   narrowFrameCheck sha256Abi (nfAbiNames "sha256_compress" sha256Abi)
     (NFProg.ofCom (sha2CompressBodyP sha256P)) sha256KPol sha256KClob
 
+/-- **The comparison of a result of the back half with the literal code**: the frame size is
+    `sha256KFrameLit`, the bytes are `sha256KBytes`, and the result passes `frameCheckOf`. -/
+def sha256KLitCheckOf
+    (r : Option (Nat × JasminLprogExport.Lprog × List (BitVec 8) × Bool)) : Bool :=
+  r.any (fun x => x.1 == sha256KFrameLit && x.2.2.1 == sha256KBytes)
+    && frameCheckOf sha256Abi sha256KPol sha256KClob r
+
+/-- The check of the compiled SHA-256 compression, with the comparison of its frame size and
+    bytes with the literals: `sha256KLitCheckOf` of one evaluation of the back half, and the
+    level check of the widened template. -/
+def sha256KLitCheck : Bool :=
+  sha256KLitCheckOf (frameCompile sha256Abi (nfAbiNames "sha256_compress" sha256Abi)
+      (NFProg.ofCom (sha2CompressBodyP sha256P)))
+    && ctWideB (NFProg.ofCom (sha2CompressBodyP sha256P))
+
 set_option linter.style.native false in
+/-- **The SHA-256 compression compiles to its literal code**: the back half returns the frame
+    size `sha256KFrameLit` and the bytes `sha256KBytes`, and its result passes the checks of
+    `sha256KCICheck`. -/
+theorem sha256KLitCheck_true : sha256KLitCheck = true := by
+  native_decide
+
 /-- **The check of the compiled SHA-256 compression at the frame of its code**: the frame with
     the red zone fits, the back half succeeds at `redLayout sha256Abi sha256KFrame`, the
     layout passes `layoutFootRoB`, the widened template passes the read-only check and the
     level check, and the decoded block passes `clobOkB` at `sha256KClob`. -/
 theorem sha256KCICheck_true : sha256KCICheck = true := by
-  native_decide
+  have h := sha256KLitCheck_true
+  simp only [sha256KLitCheck, sha256KLitCheckOf, Bool.and_eq_true] at h
+  rw [sha256KCICheck, narrowFrameCheck, frameCheck, Bool.and_eq_true]
+  exact ⟨h.1.2, h.2⟩
+
+/-- **The back half returns the literal code**: `frameCompile` of the template returns the
+    frame size `sha256KFrameLit` and the bytes `sha256KBytes`. -/
+theorem sha256K_frameCompile : ∃ P ro,
+    frameCompile sha256Abi (nfAbiNames "sha256_compress" sha256Abi)
+      (NFProg.ofCom (sha2CompressBodyP sha256P)) =
+        some (sha256KFrameLit, P, sha256KBytes, ro) := by
+  have h := sha256KLitCheck_true
+  simp only [sha256KLitCheck, sha256KLitCheckOf, Bool.and_eq_true] at h
+  obtain ⟨⟨F, P, bs, ro⟩, hr, hx⟩ := (Option.any_eq_true _ _).mp h.1.1
+  simp only [Bool.and_eq_true, beq_iff_eq] at hx
+  rw [hx.1, hx.2] at hr
+  exact ⟨P, ro, hr⟩
+
+/-- The frame size of the code is the literal. -/
+theorem sha256KFrame_eq : sha256KFrame = sha256KFrameLit := by
+  obtain ⟨P, ro, h⟩ := sha256K_frameCompile
+  rw [sha256KFrame, codeFrame, h]
+  rfl
 
 /-- The frame of the code of the SHA-256 compression fits with its red zone. -/
 theorem sha256KFrame_fit : sha256KFrame + redZone + 8 ≤ 2 ^ 64 := by
@@ -265,5 +315,51 @@ theorem sha256KernelAbi_linked : LinkedKernel sha256KernelAbi :=
     ((layoutIns_redLayout _ _).trans sha256K_ins)
     ((congrArg (List.map _) (redLayout_args _ _)).trans sha256K_args)
     (by simp [sha256KData]) (by decide) rfl
+
+/-! ## 5. The kernel at its literal code -/
+
+/-- The literal frame size fits with its red zone. -/
+theorem sha256KFrameLit_fit : sha256KFrameLit + redZone + 8 ≤ 2 ^ 64 := by
+  decide
+
+/-- The check of the SHA-256 compression kernel at the literal frame size. -/
+theorem sha256KLit_check : (sha256KData sha256KFrameLit sha256KFrameLit_fit).check = true := by
+  have gen : ∀ F (_ : sha256KFrame = F) (hF : F + redZone + 8 ≤ 2 ^ 64),
+      (sha256KData F hF).check = true := by
+    rintro F rfl hF
+    exact sha256K_check
+  exact gen _ sha256KFrame_eq _
+
+/-- The bytes of the compiled template at the literal frame size are the literal bytes. -/
+theorem sha256KLit_bytes :
+    NarrowProgKernelData.bytes
+      (d := (sha256KData sha256KFrameLit sha256KFrameLit_fit).toNarrowProgKernelData)
+      sha256KLit_check = sha256KBytes := by
+  obtain ⟨P, ro, h⟩ := sha256K_frameCompile
+  have h1 := NarrowProgKernelData.compile_eq
+    (d := (sha256KData sha256KFrameLit sha256KFrameLit_fit).toNarrowProgKernelData)
+    sha256KLit_check
+  exact (Prod.mk.inj (Option.some.inj (h1.symm.trans (frameCompile_spec h).1))).2
+
+/-- **The linked function of the SHA-256 compression at its literal code**: the record of
+    `sha256Kernel` with the frame size `sha256KFrameLit` and the bytes `sha256KBytes`. -/
+def sha256KernelLit : LinkedFn :=
+  let d := (sha256KData sha256KFrameLit sha256KFrameLit_fit).toNarrowProgKernelData
+  LinkedFn.ofRegion d.name d.params (.arr d.nOut (.word 64)) d.sem d.sem_res d.layout
+    (NarrowProgKernelData.wideProg (d := d) sha256KLit_check) d.clob d.frame sha256KBytes
+    (NarrowProgKernelData.post_sem (d := d) sha256KLit_check) d.pubWords d.pol
+
+/-- The linked function of the compiled template at a frame size equal to the literal is the one
+    at its literal code. -/
+theorem sha256KData_kernel_eq_lit {F : Nat} (e : F = sha256KFrameLit)
+    (hF : F + redZone + 8 ≤ 2 ^ 64) (hck : (sha256KData F hF).check = true) :
+    (sha256KData F hF).kernel hck = sha256KernelLit := by
+  subst e
+  unfold NarrowTemplateKernelData.kernel NarrowProgKernelData.kernel sha256KernelLit
+  rw [sha256KLit_bytes]
+
+/-- **The linked function of the SHA-256 compression is the one at its literal code.** -/
+theorem sha256Kernel_eq_lit : sha256Kernel = sha256KernelLit :=
+  sha256KData_kernel_eq_lit sha256KFrame_eq _ _
 
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256Linked
