@@ -396,9 +396,12 @@ theorem ctCheckRXT_sound_at {σ : AbiLayout} {clob : String → Bool}
     exact ha
 
 
-/-- **Constant time of a caller of a callee table at a base index.** Let the table `T`, its
-    blocks `q`, the interfaces `sg` and the caller `p` be as in
-    `LinkCompiled2BaseKCT.calleeTab_ct_sound`. Every two runs with leakage, from the index
+/-- **Constant time of a caller of a callee table at a base index.** Let the code of the table
+    `T` be the region of the call-free blocks `q c.name` of its functions (`RegionBlocks`), with
+    distinct symbols and nonempty codes, and let the caller `p` pass `σ.ctCheckRXT` at the
+    clobber set, public argument registers, frame and destinations of `T` at the base
+    `p.length`. Let the interfaces `sg` be met by the leaky runs of the blocks within the
+    interface of their function. Every two runs with leakage, from the index
     `pre.length`, of `pre` followed by `p` with its region raised by `pre.length` and by `post`,
     from public-agreeing entry states satisfying `σ.Regions` under which the placed `p` halts
     with the guarded oracle of the blocks at the raised entries, have equal traces. -/

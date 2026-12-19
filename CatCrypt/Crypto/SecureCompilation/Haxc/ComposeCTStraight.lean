@@ -19,6 +19,7 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTSource
 public meta import CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTSource
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCall
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionCallCT
+public import CatCrypt.Crypto.SecureCompilation.Haxc.LinkedCTAt
 
 @[expose] public section
 
@@ -398,95 +399,20 @@ theorem NFEntry.compileR_ct (E : NFEntry) (sec : _root_.Hax.FnSecrecy) (s : E.Sr
       exact H sa₁ sa₂ u₁ u₂ ⟨hag, h₁, h₂, hP₁, hP₂, V, fuel, hV, by rw [hy]; rfl⟩ hb₁ hb₂
   | false =>
       obtain ⟨-, w, hw, hJb, hcfw, -⟩ := compileRegion_ctx (nfCtx_wide σ) hJ
-      obtain ⟨T, ⟨r0, hr0, hcT⟩, hsub, hne, -, pr, hCT⟩ :=
-        regionBack_call_bytes_ct hJb (hcfw.trans hcf)
-      obtain ⟨T', ⟨w', r0', hw', hr0', hcT'⟩, -, -, -, -, hdq, -, sg, hsg, H⟩ :=
-        E.call_halts_tab hnd hk hq hpj hcf hJ
-      rw [hw, Option.some.injEq] at hw'
-      subst hw'
-      rw [hr0, Option.some.injEq] at hr0'
-      subst hr0'
-      rw [hcT, Option.some.injEq, Option.some.injEq] at hcT'
-      subst hcT'
-      obtain ⟨hdB, hct⟩ := hCT (moduleBlock (E.linked s)) hdq
-      -- The interface of the kind of each function of the table.
-      have hfacts : ∀ c ∈ T.fns, X86Backend.Callee.CalleeSpec
-            (X86Backend.Callee.runOf ctRegime (moduleBlock (E.linked s) c.name)) (sg c.name)
-          ∧ (∀ x, c.clob.contains x = false → (sg c.name).clob x = false)
-          ∧ (∀ s x, (sg c.name).foot s x → X86Backend.Callee.InFrame (s.regs "%rsp") c.frame x
-            ∨ ∃ w ∈ c.outDst?, RegionSep.destAt w.1 w.2 s x)
-          ∧ ∀ s₁ s₂, (sg c.name).pre s₁ → (sg c.name).pre s₂ →
-            (X86Backend.DecodedCTCall.callPub c.pubRegs).Agree s₁ s₂ → (sg c.name).pub s₁ s₂ := by
-        intro c hc
-        obtain ⟨l, hl, hlc, hsgc⟩ := hsg c hc
-        obtain ⟨hcres, -, -, hcclob, hcframe, -, -, -, -, -, hcpubRegs, -⟩ :=
-          LinkedFn.calleeData_eq hlc
-        obtain ⟨-, hspec, -, -⟩ := (hk l hl).kind_facts hlc
-        obtain ⟨qk, hqk, hm⟩ := (hk l hl).contract_code hlc
-        have hqm : moduleBlock (E.linked s) c.name = qk := by
-          rw [hdq c hc, Option.some.injEq] at hqk
-          exact hqk
-        obtain ⟨args, res, hks⟩ : ∃ args res, (kernelKind l c).sig = l.contractSig args res := by
-          unfold kernelKind
-          cases c.res <;> exact ⟨_, _, rfl⟩
-        have hX := X86Backend.ImageAddrCallMeets.CalleeKind.calleeSpec_of_spec (hspec _ hm)
-        rw [hsgc, hqm]
-        refine ⟨hX, fun x hx => ?_, ?_, fun s₁ s₂ _ _ hpa => ?_⟩
-        · rw [hks]
-          change l.clob.contains x = false
-          rw [← hcclob]
-          exact hx
-        · rw [hks]
-          change ∀ s x, (l.contractSig c.args c.res.reg?).foot s x → _
-          rw [hcframe]
-          rcases ((hk l hl).code c hlc).1 with ⟨hL, -⟩ | ⟨po, n, hL, -⟩
-          · exact fun s x hf =>
-              .inl (X86Backend.LinkedFnContract.footBelow_contractSig hL.result _ _ s x hf)
-          · obtain ⟨n0, kd, hcr⟩ : ∃ n0 kd, c.res = .out n0 kd := by
-              cases h' : c.res with
-              | reg r =>
-                  rw [h'] at hcres
-                  simp [LinkedFn.calleeRes, hL.result] at hcres
-              | out n0 kd => exact ⟨n0, kd, rfl⟩
-            obtain ⟨r0, a0, hres0, hak, har, -⟩ := LinkedFn.calleeRes_out (hcr ▸ hcres)
-            rw [hL.result] at hres0
-            cases hres0
-            have hmap : c.args.map phys = l.layout.args.map (·.reg) := by
-              have h2 := congrArg (List.map Prod.fst) hL.args
-              rw [← CalleeData.ins_map_fst]
-              simpa [List.map_map, Function.comp_def] using h2.symm
-            have hrd : phys c.resReg = phys po := by
-              have h3 := congrArg (·[kd]?) hmap
-              simp only [List.getElem?_map, hak, Option.map_some] at h3
-              obtain ⟨y, hy, hyp⟩ := Option.map_eq_some_iff.mp h3
-              simp only [CalleeData.resReg, hcr, List.getD_eq_getElem?_getD, hy,
-                Option.getD_some]
-              rw [hyp, har]
-            intro s x hf
-            rcases X86Backend.LinkedFnContract.footBelowOut_contractSig hL _ _ s x hf with
-              h | ⟨j, hj, hx⟩
-            · exact .inl h
-            · refine .inr ⟨(phys c.resReg, n), by simp [CalleeData.outDst?, hcr], j, hj, ?_⟩
-              rw [hrd]
-              exact hx
-        · rw [hks]
-          change l.pubRegsAgree s₁ s₂
-          refine ⟨hpa.1 _ List.mem_cons_self,
-            fun a ha hp => hpa.1 _ (List.mem_cons_of_mem _ ?_)⟩
-          rw [hcpubRegs]
-          exact List.mem_map.mpr ⟨a, List.mem_filter.mpr ⟨ha, hp⟩, rfl⟩
+      obtain ⟨T, -, hsub, hne, -⟩ := regionBack_spec_callee hJb (hcfw.trans hcf)
       have hlnn : E.linked s ≠ [] := fun h =>
         hne (List.eq_nil_of_sublist_nil (by simpa [h] using hsub))
       rintro sa₁ sa₂ u₁ u₂ ⟨hag, h₁, h₂, -, -, ⟨v₁, hr₁⟩, hr₂⟩ ⟨e₁, hb₁⟩ ⟨e₂, hb₂⟩
       obtain ⟨v₂, hr₂⟩ := hr₂.resolve_left hlnn
-      obtain ⟨pc₁, hd₁, -, sa₁', hO₁, -⟩ := H sa₁ h₁ v₁ hr₁
-      obtain ⟨pc₂, hd₂, -, sa₂', hO₂, -⟩ := H sa₂ h₂ v₂ hr₂
-      rw [hdB, Option.some.injEq] at hd₁ hd₂
-      obtain rfl := eq_of_append_shiftProg hd₁.symm
-      obtain rfl := eq_of_append_shiftProg hd₂.symm
-      rw [hd, Option.some.injEq] at hdB
-      subst hdB
-      exact hct sg hfacts hag h₁ h₂ hO₁ hO₂ hb₁ hb₂
+      exact E.linked_ct_at hnd hk hq hpj hcf hJ hd [] [] h₁ h₂ ⟨v₁, hr₁⟩ ⟨v₂, hr₂⟩ hag
+        (by
+          simp only [List.length_nil, List.nil_append, List.append_nil,
+            X86Backend.LprogBytesLink.shiftProg_zero]
+          exact hb₁)
+        (by
+          simp only [List.length_nil, List.nil_append, List.append_nil,
+            X86Backend.LprogBytesLink.shiftProg_zero]
+          exact hb₂)
 
 
 /-- **Constant time of the bytes of the region line from constant time of the translation.**

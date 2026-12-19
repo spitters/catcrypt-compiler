@@ -768,7 +768,7 @@ theorem NFEntry.compileR_correct_linked_saved (E : NFEntry) (s : E.Src) (σ : Ab
       `tabOracle cs pc.length k q` of the leaky runs of the blocks guarded by the
       preconditions of the interfaces of their functions, in such a state. At one function
       `c` the oracle is `oracleAt pc.length (guarded c.sig (runOf ctRegime q))`
-      (`tabOracle_one`), the premise of `regionBack_call_bytes_ct`.
+      (`tabOracle_one`).
 
     The linked functions enter through the fields `NFEntry.linked` and `NFEntry.linkedAgree`:
     the environment of the linked functions alone implements the declared procedures, and
