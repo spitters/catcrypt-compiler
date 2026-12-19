@@ -14,6 +14,8 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
+import CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute
+import CatCrypt.Crypto.SecureCompilation.VIR.TowerToLimbs
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.Compiled
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.CompiledOptAdd
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.CompiledAndBool
@@ -45,7 +47,11 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `x25519` | `X25519Linked.x25519KProg` | `X25519Linked.x25519KAbi` | `bench/hash_linked_compare/gen/x25519.o` | `catcrypt_x25519` |
 | `blake2s_compress` | `blake2CompressBodyP blake2sP` | `Blake2sLinked.blake2sKAbi` | `bench/hash_linked_compare/gen/blake2s_compress.o` | `catcrypt_blake2s_compress` |
 | `gf128_mul` | `gf128MulBody` | `Gf128Linked.gf128KAbi` | `bench/hash_linked_compare/gen/gf128_mul.o` | `catcrypt_gf128_mul` |
-| `<prime>_<op>` | `fieldCom P (mulProg/addProg/subProg)` | `fieldAbi2 n` | `bench/field_bytes/gen/<prime>_<op>.o` | `catcrypt_<prime>_<op>` |
+| `<prime>_<op>` | `kernOpt` of `fieldCom P (mulProg/addProg/subProg)` | `fieldAbi2 n` | `bench/field_bytes/gen/<prime>_<op>.o` | `catcrypt_<prime>_<op>` |
+| `p256_jacAdd_<c>` | `NFProg.ofCom` of the straight-line program of `jacAddRoute p256 c` | `EcRoute.addAbi 4` | `bench/p256_group_compare/gen/p256_jacAdd_<c>.o` | `catcrypt_p256_jacAdd_<c>` |
+| `p256_jacDbl_<c>` | `NFProg.ofCom` of the straight-line program of `jacDblRoute p256 a c` | `EcRoute.dblAbi 4` | `bench/p256_group_compare/gen/p256_jacDbl_<c>.o` | `catcrypt_p256_jacDbl_<c>` |
+| `bn254_fp2_mul` | `NFProg.ofCom (towerCom bn254 8 (fp2MulProg ..))` | `fieldAbi2 8` | `bench/bn254_compare/gen/bn254_fp2_mul.o` | `catcrypt_bn254_fp2_mul` |
+| `bn254_fp2_sqr` | `NFProg.ofCom (towerCom bn254 8 (fp2SqrProg ..))` | `fieldAbi 1 8` | `bench/bn254_compare/gen/bn254_fp2_sqr.o` | `catcrypt_bn254_fp2_sqr` |
 | `aeneas_incr_array` | `AeneasFront.Demo.incrArraySrc` | `AeneasFront.Demo.incrAbi` | `bench/aeneas_front/gen/incr_array.o` | `catcrypt_aeneas_incr_array` |
 | `aeneas_opt_add` | `AeneasFront.Demo.optAddSrc` | `AeneasFront.Demo.optAddAbi` | `bench/aeneas_front/gen/opt_add_1_or_panic.o` | `catcrypt_aeneas_opt_add` |
 | `aeneas_and_bool` | `AeneasFront.Demo.andBoolSrc` | `AeneasFront.Demo.andBoolAbi` | `bench/aeneas_front/gen/and_bool.o` | `catcrypt_aeneas_and_bool` |
@@ -60,7 +66,8 @@ Aeneas tests; their bytes are those of `incrArray_compileR_correct` and `incrArr
 code and no read-only flag; the line prints `-` in both columns.
 
 The field rows are the product, sum and difference (`mul`, `add`, `sub`) at `p256`, `secp256k1`,
-`p384`, `bn254` and `bls12381`; they evaluate `compileRegion` at `fieldAbi2 n` and carry no frame check
+`p384`, `bn254` and `bls12381`; they evaluate `compileRegion` at `fieldAbi2 n` on the program
+after the `jasminDialect` steps of `extChain` (`kernOpt`) and carry no frame check
 or read-only flag (the line prints `-`). The row `blake2s_compress` evaluates `narrowFrameCheck`
 (`Blake2sLinked.blake2sKCICheck`) and `gf128_mul` evaluates `frameCheck`
 (`Gf128Linked.gf128KCICheck`); the linked functions are `Blake2sLinked.blake2sKernelAbi` and
@@ -92,6 +99,8 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
   block at the u64-slot layout and the three compiler rows of the Aeneas front, each with its
   program, layout, output path and symbol.
 * `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
+* `ecRows`, `towerRows`: the six rows of the P-256 Jacobian addition and doubling (one per
+  coordinate) and the two rows of the BN254 `Fp2` product and square.
 * `frameProgs`: the programs of the frame rows.
 * `main`: the command line `LinkedKernelEmit.runCli` over these rows.
 -/
@@ -119,15 +128,20 @@ open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs
 open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.Mont (LimbParams)
 open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs (fieldCom arrTy)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldRoute
+open CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute (addAbi dblAbi jacAddRoute jacDblRoute)
+open CatCrypt.Crypto.SecureCompilation.Algebraic.EcJacobianLimbs (p256Curve)
+open CatCrypt.Crypto.SecureCompilation.VIR.TowerDialect (towerDialect TowerTy)
+open CatCrypt.Crypto.SecureCompilation.VIR.TowerToLimbs (towerCom)
 open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak (allSecret)
 open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLeakModel)
 
 
 /-- The bytes of `compileRegion` at the layout `fieldAbi2 n` and the export names of the symbol
-    `fname`. -/
+    `fname`, on the program after the steps `kernSteps` (`kernOpt`), which denotes what `p`
+    denotes (`kernOpt_denote`). -/
 def fieldBytes {n : Nat} (fname : String) {Γ : Ctxt jasminDialect}
     (p : NFProg jasminDialect Γ [arrTy n]) : Out :=
-  (compileRegion (fieldAbi2 n) (nfAbiNames fname (fieldAbi2 n)) p).map
+  (compileRegion (fieldAbi2 n) (nfAbiNames fname (fieldAbi2 n)) (kernOpt p)).map
     fun (_, bs) => ("-", bs, "-")
 
 /-- The program of the product, `fieldCom P (mulProg P.p)`. -/
@@ -169,6 +183,59 @@ def fieldRows : List Row :=
     fieldRow "bls12381_mul" (mulP MontInstances.bls12381),
     fieldRow "bls12381_add" (addP MontInstances.bls12381),
     fieldRow "bls12381_sub" (subP MontInstances.bls12381) ]
+
+/-- The bytes of `compileRegion` at the layout `σ` on the straight-line program of the route
+    program `rp`; `none` when `rp` has a loop node or `compileRegion` refuses. -/
+def routeBytes (σ : AbiLayout) (fname : String) {Γ : Ctxt jasminDialect} {t : JasminTy}
+    (rp : RouteProg Γ t) : Out :=
+  match rp.com.toCom? with
+  | some c => (compileRegion σ (nfAbiNames fname σ) (NFProg.ofCom c)).map
+      fun (_, bs) => ("-", bs, "-")
+  | none => none
+
+/-- The names of the Jacobian coordinates, in the order of `Fin 3`. -/
+def coordName (i : Fin 3) : String :=
+  if i = 0 then "x" else if i = 1 then "y" else "z"
+
+/-- The row of coordinate `i` of the P-256 Jacobian addition, `jacAddRoute` under `addAbi 4`. -/
+def jacAddRow (i : Fin 3) : Row :=
+  let stem := "p256_jacAdd_" ++ coordName i
+  { name := stem, sym := "catcrypt_" ++ stem
+    path := "bench/p256_group_compare/gen/" ++ stem ++ ".o"
+    call := fun _ => routeBytes (addAbi 4) stem (jacAddRoute Mont4Instances.p256 i) }
+
+/-- The row of coordinate `i` of the P-256 Jacobian doubling, `jacDblRoute` under `dblAbi 4`. -/
+def jacDblRow (i : Fin 3) : Row :=
+  let stem := "p256_jacDbl_" ++ coordName i
+  { name := stem, sym := "catcrypt_" ++ stem
+    path := "bench/p256_group_compare/gen/" ++ stem ++ ".o"
+    call := fun _ => routeBytes (dblAbi 4) stem (jacDblRoute Mont4Instances.p256 p256Curve.a i) }
+
+/-- The rows of the P-256 Jacobian addition and doubling, one per coordinate. -/
+def ecRows : List Row :=
+  [0, 1, 2].map jacAddRow ++ [0, 1, 2].map jacDblRow
+
+/-- The `Fp2` product `x * y` at the modulus `p` with `u² = β`, over the context `[x, y]`. -/
+def fp2MulProg (p : Nat) (β ξ : Int) : Com towerDialect [.fp2 p β, .fp2 p β] (.fp2 p β) :=
+  .var ⟨.mul .two p β ξ, rfl, .cons .here (.cons (.there .here) .nil)⟩ (.ret .here)
+
+/-- The `Fp2` square `x * x` at the modulus `p` with `u² = β`, over the context `[x]`. -/
+def fp2SqrProg (p : Nat) (β ξ : Int) : Com towerDialect [.fp2 p β] (.fp2 p β) :=
+  .var ⟨.square .two p β ξ, rfl, .cons .here .nil⟩ (.ret .here)
+
+/-- The rows of the BN254 `Fp2` product and square, the lowering `towerCom` at eight words
+    per element under `fieldAbi2 8` and `fieldAbi 1 8`. -/
+def towerRows : List Row :=
+  [ { name := "bn254_fp2_mul", sym := "catcrypt_bn254_fp2_mul"
+      path := "bench/bn254_compare/gen/bn254_fp2_mul.o"
+      call := fun _ => (compileRegion (fieldAbi2 8) (nfAbiNames "bn254_fp2_mul" (fieldAbi2 8))
+        (NFProg.ofCom (towerCom Mont4Instances.bn254 8
+          (fp2MulProg Mont4Instances.bn254.p (-1) 9)))).map fun (_, bs) => ("-", bs, "-") },
+    { name := "bn254_fp2_sqr", sym := "catcrypt_bn254_fp2_sqr"
+      path := "bench/bn254_compare/gen/bn254_fp2_sqr.o"
+      call := fun _ => (compileRegion (fieldAbi 1 8) (nfAbiNames "bn254_fp2_sqr" (fieldAbi 1 8))
+        (NFProg.ofCom (towerCom Mont4Instances.bn254 8
+          (fp2SqrProg Mont4Instances.bn254.p (-1) 9)))).map fun (_, bs) => ("-", bs, "-") } ]
 
 /-- The rows of the BLAKE2s compression and the GF(2^128) multiplication, with the checks of
     their linked modules. -/
@@ -236,7 +303,7 @@ def rows : List Row :=
       path := "bench/aeneas_front/gen/and_bool.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.andBoolSrc AeneasFront.Demo.andBoolAbi
         "and_bool" } ]
-    ++ fieldRows ++ tailRows
+    ++ fieldRows ++ tailRows ++ ecRows ++ towerRows
 
 /-- The programs of the frame rows. -/
 def frameProgs : List (String × (Unit → Option FrameProg)) :=

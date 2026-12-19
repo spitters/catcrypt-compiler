@@ -11,6 +11,7 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.LinkedKernel
 public import CatCrypt.Crypto.SecureCompilation.Dialects.NFLeakOfCom
 public import CatCrypt.Crypto.SecureCompilation.Algebraic.ModArithLimbTemplate
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionKernelSem
+public import CatCrypt.Crypto.SecureCompilation.Haxc.ExtChainCT
 
 /-!
 # Template kernels: region-compiled linked kernels of the out shape
@@ -843,5 +844,93 @@ theorem ProgKernelData.check_of_frameCheck {d : ProgKernelData} {σ : AbiLayout}
     rw [d.backProg_eq hq, regionROB_castProg, ha, hl, hF', hcomp, hro]
     simp only [h.1.1.2, h.1.2, h.2, Bool.and_self]
   · cases h
+
+/-! ## 7. The `jasminDialect` steps of the chain on a kernel -/
+
+section KernSteps
+
+open CatCrypt.Crypto.SecureCompilation.VIR.PassChain (Chain Cert)
+open CatCrypt.Crypto.SecureCompilation.VIR.NFProgPasses (lowerSelectsStep aegraphStep nfSemE)
+open CatCrypt.Crypto.Optimizer.Rewrite.RangeAnnSyn (synRange synRangeStep synRange_denote)
+open CatCrypt.Crypto.Optimizer.Rewrite.RangeNFLoop (loopRange_nfCT)
+open CatCrypt.Crypto.Optimizer.Rewrite.Aegraph (jasminRules)
+open CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF (aegraphOptNF aegraphOptNF_denote
+  aegraphOptNF_jasminRules_nfCT)
+open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (leakCompat_owned)
+
+/-- **The `jasminDialect` steps of `extChain`** at the context `Γ` and the result types `ts`:
+    the select lowering `lowerSelectsStep`, the range stage `synRangeStep` and the e-graph pass
+    `aegraphStep` at `jasminRules`. -/
+def kernSteps (Γ : Ctxt jasminDialect) (ts : List JasminTy) :
+    Chain (NFProg jasminDialect Γ ts) (NFProg jasminDialect Γ ts) :=
+  .cons (lowerSelectsStep Γ ts) <| .cons (synRangeStep Γ ts) <|
+    .cons (aegraphStep jasminRules Γ ts) <| .nil _
+
+/-- **The certificate of `kernSteps`** at the call environment `E` and the fuel `fuel`: the
+    step certificates `lowerSelectsEnvCert`, `rangeEnvCert` and `aegraphEnvCert` of
+    `extChainCert`, composed by `PassChain.Cert`. -/
+def kernStepsCert (E : CallEnv jasminDialect) (fuel : Nat) (Γ : Ctxt jasminDialect)
+    (ts : List JasminTy) : Cert (kernSteps Γ ts) (nfSemE E fuel Γ ts) (nfSemE E fuel Γ ts) :=
+  .cons (lowerSelectsEnvCert E fuel Γ ts) <| .cons (rangeEnvCert E fuel Γ ts) <|
+    .cons (aegraphEnvCert E jasminRules fuel Γ ts) <| .nil _
+
+/-- **The program of a kernel after the steps `kernSteps`**: the e-graph pass at `jasminRules`
+    after the range stage after the select lowering. -/
+def kernOpt {Γ : Ctxt jasminDialect} {ts : List JasminTy} (p : NFProg jasminDialect Γ ts) :
+    NFProg jasminDialect Γ ts :=
+  aegraphOptNF jasminRules (synRange (NFProg.lowerSelects p))
+
+/-- Unfolding lemma of `Chain.run` at `kernSteps`: the steps accept every program and return
+    `kernOpt` of it. -/
+theorem kernSteps_run {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    (p : NFProg jasminDialect Γ ts) : (kernSteps Γ ts).run p = some (kernOpt p) := rfl
+
+/-- `kernOpt p` denotes what `p` denotes, at every fuel. -/
+theorem kernOpt_denote {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    (p : NFProg jasminDialect Γ ts) (fuel : Nat) : (kernOpt p).denote fuel = p.denote fuel := by
+  rw [kernOpt, aegraphOptNF_denote jasminRules, synRange_denote]
+  funext V
+  exact NFProg.denote_lowerSelects fuel p V
+
+/-- **The steps keep constant time** in the owned leakage model: a program constant time for
+    the labels `L` at a fuel gives `kernOpt` of it constant time for `L` at that fuel. -/
+theorem kernOpt_nfct {Γ : Ctxt jasminDialect} {ts : List JasminTy} (L : Labels Γ) (fuel : Nat)
+    (p : NFProg jasminDialect Γ ts) (h : NFCT (jLeakModel JLeakParams.owned) L fuel p) :
+    NFCT (jLeakModel JLeakParams.owned) L fuel (kernOpt p) :=
+  aegraphOptNF_jasminRules_nfCT (fun _ _ => rfl) fuel L _ <|
+    loopRange_nfCT (fun _ _ => rfl) fuel L _ _ <|
+      NFProg.nfCT_lowerSelects _ (jasminQuiet_opLeak_indep leakCompat_owned (fun _ _ => rfl))
+        (jasminSel_kind leakCompat_owned) fuel L p h
+
+/-- **The region kernel at the program after the steps**: the data `d` with the program
+    `kernOpt d.prog`, whose denotation and constant time are those of `d.prog`
+    (`kernOpt_denote`, `kernOpt_nfct`). -/
+def ProgKernelData.opt (d : ProgKernelData) : ProgKernelData where
+  toKernelLayoutData := d.toKernelLayoutData
+  prog := kernOpt d.prog
+  ref_read sa r fuel v hr hv := d.ref_read sa r fuel v hr (by rwa [kernOpt_denote] at hv)
+  denotes sa hs hr := by simpa only [kernOpt_denote] using d.denotes sa hs hr
+  nfct fuel := kernOpt_nfct _ fuel _ (d.nfct fuel)
+
+open CatCrypt.Crypto.SecureCompilation.VIR.PassChain (CTCert)
+open CatCrypt.Crypto.SecureCompilation.Haxc (leakSemNFC lowerSelectsCTStepC rangeCTStepC
+  aegraphCTStepC regArith_quiet_of_opVT)
+open CatCrypt.Crypto.Optimizer.Rewrite.Aegraph (jasminRules_indep)
+
+/-- **The constant-time certificate of `kernSteps`** at the owned leakage model of
+    `jasminDialect`, the call environment `E'` and the fuel `fuel`: the step certificates
+    `lowerSelectsCTStepC`, `rangeCTStepC` and `aegraphCTStepC` at `jasminRules`, composed by
+    `PassChain.CTCert`, as in `extChainCTCert`. -/
+def kernStepsCTCert (E' : CallEnv jasminDialect) (fuel : Nat) (Γ : Ctxt jasminDialect)
+    (ts : List JasminTy) :
+    CTCert (kernSteps Γ ts) (leakSemNFC (jLeakModel JLeakParams.owned) E' fuel Γ ts)
+      (leakSemNFC (jLeakModel JLeakParams.owned) E' fuel Γ ts) :=
+  have hq := regArith_quiet_of_opVT (Pj := JLeakParams.owned) (fun _ => rfl)
+  .cons (lowerSelectsCTStepC leakCompat_owned hq E' fuel Γ ts) (fun _ _ h => h) <|
+    .cons (rangeCTStepC hq E' fuel Γ ts) (fun _ _ h => h) <|
+    .cons (aegraphCTStepC jasminRules (jasminRules_indep hq) E' fuel Γ ts) (fun _ _ h => h) <|
+    .nil _
+
+end KernSteps
 
 end CatCrypt.Crypto.SecureCompilation.HashTemplate
