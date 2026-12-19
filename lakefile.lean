@@ -4284,6 +4284,12 @@ lean_exe «linked-kernel-emit» where
   -- the Aeneas front as ELF objects for bench/hash_linked_compare and bench/aeneas_front.
   root := `CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 
+lean_exe «pass-reach» where
+  -- Checks the pass registry PASSES.tsv against the definitions the compiler routes reach;
+  -- reads the route modules' .olean files at run time, so build them first.
+  root := `CatCrypt.Crypto.Optimizer.PassReach
+  supportInterpreter := true
+
 lean_exe haxc where
   -- The hax compiler `compileA` on one function of a hax frontend export read at run time;
   -- prints the x86-64 AT&T assembly, or the refusing stage with exit code 2.
