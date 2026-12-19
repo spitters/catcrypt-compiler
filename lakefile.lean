@@ -1409,6 +1409,7 @@ def pkgModules7 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLevel,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FrameAtTable,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLower,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLowerChain,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLowerChainCT,
