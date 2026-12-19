@@ -1581,6 +1581,7 @@ def pkgModules8 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.NttBytes,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.NttFipsWord,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.NttInstances,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.NttInstancesMldsaIntt,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.NttRoute,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.NttRouteSel,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.PrintedLprogFuel,
