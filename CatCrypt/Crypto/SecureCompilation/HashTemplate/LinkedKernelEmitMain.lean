@@ -11,6 +11,9 @@ import CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519LinkedData
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.Compiled
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.CompiledOptAdd
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.CompiledAndBool
@@ -40,6 +43,9 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `keccak_f1600` | `KeccakLinked.keccakFLayoutBody` | `KeccakLinked.keccakFAbi` | `bench/hash_linked_compare/gen/keccak_f1600.o` | `catcrypt_keccak_f1600` |
 | `chacha20_block` | `chachaBlockBody` | `ChaChaLinked.chachaKAbi` | `bench/hash_linked_compare/gen/chacha20_block.o` | `catcrypt_chacha20_block` |
 | `x25519` | `X25519Linked.x25519KProg` | `X25519Linked.x25519KAbi` | `bench/hash_linked_compare/gen/x25519.o` | `catcrypt_x25519` |
+| `blake2s_compress` | `blake2CompressBodyP blake2sP` | `Blake2sLinked.blake2sKAbi` | `bench/hash_linked_compare/gen/blake2s_compress.o` | `catcrypt_blake2s_compress` |
+| `gf128_mul` | `gf128MulBody` | `Gf128Linked.gf128KAbi` | `bench/hash_linked_compare/gen/gf128_mul.o` | `catcrypt_gf128_mul` |
+| `<prime>_<op>` | `fieldCom P (mulProg/addProg/subProg)` | `fieldAbi2 n` | `bench/field_bytes/gen/<prime>_<op>.o` | `catcrypt_<prime>_<op>` |
 | `aeneas_incr_array` | `AeneasFront.Demo.incrArraySrc` | `AeneasFront.Demo.incrAbi` | `bench/aeneas_front/gen/incr_array.o` | `catcrypt_aeneas_incr_array` |
 | `aeneas_opt_add` | `AeneasFront.Demo.optAddSrc` | `AeneasFront.Demo.optAddAbi` | `bench/aeneas_front/gen/opt_add_1_or_panic.o` | `catcrypt_aeneas_opt_add` |
 | `aeneas_and_bool` | `AeneasFront.Demo.andBoolSrc` | `AeneasFront.Demo.andBoolAbi` | `bench/aeneas_front/gen/and_bool.o` | `catcrypt_aeneas_and_bool` |
@@ -52,6 +58,13 @@ Aeneas tests; their bytes are those of `incrArray_compileR_correct` and `incrArr
 (`AeneasFront/Demo/CompiledOptAdd.lean`) and of `andBool_compileR_correct` and
 `andBool_compileR_ct` (`AeneasFront/Demo/CompiledAndBool.lean`). They have no frame of their own
 code and no read-only flag; the line prints `-` in both columns.
+
+The field rows are the product, sum and difference (`mul`, `add`, `sub`) at `p256`, `secp256k1`,
+`p384`, `bn254` and `bls12381`; they evaluate `compileRegion` at `fieldAbi2 n` and carry no frame check
+or read-only flag (the line prints `-`). The row `blake2s_compress` evaluates `narrowFrameCheck`
+(`Blake2sLinked.blake2sKCICheck`) and `gf128_mul` evaluates `frameCheck`
+(`Gf128Linked.gf128KCICheck`); the linked functions are `Blake2sLinked.blake2sKernelAbi` and
+`Gf128Linked.gf128KernelAbi`.
 
 The rows `sha256_compress` and `chacha20_block` compile templates over 32-bit words at the
 u64-slot layout: the back half widens their words to 64-bit slots with zero high bits
@@ -78,6 +91,7 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
 * `rows`: the SHA-512, BLAKE2b and Keccak-f kernels, the SHA-256 compression and the ChaCha20
   block at the u64-slot layout and the three compiler rows of the Aeneas front, each with its
   program, layout, output path and symbol.
+* `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
 * `frameProgs`: the programs of the frame rows.
 * `main`: the command line `LinkedKernelEmit.runCli` over these rows.
 -/
@@ -98,8 +112,76 @@ open CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinked
   (chachaKAbi chachaKPol chachaKClob)
 open CatCrypt.Crypto.SecureCompilation.CurveTemplate.X25519Linked
   (x25519KProg x25519KAbi x25519KPol x25519KClob)
+open CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked (blake2sKAbi blake2sKCICheck)
+open CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked (gf128KAbi gf128KCICheck)
+open CatCrypt.Crypto.SecureCompilation.VIR.FieldDialect
+open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs
+open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.Mont (LimbParams)
+open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs (fieldCom arrTy)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FieldRoute
 open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeak (allSecret)
 open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLeakModel)
+
+
+/-- The bytes of `compileRegion` at the layout `fieldAbi2 n` and the export names of the symbol
+    `fname`. -/
+def fieldBytes {n : Nat} (fname : String) {Γ : Ctxt jasminDialect}
+    (p : NFProg jasminDialect Γ [arrTy n]) : Out :=
+  (compileRegion (fieldAbi2 n) (nfAbiNames fname (fieldAbi2 n)) p).map
+    fun (_, bs) => ("-", bs, "-")
+
+/-- The program of the product, `fieldCom P (mulProg P.p)`. -/
+def mulP {n : Nat} (P : LimbParams n) : NFProg jasminDialect (ctx2 n P.p) [arrTy n] :=
+  NFProg.ofCom (fieldCom P (mulProg P.p))
+
+/-- The program of the sum, `fieldCom P (addProg P.p)`. -/
+def addP {n : Nat} (P : LimbParams n) : NFProg jasminDialect (ctx2 n P.p) [arrTy n] :=
+  NFProg.ofCom (fieldCom P (addProg P.p))
+
+/-- The program of the difference `x - y` over `[x, y]`. -/
+def subP {n : Nat} (P : LimbParams n) : NFProg jasminDialect (ctx2 n P.p) [arrTy n] :=
+  NFProg.ofCom (fieldCom (Γ := [.fp P.p, .fp P.p]) P
+    (.var ⟨.fSub P.p, rfl, .cons .here (.cons (.there .here) .nil)⟩ (.ret .here)))
+
+/-- The row of a field operation: symbol `catcrypt_<stem>`, object
+    `bench/field_bytes/gen/<stem>.o`, bytes of `compileRegion` at `fieldAbi2 n`. -/
+def fieldRow {n : Nat} (stem : String) {Γ : Ctxt jasminDialect}
+    (p : NFProg jasminDialect Γ [arrTy n]) : Row :=
+  { name := stem, sym := "catcrypt_" ++ stem
+    path := "bench/field_bytes/gen/" ++ stem ++ ".o"
+    call := fun _ => fieldBytes stem p }
+
+/-- The rows of the field instances: the product, sum and difference at five primes. -/
+def fieldRows : List Row :=
+  [
+    fieldRow "p256_mul" (mulP Mont4Instances.p256),
+    fieldRow "p256_add" (addP Mont4Instances.p256),
+    fieldRow "p256_sub" (subP Mont4Instances.p256),
+    fieldRow "secp256k1_mul" (mulP Mont4Instances.secp256k1),
+    fieldRow "secp256k1_add" (addP Mont4Instances.secp256k1),
+    fieldRow "secp256k1_sub" (subP Mont4Instances.secp256k1),
+    fieldRow "p384_mul" (mulP MontInstances.p384),
+    fieldRow "p384_add" (addP MontInstances.p384),
+    fieldRow "p384_sub" (subP MontInstances.p384),
+    fieldRow "bn254_mul" (mulP Mont4Instances.bn254),
+    fieldRow "bn254_add" (addP Mont4Instances.bn254),
+    fieldRow "bn254_sub" (subP Mont4Instances.bn254),
+    fieldRow "bls12381_mul" (mulP MontInstances.bls12381),
+    fieldRow "bls12381_add" (addP MontInstances.bls12381),
+    fieldRow "bls12381_sub" (subP MontInstances.bls12381) ]
+
+/-- The rows of the BLAKE2s compression and the GF(2^128) multiplication, with the checks of
+    their linked modules. -/
+def tailRows : List Row :=
+  [ { name := "blake2s_compress", sym := "catcrypt_blake2s_compress"
+      path := "bench/hash_linked_compare/gen/blake2s_compress.o"
+      call := fun _ => rowFrameCompile blake2sKAbi "blake2s_compress"
+        (NFProg.ofCom (blake2CompressBodyP blake2sP))
+      check := some fun _ => blake2sKCICheck },
+    { name := "gf128_mul", sym := "catcrypt_gf128_mul"
+      path := "bench/hash_linked_compare/gen/gf128_mul.o"
+      call := fun _ => rowFrameCompile gf128KAbi "gf128_mul" (NFProg.ofCom gf128MulBody)
+      check := some fun _ => gf128KCICheck } ]
 
 /-- The rows of the executable. Each frame row carries the check its `*Linked` module proves
     by `native_decide`: `frameCheck`, and for `sha256_compress` and `chacha20_block`
@@ -154,6 +236,7 @@ def rows : List Row :=
       path := "bench/aeneas_front/gen/and_bool.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.andBoolSrc AeneasFront.Demo.andBoolAbi
         "and_bool" } ]
+    ++ fieldRows ++ tailRows
 
 /-- The programs of the frame rows. -/
 def frameProgs : List (String × (Unit → Option FrameProg)) :=
