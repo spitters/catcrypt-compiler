@@ -437,6 +437,7 @@ CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.AccessCalls
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
 CatCrypt.Crypto.SecureCompilation.Haxc.CallTreeRuttHFree
+CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTAt
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeCTDeclass
 CatCrypt.Crypto.SecureCompilation.Haxc.ComposeJazz
 CatCrypt.Crypto.SecureCompilation.Haxc.DecompilePropose
@@ -1104,6 +1105,7 @@ CatCrypt.Quantum.Optimization.CZBasis
 CatCrypt.Quantum.Optimization.DRefinesOn
 CatCrypt.Quantum.Optimization.QASMRefinesWP
 CatCrypt.Quantum.Optimization.QSSARefinesWP
+CatCrypt.Quantum.Optimization.WinPerm
 CatCrypt.Quantum.Optimization.ZXRefinesWP
 CatCrypt.Quantum.Optimization.ZXStagePipeline
 CatCrypt.Quantum.PhasePacked
