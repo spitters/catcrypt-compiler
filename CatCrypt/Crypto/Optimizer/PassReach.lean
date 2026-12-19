@@ -28,6 +28,8 @@ entry definition reached from `r`, and every module with a reached entry definit
   `implemented_by` targets and `csimp` replacements.
 * `isPassModule`: the modules whose name marks them as a pass.
 * `failures`: the three conditions of the registry check, for given reach sets and rows.
+* `producerKeys`, `unreachedProducers`: the kernel-producer roots and the `kernel-producer`
+  rows that none of them reaches.
 * `main`: the executable `pass-reach`.
 -/
 
@@ -160,7 +162,20 @@ def routeRoots : List (String × Name) :=
    ("fieldCom", `CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs.fieldCom),
    ("fieldRows", `CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit.fieldRows),
    ("rows", `CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit.rows),
+   ("fieldBytes", `CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit.fieldBytes),
+   ("sha2CompressBody", `CatCrypt.Crypto.SecureCompilation.HashTemplate.sha2CompressBody),
+   ("keccakFBody", `CatCrypt.Crypto.SecureCompilation.HashTemplate.keccakFBody),
+   ("chachaBlockBody", `CatCrypt.Crypto.SecureCompilation.HashTemplate.chachaBlockBody),
+   ("gf128MulBody", `CatCrypt.Crypto.SecureCompilation.HashTemplate.gf128MulBody),
    ("main", `main)]
+
+/-- The routes that are kernel producers: the template compilation of `frameCompile`, the field
+    template and its emitter rows, the straight-line hash templates and the command line of
+    `linked-kernel-emit`. A `kernel-producer` module is reached from these and from no
+    orchestration route. -/
+def producerKeys : List String :=
+  ["frameCompile", "fieldRegionFront", "fieldCom", "fieldRows", "rows", "fieldBytes",
+   "sha2CompressBody", "keccakFBody", "chachaBlockBody", "gf128MulBody", "main"]
 
 /-- The modules whose imports declare every root of `routeRoots`. -/
 def rootModules : Array Name :=
@@ -217,9 +232,25 @@ def failures (env : Environment) (reg : Array Row) (reached : Array (String × N
           if reached.any (·.1 == x) && !hit.contains x then
             out := out.push s!"(b) {m}: no entry definition reached from {x}"
       | none =>
-        unless hit.isEmpty do
+        unless hit.isEmpty || (r.status == "kernel-producer" && hit.all producerKeys.contains) do
           out := out.push
             s!"(c) {m}: entry definitions reached from {hit.toList}, status {r.status}"
+  return out
+
+/-- The rows of status `kernel-producer` whose module is outside the import closure of the
+    routes or has no entry definition reached from a root of `producerKeys`. -/
+def unreachedProducers (env : Environment) (reg : Array Row) (reached : Array (String × NameSet)) :
+    Array String := Id.run do
+  let prod := reached.filter fun (k, _) => producerKeys.contains k
+  let mut out : Array String := #[]
+  for r in reg do
+    if r.status == "kernel-producer" then
+      match env.getModuleIdx? r.module with
+      | none => out := out.push s!"{r.module}: outside the import closure of the routes"
+      | some i =>
+        let ent := entries env (moduleDefs env i)
+        unless prod.any fun (_, s) => ent.any s.contains do
+          out := out.push s!"{r.module}: no entry definition reached from a producer root"
   return out
 
 end CatCrypt.Crypto.Optimizer.PassReach
@@ -228,7 +259,7 @@ open Lean CatCrypt.Crypto.Optimizer.PassReach in
 /-- `pass-reach REGISTRY [DUMP]`: imports `rootModules`, computes the definitions each route of
     `routeRoots` reaches, prints the `failures` of the registry file `REGISTRY` (by default
     `PASSES.tsv`) and exits with code 1 when there is one, 2 when a route is missing from the
-    environment. With `DUMP`, it also writes the reach table of `rows` to that file. -/
+    environment. It also prints, without affecting the exit code, the `unreachedProducers`. With `DUMP`, it also writes the reach table of `rows` to that file. -/
 unsafe def main (args : List String) : IO UInt32 := do
   let (path, dump) := match args with
     | [p] => (p, none)
@@ -250,5 +281,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let reg := parseRows (← IO.FS.readFile path)
   let fs := failures env reg reached
   for f in fs do IO.eprintln f
-  IO.println s!"pass-reach: {reg.size} rows, {fs.size} failures"
+  let notes := unreachedProducers env reg reached
+  for f in notes do IO.eprintln s!"note: {f}"
+  IO.println s!"pass-reach: {reg.size} rows, {fs.size} failures, {notes.size} unreached producers"
   return if fs.isEmpty then 0 else 1
