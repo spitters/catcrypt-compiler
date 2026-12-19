@@ -353,7 +353,6 @@ CatCrypt.Crypto.SecureCompilation.CompileFromHaxPrimeIrFrontEc
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxPrimeIrModulus
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxPrimeIrPoly
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxRing8192SecurityTie
-CatCrypt.Crypto.SecureCompilation.CompileFromHaxSelect
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxSha256CT
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxSha256CompressProductTie
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxSlhdsaSecurityTie
@@ -594,14 +593,11 @@ CatCrypt.Crypto.SecureCompilation.VIR.ChachaRaEmit
 CatCrypt.Crypto.SecureCompilation.VIR.ComJasminBridgeArrBlock
 CatCrypt.Crypto.SecureCompilation.VIR.ComJasminBridgeSelfContained
 CatCrypt.Crypto.SecureCompilation.VIR.ComParamDerive
-CatCrypt.Crypto.SecureCompilation.VIR.CommonSubexprElim
-CatCrypt.Crypto.SecureCompilation.VIR.CommonSubexprElimReal
 CatCrypt.Crypto.SecureCompilation.VIR.CompileCorrectAllGenuine
 CatCrypt.Crypto.SecureCompilation.VIR.CoordinateRingNormal
 CatCrypt.Crypto.SecureCompilation.VIR.CrossBlockResidencyReclassify
 CatCrypt.Crypto.SecureCompilation.VIR.CrossBlockResidencyUnroll
 CatCrypt.Crypto.SecureCompilation.VIR.CrossLaneSimdEmit
-CatCrypt.Crypto.SecureCompilation.VIR.DeadCodeElim
 CatCrypt.Crypto.SecureCompilation.VIR.DialectGrothendieck
 CatCrypt.Crypto.SecureCompilation.VIR.DialectRegionDenoteMonoidal
 CatCrypt.Crypto.SecureCompilation.VIR.DialectRegionFunctorMonoidal
@@ -637,7 +633,6 @@ CatCrypt.Crypto.SecureCompilation.VIR.HawkMulComDenoteTie
 CatCrypt.Crypto.SecureCompilation.VIR.HgcongrDialectLeaves
 CatCrypt.Crypto.SecureCompilation.VIR.InstrSelect
 CatCrypt.Crypto.SecureCompilation.VIR.InstrSelectExtra
-CatCrypt.Crypto.SecureCompilation.VIR.InstructionScheduleReal
 CatCrypt.Crypto.SecureCompilation.VIR.IsaExportData
 CatCrypt.Crypto.SecureCompilation.VIR.JasminAbiInPlaceSound
 CatCrypt.Crypto.SecureCompilation.VIR.JasminInlineStoreOrder
@@ -919,8 +914,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU2FLinkedCorrect
 CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU4FLinkedCorrect
 CatCrypt.Crypto.SecureCompilation.X86Backend.NasmParse
 CatCrypt.Crypto.SecureCompilation.X86Backend.OneBitCarryInImage
-CatCrypt.Crypto.SecureCompilation.X86Backend.OptimizedEmitWiring
-CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedCFOptimize
 CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogCT
 CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogDirect
 CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVCheckedComplete
