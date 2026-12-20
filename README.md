@@ -14,9 +14,10 @@ of the source on a model of x86-64
 ([`haxc_correct_auto`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean)), and two runs
 that agree on public inputs have equal leakage traces
 ([`haxc_ct_proved_all`](CatCrypt/Crypto/SecureCompilation/Haxc/ComposeCTStraight.lean)). Both
-theorems are about the decoded bytes, so the trusted base has no assembler. The correctness
-theorem holds for the code placed at any address, between arbitrary code before and after it
-([`compileA_correct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean)).
+theorems are about the decoded bytes, so the trusted base has no assembler. The correctness and
+constant-time theorems hold for the code placed at any address, between arbitrary code before and
+after it ([`compileA_correct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean),
+[`compileA_ct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/ComposeCTAt.lean)).
 
 ```mermaid
 flowchart LR
