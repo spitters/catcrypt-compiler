@@ -1,35 +1,60 @@
 # Benchmarks
 
-These rows are timed on one host, an AMD Ryzen 7 PRO 7840U (Zen 4), with the process pinned to one core and a
-load average near 2, on 2026-11-05. A ratio is ours over the reference, so a ratio below 1 means our code is
-faster. Each row is one run of its harness, and the harness checks the object against the reference on test
-vectors before timing it. The objects of the first two tables date from June to September 2026, before the
-current back half `compileRegion`. Their harnesses are in the development repository, which is not public.
+These rows are timed on one host, an AMD Ryzen 7 PRO 7840U (Zen 4), with the process pinned to one core, on
+2026-12-20. A ratio is ours over the reference, so a ratio below 1 means our code is faster. Each row is one run of
+101 samples, and the harness checks the object against the reference on test vectors before timing it. The
+harnesses are in the development repository, which is not public.
 
-## Generated kernels
+## Kernels
 
-The verified front generates these objects from a Lean program. Cycles per operation.
+Each kernel comes from its producer: the field kernels from the field templates, Keccak-f1600 and Poly1305
+from the hash templates, the multi-precision kernels from the descent of their Lean definitions. A row is
+one field or size; the table gives the geometric mean of the ratios over the rows of a kernel and reference,
+and their range. fiat-crypto appears with two C compilers: gcc, which is not verified, and CompCert, which
+is; the comparison in which both sides are verified down to machine code is the CompCert one.
 
-| kernel | ours | reference | reference cycles | ratio |
-|---|---:|---|---:|---:|
-| SDitH syndrome and Reed-Solomon evaluation, GF(251) | 132 | SDitH production, Barrett | 231 | 0.57 |
-| SDitH syndrome, GF(251) | 117.2 | SDitH production, Barrett | 111.0 | 1.06 |
-| UOV dot product, GF(256) | 192.5 | pqov production `gf256_mul` | 106.4 | 1.81 |
-| SNOVA ring, GF(16) | 356.7 | SNOVA production, multiplication table | 57.6 | 6.19 |
-| MQOM MQ evaluation, GF(251), n = 8 | 646.5 | schoolbook C | 377.3 | 1.71 |
-| FrodoKEM matrix multiply, 16 × 16 | 465.0 | HACL\* `matrix_mul`, C at `-O2 -mavx2` | 53.2 | 8.73 |
-
-## Field multiplication
-
-These objects are intermediate programs written by hand in Lean, which our compiler prints.
-
-| field | ours | reference | reference figure | ratio |
-|---|---:|---|---:|---:|
-| secp256k1 | 26.6 cycles | s2n-bignum `bignum_mul_p256k1` | 27.0 cycles | 0.98 |
-| Curve25519 | 30.0 cycles | s2n-bignum `bignum_mul_p25519` | 27.4 cycles | 1.09 |
-| BLS12-381 | 32.6 ns | blst `mulx_mont_384` | 30.2 ns | 1.08 |
-| BN254 | 15.4 ns | fiat-crypto C | 30.2 ns | 0.51 |
-| P-384 | 266.5 cycles | s2n-bignum `bignum_montmul_p384` | 102.3 cycles | 2.60 |
+| kernel | reference | reference verified | rows | geometric mean of ratios | range |
+|---|---|---|---:|---:|---|
+| field add | blst | no | 2 | 3.11 | 3.02 to 3.20 |
+| field add | fiat-bedrock2 | yes | 1 | 1.30 | 1.30 to 1.30 |
+| field add | fiat-bedrock2-compcert | yes | 2 | 0.21 | 0.18 to 0.24 |
+| field add | fiat-c | yes | 1 | 0.80 | 0.80 to 0.80 |
+| field add | openssl | no | 1 | 2.65 | 2.65 to 2.65 |
+| field add | s2n | yes | 1 | 2.69 | 2.69 to 2.69 |
+| field mul | blst | no | 2 | 2.66 | 2.63 to 2.70 |
+| field mul | cryptopt | no | 5 | 2.41 | 2.12 to 2.76 |
+| field mul | fiat-bedrock2 | yes | 1 | 1.38 | 1.38 to 1.38 |
+| field mul | fiat-bedrock2-compcert | yes | 4 | 0.35 | 0.32 to 0.39 |
+| field mul | fiat-c | yes | 3 | 1.25 | 1.10 to 1.43 |
+| field mul | openssl | no | 4 | 1.85 | 1.36 to 3.25 |
+| field mul | s2n | yes | 3 | 3.01 | 2.83 to 3.16 |
+| field sqr | blst | no | 2 | 2.70 | 2.64 to 2.76 |
+| field sqr | cryptopt | no | 4 | 2.50 | 2.19 to 2.80 |
+| field sqr | fiat-bedrock2 | yes | 1 | 1.32 | 1.32 to 1.32 |
+| field sqr | fiat-bedrock2-compcert | yes | 4 | 0.36 | 0.32 to 0.44 |
+| field sqr | fiat-c | yes | 3 | 1.29 | 1.09 to 1.43 |
+| field sqr | openssl | no | 4 | 1.96 | 1.52 to 4.08 |
+| field sqr | s2n | yes | 3 | 3.61 | 3.30 to 4.21 |
+| field sub | blst | no | 2 | 2.17 | 2.06 to 2.29 |
+| field sub | fiat-bedrock2 | yes | 1 | 1.02 | 1.02 to 1.02 |
+| field sub | fiat-bedrock2-compcert | yes | 2 | 0.15 | 0.14 to 0.16 |
+| field sub | fiat-c | yes | 1 | 1.03 | 1.03 to 1.03 |
+| field sub | openssl | no | 1 | 2.20 | 2.20 to 2.20 |
+| field sub | s2n | yes | 1 | 2.50 | 2.50 to 2.50 |
+| keccak_f1600 | hacl | yes | 1 | 0.59 | 0.59 to 0.59 |
+| keccak_f1600 | xkcp-avx2 | no | 1 | 1.54 | 1.54 to 1.54 |
+| keccak_f1600 | xkcp-avx512 | no | 1 | 1.43 | 1.43 to 1.43 |
+| keccak_f1600 | xkcp-opt64 | no | 1 | 1.67 | 1.67 to 1.67 |
+| poly1305_mac | hacl | yes | 1 | 1.65 | 1.65 to 1.65 |
+| poly1305_mac | libsodium | no | 1 | 1.98 | 1.98 to 1.98 |
+| mpn_add_n | gmp | no | 32 | 5.16 | 1.83 to 9.83 |
+| mpn_add_n | s2n | yes | 32 | 4.31 | 1.71 to 7.59 |
+| mpn_lshift | gmp | no | 4 | 4.43 | 2.25 to 7.06 |
+| mpn_mul_1 | gmp | no | 8 | 3.75 | 2.80 to 4.96 |
+| mpn_mul_basecase | gmp | no | 4 | 9.08 | 8.61 to 9.26 |
+| mpn_rshift | gmp | no | 4 | 4.76 | 3.00 to 7.06 |
+| mpn_sub_n | gmp | no | 16 | 8.13 | 3.17 to 11.93 |
+| mpn_sub_n | s2n | yes | 16 | 6.12 | 2.71 to 9.11 |
 
 ## P-384 ECDSA and DHKEM
 

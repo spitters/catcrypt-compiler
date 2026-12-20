@@ -126,6 +126,14 @@ The trusted base is the Lean kernel; the x86-64 model and decoder (transcribed f
 semantics and the Sail model); the semantics of the source reading in hax-lean; the hax extractor; and
 the contract of each linked kernel.
 
+## Performance
+
+The field kernels from the templates take 0.15 to 0.36 of the time of fiat-crypto's verified output
+compiled with CompCert, and 0.8 to 1.3 times the time of fiat-crypto's C compiled with gcc. Hand-optimised
+assembly (s2n-bignum, blst, CryptOpt, OpenSSL) is faster, by factors of 1.4 to 4.2. Keccak-f1600 takes 0.59
+of the time of HACL\*'s; the multi-precision kernels take 4 to 9 times the time of GMP's assembly. The
+rows and the method are in [BENCHMARKS.md](BENCHMARKS.md).
+
 ## Further reading
 
 - [OVERVIEW.md](OVERVIEW.md): a worked example and related work.
