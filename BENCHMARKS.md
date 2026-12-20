@@ -11,6 +11,9 @@ range and the number of rows. The harnesses are in the development repository, w
 ## Against verified implementations
 
 fiat-crypto's output is compiled with CompCert, so that both sides are verified down to machine code.
+CryptOpt's figures are for its published assembly, checked against fiat-crypto's specification by
+CryptOpt's equivalence checker and assembled with nasm; no C compiler is involved. Our field squaring calls
+the general multiplication, so the squaring figures overstate the cost of a dedicated squaring.
 
 | kernel | fiat-crypto through CompCert | CryptOpt | HACL\* |
 |---|---:|---:|---:|
