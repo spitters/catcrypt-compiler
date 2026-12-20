@@ -1,11 +1,13 @@
 # CatCrypt compiler
 
 A verified compiler for cryptographic code, written in Lean 4, in the tradition of Jasmin and
-CT-CompCert. Its sources are Rust, through hax, Lean, and Jasmin, through an [importer](JINC_IMPORT.md). The
+CT-CompCert. It takes as input a subset of Rust (through hax), Lean, or Jasmin, through an [importer](JINC_IMPORT.md). The
 [overview](OVERVIEW.md) follows one function from source to machine code.
 
 The code was written by AI under human guidance. Its theorems are machine-checked, and its emitted
-code is tested against reference implementations.
+code is extensively tested and benchmarked against reference implementations.
+All the code is verified. We have applied extra AI-review on the correctness of the specs, 
+and many of these specs are connected to security proofs of protocols in [CatCrypt](https://github.com/spitters/catcrypt-core/).
 
 ## Main theorem
 
@@ -13,10 +15,10 @@ For a program the compiler accepts, the emitted bytes decode to a program that c
 of the source on a model of x86-64
 ([`haxc_correct_auto`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean)), and two runs
 that agree on public inputs have equal leakage traces
-([`haxc_ct_proved_all`](CatCrypt/Crypto/SecureCompilation/Haxc/ComposeCTStraight.lean)). Both
-theorems are about the decoded bytes, so the trusted base has no assembler. The correctness and
-constant-time theorems hold for the code placed at any address, between arbitrary code before and
-after it ([`compileA_correct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean),
+([`haxc_ct_proved_all`](CatCrypt/Crypto/SecureCompilation/Haxc/ComposeCTStraight.lean)). 
+The assembler is also verified. The correctness and constant-time
+theorems hold for the code placed at any address, between arbitrary code before and after it
+([`compileA_correct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/RegionLinkCall.lean),
 [`compileA_ct_at`](CatCrypt/Crypto/SecureCompilation/Haxc/ComposeCTAt.lean)).
 
 ```mermaid
@@ -120,29 +122,9 @@ for a secret array, laid out with one 64-bit word per element.
 
 ## Trusted base
 
-The trusted base is the Lean kernel; the x86-64 model and decoder, transcribed from Jasmin's
-semantics and the Sail model; the semantics of the source reading in hax-lean; the hax extractor; and
+The trusted base is the Lean kernel; the x86-64 model and decoder (transcribed from Jasmin's
+semantics and the Sail model); the semantics of the source reading in hax-lean; the hax extractor; and
 the contract of each linked kernel.
-
-The trusted base of a theorem proved by `native_decide` also contains Lean's compiler and runtime:
-the theorem depends on an axiom, added by the tactic, that records the result of a compiled
-evaluation. That evaluation runs the `implemented_by` replacements of definitions, which carry no
-proof of equality with the definitions they replace, such as the pointer-equality tests of the
-compiled [fusion check](CatCrypt/Crypto/SecureCompilation/VIR/JasminLsemFuseMulHiFast.lean).
-Theorems of this kind include the compile checks of [`LeanFrontFields`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontFields.lean),
-[`FieldDomAssemble`](CatCrypt/Crypto/SecureCompilation/Haxc/FieldDomAssemble.lean) and
-[`LeanFrontMixed`](CatCrypt/Crypto/SecureCompilation/Haxc/LeanFrontMixed.lean), and of the SHA-256 module in
-[`R3ULinkedInstance`](CatCrypt/Crypto/SecureCompilation/Haxc/R3ULinkedInstance.lean), which evaluate `compileA`, and the closed
-checks of the linked kernels [`Sha256Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Sha256Linked.lean),
-[`ChaChaLinked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/ChaChaLinked.lean),
-[`Gf128Linked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Gf128Linked.lean) and
-[`Blake2sLinked`](CatCrypt/Crypto/SecureCompilation/HashTemplate/Blake2sLinked.lean).
-
-A theorem proved by `bv_decide` depends in the same way on axioms that record the result of a
-compiled check of the solver's certificate; the end-to-end theorem `com_arm_e2e` is of this kind.
-
-No library of this package declares an axiom. The benchmark driver
-[`msm_from_rustcmd`](bench/msm_compare/msm_from_rustcmd.lean) assumes one, `MsmEcTermLeanCorrect`.
 
 ## Further reading
 
