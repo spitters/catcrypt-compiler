@@ -20,3 +20,5 @@ CatCrypt/Quantum/Benchmark/QrunchExportMain.lean  # catq-export writes fixed qua
 CatCrypt/Quantum/Benchmark/QrispProgramsExport.lean  # qrisp-export writes four fixed example quantum circuits as OpenQASM 2 files; it emits no cryptographic kernel and handles no secret
 CatCrypt/Crypto/Jasmin/Examples/XEdDSAVerify.lean  # signature verification: the public key, the signature and the message digest are the verifier's public inputs
 CatCrypt/Hax/ReifyImpEmit.lean  # writes the Rust source text of reified Lean functions and their leaf stubs for the hax round trip; it runs no kernel, so there is no leakage trace
+CatCrypt/Crypto/Optimizer/PassReach.lean  # pass-reach compares the pass registry with the constants each entry point uses and prints a report; it emits no kernel and handles no secret
+CatCrypt/Quantum/Optimization/RouteCheck.lean  # routes fixed quantum circuits and checks the routing; it emits no cryptographic kernel and handles no secret

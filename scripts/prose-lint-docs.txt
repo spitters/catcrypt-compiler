@@ -85,3 +85,4 @@ docs/CompilerManual.lean
 docs/ManualMain.lean
 third_party/mlkem-libjade/MODIFICATIONS.md
 third_party/mlkem-libjade/README.md
+PASSES.md
