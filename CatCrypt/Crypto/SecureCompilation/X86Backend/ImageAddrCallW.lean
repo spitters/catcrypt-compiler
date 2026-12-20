@@ -2239,21 +2239,14 @@ def printedAddrCWBImpl (G : Nat) (body : Lcmd) : Bool :=
     castPosBA_toArray, carryPrevB_eq_with, condPrevBA_toArray]
 
 /-- The width analysis at each position of a body and one past its end, as an array indexed by
-    the position: the first components of the prefix folds of `oneBitStepF` over the body,
-    which carry the table of forward branches. -/
+    the position: the scan `oneBitTabR` from the table `oneBitSeed`. -/
 def oneBitTab (frame : String → Option (BitVec 64)) (body : Lcmd) : Array (List String) :=
-  ((body.zipIdx.scanl (fun S p => oneBitStepF frame body p.2 S p.1.li_i) ([], [])).map
-    Prod.fst).toArray
+  oneBitTabR frame body (oneBitSeed frame body)
 
 /-- Entry `k` of `oneBitTab`, for `k ≤ body.length`, is the analysis `oneBitAt frame body k`. -/
 theorem oneBitTab_getD (frame : String → Option (BitVec 64)) (body : Lcmd) {k : Nat}
-    (hk : k ≤ body.length) : (oneBitTab frame body).getD k [] = oneBitAt frame body k := by
-  have hz : body.zipIdx.take k = (body.take k).zipIdx := by
-    apply List.ext_getElem?
-    intro i
-    grind
-  simp only [oneBitTab, oneBitAt, oneBitSt, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
-    List.getElem?_map, Option.map_some, List.getElem?_scanl, List.length_zipIdx, hk, ite_true, hz, Option.getD_some]
+    (hk : k ≤ body.length) : (oneBitTab frame body).getD k [] = oneBitAt frame body k :=
+  oneBitTabR_getD _ hk
 
 /-- `gateAtW` with the width analysis at the target of a conditional branch read off the table
     `tab`, once for all names of `W`. -/

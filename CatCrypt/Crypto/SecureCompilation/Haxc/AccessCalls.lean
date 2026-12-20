@@ -1111,7 +1111,8 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_runs_access (
     exact hm
   have hneB : ∀ c ∈ T.fns, c.bytes ≠ [] := by
     obtain ⟨r0, hr0, hcT⟩ := hpin
-    obtain ⟨T', r0', hr0', hcT', -, r, b, cert, -, hbs, -⟩ := regionBack_spec_tab h1 hcf'
+    obtain ⟨T', r0', hr0', hcT', -, w', r, b, cert, -, -, -, hbs, -⟩ :=
+      regionBack_spec_tab h1 hcf'
     rw [hr0, Option.some.injEq] at hr0'
     subst hr0'
     rw [hcT, Option.some.injEq, Option.some.injEq] at hcT'

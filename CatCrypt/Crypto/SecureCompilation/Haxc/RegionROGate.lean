@@ -75,7 +75,8 @@ def roKeepCB (σ : AbiLayout) (nm : String → String) (ps : List (String × Str
 /-- **The read-only check of the back half at linked functions**: `regionROB` on a program
     whose export calls no linked function, and on a program with calls `roKeepCB` at the image
     `callImg` of the printed body, at the slot map and the pairs of the parts that the gate of
-    `regionBack` computes at the table `regionCallee` finds; `false` when a stage declines. -/
+    `regionBack` computes at the table `regionCallee` finds, from the webs after the frame
+    renaming `regionGateExp`; `false` when a stage declines. -/
 def regionROTB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
     (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData) : Bool :=
   match exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 with
@@ -87,7 +88,8 @@ def regionROTB (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : Ja
           | some (P, cert) =>
               match firstBody (regionPrinted P) with
               | some b =>
-                  let r := regionWebsAt (regionWebsEx σ exportReg) (some T) r0
+                  let r := RegionFrameCode.regionGateExp a (some T) t
+                    (regionWebsAt (regionWebsEx σ exportReg) (some T) r0)
                   let d := regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res
                     cert (some T)
                   let sl := slotRen (FrameSlotMap.slotArrR σ exportReg b) (renOf d.ps)

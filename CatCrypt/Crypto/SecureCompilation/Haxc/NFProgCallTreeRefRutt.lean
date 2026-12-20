@@ -133,7 +133,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeCalls (RuttF)
 
 /-- **The calling body against the target trees, from the call tree of its program.** Under the
     hypotheses of `NFProgCallTreeCallsLinked.ruttF_calleeBody` and of
-    `NFProgCallTreeRefChain.tsim_regionRef`, the caller program `pc` and the shapes `ds` exist, and
+    `FrameAtTable.tsim_regionRefF`, the caller program `pc` and the shapes `ds` exist, and
     at every simulation `sim` of the cut programs of `d.ref` by those of its image, every call tree
     with call events of the program is related by `RuttF` at `RE`, `RA`, the relation `OutRel` of
     a value and a byte state that reads back its result, and the failed leaf, to the family of the
@@ -151,9 +151,11 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -206,7 +208,7 @@ theorem ruttF_regionRef {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b : Lcm
     obtain ⟨hcm, rfl⟩ := CalleeTab.lookup_spec hc
     obtain ⟨har, -⟩ := (hK c hcm).1.facts
     exact ⟨_, hTc c hcm, har⟩
-  obtain ⟨hC, hU⟩ := refCarried_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG hT'
+  obtain ⟨hC, hU⟩ := refCarried_regionRef hp hr hw hok hgx hg hd hGT sa V hV hreg fuel hG hT'
     h₁ RE RA _ X _ _ sym rd sim hglue hsite
   exact hR h₁ RE RA _ _ sym rd sim _ hC _ hU
 
@@ -226,9 +228,11 @@ theorem ruttF_regionRef_mfTree {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V))
@@ -276,7 +280,7 @@ theorem ruttF_regionRef_mfTree {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
           (fun o => o = none) (mfTree fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
   rw [mfTree_eq_treeAt hin fuel p hcalls V]
-  exact ruttF_regionRef hbs hg hd kind X hK hTc sa hreg hp hr hw hGT V hV fuel hG
+  exact ruttF_regionRef hbs hg hd kind X hK hTc sa hreg hp hr hw hok hgx hGT V hV fuel hG
 
 end Rutt
 
@@ -331,9 +335,11 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -375,8 +381,8 @@ theorem ruttF_regionRef_seg {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b :
                 .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef hbs hg hd kind X hK hTc sa hreg hp hr hw hGT
-    V hV fuel hG
+  obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef hbs hg hd kind X hK hTc sa hreg hp hr hw hok
+    hgx hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun h₁ RE RA sym rd hglue hsite => ?_⟩
   -- The checks of the calling body.
   have hg' := hg

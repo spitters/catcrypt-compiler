@@ -285,12 +285,14 @@ theorem refCarriedA_of_tsim
     answer or a return state `sc` of the callee run `X` from the entry state `se` of the call
     whose source answer the step `GlueR` at the call result `ρ f se sc` writes, a result that
     `K` admits at the site. -/
-theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
+theorem refCarriedA_regionRef {σ : AbiLayout} {a : AbiNames} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 r : Exported}
+    (hp : RegionExportable p) {r0 w r : Exported}
     (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r) {b : Lcmd}
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r) {b : Lcmd}
     {cert : List (String × String)}
     (hg : regionCoB σ exportReg b t r.code r.res cert (some T) fn = true) {d : CoParts}
     (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
@@ -346,8 +348,8 @@ theorem refCarriedA_regionRef {σ : AbiLayout} {fn : String}
       ∧ RefUpT PT fn d.ref G Post (treeAt pureReader eventEnv fuel p V) none
         (entryImg σ b sa d.ps fn) := by
   intro Post
-  have hT0 := NFProgCallTreeRefChecked.tsim_regionRef_checked hp hr hw hg hd hGT sa V hV hreg
-    fuel hG
+  have hT0 := NFProgCallTreeRefChecked.tsim_regionRef_checked hp hr hw hok hgx hg hd hGT sa V hV
+    hreg fuel hG
   -- The checks of the calling body.
   have hg' := hg
   simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg'
@@ -416,9 +418,11 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hfo : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -534,7 +538,7 @@ theorem ruttF_regionRef_segA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     cases hpr
     rw [(hK c hcm).2.2.2, resReadK_len (hK c hcm).2.1]
   let sim := segSimK_of_checks hres' hseg
-  obtain ⟨hC, hU⟩ := refCarriedA_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG
+  obtain ⟨hC, hU⟩ := refCarriedA_regionRef hp hr hw hfo hgx hg hd hGT sa V hV hreg fuel hG
     hT' Sk RE RA _ X ρ _ _ sym rd sim
     fun ev u p hev hsi hat u' q hQ hq bi ra f l hb hbi sa₁ sA hrel hac hpcq => by
       obtain ⟨hRE, hRA⟩ := hsite ev u p hev hsi hat u' q hQ.1 hQ.2 hq bi ra f l hb hbi sa₁ sA
@@ -568,9 +572,11 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -600,7 +606,7 @@ theorem ruttF_regionRef_backA {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef_segA hbs hg hd kind X ρ hK hTc sa
-    hreg hp hr hw hGT V hV fuel hG
+    hreg hp hr hw hok hgx hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun Sk RE sym rd hRE => ?_⟩
   -- The segment check at `PT` and the call sites of the body.
   have hg' := hg

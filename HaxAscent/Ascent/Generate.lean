@@ -139,6 +139,16 @@ equality at default transparency (`FnResult.oracle`).
 
 @[expose] public section
 
+namespace Hax.Ascent
+
+/-- A proposition about the platform word size holds when it holds at 32 and at 64, the two
+    word sizes (`System.Platform.numBits_eq`). -/
+theorem usizeBits_cases {P : Nat → Prop} (h32 : P 32) (h64 : P 64) : P Hax.usizeBits := by
+  have h : Hax.usizeBits = 32 ∨ Hax.usizeBits = 64 := System.Platform.numBits_eq
+  rcases h with h | h <;> rw [h] <;> assumption
+
+end Hax.Ascent
+
 meta section
 
 open Lean Meta Elab
@@ -356,7 +366,7 @@ def obligation {α : Type} (kind : String) (p : Expr) (x : MetaM (α × String))
 /-- Decide a proposition by evaluation, with `whnf` or with the kernel, each within the
     heartbeat slice (`withSlice`, `kernelDefEqSliced`). An evaluation that fails or exceeds
     its slice fails. -/
-def proveDecide (p : Expr) : MetaM Expr := do
+def proveDecideEval (p : Expr) : MetaM Expr := do
   let d ← mkDecide p
   let r ← tryCatchRuntimeEx
     (withSlice "whnf of decide" (withAtLeastTransparency .default <| whnf d)) fun _ =>
@@ -367,6 +377,69 @@ def proveDecide (p : Expr) : MetaM Expr := do
   unless ← kernelDefEqSliced d (mkConst ``Bool.true) do
     throwError "side: cannot decide{shortExpr p}"
   mkDecideProof p
+
+/-- The type takes only instances and `Unit`: a constant of an extraction, or the function
+    generated for one. -/
+def isConstantTy : Expr → Bool
+  | .forallE _ d b bi => (bi.isInstImplicit || d.isConstOf ``Unit) && isConstantTy b
+  | _ => true
+
+/-- Whether `c` is `Hax.usizeBits` or a constant (`isConstantTy`) whose definition reads it,
+    directly or through other such constants. The state holds the answers found. -/
+partial def readsUsizeBits (env : Environment) (c : Name) : StateM (NameMap Bool) Bool := do
+  if c == ``Hax.usizeBits then return true
+  if let some b := (← get).find? c then return b
+  let mut r := false
+  if let some (.defnInfo d) := env.find? c then
+    if isConstantTy d.type then
+      for c' in d.value.getUsedConstants do
+        if ← readsUsizeBits env c' then r := true; break
+  modify (·.insert c r)
+  return r
+
+/-- `p` with every constant that reads `Hax.usizeBits` (`readsUsizeBits`) unfolded, so that
+    `Hax.usizeBits` is visible in it. -/
+def exposeUsizeBits (p : Expr) : MetaM Expr := do
+  let env ← getEnv
+  let memo ← IO.mkRef ({} : NameMap Bool)
+  Meta.transform p (pre := fun e => do
+    let .const c us := e.getAppFn | return .continue
+    if c == ``Hax.usizeBits then return .done e
+    let (r, m) := (readsUsizeBits env c).run (← memo.get)
+    memo.set m
+    unless r do return .continue
+    let some (.defnInfo d) := env.find? c | return .continue
+    return .visit ((d.value.instantiateLevelParams d.levelParams us).beta e.getAppArgs))
+
+/-- Decide a proposition without variables other than instances with the kernel alone, within
+    the heartbeat slice (`kernelDefEqSliced`). A proposition that reads `Hax.usizeBits`
+    (`exposeUsizeBits`) is decided by cases on the platform word size, as a predicate of it at
+    32 and at 64 (`usizeBits_cases`). -/
+def proveDecideKernel (p : Expr) : MetaM Expr := do
+  let p ← instantiateMVars p
+  if p.hasExprMVar then throwError "side: cannot decide{shortExpr p}"
+  for x in (collectFVars {} p).fvarIds do
+    unless (← isClass? (← x.getType)).isSome do throwError "side: cannot decide{shortExpr p}"
+  let decideK (p : Expr) : MetaM Expr := do
+    unless ← kernelDefEqSliced (← mkDecide p) (mkConst ``Bool.true) do
+      throwError "side: cannot decide{shortExpr p}"
+    mkDecideProof p
+  let q ← exposeUsizeBits p
+  unless (q.find? (·.isConstOf ``Hax.usizeBits)).isSome do return ← decideK p
+  let P ← withLocalDeclD `w (mkConst ``Nat) fun w =>
+    mkLambdaFVars #[w] (q.replace fun e => if e.isConstOf ``Hax.usizeBits then some w else none)
+  let h32 ← decideK (P.beta #[mkNatLit 32])
+  let h64 ← decideK (P.beta #[mkNatLit 64])
+  mkExpectedTypeHint (mkApp3 (mkConst ``Hax.Ascent.usizeBits_cases) P h32 h64) p
+
+/-- Decide a proposition by evaluation (`proveDecideEval`), and where that fails with the
+    kernel alone, by cases on the platform word size (`proveDecideKernel`). -/
+def proveDecide (p : Expr) : MetaM Expr := do
+  let s ← saveState
+  try proveDecideEval p
+  catch ex =>
+    s.restore
+    try proveDecideKernel p catch _ => s.restore; throw ex
 
 /-- Run `x` within a twentieth of the heartbeat budget, counted from its start: `none`
     when `x` throws or exceeds that budget, with the state restored. -/
@@ -1448,6 +1521,78 @@ def proveArrOb (kind : String) (req? : Option GuardReq) (goal : Expr) (facts : A
     MetaM Expr :=
   obligation kind goal do return (← proveArr req? goal facts, "proveArr")
 
+/-! ### Integer comparisons under the facts of the loops -/
+
+/-- A conjunction of integer comparisons, the premise of a checked operation. -/
+partial def isIntCmps (p : Expr) : Bool :=
+  match p.getAppFnArgs with
+  | (``_root_.And, #[a, b]) => isIntCmps a && isIntCmps b
+  | (``LT.lt, #[ty, _, _, _]) | (``LE.le, #[ty, _, _, _]) => ty.isConstOf ``Int
+  | _ => false
+
+/-- The literal value of an `Int` or `Nat` term without variables other than instances,
+    by kernel reduction; `none` for a literal and for a term without such a value. -/
+def closedValue? (e : Expr) : MetaM (Option Expr) := do
+  if e.hasLooseBVars || e.hasMVar || e.isLit || e.isFVar || e.isLambda || e.isForall then
+    return none
+  if e.isAppOfArity ``OfNat.ofNat 3 && e.appFn!.appArg!.isRawNatLit then return none
+  for x in (collectFVars {} e).fvarIds do
+    unless (← isClass? (← x.getType)).isSome do return none
+  let ty ← instantiateMVars (← inferType e)
+  unless ty.isConstOf ``Int || ty.isConstOf ``Nat do return none
+  let env ← getEnv
+  let lctx ← getLCtx
+  let red (t : Expr) : Option Expr := (Kernel.whnf env lctx t).toOption
+  let nat (t : Expr) : Option Nat := do
+    match ← red t with
+    | .lit (.natVal n) => some n
+    | .const ``Nat.zero _ => some 0
+    | _ => none
+  if ty.isConstOf ``Nat then return (nat e).map (toExpr ·)
+  let some v := red e | return none
+  match v.getAppFnArgs with
+  | (``Int.ofNat, #[n]) => return (nat n).map fun n => toExpr (n : Int)
+  | (``Int.negSucc, #[n]) => return (nat n).map fun n => toExpr (Int.negSucc n)
+  | _ => return none
+
+/-- `e` with its maximal closed integer terms replaced by their values (`closedValue?`). -/
+def closedValues (e : Expr) : MetaM Expr :=
+  Meta.transform e (pre := fun x => do
+    if let some v ← closedValue? x then return .done v
+    return .continue)
+
+/-- A proof of a conjunction of integer comparisons by `proveArith`, with the closed terms
+    of the goal and of the facts replaced by their values (`closedValues`). A goal or a fact
+    that reads `Hax.usizeBits` is proved by cases on the platform word size
+    (`usizeBits_cases`). -/
+def proveIntCmps (p : Expr) (facts : Array Expr) : MetaM Expr := obligation "arith values" p do
+  let p ← instantiateMVars p
+  let mut arr := #[]
+  let mut fs := #[]
+  for f in facts do
+    if ← isArrFact (← inferType f) then arr := arr.push f else fs := fs.push f
+  let tys ← fs.mapM fun f => do instantiateMVars (← inferType f)
+  let n := fs.size
+  let goal := tys.foldr (fun t b => .forallE `h t b .default) p
+  let rec conj (q : Expr) (facts : Array Expr) : MetaM Expr := do
+    match q with
+    | .app (.app (.const ``_root_.And _) a) b =>
+      return mkApp4 (mkConst ``_root_.And.intro) a b (← conj a facts) (← conj b facts)
+    | _ => proveArith q facts
+  let close (q : Expr) : MetaM Expr := do
+    let pf ← forallBoundedTelescope (← closedValues q) (some n) fun hs body => do
+      mkLambdaFVars hs (← conj body (arr ++ (← factsOf hs)))
+    mkExpectedTypeHint pf q
+  let q ← exposeUsizeBits goal
+  let pf ← if (q.find? (·.isConstOf ``Hax.usizeBits)).isSome then do
+      let P ← withLocalDeclD `w (mkConst ``Nat) fun w =>
+        mkLambdaFVars #[w] (q.replace fun e =>
+          if e.isConstOf ``Hax.usizeBits then some w else none)
+      pure (mkApp3 (mkConst ``Hax.Ascent.usizeBits_cases) P
+        (← close (P.beta #[mkNatLit 32])) (← close (P.beta #[mkNatLit 64])))
+    else close q
+  return (mkAppN (← mkExpectedTypeHint pf goal) fs, "values")
+
 /-- A proof of a side condition, with the hypotheses of its telescope. An equation is
     closed by its lookup or by `rfl` at reducible transparency, then by the lemmas of its
     left side (`isControlFlow`, a conditional by `proveIteEq`), then by `rfl` within the
@@ -1665,11 +1810,15 @@ def isPendFact (p : Expr) : MetaM Bool := do
 /-- Match the call `f vs` against the leaf lemmas of `f`. With `strict`, a leaf whose
     result type differs from the type hint is skipped. With `pend`, a hypothesis of the
     leaf that is a conjunction of array facts or an integer comparison and is not decided
-    is left as a metavariable of the proof, for the caller to prove under the guard. -/
+    is left as a metavariable of the proof, for the caller to prove under the guard. With
+    `cmps`, so is a conjunction of integer comparisons (`isIntCmps`). -/
 def matchLeaf (f : String) (vs : Array SVal) (hint? : Option Expr) (strict : Bool)
-    (pend : Bool := false) (errs? : Option (IO.Ref (Array String)) := none) :
-    GenM (Option (Expr × SVal)) := do
+    (pend : Bool := false) (errs? : Option (IO.Ref (Array String)) := none)
+    (cmps : Bool := false) : GenM (Option (Expr × SVal)) := do
   let ctx ← read
+  let isPendFact (p : Expr) : MetaM Bool := do
+    if cmps && isIntCmps (← instantiateMVars p).headBeta then return true
+    isPendFact p
   let vsList ← mkListLit (mkConst ``Hax.Value) (vs.toList.map (·.val))
   for lem in ctx.leaves.getD f #[] do
     let s ← (Meta.saveState : MetaM Meta.SavedState)
@@ -2498,7 +2647,14 @@ partial def genApp (Γ : SEnv) (G _e f as : Expr) (hint? : Option Expr) : GenM G
         | none =>
           match ← matchTagged fs vs with
           | some x => pure (some x)
-          | none => matchArrayLit fs vs hint?)
+          | none =>
+            match ← matchArrayLit fs vs hint? with
+            | some x => pure (some x)
+            | none =>
+              -- the premise of a checked operation, proved from the facts of the guard
+              match ← matchLeaf fs vs hint? true (pend := true) (cmps := true) with
+              | some x => pure (some x)
+              | none => matchLeaf fs vs hint? false (pend := true) (cmps := true))
     | throwError "leaf: {fs} {(← errs.get).toList.take 3}"
   let r ← rapp ``Hax.Ascent.corresB_app
   r.set `hargs pa; r.set `f f; r.set `V (← lamV sv)
@@ -2519,7 +2675,16 @@ partial def genApp (Γ : SEnv) (G _e f as : Expr) (hint? : Option Expr) : GenM G
         | some req => pure (← req.need.get).size
         | none => pure 0
       let p ← withLocalDeclD `hG Gσ fun hG => do
-        try mkLambdaFVars #[hG] (← proveArrOb "call premise" req? ty (← splitFacts hG))
+        let facts ← splitFacts hG
+        try
+          let s ← (Meta.saveState : MetaM Meta.SavedState)
+          let pf ← try proveArrOb "call premise" req? ty facts
+            catch ex =>
+              unless isIntCmps ty.headBeta do throw ex
+              (s.restore : MetaM Unit)
+              try proveIntCmps ty.headBeta facts
+              catch _ => (s.restore : MetaM Unit); throw ex
+          mkLambdaFVars #[hG] pf
         catch ex =>
           -- a hypothesis that asked for new guard facts is admitted, so that the
           -- derivation collects the other guard facts it asks for; `ascendFn` discards

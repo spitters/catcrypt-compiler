@@ -688,16 +688,18 @@ theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
       ∧ prog[0]? = some (RInstr.op (X86Backend.PhysAbiShape.leaFrame
         (-Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody b).frame)))
       ∧ 0 < prog.length
-      ∧ ∃ (r0 : Exported) (r : Exported) (cert : List (String × String)) (P0 : Lprog),
+      ∧ ∃ (r0 : Exported) (w : Exported) (cert : List (String × String)) (P0 : Lprog),
         exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-        ∧ regionWebs (regionWebsEx σ exportReg) r0 (calleeAAT (some T)) (calleeAOT (some T)) = r
+        ∧ regionWebs (regionWebsEx σ exportReg) r0 (calleeAAT (some T)) (calleeAOT (some T)) = w
         ∧ regionLprogC a (legalizeRegion p) (some T) (regionWebsEx σ exportReg)
           = some (P0, cert)
         ∧ P = regionPrinted P0 ∧ firstBody P = some b
-        ∧ d = regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert (some T)
+        ∧ d = regionCoParts σ exportReg b t
+          (calleeCodeT (some T) (RegionFrameCode.regionGateExp a (some T) t w).code)
+          (RegionFrameCode.regionGateExp a (some T) t w).res cert (some T)
         ∧ sl = X86Backend.ImageAddrRoute.slotRen (FrameSlotMap.slotArrR σ exportReg b)
           (VIR.JasminLsemRenameLoop.renOf d.ps) := by
-  obtain ⟨T', r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, P0, hP0, hPP, hfb⟩ :=
+  obtain ⟨T', r0, hr0, hcT, hB, w, r, b, cert, hwb, hgx, hfo, hbs, hg, -, P0, hP0, hPP, hfb⟩ :=
     regionBack_spec_tab h hcf
   obtain ⟨r0', hr0', hcT'⟩ := hT0
   rw [hr0, Option.some.injEq] at hr0'
@@ -754,7 +756,7 @@ theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
       exact (hK c hcm).1.facts.2.2.2.1
     | none => exact LprogIsa.ProcSummary.kinded_of_retWord (hwo f pr (hnames f hl) hf).2
   obtain ⟨k, u, hu, hcb, hsep, hrelF, hacorr, hpc0, hbnd, -⟩ :=
-    RegionLinkCompose.regionCo_bytes_tab (regionExportableB_sound hB) hr0 hwb hg
+    RegionLinkCompose.regionCo_bytes_tab (regionExportableB_sound hB) hr0 hwb hfo hgx hg
       (RegionLinkCompose.regionFreshB_of_regionCoB hg) hd
       hT hkd haa hao (fun f c hc => by rw [hTf f c hc]; rfl) sa V hV hreg fuel
       ((legalizeRegion_denoteAt Ec fuel p V).trans hv)
@@ -928,7 +930,8 @@ theorem regionBack_linked_setup {σ : AbiLayout} {a : AbiNames}
     · simp
   exact ⟨b, d, sl, D, ds, prog, fuel', t', hbytes ▸ hdec, hsep, hphys, hgateW, hok, hDt, hCF,
     hLk, hmem, hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF,
-    hacorr, hRB, hp0, hlen0, r0, r, cert, P0, hr0, hwb, hP0, hPP, hfb, hd.symm, hsl.symm⟩
+    hacorr, hRB, hp0, hlen0, r0, w, cert, P0, hr0, hwb, hP0, hPP, hfb, by rw [hgx]; exact hd.symm,
+    hsl.symm⟩
 
 /-- **The linked bytes of a calling body restore the stack register and keep the memory
     outside the layout.** Under the hypotheses of `regionBack_correct_linked_multi` at the

@@ -896,7 +896,11 @@ def ascendExtraction (ns : Name) (only? : Option (List String) := none) :
           mvs[insts.size + 1]!.mvarId!.assign (← proveDecide fresh)
           let spec ← instantiateMVars (mkAppN c mvs)
           let auxN := gen f ++ Name.mkSimple s!"call_{g}"
-          addThm auxN (← mkForallFVars insts (← inferType spec)) (← mkLambdaFVars insts spec)
+          -- stated at the table prefix of `f` itself, so that its use does not unfold the append
+          let specTy := (← inferType spec).replace fun e =>
+            if e.isAppOfArity ``HAppend.hAppend 6 then some preE else none
+          addThm auxN (← mkForallFVars insts specTy)
+            (← mkLambdaFVars insts (← mkExpectedTypeHint spec specTy))
           idxF := idxF.insert g #[auxN]
         let tSpec ← IO.monoMsNow
         stage.set "globals"

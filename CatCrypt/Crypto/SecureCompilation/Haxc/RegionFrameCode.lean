@@ -23,8 +23,9 @@ conditions (`regionGateExp`, `regionGateOkB`).
 * `regionFrameCode`, `regionFrameRes`: the web code and the returned operands of an export
   under the frame renaming of its allocation; the code and the operands at no frame root.
 * `regionFrameOkB`: the side conditions of the frame renaming at the gate.
+* `regionFrameOkBT`: the side conditions of the frame renaming at a callee table.
 * `regionGateExp`, `regionGateOkB`: the export the gate checks (the export at the frame
-  renaming at no callee table) and the side conditions of the gate.
+  renaming, at every optional callee table) and the side conditions of the gate.
 
 ## Main results
 
@@ -633,26 +634,34 @@ theorem regionFrameOkB_of_roots_nil (σ : AbiLayout) {a : AbiNames} {callee : Op
     regionFrameOkB σ a callee t r = true := by
   simp [regionFrameOkB, h]
 
-/-- **The export the gate checks** of the exported code `r` of result type `t`: at no callee
-    table, `r` with its code and returned operands at the frame renaming of its allocation
-    (`regionFrameCode`, `regionFrameRes`); at a callee table, `r`. -/
+/-- The side conditions of the frame renaming at the table `T`: `regionFrameOkB`, and at a
+    frame root every common name of `T` is no frame-array name and no frame root. -/
+def regionFrameOkBT (σ : AbiLayout) (a : AbiNames) (T : CalleeTab) (t : JasminTy)
+    (r : Exported) : Bool :=
+  regionFrameOkB σ a (some T) t r
+    && ((regionFrameRoots a (some T) [t] r).isEmpty
+      || (LprogCallCut.commonNamesT T.common T.names).all fun x =>
+        !faB x && !((frameRenPairs (regionFrameRoots a (some T) [t] r)).map Prod.fst).contains x)
+
+/-- **The export the gate checks** of the exported code `r` of result type `t`: `r` with its
+    code and returned operands at the frame renaming of its allocation (`regionFrameCode`,
+    `regionFrameRes`), at every optional callee table. -/
 def regionGateExp (a : AbiNames) (callee : Option CalleeTab) (t : JasminTy) (r : Exported) :
     Exported :=
-  match callee with
-  | none => { r with code := regionFrameCode a none [t] r, res := regionFrameRes a none [t] r }
-  | some _ => r
+  { r with code := regionFrameCode a callee [t] r, res := regionFrameRes a callee [t] r }
 
 /-- The side conditions of the gate on the exported code `r`: `regionFrameOkB` at no callee
-    table, none at a callee table. -/
+    table, `regionFrameOkBT` at a callee table. -/
 def regionGateOkB (σ : AbiLayout) (a : AbiNames) (callee : Option CalleeTab) (t : JasminTy)
     (r : Exported) : Bool :=
   match callee with
   | none => regionFrameOkB σ a none t r
-  | some _ => true
+  | some T => regionFrameOkBT σ a T t r
 
 /-- **At no frame root the export the gate checks is the export.** -/
-theorem regionGateExp_of_roots_nil {a : AbiNames} {t : JasminTy} {r : Exported}
-    (h : regionFrameRoots a none [t] r = []) : regionGateExp a none t r = r := by
+theorem regionGateExp_of_roots_nil {a : AbiNames} {callee : Option CalleeTab} {t : JasminTy}
+    {r : Exported} (h : regionFrameRoots a callee [t] r = []) :
+    regionGateExp a callee t r = r := by
   simp [regionGateExp, regionFrameCode_of_roots_nil h, regionFrameRes_of_roots_nil h]
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode

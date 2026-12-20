@@ -113,7 +113,7 @@ abbrev imgOf (σ : AbiLayout) (T : CalleeTab) (b : Lcmd) (ps : List (String × S
     (siteFn T.lookup (slotRen (slotArrR σ exportReg b) (renOf ps)) b) b
 
 /-- **The reference of a calling body carries the call tree of its program.** Under the
-    hypotheses of `NFProgCallTreeRefChain.tsim_regionRef` at the register names `exportReg`, let
+    hypotheses of `FrameAtTable.tsim_regionRefF` at the register names `exportReg`, let
     each symbol of `T` have a summary in `PT` of its arity, and let `sim` simulate the cut
     programs of `d.ref` by those of its image on the bounds-checked machine with the procedures of
     `PT`. With the end condition `Post` of `tsim_regionRef` and the relation `RR` of a value of
@@ -124,12 +124,14 @@ abbrev imgOf (σ : AbiLayout) (T : CalleeTab) (b : Lcmd) (ps : List (String × S
     every image call related to a call state of `d.ref` the source event and the call event of the
     image are related by `RE`, and every pair of answers that `RA` relates is the failed answer or
     a callee answer of `X` whose source answer the step of the summary writes. -/
-theorem refCarried_regionRef {σ : AbiLayout} {fn : String}
+theorem refCarried_regionRef {σ : AbiLayout} {a : AbiNames} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 r : Exported}
+    (hp : RegionExportable p) {r0 w r : Exported}
     (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r) {b : Lcmd}
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r) {b : Lcmd}
     {cert : List (String × String)}
     (hg : regionCoB σ exportReg b t r.code r.res cert (some T) fn = true) {d : CoParts}
     (hd : regionCoParts σ exportReg b t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
@@ -185,8 +187,8 @@ theorem refCarried_regionRef {σ : AbiLayout} {fn : String}
       ∧ RefUpT PT fn d.ref G Post (treeAt pureReader eventEnv fuel p V) none
         (entryImg σ b sa d.ps fn) := by
   intro Post
-  have hT0 := NFProgCallTreeRefChecked.tsim_regionRef_checked hp hr hw hg hd hGT sa V hV hreg
-    fuel hG
+  have hT0 := NFProgCallTreeRefChecked.tsim_regionRef_checked hp hr hw hok hgx hg hd hGT sa V hV
+    hreg fuel hG
   -- The checks of the calling body.
   have hg' := hg
   simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg'

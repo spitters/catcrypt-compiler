@@ -198,9 +198,11 @@ theorem ruttF_regionRef_kindsR {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -227,7 +229,7 @@ theorem ruttF_regionRef_kindsR {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {
     unfold kernelKind
     split <;> trivial
   obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefBackAns.ruttF_regionRef_backA hbs hg hd kind
-    X (fun f => resReadK (kind f)) hK' hTc sa hreg hp hr hw hGT V hV fuel hG
+    X (fun f => resReadK (kind f)) hK' hTc sa hreg hp hr hw hok hgx hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun Sk sym rd hsym => hR Sk (BackREK lf T) sym rd ?_⟩
   -- The checks of the calling body and the entry facts of the image.
   have hg' := hg

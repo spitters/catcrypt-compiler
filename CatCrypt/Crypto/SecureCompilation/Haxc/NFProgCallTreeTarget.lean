@@ -136,7 +136,7 @@ theorem ruttF_regionBack_target {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasmi
               (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
-  obtain ⟨T, r0, hr0, hcT, hB, r, b, cert, hwb, hbs, hg, -, -⟩ :=
+  obtain ⟨T, r0, hr0, hcT, hB, w, r, b, cert, hwb, hgx, hfo, hbs, hg, -, -⟩ :=
     regionBack_spec_tab h hcf
   have hp : RegionExportable p := regionExportableB_sound hB
   obtain ⟨-, hneB, ds, pc, -, -, -, hpc, -⟩ := calleeBytes_tab hbs
@@ -162,7 +162,7 @@ theorem ruttF_regionBack_target {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasmi
     subst hp'
     exact ⟨hd, symOf_entry hnd hneB hR.decode pc.length⟩
   · obtain ⟨pc', ds', hpc', -, hR⟩ := NFProgCallTreeRefBack.ruttF_regionRef_word (a := a) hbs hg
-      rfl kind X hK hTc sa hreg hp hr0 hwb hGT V hV fuel hG hword
+      rfl kind X hK hTc sa hreg hp hr0 hwb hfo hgx hGT V hV fuel hG hword
     rw [hpc] at hpc'
     obtain rfl := Option.some.inj hpc'
     exact hR h₁ sym rd hsum hsym

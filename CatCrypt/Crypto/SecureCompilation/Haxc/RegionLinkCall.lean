@@ -106,8 +106,8 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts (E : NF
   obtain ⟨hcres, hname, hcargs, -, -, -, -, -, -, -, -⟩ :=
     CatCrypt.Crypto.Hax.LinkedFn.calleeData_eq hlc
   -- The code of the callee has no `call`.
-  obtain ⟨-, -, r, b, cert, -, -, -, hg, -⟩ := regionBack_spec_linked h1 hcf'
-  have hnc := (regionCoB_callee hg).2 c (by simp [CalleeTab.one]) qk hqk
+  obtain ⟨-, -, w', b, cert, -, -, -, -, hco, -⟩ := regionBack_spec_linked h1 hcf'
+  have hnc := (regionCoB_callee hco).2 c (by simp [CalleeTab.one]) qk hqk
   -- The source run at the linked function `l` alone.
   obtain ⟨k, V, x, hV, hvx, hx⟩ := E.run_linkedEnv hq0 hp hsep hrun
   have hx' : (VIR.NarrowWords.castProg (nfCtx_wide σ) rfl w).denoteAt
@@ -361,7 +361,7 @@ theorem _root_.CatCrypt.Crypto.SecureCompilation.Haxc.NFEntry.call_halts_tab_at 
     exact hm
   have hneB : ∀ c ∈ T.fns, c.bytes ≠ [] := by
     obtain ⟨r0, hr0, hcT⟩ := hpin
-    obtain ⟨T', r0', hr0', hcT', -, r, b, cert, -, hbs, -⟩ := regionBack_spec_tab h1 hcf'
+    obtain ⟨T', r0', hr0', hcT', -, -, r, b, cert, -, -, -, hbs, -⟩ := regionBack_spec_tab h1 hcf'
     rw [hr0, Option.some.injEq] at hr0'
     subst hr0'
     rw [hcT, Option.some.injEq, Option.some.injEq] at hcT'

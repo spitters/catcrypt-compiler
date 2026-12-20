@@ -156,9 +156,11 @@ theorem ruttF_regionRef_back {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -192,7 +194,7 @@ theorem ruttF_regionRef_back {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ := NFProgCallTreeRefRutt.ruttF_regionRef_seg hbs hg hd kind X hK
-    hTc sa hreg hp hr hw hGT V hV fuel hG
+    hTc sa hreg hp hr hw hok hgx hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun h₁ RE sym rd hglue hRE => ?_⟩
   -- The segment check at `PT` and the call sites of the body.
   have hg' := hg
@@ -238,9 +240,11 @@ theorem ruttF_regionRef_backS {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -273,7 +277,7 @@ theorem ruttF_regionRef_backS {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef_back hbs hg hd kind X hK hTc sa hreg hp hr hw
-    hGT V hV fuel hG
+    hok hgx hGT V hV fuel hG
   exact ⟨pc, ds, hpc, hds, fun h₁ RE sym rd hsum hRE =>
     hR h₁ RE sym rd (fun ev _ _ hev hsi hat => glue_of_summary h₁ (hsum ev hev) hsi hat) hRE⟩
 
@@ -305,9 +309,11 @@ theorem ruttF_regionRef_word {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
     {PT : LprogIsa.ProcTable} (hTc : ∀ c ∈ T.fns, PT c.name = some (kind c.name).summary)
     (sa : AState) (hreg : σ.Regions sa)
     {Γ : Ctxt jasminDialect} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 : Exported}
+    (hp : RegionExportable p) {r0 w : Exported}
     (hr : exportR Γ.length a.fname p Γ.length 0 = some r0) {ex : List String}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r)
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (fuel : Nat)
     (hG : AllEv G (treeAt pureReader eventEnv fuel p V))
@@ -329,7 +335,7 @@ theorem ruttF_regionRef_word {σ : AbiLayout} {a : AbiNames} {T : CalleeTab} {b 
           (fun o => o = none) (treeAt pureReader eventEnv fuel p V)
           fun n => targetTree aMachine pc sym rd n 0 sa := by
   obtain ⟨pc, ds, hpc, hds, hR⟩ := ruttF_regionRef_backS hbs hg hd kind X hK hTc sa hreg hp hr hw
-    hGT V hV fuel hG
+    hok hgx hGT V hV fuel hG
   refine ⟨pc, ds, hpc, hds, fun h₁ sym rd hsum hsym => hR h₁ (BackRE T) sym rd hsum ?_⟩
   -- The checks of the calling body and the entry facts of the image.
   have hg' := hg

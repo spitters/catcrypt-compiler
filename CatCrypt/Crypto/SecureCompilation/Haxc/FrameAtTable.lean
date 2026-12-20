@@ -3,39 +3,37 @@ Copyright (c) 2026 CatCrypt Contributors. All rights reserved.
 Released under MIT license as described in the file LICENSE.
 Authors: CatCrypt Contributors
 -/
-import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
-import CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode
-import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
-import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkRoute
-import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain
-import CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCodeCo
-import CatCrypt.Crypto.SecureCompilation.Haxc.RegionCallCT
-import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRename
+module
+
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkRoute
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCodeCo
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionCallCT
+public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRename
+
+@[expose] public section
 
 /-!
 # Frame arrays at a callee table
 
-The gate of the region back half with the frame renaming of the allocation at every callee
-table. The reference of the gate then names a frame root by its frame-array name, as the
-allocated code does. The results below are stated for any ABI entry state, and the back half
-`regionBackF` agrees with `regionBack` when the frame roots are empty.
+The run lemmas and the call tree of a calling body at the gate of the region back half, whose
+export `RegionFrameCode.regionGateExp` applies the frame renaming of the allocation at every
+callee table. The reference of the gate then names a frame root by its frame-array name, as the
+allocated code does. The results below are stated for any ABI entry state.
 
 ## Main results
 
-* `regionFrameOkBT`: the side conditions of the frame renaming at a table.
-* `regionGateExpF`, `regionGateOkBF`: the export the gate checks and its side conditions.
-* `regionGateExpF_eq_of_roots_nil`, `regionGateOkBF_eq_of_roots_nil`: at no frame root they are
-  `regionGateExp` and `regionGateOkB`.
-* `regionBackF`, `regionBackF_eq_of_roots_nil`: the back half at the gate export; at no frame
-  root it is `regionBack`.
-* `RegionBackSpecTabF`, `regionBackF_spec_tab`, `regionBackF_spec_linked`,
-  `regionBackF_spec_callee`: the facts of a result of `regionBackF` at a table.
 * `regionVirt_run_procs_of_entry`, `regionCommon_run_of_entry`: the runs of the webbed code and
   of the code on the common names from any ABI entry state.
 * `lsemFuelMemF_frameCode_isa`, `regionCoCode_map_renRM`, `commonCallsT?_map_renRM`,
   `regionCommon_run_frame`: the transfer of the run on the common names along a renaming.
-* `regionCo_bytes_tabF`, `tsim_regionRefF`: the reference run and the call tree at the gate
-  export.
+* `tsim_regionRefG`, `tsim_regionWebsFrame`: the call tree against the reference along a
+  renaming of the code on the common names.
+* `tsim_regionRefF`: the call tree at the gate export `regionGateExp` with the side conditions
+  `regionFrameOkBT`.
 -/
 
 set_option autoImplicit false
@@ -80,158 +78,7 @@ open CatCrypt.Crypto.SecureCompilation.VIR.LprogIsaProcs (x86Isa_refusesProcs)
 open CatCrypt.Crypto.SecureCompilation.Ascent.IsaCfg
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CallTableCongr
 
-/-! ## 1. The gate at the frame renaming at every table -/
-
-/-- The side conditions of the frame renaming at the table `T`: `regionFrameOkB`, and at a
-    frame root every common name of `T` is no frame-array name and no frame root. -/
-def regionFrameOkBT (σ : AbiLayout) (a : AbiNames) (T : CalleeTab) (t : JasminTy)
-    (r : Exported) : Bool :=
-  regionFrameOkB σ a (some T) t r
-    && ((regionFrameRoots a (some T) [t] r).isEmpty
-      || (LprogCallCut.commonNamesT T.common T.names).all fun x =>
-        !faB x && !((frameRenPairs (regionFrameRoots a (some T) [t] r)).map Prod.fst).contains x)
-
-/-- **The export the gate checks**: `r` with its code and returned operands at the frame
-    renaming of its allocation, at every optional table. -/
-def regionGateExpF (a : AbiNames) (callee : Option CalleeTab) (t : JasminTy) (r : Exported) :
-    Exported :=
-  { r with code := regionFrameCode a callee [t] r, res := regionFrameRes a callee [t] r }
-
-/-- The side conditions of the gate: `regionFrameOkB` at no table, `regionFrameOkBT` at a
-    table. -/
-def regionGateOkBF (σ : AbiLayout) (a : AbiNames) (callee : Option CalleeTab) (t : JasminTy)
-    (r : Exported) : Bool :=
-  match callee with
-  | none => regionFrameOkB σ a none t r
-  | some T => regionFrameOkBT σ a T t r
-
-/-- **At no frame root the export the gate checks is the export.** -/
-theorem regionGateExpF_of_roots_nil {a : AbiNames} {callee : Option CalleeTab} {t : JasminTy}
-    {r : Exported} (h : regionFrameRoots a callee [t] r = []) :
-    regionGateExpF a callee t r = r := by
-  simp [regionGateExpF, regionFrameCode_of_roots_nil h, regionFrameRes_of_roots_nil h]
-
-/-- **At no frame root the export the gate checks is `regionGateExp`.** -/
-theorem regionGateExpF_eq_of_roots_nil {a : AbiNames} {callee : Option CalleeTab}
-    {t : JasminTy} {r : Exported} (h : regionFrameRoots a callee [t] r = []) :
-    regionGateExpF a callee t r = regionGateExp a callee t r := by
-  cases callee with
-  | none => simp [regionGateExpF, regionGateExp]
-  | some T => simp [regionGateExp, regionGateExpF_of_roots_nil h]
-
-/-- **At no frame root the side conditions are `regionGateOkB`.** -/
-theorem regionGateOkBF_eq_of_roots_nil {σ : AbiLayout} {a : AbiNames}
-    {callee : Option CalleeTab} {t : JasminTy} {r : Exported}
-    (h : regionFrameRoots a callee [t] r = []) :
-    regionGateOkBF σ a callee t r = regionGateOkB σ a callee t r := by
-  cases callee with
-  | none => simp [regionGateOkBF, regionGateOkB]
-  | some T =>
-    simp [regionGateOkBF, regionGateOkB, regionFrameOkBT, regionFrameOkB_of_roots_nil σ h, h]
-
-/-! ## 2. The back half at the gate export -/
-
-/-- **The back half with the frame renaming at every table**: `regionBack` with the export
-    `regionGateExpF` and the side conditions `regionGateOkBF` of the gate. -/
-def regionBackF (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
-    (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData := []) :
-    Option (Lprog × List (BitVec 8)) :=
-  if regionExportableB (legalizeRegion p) = true then
-    match exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 with
-    | some r0 =>
-        match regionCallee linked (legalizeRegion p) r0.code with
-        | some callee =>
-            let r := regionWebsAt (regionWebsEx σ exportReg) callee r0
-            let g := regionGateExpF a callee t r
-            match regionLprogC a (legalizeRegion p) callee (regionWebsEx σ exportReg) with
-            | some (P, cert) =>
-                regionEncode P (fun b =>
-                    regionGateOkBF σ a callee t r
-                      && regionCoB σ exportReg b t g.code g.res cert callee a.fname
-                      && calleeCtB σ exportReg callee b t g.code g.res cert)
-                  callee
-            | none => none
-        | none => none
-    | none => none
-  else none
-
-/-- **At no frame root the back half is `regionBack`**: when the webs of the export at the
-    table of `p` have no frame root. -/
-theorem regionBackF_eq_of_roots_nil {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {linked : List CalleeData}
-    (h : ∀ r0 callee, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0 →
-      regionCallee linked (legalizeRegion p) r0.code = some callee →
-      regionFrameRoots a callee [t] (regionWebsAt (regionWebsEx σ exportReg) callee r0) = []) :
-    regionBackF σ a p linked = regionBack σ a p linked := by
-  unfold regionBackF regionBack
-  split
-  · split
-    · rename_i r0 hr0
-      simp only [hr0]
-      split
-      · rename_i callee hc
-        have h0 := h r0 callee hr0 hc
-        simp only [hc, regionGateExpF_eq_of_roots_nil h0, regionGateOkBF_eq_of_roots_nil h0]
-        split
-        · rename_i hL
-          simp only [hL]
-        · rename_i hL
-          simp only [hL]
-      · rename_i hc
-        simp only [hc]
-    · rename_i hr0
-      simp only [hr0]
-  · rfl
-
-/-- **The facts of a result of `regionBackF` on a program with `call`**: those of
-    `regionBack_spec_tab`, with the gate at the export `regionGateExpF` of the webs `w` and
-    the side conditions `regionFrameOkBT` of the frame renaming at the table. -/
-def RegionBackSpecTabF (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : JasminTy}
-    (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData) (P : Lprog)
-    (bytes : List (BitVec 8)) : Prop :=
-  ∃ (T : CalleeTab) (r0 : Exported),
-    exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-    ∧ regionCallee linked (legalizeRegion p) r0.code = some (some T)
-    ∧ regionExportableB (legalizeRegion p) = true
-    ∧ ∃ w r b cert,
-      regionWebs (regionWebsEx σ exportReg) r0 (calleeAAT (some T)) (calleeAOT (some T)) = w
-      ∧ regionGateExpF a (some T) t w = r ∧ regionFrameOkBT σ a T t w = true
-      ∧ calleeBytes (some T) b = some bytes
-      ∧ regionCoB σ exportReg b t r.code r.res cert (some T) a.fname = true
-      ∧ calleeCtB σ exportReg (some T) b t r.code r.res cert = true
-      ∧ ∃ P0, regionLprogC a (legalizeRegion p) (some T) (regionWebsEx σ exportReg)
-        = some (P0, cert) ∧ P = regionPrinted P0 ∧ firstBody P = some b
-
-/-- **A result of `regionBackF` on a program with `call`, at its table**: `RegionBackSpecTabF`. -/
-theorem regionBackF_spec_tab {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {linked : List CalleeData} {P : Lprog}
-    {bytes : List (BitVec 8)} (h : regionBackF σ a p linked = some (P, bytes))
-    (hcf : p.callFree = false) : RegionBackSpecTabF σ a p linked P bytes := by
-  unfold regionBackF at h
-  split at h
-  · rename_i hB
-    split at h
-    · rename_i r hr
-      split at h
-      · rename_i callee hc
-        cases callee with
-        | none =>
-          rw [← legalizeRegion_callFree_eq, regionCallee_callFree hc] at hcf
-          cases hcf
-        | some T =>
-          split at h
-          · rename_i P0 cert hP
-            obtain ⟨b, hfb, hPP, hbs, hg⟩ := regionEncode_spec_body h
-            simp only [regionGateOkBF, Bool.and_eq_true] at hg
-            have hPP' : P = regionPrinted P0 := hPP
-            exact ⟨T, r, hr, hc, hB, _, _, b, cert, rfl, rfl, hg.1.1, hbs, hg.1.2, hg.2, P0, hP,
-              hPP', by rw [hPP']; exact hfb⟩
-          · cases h
-      · cases h
-    · cases h
-  · cases h
-
-/-! ## 3. The runs from an ABI entry state and along the frame renaming -/
+/-! ## 1. The runs from an ABI entry state and along the frame renaming -/
 
 /-- **The run of the webbed code at a procedure table from an ABI entry state**: the statement
     of `regionVirt_run_procs` at any state `s0` with `AbiEntryM σ sa s0` in place of
@@ -571,470 +418,6 @@ theorem regionCommon_run_framed (σ : AbiLayout) (nm : String → String) (fn : 
   refine ⟨f', t1, tF, tv, t1v, ?_, hag, hlvm, harrO, hR, harr, hoff, fun x y h => ?_⟩
   · simpa [regionCoCode] using hrun1
   · exact hret (x, y) (by simp [h])
-
-/-! ## 4. The reference run at the gate export -/
-
-/-- **The reference run and image facts at the gate export of a table**: the statement of
-    `regionCo_bytes_tab` with the gate at `regionGateExpF a (some T) t w` of the webs `w` and the
-    side conditions `regionFrameOkBT` of the frame renaming, at the export names
-    `exportReg`. -/
-theorem regionCo_bytes_tabF {σ : AbiLayout} {a : AbiNames} {fn : String}
-    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 w r : Exported}
-    (hr : exportR Γ.length fn p Γ.length 0 = some r0)
-    {ex : List String} {T : CalleeTab}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
-    (hok : regionFrameOkBT σ a T t w = true) (hgx : regionGateExpF a (some T) t w = r)
-    {body : Lcmd} {cert : List (String × String)}
-    (hg : regionCoB σ exportReg body t r.code r.res cert (some T) fn = true)
-    (hfr : regionFreshB σ exportReg t T r.code r.res = true) {d : CoParts}
-    (hd : regionCoParts σ exportReg body t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
-    {Ec : CallEnv jasminDialect} {PT : ProcTable} (hT : ProcsAgree Ec PT)
-    (hk : ∀ f pr, PT f = some pr → pr.Kinded)
-    (haa : LprogIsa.Isa.procArrArgs PT = calleeAAT (some T))
-    (hao : LprogIsa.Isa.procOut PT = calleeAOT (some T))
-    (hc : ∀ f c, T.lookup f = some c → (PT f).isSome)
-    (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
-    (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
-    (hv : p.denoteAt Ec fuel V = some v) :
-    ∃ (k : Nat) (u : LstateMF),
-      (x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn d.ref) k
-        { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn },
-          zf := false } = some u
-      ∧ calleeBodyBT σ exportReg T
-          (slotRen (FrameSlotMap.slotArrR σ exportReg body) (renOf d.ps)) d.outs
-          body d.ref fn = true
-      ∧ X86Backend.ImageAddrSim.ImgSep (frameE body sa)
-        (slotRen (FrameSlotMap.slotArrR σ exportReg body) (renOf d.ps))
-        (FrameSlotMap.baseRF σ sa d.ps body) (X86Backend.DecodePrintedCFG.frameRsp body sa)
-      ∧ (∀ X : List String, X86Backend.ImageAddrCall.ImgRelF (frameE body sa)
-        (slotRen (FrameSlotMap.slotArrR σ exportReg body) (renOf d.ps))
-        (FrameSlotMap.baseRF σ sa d.ps body)
-        (cellBody (slotRen (FrameSlotMap.slotArrR σ exportReg body) (renOf d.ps)) body) X
-        { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn }, zf := false }
-        (entryA σ sa))
-      ∧ X86Backend.DecodePrintedAddr.ACorr (X86Backend.DecodePrintedCFG.frameRsp body sa)
-        (Ascent.AddrMem.evalInstrA sa (X86Backend.PhysAbiShape.leaFrame
-          (-(Int.ofNat (X86Backend.LprogBytesDecode.Params.ofBody body).frame))))
-        (entryA σ sa)
-      ∧ (entryA σ sa).reg.lpc = 0
-      ∧ (∀ f ∈ boundFacts σ exportReg, f.holds (entryV σ (frameE body sa) sa (unren d.ps)).reg.lvm
-          (entryV σ (frameE body sa) sa (unren d.ps)).larr)
-      ∧ ∀ sa' : AState,
-        (∀ q A n, slotArrOf σ exportReg q = some (A, n) →
-          ∃ arr, u.prog.base.getArr (renOf d.ps A) 64 n = some arr
-            ∧ ∀ j (hj : j < n),
-              read64 sa'.mem (cellAt (abiBase (abiReg σ) sa A) j) = arr ⟨j, hj⟩) →
-        (∀ y ∈ d.outs, gpOk y = true → (frameMark (frameNames body) y).isNone = true →
-          u.prog.base.reg.getW y 64 = some (sa'.regs (phys y))) →
-        σ.ResultOf sa sa' (denVal t
-          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)) := by
-  by_cases hnil : regionFrameRoots a (some T) [t] w = []
-  · have hrw : r = w := by rw [← hgx]; exact regionGateExpF_of_roots_nil hnil
-    subst hrw
-    exact regionCo_bytes_tab hp hr hw hg hfr hd hT hk haa hao hc sa V hV hreg fuel hv
-  have hne : (regionFrameRoots a (some T) [t] w).isEmpty = false := by simpa using hnil
-  have hok1 : regionFrameOkB σ a (some T) t w = true := by
-    simp only [regionFrameOkBT, Bool.and_eq_true] at hok
-    exact hok.1
-  have F := regionFrameOkB_spec hok1 hnil
-  have hrc : r.code = w.code.map (renRM (frameRen (regionFrameRoots a (some T) [t] w))) := by
-    rw [← hgx]
-    exact regionFrameCode_eq_map a (some T) [t] w
-  have hrr : r.res = w.res.map (renOperand (frameRen (regionFrameRoots a (some T) [t] w))) := by
-    rw [← hgx]
-    simp [regionGateExpF, regionFrameRes, hne]
-  simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg
-  rw [hd] at hg
-  obtain ⟨⟨⟨⟨⟨⟨-, hcs⟩, -⟩, hcls0⟩, hco⟩, hfix⟩,
-    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcb, hce⟩, hren⟩, hobs⟩, hret⟩, hres⟩, hmg⟩, hnop⟩, hsite⟩, -⟩, himg⟩⟩ := hg
-  obtain ⟨codeC, hcode⟩ := Option.isSome_iff_exists.mp hcs
-  have hcc : calleeCodeT (some T) r.code = codeC := by
-    simp only [calleeCodeT, hcode, Option.getD_some]
-  rw [hcc] at hd hcls0 hco hfix hren hobs hret hres
-  have hcells : d.cells = [] := List.isEmpty_iff.mp hce
-  have hcellOuts : d.cellOuts = [] := by
-    have h1 : d.cellOuts = d.cells.flatMap fun p =>
-        if d.obs.contains p.1 then X86Backend.ImageAddrRouteW.outCells p.1 p.2 else [] := by
-      rw [← hd]; rfl
-    rw [h1, hcells]
-    rfl
-  rw [hcells, hcellOuts, List.append_nil] at himg
-  have RF := renB_spec hren
-  have E := entryB_spec (renImageB_entryB himg) sa
-  have hSrc := E.argSrc hreg.stackIn
-  have hU : ∀ j, j < σ.args.length → unren d.ps (renOf d.ps (argName j)) = argName j :=
-    fun j hj => (RF.unr j hj).2
-  have hle : x86Isa.StepLe (x86Isa.withProcs PT) :=
-    x86Isa.withProcs_stepLe (x86Isa_refusesProcs PT)
-  have hcl : (x86Isa.withProcs PT).CallLocal x86Isa (calleeAAT (some T)) (calleeAOT (some T)) := by
-    rw [← haa, ← hao]
-    exact x86Isa.withProcs_callLocal PT hk
-  -- The summaries of the symbols of the table meet the shapes of their calls.
-  have hTab : ∀ g sh args res, T.common g = some (sh, args, res) → ∃ pr, PT g = some pr ∧
-      (∀ i, sh.arrArgs i = none → pr.arrArgs i = none) ∧ (sh.out = false → pr.RetWord) := by
-    intro g sh args res hg'
-    obtain ⟨c, hc', he⟩ := Option.map_eq_some_iff.mp hg'
-    simp only [Prod.mk.injEq] at he
-    obtain ⟨rfl, rfl, rfl⟩ := he
-    obtain ⟨pr, hpr⟩ := Option.isSome_iff_exists.mp (hc g c hc')
-    refine ⟨pr, hpr, fun i hi => ?_, fun ho => ?_⟩
-    · have h1 := congrFun haa g
-      simp only [LprogIsa.Isa.procArrArgs, hpr, calleeAAT, Option.bind_some, hc'] at h1
-      rw [h1]
-      exact hi
-    · have h1 := congrFun hao g
-      cases hcr : c.res with
-      | reg r =>
-          simpa [LprogIsa.Isa.procOut, hpr, calleeAOT, hc', hcr, ProcSummary.RetWord] using h1
-      | out n => simp [CalleeData.shape, hcr] at ho
-  have hnames : ∀ g e, T.common g = some e → g ∈ T.names := by
-    intro g e hg'
-    obtain ⟨c, hc', -⟩ := Option.map_eq_some_iff.mp hg'
-    have h1 := congrFun T.lookup_isSome g
-    simp only [hc', Option.isSome_some] at h1
-    simpa using h1.symm
-  have hdaa : d.aa = calleeAAT (some T) := by rw [← hd]; rfl
-  have hdao : d.ao = calleeAOT (some T) := by rw [← hd]; rfl
-  have houts : d.outs = (regionRet σ exportReg t r.res).toList.map Prod.snd := by rw [← hd]; rfl
-  -- The run of the exported code on the common names of the table, with the result copy.
-  have hw0 : r0.res = w.res := by rw [← hw]; simp
-  have hτ := F.ren
-  have hτa : ∀ j, j < σ.args.length → frameRen (regionFrameRoots a (some T) [t] w) (argName j)
-      = argName j := fun j hj => F.fix _ (by
-    simp only [frameFixNames, List.mem_append, List.mem_map, List.mem_range]
-    exact Or.inl (Or.inl (Or.inr ⟨j, hj, rfl⟩)))
-  have hwn : ∀ i ∈ w.code, ∀ n ∈ instrNames i.1, faB n = false := fun i hi n hn =>
-    F.names i (by simp [frameBody, hi]) n hn
-  have hwc : ∀ i ∈ w.code, CondOK i := fun i hi => F.cond i (by simp [frameBody, hi])
-  have h0 : (entryV σ (frameE body sa) sa (unren d.ps)).lpc = 0 := rfl
-  obtain ⟨f1, t1, tF, t0, t1v, hrun1, hag, hlvm, harrO, hRF, harr1, -, hmv⟩ :=
-    regionCommon_run_framed σ exportReg fn hp hr hw hτ hτa hwn hwc hrc hcode hfr hTab hnames sa _
-      (entryV_abiEntry (sa := sa) (un := unren d.ps) E.argF E.argG
-        fun j hj => (RF.unr j hj).1) V hV hT hcl fuel v hv
-  -- The copies of the parameter registers in front.
-  have hclsC : ∀ i ∈ regionCoCode σ exportReg t codeC r.res, CtlOK i := fun i hi =>
-    (clsB_ctl_cond (Bool.and_eq_true_iff.mp (List.all_eq_true.mp hcls0 i hi)).1
-      (Bool.and_eq_true_iff.mp (List.all_eq_true.mp hcls0 i hi)).2).1
-  have hlopA : ∀ i ∈ argBind σ exportReg, IsLopn i := movesOf_isLopn _
-  obtain ⟨t2, hrun2, hsh2⟩ := JasminLsemMemFlagPrefix.lsemFuelMemF_prepend_calls hle
-    hcl fn (argBind σ exportReg) (regionCoCode σ exportReg t codeC r.res) hlopA hclsC _ _ false
-    false h0 (argBind_entryV E.argF E.argG hSrc false) f1 t1 hrun1
-  -- The coalesced and renamed reference.
-  obtain ⟨k1, s1, hrun3, harrs, hregs'⟩ := regionRef_run_calls hle hcl E sa hSrc hclsC hco
-    (fun x hx => by simpa using List.all_eq_true.mp hfix x hx) RF _ t2 hrun2
-  have hnopE : d.nop = selfNop d.pre.length
-      (liveAt (tabAt d.liveM) (d.pre ++ d.merged).length) (d.pre ++ d.merged) := by
-    rw [← hd]; rfl
-  have hrefF : d.ref = d.fused := by
-    have h1 : d.ref = if d.cells.isEmpty then d.fused
-        else d.pre ++ (X86Backend.CellFoldLReg.cellFoldLR d.cells []
-          (d.fused.drop d.pre.length)).getD (d.fused.drop d.pre.length) := by
-      rw [← hd]; rfl
-    rw [h1, hce, ite_eq_left rfl]
-  have hfusedE : d.fused
-      = if d.sites then d.pre ++ fuseMulHiRM (d.nop.drop d.pre.length) else d.nop := by
-    rw [← hd]; rfl
-  have hsplit : d.nop = d.pre ++ d.nop.drop d.pre.length := by
-    conv_lhs => rw [← List.take_append_drop d.pre.length d.nop]
-    rw [hnopE, selfNop_take, List.take_left']
-    rfl
-  have hobsE : d.obs = (regionCoObs t r.res).map fun A =>
-      renOf d.ps (chainAliasO (calleeOutsT (some T))
-        (regionCoCode σ exportReg t codeC r.res) A) := by
-    rw [← hd]; rfl
-  have hpre : d.pre = argBind σ exportReg ++ movesOf d.ps := by rw [← hd]; rfl
-  have hren' : d.ren
-      = (regionCoBody σ exportReg t codeC r.res (some T)).map (renRM (renOf d.ps)) := by
-    rw [← hd]; rfl
-  have hmerged : d.merged = d.ren.map (renRM (renOf d.tau)) := by rw [← hd]; rfl
-  have harrsM : ∀ A ∈ regionCoObs t r.res,
-      renOf d.ps (chainAliasO (calleeOutsT (some T)) (regionCoCode σ exportReg t codeC r.res) A)
-          ∈ d.arrs
-        ∧ renOf d.ps (chainAliasO (calleeOutsT (some T))
-          (regionCoCode σ exportReg t codeC r.res) A) ∈ d.arrsM := by
-    intro A hA
-    rw [← hd]
-    exact ⟨List.mem_append_right _ (List.mem_map.mpr ⟨A, hA, rfl⟩),
-      List.mem_append_right _ (List.mem_map.mpr ⟨A, hA, rfl⟩)⟩
-  have hlop : ∀ i ∈ d.pre, IsLopn i := fun i hi => by
-    rw [hpre] at hi
-    exact (List.mem_append.mp hi).elim (movesOf_isLopn _ i) (movesOf_isLopn _ i)
-  have hagP : ∀ i ∈ d.pre, ∀ (Q : JasminLsemMemLoop.LprogM) (s : LstateMF),
-      (x86Isa.withProcs PT).step Q i s = x86Isa.step Q i s := fun i hi => by
-    rw [hpre] at hi
-    rcases List.mem_append.mp hi with hi | hi
-    · exact X86Backend.ImageAddrSrcFuel.movesOf_agree hle hcl _ i hi
-    · exact X86Backend.ImageAddrSrcFuel.movesOf_agree hle hcl _ i hi
-  have h : (x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn (d.pre ++ d.ren)) k1
-      { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn }, zf := false }
-        = some s1 := by
-    rw [hpre, hren']
-    exact hrun3
-  -- The register merge.
-  have hrun : ∃ s' : LstateMF,
-      (x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn (d.pre ++ d.merged)) k1
-        { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn },
-          zf := false } = some s'
-      ∧ (∀ a ∈ d.arrs, s'.prog.base.larr a = s1.prog.base.larr a)
-      ∧ ∀ y ∈ d.outs, s'.prog.base.reg.lvm y = s1.prog.base.reg.lvm y := by
-    simp only [regionMergeB, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hmg
-    rcases hmg with hnil | ⟨hck, hout⟩
-    · refine ⟨s1, ?_, fun _ _ => rfl, fun _ _ => rfl⟩
-      rw [hmerged, hnil, map_renRM_renOf_nil]
-      exact h
-    · rw [hdaa, hdao] at hck
-      obtain ⟨s', hs', hrg, har⟩ := regCo_run_calls hle hcl hlop hagP hck _ rfl false k1 s1 h
-      rw [← hmerged] at hs'
-      refine ⟨s', hs', har, fun y hy => ?_⟩
-      have hy' := List.all_eq_true.mp hout y hy
-      simp only [Bool.and_eq_true, List.contains_eq_mem, decide_eq_true_eq, beq_iff_eq] at hy'
-      have := hrg y hy'.1
-      rwa [hy'.2] at this
-  obtain ⟨s', hs', har, hrg⟩ := hrun
-  -- The array self-moves.
-  simp only [regionNopB, Bool.and_eq_true] at hnop
-  obtain ⟨hck, hout⟩ := hnop
-  rw [hdaa, hdao] at hck
-  obtain ⟨u0, hu0, hrg2, har2⟩ := selfNop_run_calls hle hcl hlop hagP hck _ rfl false k1 s' hs'
-  rw [← hnopE] at hu0
-  have hA0 : ∀ A ∈ regionCoObs t r.res, ∀ w n,
-      u0.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
-          (regionCoCode σ exportReg t codeC r.res) A)) w n
-        = s1.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
-          (regionCoCode σ exportReg t codeC r.res) A)) w n := by
-    intro A hA w n
-    unfold LstateM.getArr
-    rw [har2 _ (harrsM A hA).2, har _ (harrsM A hA).1]
-  have hY0 : ∀ y ∈ d.outs, u0.prog.base.reg.lvm y = s1.prog.base.reg.lvm y := by
-    intro y hy
-    have hy' := List.all_eq_true.mp hout y hy
-    rw [List.contains_eq_mem, decide_eq_true_eq] at hy'
-    rw [hrg2 y hy', hrg y hy]
-  -- The multiplication fusion.
-  obtain ⟨kF, u, hu, hA2, hY2⟩ : ∃ (kF : Nat) (u : LstateMF),
-      (x86Isa.withProcs PT).lsemFuelMemF (singletonProgM fn d.ref) kF
-        { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn },
-          zf := false } = some u
-      ∧ (∀ A ∈ regionCoObs t r.res, ∀ w n,
-        u.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
-            (regionCoCode σ exportReg t codeC r.res) A)) w n
-          = s1.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
-            (regionCoCode σ exportReg t codeC r.res) A)) w n)
-      ∧ ∀ y ∈ d.outs, u.prog.base.reg.lvm y = s1.prog.base.reg.lvm y := by
-    rw [hrefF, hfusedE]
-    cases hS : d.sites with
-    | false => exact ⟨k1, u0, hu0, hA0, hY0⟩
-    | true =>
-        simp only [regionSitesB, hS, Bool.not_true, Bool.false_or, Bool.and_eq_true] at hsite
-        obtain ⟨⟨hfuse, hk1⟩, hk2⟩ := hsite
-        rw [hsplit] at hu0
-        have habi := entryV_abiEntry (sa := sa) (un := unren d.ps) E.argF E.argG
-          fun j hj => (RF.unr j hj).1
-        obtain ⟨k', u', -, hrun', hag, -, -⟩ := fuseMulHi_lsemFuelMemF_pre_calls hle
-          hcl hfuse fn _ u0 rfl
-          (fun x hx => by
-            rcases List.mem_append.mp hx with hx | hx
-            · exact e64_of_abiEntryM habi x hx
-            · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
-              exact congrArg (·.1) (entryV_srcOf (un := unren d.ps) hSrc ha)) k1 hu0
-        refine ⟨k', u', hrun', fun A hA w n => ?_, fun y hy => ?_⟩
-        · have hkept : KeptN (renOf d.ps (chainAliasO (calleeOutsT (some T))
-              (regionCoCode σ exportReg t codeC r.res) A)) := by
-            have hm : renOf d.ps (chainAliasO (calleeOutsT (some T))
-                (regionCoCode σ exportReg t codeC r.res) A) ∈ d.obs := by
-              rw [hobsE]
-              exact List.mem_map.mpr ⟨A, hA, rfl⟩
-            simpa [KeptN] using List.all_eq_true.mp hk1 _ hm
-          rw [← hA0 A hA w n]
-          unfold LstateM.getArr
-          rw [hag.arr _ hkept]
-        · rw [← hY0 y hy]
-          exact hag.reg y (by simpa [KeptN] using List.all_eq_true.mp hk2 y hy)
-  -- The states before the reference: the copies in front and the common names.
-  have hArr : ∀ A w n, t2.prog.base.getArr A w n = tF.prog.base.getArr A w n := by
-    intro A w n
-    unfold LstateM.getArr
-    rw [hsh2.base, ← harr1]
-    rfl
-  have hLv : ∀ y, t2.prog.base.reg.lvm y = t1.prog.base.reg.lvm y := by
-    intro y
-    rw [hsh2.base]
-    rfl
-  obtain ⟨hsep, -, hacorr, hpc0, hbnd⟩ := renImage_entry_nil himg hU sa hreg fn []
-  refine ⟨kF, u, hu, hcb, hsep,
-    fun X => (renImage_entry_nil himg hU sa hreg fn X).2.1, hacorr,
-    hpc0, hbnd, fun sa' hcellsB hregsB => ?_⟩
-  have hopF : ∀ op, r0.res = [op] → ∃ opF, r.res = [opF]
-      ∧ operandName opF = frameRen (regionFrameRoots a (some T) [t] w) (operandName op) :=
-    fun op hop => ⟨_, by rw [hrr, ← hw0, hop]; rfl, operandName_renOperand hτ.fix op⟩
-  cases t with
-  | stackArr wd m =>
-      obtain ⟨op, hop, harr⟩ := hag.decodeArrM_single
-      replace harr := (getArr_of_larr_eq _ _
-        (harrO _ (by simp [regionWebsObs, hop]))).trans harr
-      have hNop : faB (operandName op) = false :=
-        faB_operandName (F.res op (by rw [← hw0, hop]; simp)) hτ.emp
-      obtain ⟨opF, hrop, hopn⟩ := hopF op hop
-      have hmem : operandName opF ∈ regionCoObs (.stackArr wd m) r.res := by
-        simp [regionCoObs, hrop]
-      have hN := List.all_eq_true.mp hobs _ hmem
-      rw [List.contains_eq_mem, decide_eq_true_eq] at hN
-      rw [hrop] at hres
-      simp only [regionResultB, List.map] at hres
-      split at hres
-      · rename_i RA k' op' hσ hop'
-        obtain rfl := (List.cons.inj hop').1
-        simp only [Bool.and_eq_true, beq_iff_eq] at hres
-        obtain ⟨⟨⟨rfl, hk⟩, hA⟩, hslot⟩ := hres
-        obtain ⟨arr, harr', hww⟩ := hcellsB _ _ _ hslot
-        have hgo := (hA2 _ hmem 64 m).trans ((harrs _ hmem hN 64 m).trans (hArr _ 64 m))
-        rw [hrop] at hgo
-        have hF2 : tF.prog.base.getArr (operandName opF) 64 m
-            = t0.prog.base.getArr (operandName op) 64 m := by
-          rw [hopn]
-          exact hRF.1.getArr hNop 64 m
-        have h2 : t0.prog.base.getArr (operandName op) 64 m = some _ := harr
-        have harr2 : u.prog.base.getArr (renOf d.ps (chainAliasO (calleeOutsT (some T))
-            (regionCoCode σ exportReg (.stackArr 64 m) codeC [opF]) (operandName opF))) 64 m
-              = some arr :=
-          harr'
-        rw [hgo, hF2, h2] at harr2
-        obtain rfl := Option.some.inj harr2
-        have hbase : abiBase (abiReg σ) sa
-            (chainAliasO (calleeOutsT (some T))
-              (regionCoCode σ exportReg (.stackArr 64 m) codeC [opF]) (operandName opF))
-              = sa.regs RA := by
-          have hA' : abiReg σ (chainAliasO (calleeOutsT (some T))
-              (regionCoCode σ exportReg (.stackArr 64 m) codeC [opF]) (operandName opF))
-              = some RA := hA
-          simp only [abiBase, hA']
-        exact resultOf_words (σ := σ) (sa' := sa') (by rw [hσ, hk])
-          fun j hj => by rw [← hbase]; exact hww j hj
-      · cases hres
-  | reg wd =>
-      obtain ⟨op, hop, hval⟩ := hag.getW_single
-      replace hval := (show t0.prog.base.reg.getW (operandName op) wd
-          = t1v.prog.base.reg.getW (operandName op) wd by
-        unfold LstateN.getW
-        rw [hlvm]).trans hval
-      have hNop : faB (operandName op) = false :=
-        faB_operandName (F.res op (by rw [← hw0, hop]; simp)) hτ.emp
-      obtain ⟨opF, hrop, hopn⟩ := hopF op hop
-      rw [hrop] at hres
-      simp only [regionResultB, List.map] at hres
-      split at hres
-      · rename_i RA op' hσ hop'
-        simp only [Bool.and_eq_true, beq_iff_eq] at hres
-        obtain ⟨⟨⟨rfl, hgp⟩, hph⟩, hfrm⟩ := hres
-        have hret' : regionRet σ exportReg (JasminTy.reg 64) r.res
-            = some (operandName opF, exportReg RA) := by
-          simp only [regionRet, hσ, hrop]
-        rw [hret'] at hret
-        simp only [Option.toList_some, List.all_cons, List.all_nil, Bool.and_true,
-          Bool.and_eq_true, beq_iff_eq, List.contains_eq_mem, decide_eq_true_eq] at hret
-        have houtR : exportReg RA ∈ d.outs := by
-          rw [houts, hret']
-          simp
-        have hlvRA : u.prog.base.reg.lvm (exportReg RA)
-            = t0.prog.base.reg.lvm (operandName op) := by
-          have h3 := hregs' (exportReg RA) hret.1
-          rw [hret.2] at h3
-          rw [hY2 _ houtR, h3, hLv, hmv _ _ hret', hopn]
-          exact hRF.1.1.2 _ hNop
-        have hR := hregsB (exportReg RA) houtR hgp hfrm
-        unfold LstateN.getW at hR hval
-        rw [hlvRA, hval, hph] at hR
-        unfold AbiLayout.ResultOf
-        rw [hσ]
-        simp only [Haxc.ResultKind.read, ← Option.some.inj hR]
-        rfl
-      · cases hres
-  | _ => simp [regionResultB] at hres
-/-! ## 5. The results of the back half at the gate export -/
-
-/-- **A result of `regionBackF` at one linked function**: the statement of
-    `regionBack_spec_linked` with the gate at `regionGateExpF` of the webs `w` and the side
-    conditions `regionFrameOkBT` at the one-entry table. -/
-theorem regionBackF_spec_linked {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {c : CalleeData} {P : Lprog}
-    {bytes : List (BitVec 8)} (h : regionBackF σ a p [c] = some (P, bytes))
-    (hcf : p.callFree = false) :
-    regionExportableB (legalizeRegion p) = true
-      ∧ ∃ r0 w b cert, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-      ∧ regionWebs (regionWebsEx σ exportReg) r0 (calleeAA (some c)) (calleeAO (some c)) = w
-      ∧ regionFrameOkBT σ a (CalleeTab.one c) t w = true
-      ∧ calleeBytes (some (CalleeTab.one c)) b = some bytes
-      ∧ regionCoB σ exportReg b t (regionGateExpF a (some (CalleeTab.one c)) t w).code
-          (regionGateExpF a (some (CalleeTab.one c)) t w).res cert (some (CalleeTab.one c))
-          a.fname = true
-      ∧ ∃ P0, regionLprogC a (legalizeRegion p) (some (CalleeTab.one c)) (regionWebsEx σ exportReg)
-          = some (P0, cert) := by
-  unfold regionBackF at h
-  split at h
-  · rename_i hB
-    split at h
-    · rename_i r hr
-      split at h
-      · rename_i callee hc
-        cases callee with
-        | none =>
-          rw [← legalizeRegion_callFree_eq, regionCallee_callFree hc] at hcf
-          cases hcf
-        | some T' =>
-          obtain rfl := regionCallee_singleton hc
-          split at h
-          · rename_i P0 cert hP
-            obtain ⟨b, hbs, hg⟩ := regionEncode_spec_callee h
-            simp only [regionGateOkBF, Bool.and_eq_true] at hg
-            exact ⟨hB, r, _, b, cert, hr, rfl, hg.1.1, hbs, hg.1.2, P0, hP⟩
-          · cases h
-      · cases h
-    · cases h
-  · cases h
-
-/-- **The table of a result of `regionBackF`**: the statement of `regionBack_spec_callee` at
-    `regionBackF`. -/
-theorem regionBackF_spec_callee {σ : AbiLayout} {a : AbiNames} {Γ : Ctxt jasminDialect}
-    {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {linked : List CalleeData} {P : Lprog}
-    {bytes : List (BitVec 8)} (h : regionBackF σ a p linked = some (P, bytes))
-    (hcf : p.callFree = false) :
-    ∃ T : CalleeTab, (∃ r0, exportR Γ.length a.fname (legalizeRegion p) Γ.length 0 = some r0
-        ∧ regionCallee linked (legalizeRegion p) r0.code = some (some T))
-      ∧ T.fns.Sublist linked ∧ T.fns ≠ [] ∧ T.names.Nodup ∧ (∀ c ∈ T.fns, c.bytes ≠ [])
-      ∧ ∃ pr : List X86Backend.LprogBytesDecode.RInstr,
-        σ.ctCheckRXT T.clobB (T.ctIfc pr.length) T.frame (T.ctDst pr.length) pr = true
-        ∧ ∀ q : CalleeData → List X86Backend.LprogBytesDecode.RInstr,
-          (∀ c ∈ T.fns, X86Backend.LprogBytesDecode.decodeLprog c.bytes = some (q c)) →
-          (∀ c ∈ T.fns, ∀ tg, X86Backend.LprogBytesDecode.RInstr.call tg ∉ q c)
-          ∧ X86Backend.LprogBytesLinkReloc.RegionBlocks T.bytes T.names
-              (fun g => T.entryOff (T.symPos g)) (fun g => T.entryIdx (T.symPos g))
-              (X86Backend.LprogBytesLinkReloc.regionCode (T.regionEntries q))
-              (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))
-          ∧ X86Backend.LprogBytesDecode.decodeLprog bytes
-            = some (pr ++ X86Backend.LprogBytesLink.shiftProg pr.length
-              (X86Backend.LprogBytesLinkReloc.regionProg (T.regionEntries q))) := by
-  obtain ⟨T, r0, hr0, hcT, -, w, r, b, cert, -, -, -, hbs, hg, hct, -⟩ := regionBackF_spec_tab h hcf
-  have hnd : T.names.Nodup := by
-    have hg' := hg
-    simp only [regionCoB, Option.all, Bool.and_eq_true] at hg'
-    obtain ⟨⟨⟨⟨⟨⟨hnd0, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hg'
-    exact of_decide_eq_true hnd0
-  obtain ⟨pr, hp, hctp⟩ := calleeCtB_tab hct
-  obtain ⟨hpr, hnoc⟩ := regionCoB_callee hg
-  have hne := regionCallee_fns_ne_nil hcT
-  have hneB := (calleeBytes_tab hbs).2.1
-  refine ⟨T, ⟨r0, hr0, hcT⟩, regionCallee_sublist hcT, hne, hnd, hneB, pr, hctp,
-    fun q hdecq => ?_⟩
-  have hnoq : ∀ c ∈ T.fns, ∀ tg, X86Backend.LprogBytesDecode.RInstr.call tg ∉ q c :=
-    fun c hc => hnoc c hc _ (hdecq c hc)
-  have hR := T.regionBlocks hne q hdecq hneB hnoq T.names (fun _ h => h)
-  have hrs : ∀ i ∈ b, ∀ f, X86Backend.LprogBytes.remoteSym i.li_i = some f → f ∈ T.names :=
-    regionCoB_remoteSym hg
-  obtain ⟨pr', hp', hd⟩ := calleeBytes_decode hbs hpr hrs hR.decode
-  rw [hp, Option.some.injEq] at hp'
-  subst hp'
-  exact ⟨hnoq, hR, hd⟩
 
 section TreeChain
 
@@ -1736,7 +1119,7 @@ theorem tsim_regionWebsFrame {fn : String} {Γ : Ctxt jasminDialect} {t : Jasmin
 
 /-- **The call tree of a calling body against the reference at the gate export**: the
     statement of `NFProgCallTreeRefChain.tsim_regionRef` with the gate at
-    `regionGateExpF a (some T) t w` of the webs `w` and the side conditions
+    `regionGateExp a (some T) t w` of the webs `w` and the side conditions
     `regionFrameOkBT`, at the export names `exportReg`. -/
 theorem tsim_regionRefF {σ : AbiLayout} {a : AbiNames} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
@@ -1744,7 +1127,7 @@ theorem tsim_regionRefF {σ : AbiLayout} {a : AbiNames} {fn : String}
     (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
     (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
-    (hok : regionFrameOkBT σ a T t w = true) (hgx : regionGateExpF a (some T) t w = r)
+    (hok : regionFrameOkBT σ a T t w = true) (hgx : regionGateExp a (some T) t w = r)
     {body : Lcmd} {cert : List (String × String)}
     (hg : regionCoB σ exportReg body t r.code r.res cert (some T) fn = true) {d : CoParts}
     (hd : regionCoParts σ exportReg body t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
@@ -1764,7 +1147,7 @@ theorem tsim_regionRefF {σ : AbiLayout} {a : AbiNames} {fn : String}
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
         ∧ u.prog.base.lpc = d.ref.length ∧ u.prog.lfn = fn := by
   by_cases hnil : regionFrameRoots a (some T) [t] w = []
-  · have hrw : r = w := by rw [← hgx]; exact regionGateExpF_of_roots_nil hnil
+  · have hrw : r = w := by rw [← hgx]; exact regionGateExp_of_roots_nil hnil
     subst hrw
     exact NFProgCallTreeRefChain.tsim_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG
   · refine tsim_regionRefG hg hd hGT sa V hV hreg fuel hG ?_
@@ -1778,7 +1161,7 @@ theorem tsim_regionRefF {σ : AbiLayout} {a : AbiNames} {fn : String}
       exact regionFrameCode_eq_map a (some T) [t] w
     have hrr : r.res = w.res.map (renOperand (frameRen (regionFrameRoots a (some T) [t] w))) := by
       rw [← hgx]
-      simp [regionGateExpF, regionFrameRes, hne]
+      simp [regionGateExp, regionFrameRes, hne]
     have hevA : ∀ e, G e → arrArgsOf e.argTys = calleeAAT (some T) e.name
         ∧ NFProgCallTreeWebs.resLen e.resTys = calleeAOT (some T) e.name := hGT
     simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg

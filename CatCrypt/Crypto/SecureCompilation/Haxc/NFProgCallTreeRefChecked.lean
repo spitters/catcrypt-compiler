@@ -7,6 +7,7 @@ module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeRefChain
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeChecked
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FrameAtTable
 
 /-!
 # The call tree of a calling body against its reference, on the bounds-checked machine
@@ -14,10 +15,10 @@ public import CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeChecked
 The cut programs of the reference `d.ref` of a calling body, which the simulation of the cut
 programs of its image (`LprogCallCut.CutSimI`) takes, run on the bounds-checked machine
 `CheckedIsaCall.x86IsaK`. The call tree of the program is related to the entry state of `d.ref` on
-the x86 flag machine (`NFProgCallTreeRefChain.tsim_regionRef`); the bounds check of the gate
-carries the relation to the bounds-checked machine (`NFProgCallTreeChecked.tsim_checked`), at the
-entry facts of the image entry, since every call of `d.ref` names a symbol of the table of the
-callees and `d.ref` has no return.
+the x86 flag machine at the gate export (`FrameAtTable.tsim_regionRefF`); the bounds check of
+the gate carries the relation to the bounds-checked machine
+(`NFProgCallTreeChecked.tsim_checked`), at the entry facts of the image entry, since every call
+of `d.ref` names a symbol of the table of the callees and `d.ref` has no return.
 
 ## Main results
 
@@ -209,20 +210,22 @@ theorem tab_of_callSymsB {T : CalleeTab} {B : List LinstrRM}
   exact h1
 
 /-- **The call tree of a calling body against the reference, on the bounds-checked machine.**
-    Under the hypotheses of `NFProgCallTreeRefChain.tsim_regionRef`, the call tree of the program
+    Under the hypotheses of `FrameAtTable.tsim_regionRefF`, the call tree of the program
     is related by `TSim` on `CheckedIsaCall.x86IsaK` to the entry state of `d.ref`, at the same
     end condition: the bounds check of the gate holds of the reference
     (`NFProgCallTreeChecked.tsim_checked`), whose calls name symbols of the table and which has no
     return (`ref_noRet`), at the entry facts of the image entry. -/
-theorem tsim_regionRef_checked {σ : AbiLayout} {nm : String → String} {fn : String}
+theorem tsim_regionRef_checked {σ : AbiLayout} {a : AbiNames} {fn : String}
     {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]}
-    (hp : RegionExportable p) {r0 r : Exported}
+    (hp : RegionExportable p) {r0 w r : Exported}
     (hr : exportR Γ.length fn p Γ.length 0 = some r0)
     {ex : List String} {T : CalleeTab}
-    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = r) {body : Lcmd}
+    (hw : regionWebs ex r0 (calleeAAT (some T)) (calleeAOT (some T)) = w)
+    (hok : RegionFrameCode.regionFrameOkBT σ a T t w = true)
+    (hgx : RegionFrameCode.regionGateExp a (some T) t w = r) {body : Lcmd}
     {cert : List (String × String)}
-    (hg : regionCoB σ nm body t r.code r.res cert (some T) fn = true) {d : CoParts}
-    (hd : regionCoParts σ nm body t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
+    (hg : regionCoB σ exportReg body t r.code r.res cert (some T) fn = true) {d : CoParts}
+    (hd : regionCoParts σ exportReg body t (calleeCodeT (some T) r.code) r.res cert (some T) = d)
     {G : NFCall jasminDialect → Prop} (hGT : ∀ e, G e → EvOK T e)
     (sa : AState) (V : Ctxt.Valuation Γ) (hV : AbiValOf σ sa V) (hreg : σ.Regions sa)
     (fuel : Nat) (hG : AllEv G (treeAt pureReader eventEnv fuel p V)) :
@@ -231,7 +234,7 @@ theorem tsim_regionRef_checked {σ : AbiLayout} {nm : String → String} {fn : S
       (CallRet (singletonProgM fn d.ref)) (treeAt pureReader eventEnv fuel p V)
       { prog := { base := entryV σ (frameE body sa) sa (unren d.ps), lfn := fn }, zf := false }
       fun v u => (∀ sa' : AState,
-        (∀ q A n, slotArrOf σ nm q = some (A, n) →
+        (∀ q A n, slotArrOf σ exportReg q = some (A, n) →
           ∃ arr, u.prog.base.getArr (renOf d.ps A) 64 n = some arr
             ∧ ∀ j (hj : j < n), read64 sa'.mem (cellAt (abiBase (abiReg σ) sa A) j) = arr ⟨j, hj⟩) →
         (∀ y ∈ d.outs, gpOk y = true → (frameMark (frameNames body) y).isNone = true →
@@ -239,7 +242,7 @@ theorem tsim_regionRef_checked {σ : AbiLayout} {nm : String → String} {fn : S
         σ.ResultOf sa sa' (denVal t
           (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v)))
         ∧ u.prog.base.lpc = d.ref.length ∧ u.prog.lfn = fn := by
-  have hT0 := tsim_regionRef hp hr hw hg hd hGT sa V hV hreg fuel hG
+  have hT0 := FrameAtTable.tsim_regionRefF hp hr hw hok hgx hg hd hGT sa V hV hreg fuel hG
   have hnoRet := ref_noRet hg hd
   simp only [regionCoB, regionCopy_some_callee, regionOut, Option.all, Bool.and_eq_true] at hg
   rw [hd] at hg

@@ -80,16 +80,20 @@ same before and after it, and `rel_leaFW` is its step.
   keeps `ImgRelW`.
 
 * `oneBitAt_succ`: the analysis at the next instruction.
+* `oneBitStR`, `oneBitSeed`: the analysis from an initial table of branches, and the initial
+  table, taken from rounds of the analysis (`seedRounds`) started from no entry until the names
+  at every branch are included one past its label (`closedTabB_iff`, `BranchIncl`).
 * `oneBitAt_succ_label`, `mem_oneBitAt_succ_label`: one past a label the analysis joins the
   names that the analysis without a join `oneBitAt0` has at the later branches to the label
-  (`backNames`) and, at the first definition of the label, the names that the analysis has at
-  the earlier branches to it (`fwdNames`, `mem_fwdNames`), carried by the fold `oneBitSt` in a
-  table of forward branches.
+  (`backNames`) and, at the first definition of the label, the names of the table of branches
+  at it (`fwdNames`, `mem_fwdNames`): those of the initial table and of the analysis at the
+  earlier branches to it, carried by the fold `oneBitSt`.
 * `oneBitAt_fwd`: every name of the analysis at a forward branch is in the analysis one past
   its label, so that the gate's branch check holds of every forward branch.
-* `oneBitAt_eq_oneBitAtB`, `imgGateBW_of_back`: where the analysis without the join of forward
-  branches `oneBitAtB` already includes each forward branch at its label, the two analyses are
-  equal; a body that the gate at `oneBitAtB` accepts (`imgGateBWB`) passes `imgGateBW`.
+* `oneBitAt_eq_oneBitAtB`, `imgGateBW_of_back`: where the analysis without the join of
+  branches `oneBitAtB` at every conditional branch is included in `oneBitAtB` one past the
+  label, the two analyses are equal; a body that the gate at `oneBitAtB` accepts
+  (`imgGateBWB`) passes `imgGateBW`.
 * `oneBitAt_eq_oneBitAt0`, `imgGateBW_of_old`: with an empty `oneBitAt0` at every branch the
   analysis is `oneBitAt0`, and a body with an empty `oneBitAt0` at every branch
   (`imgGateBW0`) passes `imgGateBW`.
@@ -412,22 +416,72 @@ def oneBitStepF (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat)
   let W := oneBitStepAtB frame body k S.1 x
   (W ++ fwdJoin body k W S.2 x, fwdPush S.1 S.2 x)
 
-/-- The width analysis with its table of forward branches at instruction `k` of a body: the
-    fold of `oneBitStepF` over the prefix of the body. -/
+/-- The width analysis with its table of branches at instruction `k` of a body, from the
+    initial table `B`: the fold of `oneBitStepF` over the prefix of the body. -/
+def oneBitStR (frame : String → Option (BitVec 64)) (body : Lcmd) (B : FwdTab) (k : Nat) :
+    List String × FwdTab :=
+  ((body.take k).zipIdx).foldl (fun S p => oneBitStepF frame body p.2 S p.1.li_i) ([], B)
+
+/-- The names of the width analysis from the initial table `B` at instruction `k`. -/
+def oneBitAtR (frame : String → Option (BitVec 64)) (body : Lcmd) (B : FwdTab) (k : Nat) :
+    List String :=
+  (oneBitStR frame body B k).1
+
+/-- The names `oneBitAtR frame body B` at each position of a body and one past its end, from
+    one scan of the body. -/
+def oneBitTabR (frame : String → Option (BitVec 64)) (body : Lcmd) (B : FwdTab) :
+    Array (List String) :=
+  ((body.zipIdx.scanl (fun S p => oneBitStepF frame body p.2 S p.1.li_i) ([], B)).map
+    Prod.fst).toArray
+
+/-- Every name of the table `tab` at a conditional branch is in `tab` one past the first
+    definition of its label. -/
+def closedTabB (body : Lcmd) (tab : Array (List String)) : Bool :=
+  body.zipIdx.all fun q =>
+    match q.1.li_i with
+    | .Lcond _ l => (labelAt body l).all fun p =>
+        let V := tab.getD (p + 1) []
+        (tab.getD q.2 []).all fun r => V.contains r
+    | _ => true
+
+/-- The table of branches of a body at the names `tab`: for each conditional branch its target
+    label and the names at the branch. -/
+def branchTab (body : Lcmd) (tab : Array (List String)) : FwdTab :=
+  body.zipIdx.filterMap fun q =>
+    match q.1.li_i with
+    | .Lcond _ l => some (l, (tab.getD q.2 []).eraseDups)
+    | _ => none
+
+/-- At most `n` rounds of the width analysis from the table `B`: a round whose names at every
+    branch are included one past the label ends with its initial table, and any other round
+    passes its table of branches to the next. -/
+def seedRounds (frame : String → Option (BitVec 64)) (body : Lcmd) : Nat → FwdTab → FwdTab
+  | 0, B => B
+  | n + 1, B =>
+      let tab := oneBitTabR frame body B
+      if closedTabB body tab then B else seedRounds frame body n (branchTab body tab)
+
+/-- The initial table of the width analysis: the rounds `seedRounds` from no entry, at most
+    one for each instruction of the body. -/
+def oneBitSeed (frame : String → Option (BitVec 64)) (body : Lcmd) : FwdTab :=
+  seedRounds frame body body.length []
+
+
+/-- The width analysis with its table of branches at instruction `k` of a body: the fold of
+    `oneBitStepF` over the prefix of the body, from the initial table `oneBitSeed`. -/
 def oneBitSt (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat) :
     List String × FwdTab :=
-  ((body.take k).zipIdx).foldl (fun S p => oneBitStepF frame body p.2 S p.1.li_i) ([], [])
+  oneBitStR frame body (oneBitSeed frame body) k
 
-/-- The names of the width analysis at the branches before position `p` that target the label
-    `l` (`mem_fwdNames`). -/
+/-- The names the table of branches holds before position `p` at the label `l`
+    (`mem_fwdNames`). -/
 def fwdNames (frame : String → Option (BitVec 64)) (body : Lcmd) (p : Nat) (l : LLabel) :
     List String :=
   fwdLookup (oneBitSt frame body p).2 l
 
 /-- **The seed of the width analysis at instruction `k`**: at a label, the names of
-    `oneBitAt0` at the later branches that target it (`backNames`) and the names of the
-    analysis at the earlier branches that target it (`fwdNames`); no name at any other
-    instruction. -/
+    `oneBitAt0` at the later branches that target it (`backNames`) and the names of the table of
+    branches at it (`fwdNames`); no name at any other instruction. -/
 def seedAt (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat) :
     LinstrR → List String
   | .Llabel _ l => backNames frame body k l ++ fwdNames frame body k l
@@ -446,111 +500,204 @@ theorem seedAt_of_slotMov {frame : String → Option (BitVec 64)} {body : Lcmd} 
     seedAt frame body k x = [] := by
   cases x <;> first | rfl | simp [slotMov?] at h
 
-/-- **One step of the width analysis at instruction `k` of a body.** The destination of a
-    stored carry constant (`bitStore?`, a one-bit write on the image) enters the names
-    possibly holding a one-bit value; every other instruction steps by `oneBitStep`, and a
-    label adds the names of the backward branches to it and, at its first definition, the
-    names of the forward branches to it (`fwdJoin`) not yet in the analysis. -/
+/-- **One step of the width analysis at instruction `k` of a body**: `oneBitStepAtB`, and at the
+    first definition of a label the names of the table of branches at it (`fwdJoin`) not yet in
+    the analysis. -/
 def oneBitStepAt (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat)
     (W : List String) (x : LinstrR) : List String :=
   let W' := oneBitStepAtB frame body k W x
   W' ++ fwdJoin body k W' (oneBitSt frame body k).2 x
 
 /-- **The width analysis** at instruction `k` of a body: the names that may hold a one-bit
-    value there, the first component of the fold `oneBitSt`. A label joins the names that the
-    analysis without a join has at the later branches to it, and at its first definition the
-    names that the analysis has at the earlier branches to it. -/
+    value there, the first component of `oneBitSt`. A label joins the names of the analysis
+    without a join at the later branches to it and, at its first definition, the names of the
+    analysis at the earlier branches and of the preceding round at all branches to it. -/
 def oneBitAt (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat) : List String :=
   (oneBitSt frame body k).1
 
-theorem oneBitSt_zero (frame : String → Option (BitVec 64)) (body : Lcmd) :
-    oneBitSt frame body 0 = ([], []) := by
-  simp [oneBitSt]
+section Rounds
 
-theorem oneBitAt_zero (frame : String → Option (BitVec 64)) (body : Lcmd) :
-    oneBitAt frame body 0 = [] := by
-  simp [oneBitAt, oneBitSt_zero]
+variable {frame : String → Option (BitVec 64)} {body : Lcmd}
+
+theorem oneBitStR_zero (B : FwdTab) : oneBitStR frame body B 0 = ([], B) := by
+  simp [oneBitStR]
 
 /-- The analysis with its table at the next instruction: one step of `oneBitStepF`. -/
-theorem oneBitSt_succ {frame : String → Option (BitVec 64)} {body : Lcmd} {k : Nat}
-    {bi : Linstr} (hb : body[k]? = some bi) :
-    oneBitSt frame body (k + 1) = oneBitStepF frame body k (oneBitSt frame body k) bi.li_i := by
+theorem oneBitStR_succ {B : FwdTab} {k : Nat} {bi : Linstr} (hb : body[k]? = some bi) :
+    oneBitStR frame body B (k + 1)
+      = oneBitStepF frame body k (oneBitStR frame body B k) bi.li_i := by
   have hk : k < body.length := (List.getElem?_eq_some_iff.mp hb).1
-  unfold oneBitSt
+  unfold oneBitStR
   rw [List.take_add_one, hb, Option.toList_some, List.zipIdx_append, List.foldl_append,
     List.length_take, Nat.min_eq_left hk.le]
   simp
 
 /-- Past the end of the body the analysis with its table does not change. -/
-theorem oneBitSt_succ_none {frame : String → Option (BitVec 64)} {body : Lcmd} {k : Nat}
-    (hb : body[k]? = none) : oneBitSt frame body (k + 1) = oneBitSt frame body k := by
+theorem oneBitStR_of_le {B : FwdTab} {k : Nat} (hk : body.length ≤ k) :
+    oneBitStR frame body B k = oneBitStR frame body B body.length := by
+  simp only [oneBitStR, List.take_of_length_le hk, List.take_of_length_le (le_refl _)]
+
+theorem oneBitStR_succ_none {B : FwdTab} {k : Nat} (hb : body[k]? = none) :
+    oneBitStR frame body B (k + 1) = oneBitStR frame body B k := by
   have hk : body.length ≤ k := List.getElem?_eq_none_iff.mp hb
-  unfold oneBitSt
-  simp only [List.take_of_length_le hk, List.take_of_length_le (show body.length ≤ k + 1 by omega)]
+  rw [oneBitStR_of_le hk, oneBitStR_of_le (Nat.le_succ_of_le hk)]
+
+/-- **The table of branches from an initial table**: a name is in the table at `l` before
+    `p` exactly when it is in the initial table `B` at `l` or in the analysis at a conditional
+    branch to `l` before `p`. -/
+theorem mem_fwdLookupR {B : FwdTab} {l : LLabel} {r : String} : ∀ {p : Nat},
+    r ∈ fwdLookup (oneBitStR frame body B p).2 l ↔ r ∈ fwdLookup B l ∨
+      ∃ q < p, ∃ bi c, body[q]? = some bi ∧ bi.li_i = .Lcond c l
+        ∧ r ∈ oneBitAtR frame body B q
+  | 0 => by simp [oneBitStR_zero]
+  | p + 1 => by
+      have ih := @mem_fwdLookupR B l r p
+      cases hb : body[p]? with
+      | none =>
+          rw [oneBitStR_succ_none hb, ih]
+          grind
+      | some bi =>
+          have hstep : (oneBitStR frame body B (p + 1)).2
+              = fwdPush (oneBitAtR frame body B p) (oneBitStR frame body B p).2 bi.li_i := by
+            rw [oneBitStR_succ hb]
+            rfl
+          rw [hstep]
+          cases hx : bi.li_i with
+          | Lcond c l' =>
+              simp only [fwdPush, mem_fwdLookup_cons]
+              rw [ih]
+              grind
+          | _ =>
+              simp only [fwdPush]
+              rw [ih]
+              grind
+
+/-- Entry `k` of `oneBitTabR`, for `k ≤ body.length`, is the analysis at `k`. -/
+theorem oneBitTabR_getD (B : FwdTab) {k : Nat} (hk : k ≤ body.length) :
+    (oneBitTabR frame body B).getD k [] = oneBitAtR frame body B k := by
+  have hz : body.zipIdx.take k = (body.take k).zipIdx := by
+    apply List.ext_getElem?
+    intro i
+    grind
+  simp only [oneBitTabR, oneBitAtR, oneBitStR, Array.getD_eq_getD_getElem?,
+    List.getElem?_toArray, List.getElem?_map, Option.map_some, List.getElem?_scanl,
+    List.length_zipIdx, hk, ite_true, hz, Option.getD_some]
+
+end Rounds
+
+/-! ## The rounds -/
+
+section Seed
+
+variable {frame : String → Option (BitVec 64)} {body : Lcmd}
+
+/-- The names of `oneBitAtR frame body B` at every conditional branch are included in the names
+    one past the first definition of its label. -/
+def BranchIncl (frame : String → Option (BitVec 64)) (body : Lcmd) (B : FwdTab) : Prop :=
+  ∀ q p bi c l, body[q]? = some bi → bi.li_i = .Lcond c l → labelAt body l = some p →
+    ∀ r ∈ oneBitAtR frame body B q, r ∈ oneBitAtR frame body B (p + 1)
+
+/-- `closedTabB` at the table of a round decides `BranchIncl`. -/
+theorem closedTabB_iff {B : FwdTab} :
+    closedTabB body (oneBitTabR frame body B) = true ↔ BranchIncl frame body B := by
+  have hlt : ∀ {l p}, labelAt body l = some p → p + 1 ≤ body.length := fun hp =>
+    (labelAt_spec hp).1
+  simp only [closedTabB, List.all_eq_true]
+  constructor
+  · intro h q p bi c l hq hc hp r hr
+    have hql : q ≤ body.length := (List.getElem?_eq_some_iff.mp hq).1.le
+    have := h (bi, q) (List.mem_zipIdx_iff_getElem?.2 hq)
+    simp only [hc, hp, Option.all_some, oneBitTabR_getD B hql, oneBitTabR_getD B (hlt hp),
+      List.all_eq_true, List.contains_iff_mem] at this
+    exact this r hr
+  · rintro h ⟨bi, q⟩ hq
+    have hq := List.mem_zipIdx_iff_getElem?.1 hq
+    have hql : q ≤ body.length := (List.getElem?_eq_some_iff.mp hq).1.le
+    split
+    · rename_i c l hc
+      cases hp : labelAt body l with
+      | none => rfl
+      | some p =>
+          simp only [Option.all_some, oneBitTabR_getD B hql, oneBitTabR_getD B (hlt hp),
+            List.all_eq_true, List.contains_iff_mem]
+          exact h q p bi c l hq hc hp
+    · rfl
+
+/-- **A round whose branches are included ends the rounds.** -/
+theorem seedRounds_of_incl {B : FwdTab} (h : BranchIncl frame body B) (n : Nat) :
+    seedRounds frame body n B = B := by
+  cases n with
+  | zero => rfl
+  | succ n => simp only [seedRounds, closedTabB_iff.2 h, ite_true]
+
+/-- With its branches included from no entry, a body has no seed. -/
+theorem oneBitSeed_of_incl (h : BranchIncl frame body []) : oneBitSeed frame body = [] :=
+  seedRounds_of_incl h _
+
+/-- A property of the initial table kept by the table of branches of a round holds of the
+    table of the last round. -/
+theorem seedRounds_ind {P : FwdTab → Prop}
+    (hs : ∀ B, P B → P (branchTab body (oneBitTabR frame body B))) :
+    ∀ (n : Nat) {B : FwdTab}, P B → P (seedRounds frame body n B)
+  | 0, _, h => h
+  | n + 1, B, h => by
+      simp only [seedRounds]
+      split
+      · exact h
+      · exact seedRounds_ind hs n (hs B h)
+
+/-- An entry of the table of branches of a round: the names of the analysis at a conditional
+    branch to the label. -/
+theorem mem_branchTab {B : FwdTab} {e : LLabel × List String}
+    (h : e ∈ branchTab body (oneBitTabR frame body B)) :
+    ∃ q < body.length, ∀ r ∈ e.2, r ∈ oneBitAtR frame body B q := by
+  simp only [branchTab, List.mem_filterMap] at h
+  obtain ⟨⟨bi, q⟩, hq, he⟩ := h
+  have hql : q < body.length :=
+    (List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.1 hq)).1
+  refine ⟨q, hql, ?_⟩
+  split at he
+  · cases he
+    simp [oneBitTabR_getD B hql.le]
+  · cases he
+
+end Seed
+
+section
+
+variable {frame : String → Option (BitVec 64)} {body : Lcmd}
+
+theorem oneBitSt_zero : oneBitSt frame body 0 = ([], oneBitSeed frame body) := by
+  simp [oneBitSt, oneBitStR_zero]
+
+theorem oneBitAt_zero : oneBitAt frame body 0 = [] := by
+  simp [oneBitAt, oneBitSt_zero]
+
+/-- The analysis with its table at the next instruction: one step of `oneBitStepF`. -/
+theorem oneBitSt_succ {k : Nat} {bi : Linstr} (hb : body[k]? = some bi) :
+    oneBitSt frame body (k + 1) = oneBitStepF frame body k (oneBitSt frame body k) bi.li_i :=
+  oneBitStR_succ hb
+
+/-- Past the end of the body the analysis with its table does not change. -/
+theorem oneBitSt_succ_none {k : Nat} (hb : body[k]? = none) :
+    oneBitSt frame body (k + 1) = oneBitSt frame body k :=
+  oneBitStR_succ_none hb
 
 /-- The analysis at the next instruction: one step of `oneBitStepAt`. -/
-theorem oneBitAt_succ_at {frame : String → Option (BitVec 64)} {body : Lcmd} {k : Nat}
-    {bi : Linstr} (hb : body[k]? = some bi) :
+theorem oneBitAt_succ_at {k : Nat} {bi : Linstr} (hb : body[k]? = some bi) :
     oneBitAt frame body (k + 1) = oneBitStepAt frame body k (oneBitAt frame body k) bi.li_i := by
   rw [oneBitAt, oneBitSt_succ hb]
   rfl
 
-/-- **The table of forward branches**: a name is in `fwdNames frame body p l` exactly when it
-    is in the width analysis at a conditional branch to `l` before `p`. -/
-theorem mem_fwdNames {frame : String → Option (BitVec 64)} {body : Lcmd} {l : LLabel}
-    {r : String} : ∀ {p : Nat}, r ∈ fwdNames frame body p l ↔
-      ∃ q < p, ∃ bi c, body[q]? = some bi ∧ bi.li_i = .Lcond c l ∧ r ∈ oneBitAt frame body q
-  | 0 => by simp [fwdNames, oneBitSt_zero, fwdLookup_nil]
-  | p + 1 => by
-      have ih := @mem_fwdNames frame body l r p
-      cases hb : body[p]? with
-      | none =>
-          rw [fwdNames, oneBitSt_succ_none hb, ← fwdNames, ih]
-          constructor
-          · rintro ⟨q, hq, h⟩
-            exact ⟨q, by omega, h⟩
-          · rintro ⟨q, hq, bi, c, hqb, h⟩
-            refine ⟨q, ?_, bi, c, hqb, h⟩
-            rcases Nat.lt_succ_iff_lt_or_eq.mp hq with hq | rfl
-            · exact hq
-            · rw [hb] at hqb
-              cases hqb
-      | some bi =>
-          have hstep : (oneBitSt frame body (p + 1)).2
-              = fwdPush (oneBitAt frame body p) (oneBitSt frame body p).2 bi.li_i := by
-            rw [oneBitSt_succ hb]
-            rfl
-          rw [fwdNames, hstep]
-          have hlt : ∀ q, q < p + 1 ↔ q < p ∨ q = p := fun q => by omega
-          cases hx : bi.li_i with
-          | Lcond c l' =>
-              simp only [fwdPush, mem_fwdLookup_cons]
-              rw [← fwdNames, ih]
-              constructor
-              · rintro (⟨rfl, hr⟩ | ⟨q, hq, h⟩)
-                · exact ⟨p, by omega, bi, c, hb, hx, hr⟩
-                · exact ⟨q, by omega, h⟩
-              · rintro ⟨q, hq, bi', c', hqb, hc, hr⟩
-                rcases (hlt q).1 hq with hq | rfl
-                · exact Or.inr ⟨q, hq, bi', c', hqb, hc, hr⟩
-                · rw [hb] at hqb
-                  cases hqb
-                  rw [hx] at hc
-                  cases hc
-                  exact Or.inl ⟨rfl, hr⟩
-          | _ =>
-              simp only [fwdPush]
-              rw [← fwdNames, ih]
-              constructor
-              · rintro ⟨q, hq, h⟩
-                exact ⟨q, by omega, h⟩
-              · rintro ⟨q, hq, bi', c', hqb, hc, hr⟩
-                rcases (hlt q).1 hq with hq | rfl
-                · exact ⟨q, hq, bi', c', hqb, hc, hr⟩
-                · rw [hb] at hqb
-                  cases hqb
-                  rw [hx] at hc
-                  cases hc
+/-- **The table of branches**: a name is in `fwdNames frame body p l` exactly when it is in the
+    initial table `oneBitSeed` at `l` or in the width analysis at a conditional branch to `l`
+    before `p`. -/
+theorem mem_fwdNames {l : LLabel} {r : String} {p : Nat} : r ∈ fwdNames frame body p l ↔
+    r ∈ fwdLookup (oneBitSeed frame body) l ∨ ∃ q < p, ∃ bi c, body[q]? = some bi
+      ∧ bi.li_i = .Lcond c l ∧ r ∈ oneBitAt frame body q :=
+  mem_fwdLookupR
+
+end
 
 /-- Without a seed, the join of forward branches adds no name. -/
 theorem fwdJoin_of_seed {frame : String → Option (BitVec 64)} {body : Lcmd} {k : Nat}
@@ -571,57 +718,6 @@ theorem oneBitStepAt_of_seed {frame : String → Option (BitVec 64)} {body : Lcm
   have hj := fun W => (fwdJoin_of_seed hl W).1
   have hs := (fwdJoin_of_seed hl []).2
   simp only [hj, hs, List.append_nil]
-
-/-- **Without a seed at a branch the width analysis is the analysis without a join**: when the
-    analysis without a join `oneBitAt0` is empty at every conditional branch, no label has a
-    seed and the two analyses agree. -/
-theorem oneBitAt_eq_oneBitAt0 {frame : String → Option (BitVec 64)} {body : Lcmd}
-    (hc : ∀ q bi c l, body[q]? = some bi → bi.li_i = .Lcond c l → oneBitAt0 frame body q = [])
-    (k : Nat) : oneBitAt frame body k = oneBitAt0 frame body k := by
-  have hb : ∀ k l, backNames frame body k l = [] := by
-    intro k l
-    simp only [backNames, List.flatMap_eq_nil_iff]
-    intro q hq
-    obtain ⟨a, j⟩ := q
-    have hj : body[j]? = some a := by
-      simpa [List.mem_zipIdx_iff_getElem?] using List.mem_of_mem_drop hq
-    split
-    · rename_i c l' hx
-      split
-      · exact hc j a c l' hj hx
-      · rfl
-    · rfl
-  induction k using Nat.strong_induction_on with
-  | _ k ih =>
-    cases k with
-    | zero => simp [oneBitAt_zero, oneBitAt0]
-    | succ k =>
-      have h0 : ∀ bi, body[k]? = some bi →
-          oneBitAt0 frame body (k + 1) = oneBitStepAt0 frame body k (oneBitAt0 frame body k)
-            bi.li_i := by
-        intro bi hbi
-        have hk : k < body.length := (List.getElem?_eq_some_iff.mp hbi).1
-        unfold oneBitAt0
-        rw [List.take_add_one, hbi, Option.toList_some, List.zipIdx_append, List.foldl_append,
-          List.length_take, Nat.min_eq_left hk.le]
-        simp
-      cases hbk : body[k]? with
-      | none =>
-          have hk : body.length ≤ k := List.getElem?_eq_none_iff.mp hbk
-          rw [oneBitAt, oneBitSt_succ_none hbk, ← oneBitAt, ih k (by omega)]
-          unfold oneBitAt0
-          simp only [List.take_of_length_le hk, List.take_of_length_le (show body.length ≤ k + 1 by omega)]
-      | some bi =>
-          have hs : seedAt frame body k bi.li_i = [] := by
-            cases hx : bi.li_i with
-            | Llabel ii l =>
-                simp only [seedAt, hb, List.nil_append, List.eq_nil_iff_forall_not_mem]
-                intro r hr
-                obtain ⟨q, hq, bq, c, hqb, hqc, hrq⟩ := mem_fwdNames.mp hr
-                rw [ih q (by omega), hc q bq c l hqb hqc] at hrq
-                cases hrq
-            | _ => rfl
-          rw [oneBitAt_succ_at hbk, oneBitStepAt_of_seed hs, ih k (by omega), h0 bi hbk]
 
 /-- The analysis at the next instruction, past an instruction that is no stored carry
     constant: one step of `oneBitStep`. -/
@@ -685,12 +781,14 @@ theorem oneBitAt_sub_succ_label {frame : String → Option (BitVec 64)} {body : 
     r ∈ oneBitAt frame body (k + 1) :=
   (mem_oneBitAt_succ_label hb hx).2 (Or.inl h)
 
-/-- **A forward branch is joined at its label**: every name of the analysis at a conditional
-    branch to `l` before the first definition `p` of `l` is in the analysis one past `p`. -/
-theorem oneBitAt_fwd {frame : String → Option (BitVec 64)} {body : Lcmd} {q p : Nat}
-    {bi : Linstr} {c : LOperand} {l : LLabel} (hq : body[q]? = some bi)
-    (hc : bi.li_i = .Lcond c l) (hp : labelAt body l = some p) (hlt : q < p) {r : String}
-    (hr : r ∈ oneBitAt frame body q) : r ∈ oneBitAt frame body (p + 1) := by
+section
+
+variable {frame : String → Option (BitVec 64)} {body : Lcmd}
+
+/-- **The table of branches is joined at a label**: every name of the table before the first
+    definition `p` of `l` is in the analysis one past `p`. -/
+theorem oneBitAt_of_fwdNames {p : Nat} {l : LLabel} (hp : labelAt body l = some p) {r : String}
+    (hr : r ∈ fwdNames frame body p l) : r ∈ oneBitAt frame body (p + 1) := by
   obtain ⟨hpl, hlab, -⟩ := labelAt_spec hp
   have hbp : body[p]? = some body[p] := List.getElem?_eq_getElem hpl
   generalize hx : body[p].li_i = x at hlab
@@ -698,9 +796,19 @@ theorem oneBitAt_fwd {frame : String → Option (BitVec 64)} {body : Lcmd} {q p 
   | Llabel kd l' =>
       have hl' : l' = l := by simpa [isLabelB] using hlab
       subst hl'
-      exact (mem_oneBitAt_succ_label hbp hx).2
-        (Or.inr (Or.inr ⟨hp, mem_fwdNames.2 ⟨q, hlt, bi, c, hq, hc, hr⟩⟩))
+      exact (mem_oneBitAt_succ_label hbp hx).2 (Or.inr (Or.inr ⟨hp, hr⟩))
   | _ => simp [isLabelB] at hlab
+
+/-- **A forward branch is joined at its label**: every name of the analysis at a conditional
+    branch to `l` before the first definition `p` of `l` is in the analysis one past `p`. -/
+theorem oneBitAt_fwd {q p : Nat} {bi : Linstr} {c : LOperand} {l : LLabel}
+    (hq : body[q]? = some bi) (hc : bi.li_i = .Lcond c l) (hp : labelAt body l = some p)
+    (hlt : q < p) {r : String} (hr : r ∈ oneBitAt frame body q) :
+    r ∈ oneBitAt frame body (p + 1) :=
+  oneBitAt_of_fwdNames hp (mem_fwdNames.2 (Or.inr ⟨q, hlt, bi, c, hq, hc, hr⟩))
+
+
+end
 
 /-- The analysis without the join of forward branches at the next instruction: one step of
     `oneBitStepAtB`. -/
@@ -719,28 +827,39 @@ theorem oneBitAtB_succ_none {frame : String → Option (BitVec 64)} {body : Lcmd
   unfold oneBitAtB
   simp only [List.take_of_length_le hk, List.take_of_length_le (show body.length ≤ k + 1 by omega)]
 
-/-- **The join of forward branches adds no name where they are already included**: when, for
-    every conditional branch before the first definition of its label, the analysis without
-    the join `oneBitAtB` at the branch is included in `oneBitAtB` one past the label, the width
-    analysis is `oneBitAtB` at every position, as a list. -/
-theorem oneBitAt_eq_oneBitAtB {frame : String → Option (BitVec 64)} {body : Lcmd}
+section
+
+variable {frame : String → Option (BitVec 64)} {body : Lcmd}
+
+/-- **A body whose first round is included keeps its analysis**: where the analysis from no
+    entry at every conditional branch is included in that analysis one past the label, the
+    width analysis is the analysis from no entry, as a list, at every position. -/
+theorem oneBitAt_of_incl (h : BranchIncl frame body []) (k : Nat) :
+    oneBitAt frame body k = oneBitAtR frame body [] k := by
+  rw [oneBitAt, oneBitSt, oneBitSeed_of_incl h, oneBitAtR]
+
+/-- **The join of forward branches adds no name where they are already included**: when the
+    analysis `oneBitAtB` at every forward branch is included in `oneBitAtB` one past the label,
+    the analysis from no entry is `oneBitAtB` at every position, as a list. -/
+theorem oneBitAtR_nil_eq_oneBitAtB
     (h : ∀ q p bi c l, body[q]? = some bi → bi.li_i = .Lcond c l → labelAt body l = some p →
       q < p → ∀ r ∈ oneBitAtB frame body q, r ∈ oneBitAtB frame body (p + 1))
-    (k : Nat) : oneBitAt frame body k = oneBitAtB frame body k := by
+    (k : Nat) : oneBitAtR frame body [] k = oneBitAtB frame body k := by
   induction k using Nat.strong_induction_on with
   | _ k ih =>
     cases k with
-    | zero => simp [oneBitAt_zero, oneBitAtB]
+    | zero => simp [oneBitAtR, oneBitStR_zero, oneBitAtB]
     | succ k =>
       cases hbk : body[k]? with
       | none =>
-          rw [oneBitAt, oneBitSt_succ_none hbk, ← oneBitAt, ih k (by omega),
+          rw [oneBitAtR, oneBitStR_succ_none hbk, ← oneBitAtR, ih k (by omega),
             oneBitAtB_succ_none hbk]
       | some bi =>
-          rw [oneBitAt_succ_at hbk, oneBitAtB_succ_at hbk, ih k (by omega)]
+          rw [oneBitAtR, oneBitStR_succ hbk, oneBitAtB_succ_at hbk, oneBitStepF, ← oneBitAtR,
+            ih k (by omega)]
           suffices hj : fwdJoin body k (oneBitStepAtB frame body k (oneBitAtB frame body k)
-              bi.li_i) (oneBitSt frame body k).2 bi.li_i = [] by
-            simp only [oneBitStepAt, hj, List.append_nil]
+              bi.li_i) (oneBitStR frame body [] k).2 bi.li_i = [] by
+            simp only [hj, List.append_nil]
           have hW := oneBitAtB_succ_at (frame := frame) hbk
           generalize bi.li_i = x at hW ⊢
           cases x with
@@ -750,14 +869,49 @@ theorem oneBitAt_eq_oneBitAtB {frame : String → Option (BitVec 64)} {body : Lc
               · rename_i hp
                 rw [List.filter_eq_nil_iff]
                 intro r hr
-                obtain ⟨q, hq, bq, c, hqb, hqc, hrq⟩ :=
-                  mem_fwdNames.mp (show r ∈ fwdNames frame body k l from hr)
+                obtain hr | ⟨q, hq, bq, c, hqb, hqc, hrq⟩ := mem_fwdLookupR.mp hr
+                · simp [fwdLookup_nil] at hr
                 rw [ih q (by omega)] at hrq
                 have := h q k bq c l hqb hqc hp hq r hrq
                 rw [hW] at this
                 simpa using this
               · rfl
           | _ => rfl
+
+/-- **The width analysis without the join of branches**: when the analysis `oneBitAtB` at every
+    conditional branch is included in `oneBitAtB` one past the label, the width analysis is
+    `oneBitAtB` at every position, as a list. -/
+theorem oneBitAt_eq_oneBitAtB
+    (h : ∀ q p bi c l, body[q]? = some bi → bi.li_i = .Lcond c l → labelAt body l = some p →
+      ∀ r ∈ oneBitAtB frame body q, r ∈ oneBitAtB frame body (p + 1))
+    (k : Nat) : oneBitAt frame body k = oneBitAtB frame body k := by
+  have he := oneBitAtR_nil_eq_oneBitAtB fun q p bi c l hq hc hp _ => h q p bi c l hq hc hp
+  rw [oneBitAt_of_incl (fun q p bi c l hq hc hp => by simpa only [he] using h q p bi c l hq hc hp),
+    he]
+
+/-- **Without a name at a branch the width analysis is the analysis without a join**: when
+    `oneBitAt0` is empty at every conditional branch, the two analyses agree. -/
+theorem oneBitAt_eq_oneBitAt0
+    (hc : ∀ q bi c l, body[q]? = some bi → bi.li_i = .Lcond c l → oneBitAt0 frame body q = [])
+    (k : Nat) : oneBitAt frame body k = oneBitAt0 frame body k := by
+  have hb : ∀ k x, seedB frame body k x = [] := by
+    intro k x
+    cases x with
+    | Llabel ii l =>
+        simp only [seedB, backNames, List.flatMap_eq_nil_iff]
+        rintro ⟨a, j⟩ hq
+        have hj := List.mem_zipIdx_iff_getElem?.1 (List.mem_of_mem_drop hq)
+        grind
+    | _ => rfl
+  have he : ∀ k, oneBitAtB frame body k = oneBitAt0 frame body k := by
+    intro k
+    simp only [oneBitAtB, oneBitAt0, oneBitStepAtB, oneBitStepAt0, hb, List.append_nil]
+  rw [← he]
+  refine oneBitAt_eq_oneBitAtB (fun q p bi c l hq hx _ r hr => ?_) k
+  simp [he, hc q bi c l hq hx] at hr
+
+
+end
 
 /-- An instruction equal to one of another form than a 64-bit immediate move is no stored
     carry constant. -/
@@ -1209,25 +1363,33 @@ theorem dst_of_mem_oneBitAt0 {frame : String → Option (BitVec 64)} {body : Lcm
           rw [hs] at h
           grind [dst_of_mem_oneBitStepAt0]
 
-/-- **A name of the width analysis is the destination of an instruction of the body.** -/
-theorem dst_of_mem_oneBitAt {frame : String → Option (BitVec 64)} {body : Lcmd} {r : String}
-    {k : Nat} (h : r ∈ oneBitAt frame body k) : ∃ i ∈ body, r ∈ dstNames i.li_i := by
+section
+
+variable {frame : String → Option (BitVec 64)} {body : Lcmd}
+
+/-- A name of a round of the width analysis is the destination of an instruction of the body
+    where every name of the initial table is. -/
+theorem dst_of_mem_oneBitAtR {B : FwdTab}
+    (hB : ∀ e ∈ B, ∀ r ∈ e.2, ∃ i ∈ body, r ∈ dstNames i.li_i) {r : String} {k : Nat}
+    (h : r ∈ oneBitAtR frame body B k) : ∃ i ∈ body, r ∈ dstNames i.li_i := by
   induction k using Nat.strong_induction_on generalizing r with
   | _ k ih =>
     match k with
-    | 0 => simp [oneBitAt_zero] at h
+    | 0 => simp [oneBitAtR, oneBitStR_zero] at h
     | k + 1 =>
       cases hb : body[k]? with
       | none =>
-          rw [oneBitAt, oneBitSt_succ_none hb] at h
+          rw [oneBitAtR, oneBitStR_succ_none hb] at h
           exact ih k (Nat.lt_succ_self k) h
       | some bi =>
-          rw [oneBitAt_succ_at hb] at h
-          simp only [oneBitStepAt, oneBitStepAtB] at h
-          have hfwd : ∀ {l : LLabel}, r ∈ fwdLookup (oneBitSt frame body k).2 l →
+          rw [oneBitAtR, oneBitStR_succ hb] at h
+          simp only [oneBitStepF, oneBitStepAtB] at h
+          have hfwd : ∀ {l : LLabel}, r ∈ fwdLookup (oneBitStR frame body B k).2 l →
               ∃ i ∈ body, r ∈ dstNames i.li_i := fun hr => by
-            obtain ⟨q, hq, _, _, _, _, hq'⟩ := mem_fwdNames.1 hr
-            exact ih q (by omega) hq'
+            rcases mem_fwdLookupR.1 hr with hr | ⟨q, hq, _, _, _, _, hq'⟩
+            · obtain ⟨e, he, hre⟩ := List.mem_flatMap.1 hr
+              exact hB e (List.mem_filter.1 he).1 r hre
+            · exact ih q (by omega) hq'
           have hback : ∀ {p : Nat} {l : LLabel}, r ∈ backNames frame body p l →
               ∃ i ∈ body, r ∈ dstNames i.li_i := fun hr => by
             unfold backNames at hr
@@ -1247,6 +1409,21 @@ theorem dst_of_mem_oneBitAt {frame : String → Option (BitVec 64)} {body : Lcmd
                 grind
           · unfold fwdJoin at h
             grind
+
+/-- Every name of the initial table `oneBitSeed` is the destination of an instruction. -/
+theorem dst_of_mem_oneBitSeed : ∀ e ∈ oneBitSeed frame body, ∀ r ∈ e.2,
+    ∃ i ∈ body, r ∈ dstNames i.li_i := by
+  refine seedRounds_ind (P := fun B => ∀ e ∈ B, ∀ r ∈ e.2, ∃ i ∈ body, r ∈ dstNames i.li_i)
+    (fun B hB e he r hr => ?_) _ (by simp)
+  obtain ⟨q, -, hq⟩ := mem_branchTab he
+  exact dst_of_mem_oneBitAtR hB (hq r hr)
+
+/-- **A name of the width analysis is the destination of an instruction of the body.** -/
+theorem dst_of_mem_oneBitAt {r : String} {k : Nat} (h : r ∈ oneBitAt frame body k) :
+    ∃ i ∈ body, r ∈ dstNames i.li_i :=
+  dst_of_mem_oneBitAtR dst_of_mem_oneBitSeed h
+
+end
 
 /-- A register instruction accepted by the register arm of the gate with carry chains, an
     immediate move into a frame word (`sImmB`), a select with a frame-word operand
@@ -1625,8 +1802,8 @@ theorem fwdIncl_of_instrGateBWB {frame : String → Option (BitVec 64)}
     (hg : ∀ q bi c l, q < body.length - 1 → body[q]? = some bi → bi.li_i = .Lcond c l →
       instrGateBWB frame slotArr body q (.Lcond c l) = true) :
     ∀ q p bi c l, body[q]? = some bi → bi.li_i = .Lcond c l → labelAt body l = some p →
-      q < p → ∀ r ∈ oneBitAtB frame body q, r ∈ oneBitAtB frame body (p + 1) := by
-  intro q p bi c l hq hc hp _
+      ∀ r ∈ oneBitAtB frame body q, r ∈ oneBitAtB frame body (p + 1) := by
+  intro q p bi c l hq hc hp
   have hql : q < body.length := (List.getElem?_eq_some_iff.mp hq).1
   have hlt : q < body.length - 1 := by
     by_contra hge
@@ -1736,7 +1913,7 @@ theorem tabFrame_eq (frame : String → Option (BitVec 64)) (N : List String) :
 def imgGateBWImpl (frame : String → Option (BitVec 64))
     (slotArr : String → Option (String × Nat)) (body : Lcmd) : Bool :=
   let fr := tabFrame frame ((ImageAddrFrame.bodyNamesI body).eraseDups.map fun q => (q, frame q))
-  gateLoop fr slotArr body (body.length - 1) 0 ([], []) body
+  gateLoop fr slotArr body (body.length - 1) 0 ([], oneBitSeed fr body) body
     && body.getLast?.any (fun r => isRetB r.li_i)
     && reloadSavedB slotArr body
 
@@ -2181,7 +2358,7 @@ theorem not_mem_oneBitAt_of_halted {frame : String → Option (BitVec 64)}
   · rwa [show sa.reg.lpc = body.length - 1 by omega]
   · have e : oneBitAt frame body sa.reg.lpc = oneBitAt frame body (body.length - 1) := by
       have e1 : oneBitAt frame body sa.reg.lpc = oneBitAt frame body body.length := by
-        simp only [oneBitAt, oneBitSt, List.take_of_length_le hk,
+        simp only [oneBitAt, oneBitSt, oneBitStR, List.take_of_length_le hk,
           List.take_of_length_le (le_refl _)]
       have e2 : oneBitAt frame body (body.length - 1 + 1)
           = oneBitAt frame body (body.length - 1) := by
@@ -5750,9 +5927,26 @@ theorem seedB_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body : Lc
     (k : Nat) (x : LinstrR) : seedB frame body k x = seedB frame' body k x := by
   cases x <;> simp only [seedB, backNames, oneBitAt0_congr h]
 
+theorem oneBitStepF_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body : Lcmd) :
+    oneBitStepF frame body = oneBitStepF frame' body := by
+  funext k S x
+  simp only [oneBitStepF, oneBitStepAtB, oneBitStep_congr h, seedB_congr h]
+
+theorem oneBitSeed_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body : Lcmd) :
+    oneBitSeed frame body = oneBitSeed frame' body := by
+  have ht : ∀ B, oneBitTabR frame body B = oneBitTabR frame' body B := by
+    intro B
+    simp only [oneBitTabR, oneBitStepF_congr h]
+  have hs : ∀ n B, seedRounds frame body n B = seedRounds frame' body n B := by
+    intro n
+    induction n with
+    | zero => intro B; rfl
+    | succ n ih => intro B; rw [seedRounds, seedRounds, ht, ih]
+  exact hs _ _
+
 theorem oneBitSt_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body : Lcmd)
     (k : Nat) : oneBitSt frame body k = oneBitSt frame' body k := by
-  simp only [oneBitSt, oneBitStepF, oneBitStepAtB, oneBitStep_congr h, seedB_congr h]
+  simp only [oneBitSt, oneBitStR, oneBitStepF_congr h, oneBitSeed_congr h]
 
 theorem seedAt_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body : Lcmd)
     (k : Nat) (x : LinstrR) : seedAt frame body k x = seedAt frame' body k x := by

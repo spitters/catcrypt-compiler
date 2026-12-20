@@ -1252,7 +1252,7 @@ theorem not_mem_oneBitAt_of_haltedCW {frame : String → Option (BitVec 64)}
   · rwa [show sa.reg.lpc = body.length - 1 by omega]
   · have e : oneBitAt frame body sa.reg.lpc = oneBitAt frame body (body.length - 1) := by
       have e1 : oneBitAt frame body sa.reg.lpc = oneBitAt frame body body.length := by
-        simp only [oneBitAt, oneBitSt, List.take_of_length_le hk,
+        simp only [oneBitAt, oneBitSt, oneBitStR, List.take_of_length_le hk,
           List.take_of_length_le (le_refl _)]
       have e2 : oneBitAt frame body (body.length - 1 + 1)
           = oneBitAt frame body (body.length - 1) := by

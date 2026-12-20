@@ -807,7 +807,7 @@ theorem regionBack_linked_keep_ro {σ : AbiLayout} {a : AbiNames}
         sa'.mem x = sa.mem x := by
   obtain ⟨b, d, sl, D, ds, prog, fuel', t', hdec, hsep, hphys, hgateW, hok, hDt, hCF, hLk, hmem,
     hspec, hbits, hsit, hdead', hS, hOk, hMi, hfrok, himgrun, hpc0, hbne, hLv, hrelF, hacorr, hRB,
-    hp0, hlen0, r0, r, cert, P0, hr0, hrw, hP0, hPP, hfb, hd, hsl⟩ :=
+    hp0, hlen0, r0, w, cert, P0, hr0, hrw, hP0, hPP, hfb, hd, hsl⟩ :=
     regionBack_linked_setup h hcf hT0 hdecq hK hT hwo hTc sa V hV hreg fuel hv
   have hro1 : roKeepCB σ exportReg d.ps sl (calleeAOT (some T))
       (X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b) = true := by

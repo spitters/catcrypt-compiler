@@ -156,7 +156,6 @@ elab "#pass_reach " out:str roots:ident* : command => do
 def routeRoots : List (String × Name) :=
   [("compileA", `CatCrypt.Crypto.SecureCompilation.Haxc.compileA),
    ("compileRegion", `CatCrypt.Crypto.SecureCompilation.Haxc.compileRegion),
-   ("regionBackF", `CatCrypt.Crypto.SecureCompilation.Haxc.FrameAtTable.regionBackF),
    ("frameCompile", `CatCrypt.Crypto.SecureCompilation.HashTemplate.frameCompile),
    ("fieldRegionFront", `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLower.fieldRegionFront),
    ("fieldCom", `CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs.fieldCom),
@@ -181,7 +180,6 @@ def producerKeys : List String :=
 def rootModules : Array Name :=
   #[`CatCrypt.Crypto.SecureCompilation.Haxc.ComposeV1,
     `CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend,
-    `CatCrypt.Crypto.SecureCompilation.Haxc.FrameAtTable,
     `CatCrypt.Crypto.SecureCompilation.Haxc.FieldLowerChain,
     `CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain]
 

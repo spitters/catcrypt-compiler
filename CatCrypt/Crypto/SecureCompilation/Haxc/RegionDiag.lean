@@ -1261,7 +1261,8 @@ def imgGateWhyW (frame : String → Option (BitVec 64)) (slotArr : String → Op
     (body : Lcmd) : String :=
   let fr := X86Backend.ImageAddrSimW.tabFrame frame
     ((X86Backend.ImageAddrFrame.bodyNamesI body).eraseDups.map fun q => (q, frame q))
-  match gateFirstW fr slotArr body (body.length - 1) 0 ([], []) body with
+  match gateFirstW fr slotArr body (body.length - 1) 0
+      ([], X86Backend.ImageAddrSimW.oneBitSeed fr body) body with
   | some (k, W, x) =>
       s!"instrGateBW at instruction {k} of {body.length}: {instrStr x}; width analysis \
         [{boundedStr 8 "," W}]; {gateAtWWhy fr slotArr body k W x}"
