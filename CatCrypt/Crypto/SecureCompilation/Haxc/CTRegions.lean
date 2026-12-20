@@ -61,6 +61,10 @@ certificate (`DecodedCT.fastCheckWith`) together with `memCheck` for its frame w
 * `RegionSep.stepW_sound` — soundness of the facts on stack words (`RegionSep.MW`): constants,
   sums and nonzero words of a loop whose index and count live in stack words, and pointers
   `lea d (b, x, 8)` with a bounded index.
+* `RegionSep.transFS_sound` — soundness of `RegionSep.transFS`, the abstract effect `transF`
+  with the sums of a loop whose count is in a register and whose index is in a stack word
+  (`RegionSep.leSpill`, `RegionSep.genSpill`); `RegionSep.transF_le_transFS`: at one abstract
+  state every fact of `transF` is a fact of `transFS`.
 * `AbiLayout.pubAS_agree` — the stack words of public stack parameters agree at entry.
 * `AbiLayout.ctGateR_sound` — bytes that pass `ctGateR` decode to a program whose runs,
   with no side condition, from entry states satisfying `σ.Regions` and agreeing on the
@@ -654,6 +658,62 @@ def safeWF (σ : AbiLayout) (F : List Int) (m : MA) (i : JInstr 64) : Bool :=
     match fpWin m i with
     | some w => F.all fun o => winFar w.1 w.2 (m.sp + o)
     | none => false
+
+/-- The `le` facts of a load of a stack word from the sums of that word with registers, and of
+    the addition of a register `z` to a register holding a constant from the sums over `z`. The
+    written register is the first summand, the form `idxBounds` reads. -/
+def leSpill (m : MA) : JInstr 64 → List (String × String × Int)
+  | .loadMem d b off =>
+    if b = "%rsp" then
+      (m.w.rle.filter fun f => f.2.1 = m.sp + off && f.1 ≠ d).map fun f => (d, f.1, f.2.2)
+    else []
+  | .add d (.reg z) =>
+    match m.cst.lookup d with
+    | some a =>
+      if z ≠ d then
+        ((m.le.filterMap (partOf z)).filter fun p => p.1 ≠ d).filterMap (addLeBy d a)
+      else []
+    | none => []
+  | _ => []
+
+/-- The sums of a register and a stack word that a move of a positive constant starts with each
+    stack word holding `0`, a store of `0` with each register holding a positive constant, and
+    a store of a register `y` with the partner of each `le` fact on `y`. -/
+def genSpill (σ : AbiLayout) (m : MA) : JInstr 64 → MW
+  | .mov d (.imm n) =>
+    { rle := if 0 < n then (m.w.cst.filter fun p => p.2 = 0).map fun p => (d, p.1, (n : Int))
+        else [] }
+  | .storeMem b off src =>
+    if b = "%rsp" ∧ inW σ (m.sp + off) = true then
+      { rle := match src with
+          | .imm n =>
+            if n = 0 then (m.cst.filter fun p => 0 < p.2).map fun p =>
+              (p.1, m.sp + off, (p.2 : Int))
+            else []
+          | .reg y => (m.le.filterMap (partOf y)).map fun p => (p.1, m.sp + off, p.2) }
+    else {}
+  | _ => {}
+
+/-- The abstract state `step1` with the facts of `leSpill` and `genSpill`. -/
+def stepS (σ : AbiLayout) (m : MA) (i : JInstr 64) : MA :=
+  let o := step1 σ m i
+  { o with le := o.le ++ leSpill m i, w := o.w.union (genSpill σ m i) }
+
+/-- The abstract effect `trans` with the facts of `leSpill` and `genSpill`. -/
+def transS (σ : AbiLayout) (m : MA) (i : JInstr 64) : Option MA :=
+  match rspShift i with
+  | some k => some { m.kill ["%rsp"] with sp := m.sp + k }
+  | none => if (dstRegs i).contains "%rsp" then none else some (norm σ (stepS σ m i))
+
+/-- The abstract effect `transF` over `transS`. -/
+def transFS (σ : AbiLayout) (m : MA) (i : JInstr 64) : Option MA :=
+  if cellAddrOK σ m i then transS σ m i
+  else
+    match fpWin m i with
+    | some w =>
+        if (dstRegs i).contains "%rsp" then none
+        else some ((m.kill (dstRegs i)).killWin w.1 w.2)
+    | none => none
 
 /-! ## 4. The certificate check -/
 
@@ -2395,6 +2455,166 @@ theorem memCheck_sound {r : DoitRegime} {F : List Int} {prog : List RInstr}
   simp only [memCheck, Bool.and_eq_true] at hc
   obtain ⟨b, hb, hle⟩ := succOkM_spec hc.1
   exact run_frameSep hc.2 hR h b hb (Inv.of_leM hle (inv_init hR))
+
+/-- Sums of registers and stack words of the frame range that hold in `s` describe `s`. -/
+theorem InvW.of_rle {l : List (String × Int × Int)} {s : AState}
+    (h : ∀ f ∈ l, inW σ f.2.1 = true ∧
+      ((s.regs f.1).toNat : Int) + (wdAt s0 s f.2.1).toNat ≤ f.2.2) :
+    InvW σ s0 { rle := l } s := by
+  constructor
+  case rle => exact h
+  all_goals simp
+
+/-- **Soundness of the register sums of `leSpill`.** -/
+theorem leSpill_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s) :
+    ∀ f ∈ leSpill m i, (((evalInstrA s i).regs f.1).toNat : Int)
+      + ((evalInstrA s i).regs f.2.1).toNat ≤ f.2.2 := by
+  intro f hf
+  unfold leSpill at hf
+  split at hf
+  · rename_i d b off
+    split at hf
+    · rename_i hb
+      subst hb
+      obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hf
+      simp only [List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] at hg
+      obtain ⟨hg, he, hne⟩ := hg
+      have hv := (hI.w.rle g hg).2
+      dsimp only
+      rw [eval_loadMem, read_rsp hI, regs_ne rfl hne, ← he]
+      omega
+    · simp at hf
+  · rename_i d z
+    split at hf
+    · rename_i a ha
+      split at hf
+      · obtain ⟨p, hp, hpf⟩ := List.mem_filterMap.mp hf
+        obtain ⟨hp, hpd⟩ := List.mem_filter.mp hp
+        obtain ⟨g, hg, hgp⟩ := List.mem_filterMap.mp hp
+        have hle := (partOf_sound hI hg hgp).2
+        have hd := hI.cst (d, a) (mem_of_lookup_cst ha)
+        unfold addLeBy at hpf
+        split at hpf
+        · obtain rfl := Option.some.inj hpf
+          dsimp only at hd ⊢
+          rw [eval_add_reg, regs_ne rfl (by simpa using hpd), hd, BitVec.toNat_add,
+            BitVec.toNat_ofNat]
+          have h1 := Nat.mod_le a (2 ^ 64)
+          have h2 := Nat.mod_le (a % 2 ^ 64 + (s.regs z).toNat) (2 ^ 64)
+          omega
+        · simp at hpf
+      · simp at hf
+    · simp at hf
+  · simp at hf
+
+/-- **Soundness of the sums of `genSpill`.** -/
+theorem genSpill_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s) :
+    InvW σ s0 (genSpill σ m i) (evalInstrA s i) := by
+  have hempty : ∀ s' : AState, InvW σ s0 ({} : MW) s' := fun _ => by constructor <;> simp
+  unfold genSpill
+  split
+  · rename_i d n
+    refine InvW.of_rle fun f hf => ?_
+    split at hf
+    · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hf
+      obtain ⟨hp, h0⟩ := List.mem_filter.mp hp
+      obtain ⟨hin, hv⟩ := hI.w.cst p hp
+      refine ⟨hin, ?_⟩
+      dsimp only
+      rw [eval_mov_imm, wdAt_of_none rfl, hv, of_decide_eq_true h0, BitVec.toNat_ofNat,
+        BitVec.toNat_ofNat]
+      have := Nat.mod_le n (2 ^ 64)
+      omega
+    · simp at hf
+  · rename_i b off src
+    split
+    · rename_i h
+      obtain ⟨rfl, hin⟩ := h
+      have hval := wdAt_store_same hI off src
+      have hregs : ∀ x, (evalInstrA s (.storeMem "%rsp" off src)).regs x = s.regs x :=
+        fun x => evalInstrA_regs_of_not_dst _ _ _ (by simp [dstRegs])
+      refine InvW.of_rle fun f hf => ?_
+      split at hf
+      · split at hf
+        · rename_i n hn
+          subst hn
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hf
+          refine ⟨hin, ?_⟩
+          dsimp only
+          rw [hregs, hval, hI.cst p (List.mem_filter.mp hp).1, BitVec.toNat_ofNat]
+          have := Nat.mod_le p.2 (2 ^ 64)
+          simp only [writeVal, JOperand.eval, BitVec.toNat_ofNat]
+          omega
+        · simp at hf
+      · rename_i y
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hf
+        obtain ⟨g, hg, hgp⟩ := List.mem_filterMap.mp hp
+        have hle := (partOf_sound hI hg hgp).2
+        refine ⟨hin, ?_⟩
+        dsimp only
+        rw [hregs, hval]
+        simp only [writeVal, JOperand.eval, AState.view, JState.get]
+        omega
+    · exact hempty _
+  · exact hempty _
+
+/-- **Soundness of `stepS`.** -/
+theorem stepS_sound {m : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0)
+    (hI : Inv σ s0 m s) (hrsp : "%rsp" ∉ dstRegs i) (hc : cellAddrOK σ m i = true) :
+    Inv σ s0 (stepS σ m i) (evalInstrA s i) := by
+  have h : Inv σ s0 (step1 σ m i) (evalInstrA s i) := step1_sound hR hI hrsp hc
+  refine { h with le := fun f hf => ?_, w := h.w.union (genSpill_sound hI) }
+  rcases List.mem_append.mp hf with hf | hf
+  · exact h.le f hf
+  · exact leSpill_sound hI f hf
+
+/-- **Soundness of `transS`.** -/
+theorem transS_sound {m o : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0)
+    (hI : Inv σ s0 m s) (hc : cellAddrOK σ m i = true) (ht : transS σ m i = some o) :
+    Inv σ s0 o (evalInstrA s i) := by
+  unfold transS at ht
+  split at ht
+  · rename_i k hk
+    exact trans_sound hR hI hc (by simpa only [trans, hk] using ht)
+  · split at ht
+    · simp at ht
+    · rename_i hrsp
+      obtain rfl := Option.some.inj ht
+      exact norm_sound hR (stepS_sound hR hI (by simpa using hrsp) hc)
+
+/-- **Soundness of `transFS`.** -/
+theorem transFS_sound {m o : MA} {s : AState} {i : JInstr 64} (hR : σ.Regions s0)
+    (hI : Inv σ s0 m s) (ht : transFS σ m i = some o) : Inv σ s0 o (evalInstrA s i) := by
+  by_cases hc : cellAddrOK σ m i = true
+  · exact transS_sound hR hI hc (by simpa only [transFS, hc, ite_true] using ht)
+  · exact transF_sound hR hI (by grind [transF, transFS])
+
+/-- Every fact of `norm σ (step1 σ m i)` is a fact of `norm σ (stepS σ m i)`. -/
+theorem norm_step1_le (σ : AbiLayout) (m : MA) (i : JInstr 64) :
+    leM (norm σ (step1 σ m i)) (norm σ (stepS σ m i)) = true := by
+  simp [leM, MW.leW, norm, stepS, MW.union]
+  grind
+
+/-- **`transFS` only adds facts**: at one abstract state it is defined where `transF` is, and
+    every fact `transF` gives is a fact it gives. -/
+theorem transF_le_transFS {m o : MA} {i : JInstr 64} (h : transF σ m i = some o) :
+    ∃ o', transFS σ m i = some o' ∧ leM o o' = true := by
+  have hrefl : ∀ a : MA, leM a a = true := by simp [leM, MW.leW]
+  by_cases hc : cellAddrOK σ m i = true
+  · have h' : trans σ m i = some o := by simpa only [transF, hc, ite_true] using h
+    have he : transFS σ m i = transS σ m i := by simp only [transFS, hc, ite_true]
+    rw [he]
+    cases hk : rspShift i with
+    | some k => exact ⟨o, by simpa only [trans, transS, hk] using h', hrefl o⟩
+    | none =>
+      simp only [trans, hk] at h'
+      split at h'
+      · simp at h'
+      · rename_i hrsp
+        obtain rfl := Option.some.inj h'
+        refine ⟨norm σ (stepS σ m i), ?_, norm_step1_le σ m i⟩
+        grind [transS]
+  · exact ⟨o, by grind [transF, transFS], hrefl o⟩
 
 end Soundness
 

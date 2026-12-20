@@ -286,7 +286,7 @@ theorem oracleRunX_trace_eq {r : DoitRegime} {F : List Int}
 /-! ## Soundness of the gate at a base index -/
 
 /-- **Soundness of `ctCheckRXT` at a base index.** Let the callees, their blocks in the region
-    `B` and their interfaces be as in `AbiLayout.ctCheckRXT_sound`, and let `p` pass
+    `B` and their interfaces be as in the hypotheses below, and let `p` pass
     `σ.ctCheckRXT clob ext G w`. Let `p`, placed after `pre` with its targets raised by
     `pre.length`, halt from the index `pre.length` under the guarded oracles of the callees at
     the raised targets, from two entry states satisfying `σ.Regions` and agreeing on the public
