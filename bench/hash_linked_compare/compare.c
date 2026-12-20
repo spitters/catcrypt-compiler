@@ -632,6 +632,11 @@ static void bench(Cfg cfg, const char *label, int run) {
     uint32_t st[8];
     memcpy(st, SHA256_IV, sizeof st);
     TIME_ARM("sha256_compress", "hacl", { peer_hacl_sha256(st, blk); peer_hacl_sha256(st, blk); });
+    /* libjade one-shot SHA-256 of a 55-byte message: one compression plus padding.  The digest
+     * is chained into the first 32 message bytes of the next call. */
+    uint8_t m[64], d[32];
+    rnd_bytes(m, 64);
+    TIME_ARM("sha256_compress", "libjade_sha256_55", { jade_hash_sha256_amd64_ref(d, m, 55); memcpy(m, d, 32); jade_hash_sha256_amd64_ref(d, m, 55); memcpy(m, d, 32); });
   }
 
   /* ChaCha20 block: 16 32-bit words in, 16 out, each call on the previous block; ours
@@ -647,6 +652,11 @@ static void bench(Cfg cfg, const char *label, int run) {
     uint8_t x[64] = {0}, y[64];
     void *ctx = peer_openssl_chacha20_ctx();
     TIME_ARM("chacha20_block", "openssl_evp_stream", { peer_openssl_chacha20_ctx_step(ctx, y, x); peer_openssl_chacha20_ctx_step(ctx, x, y); });
+    /* libjade one-shot ChaCha20 (IETF) xor of 64 bytes: one block plus the XOR; each call's
+     * ciphertext is the next call's plaintext. */
+    uint8_t key[32], nonce[12], p[64], q[64];
+    rnd_bytes(key, 32); rnd_bytes(nonce, 12); rnd_bytes(p, 64);
+    TIME_ARM("chacha20_block", "libjade_chacha20_64", { jade_stream_chacha_chacha20_ietf_amd64_ref_xor(q, p, 64, nonce, key); jade_stream_chacha_chacha20_ietf_amd64_ref_xor(p, q, 64, nonce, key); });
   }
 
   /* BLAKE2b: every arm takes the 128-byte block; ours copies it into the kernel's
@@ -687,6 +697,11 @@ static void bench(Cfg cfg, const char *label, int run) {
     uint64_t s[25];
     for (int i = 0; i < 25; i++) s[i] = rnd64();
     TIME_ARM("keccak_f1600", "hacl", { peer_hacl_keccak_f1600(s); peer_hacl_keccak_f1600(s); });
+    /* libjade one-shot SHA3-256 (ref) of a 135-byte message: one absorb, one permutation, one
+     * squeeze.  The digest is chained into the first 32 message bytes of the next call. */
+    uint8_t m[136], d[32];
+    rnd_bytes(m, 136);
+    TIME_ARM("keccak_f1600", "libjade_sha3_256_135", { jade_hash_sha3_256_amd64_ref(d, m, 135); memcpy(m, d, 32); jade_hash_sha3_256_amd64_ref(d, m, 135); memcpy(m, d, 32); });
   }
 
   /* Keccak-f[1600], four states per call (HACL* Simd256, absorb of a zero block
@@ -716,6 +731,7 @@ static void print_build_header(void) {
   printf("# HACL* Simd256/Vec256 peers: %s\n", HARNESS_SIMDFLAGS);
   printf("# XKCP AVX2/AVX-512 peers: assembly (.s), assembled by the compiler above\n");
   printf("# OpenSSL peer: system libcrypto, prebuilt (%s)\n", peer_openssl_version());
+  printf("# libjade arms (libjade_*): the one-shot function on a message of the length in the arm name, so the figure includes the padding (SHA-256), the absorb and squeeze (SHA3-256) or the XOR (ChaCha20) that the kernel of 'ours' does not do; objects: assembled jasminc output\n");
   printf("# ours: gen/*.o as emitted, called directly (System V; the kernels save the callee-saved registers they write)\n");
 }
 

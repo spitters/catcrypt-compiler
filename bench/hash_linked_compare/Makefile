@@ -50,6 +50,10 @@ XKCP_CFLAGS := -I$(XKCP_DIR)/opt64 -I$(XKCP_DIR)
 XKCP_REPO ?= $(abspath $(COMPILER)/../formosa-keccak/submodules/XKCP)
 XKCP_P1600 := $(XKCP_REPO)/lib/low/KeccakP-1600
 OPENSSL_LIBS ?= -lcrypto
+# libjade (formosa-crypto) objects assembled from the vendored jasminc output in the development
+# checkout (bench/reference_install/libjade-verified; `bash build.sh` there creates obj/).
+LIBJADE_OBJ ?= $(DEV)/bench/reference_install/libjade-verified/obj
+LIBJADE_OBJS := $(LIBJADE_OBJ)/sha256.o $(LIBJADE_OBJ)/sha3_256_ref.o $(LIBJADE_OBJ)/chacha20_ref.o
 # HACL* 256-bit vector code: AVX2 and the feature flags libcrux's build.rs sets on x86-64.
 SIMDFLAGS := -mavx2 -DHACL_CAN_COMPILE_VEC128 -DHACL_CAN_COMPILE_VEC256
 # Compiler and flags, printed in the header of `compare conform` and `compare bench`.
@@ -145,9 +149,9 @@ $(RUST_REFS): rust_refs/Cargo.toml rust_refs/lib.rs | $(BUILD)
 	cd rust_refs && RUSTFLAGS="-C target-cpu=native" CARGO_TARGET_DIR=$(abspath $(BUILD))/rust \
 	  cargo build --release --offline
 
-$(BUILD)/compare: compare.c arms.h Makefile $(OURS) $(BUILD)/tramp.o $(PEER_OBJS) $(RUST_REFS) $(MEASLIB_OBJS) | $(BUILD)
+$(BUILD)/compare: compare.c arms.h Makefile $(OURS) $(BUILD)/tramp.o $(PEER_OBJS) $(RUST_REFS) $(LIBJADE_OBJS) $(MEASLIB_OBJS) | $(BUILD)
 	$(CC) $(OPTFLAGS) $(WARNFLAGS) $(HDR_DEFS) $(MEASLIB_CFLAGS) compare.c $(BUILD)/tramp.o $(OURS) \
-	  $(PEER_OBJS) $(RUST_REFS) $(MEASLIB_OBJS) $(OPENSSL_LIBS) -lpthread -ldl -lm $(LDFLAGS) -o $@
+	  $(PEER_OBJS) $(RUST_REFS) $(LIBJADE_OBJS) $(MEASLIB_OBJS) $(OPENSSL_LIBS) -lpthread -ldl -lm $(LDFLAGS) -o $@
 
 conform: $(BUILD)/compare
 	./$(BUILD)/compare conform $(NRAND) > results/conform.txt; s=$$?; \

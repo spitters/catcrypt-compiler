@@ -125,6 +125,17 @@ void peer_xkcp_avx512_state_step(void *st);
 int evp_digest(const char *name, const uint8_t *msg, unsigned long len, uint8_t *out,
                unsigned *outlen);
 
+/* libjade (formosa-crypto, Jasmin, verified in EasyCrypt) one-shot entry points, assembled
+ * from the vendored jasminc output (objects of LIBJADE_OBJ in the Makefile).  Each returns 0.
+ * sha256: out[32] := SHA-256(in[0..length)); sha3_256: out[32] := SHA3-256(in[0..length));
+ * chacha20_xor: ct[0..length) := pt XOR ChaCha20 keystream (IETF, 12-byte nonce, 32-byte key,
+ * block counter 0).  The prototypes follow libjade's headers (non-const pointers). */
+int jade_hash_sha256_amd64_ref(uint8_t *out, uint8_t *in, uint64_t length);
+int jade_hash_sha3_256_amd64_ref(uint8_t *out, uint8_t *in, uint64_t length);
+int jade_stream_chacha_chacha20_ietf_amd64_ref_xor(uint8_t *ciphertext, uint8_t *plaintext,
+                                                   uint64_t length, uint8_t *nonce,
+                                                   uint8_t *key);
+
 /* Version string of the libcrypto the harness runs against. */
 const char *peer_openssl_version(void);
 
