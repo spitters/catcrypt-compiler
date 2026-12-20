@@ -1341,6 +1341,7 @@ def pkgModules7 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ExtChain,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.ExtChainCT,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.IselStep,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.IselRules,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldBlocksCT,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldBytes,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FieldChain,

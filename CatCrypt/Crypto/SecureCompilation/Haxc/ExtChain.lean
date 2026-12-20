@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFChainCall
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ChainTotalJ
 public import CatCrypt.Crypto.SecureCompilation.Haxc.FieldDialectStep
+public import CatCrypt.Crypto.SecureCompilation.Haxc.IselRules
 public import CatCrypt.Crypto.SecureCompilation.VIR.NFAbortElim
 
 /-!
@@ -17,9 +18,12 @@ public import CatCrypt.Crypto.SecureCompilation.VIR.NFAbortElim
 the tuple flattening `flatSameStep`, followed by `extChainCore D Γ t`,
 the chain `nfChainPre Γ t` with the translation `nfToCatExt` in place of `nfToCat`, the
 montify step `montifyStep` and the field dialect step `fieldDialectStep` after the conversion
-to `jasminDialect`, and the select lowering, the range stage and the e-graph pass at
-`jasminRules` (the steps and their certificates are in `Haxc/NFChainCall.lean`, the field
-dialect step in `Haxc/FieldDialectStep.lean`). This module
+to `jasminDialect`, the select lowering, the range stage, the e-graph pass at `jasminRules`
+and the e-graph pass at the instruction-selection rules `iselRules` (the steps and their
+certificates are in `Haxc/NFChainCall.lean`, the field dialect step in
+`Haxc/FieldDialectStep.lean`, the instruction-selection rules in `Haxc/IselRules.lean`).
+The last four steps are the default pass list `jasminOpt` of passes `NFPass` on structured
+programs, and `extChainWith Ps` is the front `extFront` followed by the pass list `Ps`. This module
 holds the chain, its value certificate `extChainCert` at an explicit call environment `E'`,
 the theorems that the program it returns simulates the source program and runs as exported
 code over procedure summaries, the region front `NFEntry.frontR` of an entry with the front
@@ -31,6 +35,10 @@ flattening lies in `ChainTotal.extDomNB` or `ChainTotal.extDomNBD` (the domains 
 
 * `extChainCore`, `extChain`, `extChainCert` — the steps after flattening, the chain and
   its certificate.
+* `NFPass`, `NFPass.chain`, `NFPass.runAll`, `jasminOpt` — passes on structured programs of
+  `jasminDialect`, their chains and runs, and the default pass list.
+* `extFront`, `extChainWith` — the steps of the chain up to the field dialect step, and the
+  front followed by a pass list.
 * `nfDenote_isAbort` — an aborting operation of `nfDialect` denotes no value, the hypothesis of
   the certificate `abortElimCert` of the first step.
 * `NFEntry.frontR`, `NFEntry.toFrontLegOfR` — the region front of an entry (`toNF`,
@@ -40,9 +48,13 @@ flattening lies in `ChainTotal.extDomNB` or `ChainTotal.extDomNBD` (the domains 
 ## Main results
 
 * `extChainCore_run_of_nfToCat`, `extChain_run_of_nfToCat` — on a program that `nfToCat`
-  translates after `dce`, the steps after flattening return what `nfChainPre` returns: such
-  a program has no `call`, and the field dialect step keeps a program without `call`; the chain
-  returns what `nfChainPre` returns on the flattened program.
+  translates after `dce`, the steps after flattening return what `nfChainPre` returns,
+  followed by the e-graph pass at `iselRules`: such a program has no `call`, and the field
+  dialect step keeps a program without `call`; the chain returns the same on the flattened
+  program.
+* `NFPass.chain_run`, `NFPass.runAll_sound`, `extChainWith_run`, `extChain_run_eq_runAll` —
+  a pass list runs as `runAll`, which keeps every successful run, and `extChain` runs as
+  `extFront` followed by `runAll jasminOpt`.
 * `extChain_run_of_abortFree` — on a program without aborting operation the chain is the chain
   without its first step (`NFProg.abortElim_of_abortFree`).
 * `extChain_congr` — the chain reads the declared names and signatures only.
@@ -89,6 +101,7 @@ open CatCrypt.Crypto.SecureCompilation.Dialects.NFLeakLower (ctBackTy ctTransTy_
 open CatCrypt.Crypto.SecureCompilation.CryptoSSA (CryptoTy)
 open CatCrypt.Crypto.Optimizer.Rewrite.AegraphCat (catRules)
 open CatCrypt.Crypto.Optimizer.Rewrite.Aegraph (jasminRules)
+open CatCrypt.Crypto.SecureCompilation.Haxc.IselStep (iselRules)
 open CatCrypt.Crypto.Optimizer.Rewrite.RangeAnnSyn (synRangeStep)
 open CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF (aegraphOptNF aegraphOptNF_denote)
 open CatCrypt.Crypto.Optimizer.Rewrite.AegraphGeneric (RuleSet)
@@ -127,7 +140,8 @@ open _root_.Hax (Env Builtins)
     `mont32Cert`), the field dialect step `fieldDialectStep` (the tagged calls raised to the
     field dialect and lowered through `modArith` to limb templates), the select lowering,
     the range stage `synRange` (`loopRange` at the synthesised intervals of the loop-carried
-    variables, each checked by the stage), and the e-graph pass at `jasminRules`. -/
+    variables, each checked by the stage), the e-graph pass at `jasminRules`, and the e-graph
+    pass at the instruction-selection rules `iselRules`. -/
 def extChainCore (D : List ExtDecl) (Γ : Ctxt nfDialect) (t : NfTy) :
     Chain (NFProg nfDialect Γ [t])
       (NFProg jasminDialect (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) :=
@@ -138,7 +152,8 @@ def extChainCore (D : List ExtDecl) (Γ : Ctxt nfDialect) (t : NfTy) :
     .cons (fieldDialectStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
     .cons (lowerSelectsStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
     .cons (synRangeStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
-    .cons (aegraphStep jasminRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <| .nil _
+    .cons (aegraphStep jasminRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
+    .cons (aegraphStep iselRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <| .nil _
 
 /-- **The linear route with the declared procedures `D`, up to the structured program of
     `jasminDialect`**: the elimination of aborting branches `abortElimStep NfOp.isAbort`
@@ -169,7 +184,8 @@ theorem extChain_run_of_abortFree (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : 
   rw [NFProg.abortElim_of_abortFree _ p h]
 
 /-- **On a program that `nfToCat` translates after `dce`, the steps after flattening return
-    what `nfChainPre` returns.** The translation `nfToCat` keeps no `call`
+    what `nfChainPre` returns, followed by the e-graph pass at `iselRules`.** The translation
+    `nfToCat` keeps no `call`
     (`nfToCat_callFree`), so the translation with declarations returns the same program
     (`nfToCatExt_of_nfToCat`), the e-graph pass and the conversion keep the absence of
     `call` (`nfGo_callFree`, `map?_callFree`), and the field dialect step keeps a program
@@ -177,7 +193,9 @@ theorem extChain_run_of_abortFree (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : 
 theorem extChainCore_run_of_nfToCat (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfTy}
     (p : NFProg nfDialect Γ [t]) {p' : NFProg catCryptDialect (Γ.map catTy) [catTy t]}
     (hp' : nfToCat (NFProg.dce p) TRd.id = some p') :
-    (extChainCore D Γ t).run p = (nfChainPre Γ t).run p := by
+    (extChainCore D Γ t).run p =
+      ((nfChainPre Γ t).run p).bind
+        (aegraphStep iselRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run := by
   have hf' := nfToCat_callFree _ _ hp'
   have hx : (extCallStep D Γ [t]).run (NFProg.dce p) = some p' := by
     change nfToCatExt (fieldDeclsFor D (NFProg.dce p)) (NFProg.dce p) TRd.id = some p'
@@ -187,7 +205,7 @@ theorem extChainCore_run_of_nfToCat (D : List ExtDecl) {Γ : Ctxt nfDialect} {t 
   have hg : (aegraphOptNF catRules p').callFree = true := by
     unfold aegraphOptNF
     exact (nfGo_callFree (d := catCryptDialect) catRules _ _ p').trans hf'
-  simp only [extChainCore, nfChainPre, Chain.run]
+  simp only [extChainCore, nfChainPre, Chain.run, Option.bind_assoc]
   cases h0 : (outTyStep Γ t).run p with
   | none => rfl
   | some q0 =>
@@ -215,24 +233,27 @@ theorem extChainCore_run_of_nfToCat (D : List ExtDecl) {Γ : Ctxt nfDialect} {t 
               some q4 := montifyStep_of_callFree q4 h4
           have h5 : (fieldDialectStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run q4 =
               some q4 := fieldDialectStep_of_callFree q4 h4
-          simp only [Option.bind_some]
+          have hs : ∀ {α : Type} (o : Option α), o.bind some = o := fun o => by cases o <;> rfl
+          simp only [Option.bind_some, hs]
           rw [h4']
           exact congrArg (fun o => o.bind fun p =>
             ((lowerSelectsStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run p).bind fun p =>
               ((synRangeStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run p).bind fun p =>
                 ((aegraphStep jasminRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run p).bind
-                  some) h5
+                  (aegraphStep iselRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run) h5
 
 /-- **On a program whose flattening after the elimination of aborting branches `nfToCat`
-    translates after `dce`, the chain returns what `nfChainPre` returns on that program**
-    (`extChainCore_run_of_nfToCat`). -/
+    translates after `dce`, the chain returns what `nfChainPre` returns on that program,
+    followed by the e-graph pass at `iselRules`** (`extChainCore_run_of_nfToCat`). -/
 theorem extChain_run_of_nfToCat (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfTy}
     (p q : NFProg nfDialect Γ [t])
     (hq : (flatSameStep Γ [t]).run (NFProg.abortElim NfOp.isAbort p) = some q)
     {p' : NFProg catCryptDialect (Γ.map catTy) [catTy t]}
     (hp' : nfToCat (NFProg.dce q) TRd.id = some p') :
-    (extChain D Γ t).run p = (nfChainPre Γ t).run q := by
-  show ((flatSameStep Γ [t]).run (NFProg.abortElim NfOp.isAbort p)).bind
+    (extChain D Γ t).run p =
+      ((nfChainPre Γ t).run q).bind
+        (aegraphStep iselRules (mapCtx (Γ.map catTy)) [mapTy (catTy t)]).run := by
+  change ((flatSameStep Γ [t]).run (NFProg.abortElim NfOp.isAbort p)).bind
     (extChainCore D Γ t).run = _
   rw [hq, Option.bind_some]
   exact extChainCore_run_of_nfToCat D q hp'
@@ -264,7 +285,7 @@ theorem extChain_congr {D D' : List ExtDecl}
     (`abortElimCert` with `nfDenote_isAbort`) and tuple flattening (`flatSameCert`) are
     certified at equal inputs and outputs. The steps up to the montify step are
     certified at `fieldEnv E'`, the field dialect step from `fieldEnv E'` to `E'`, and the later
-    steps at `E'`. -/
+    steps, the e-graph pass at `iselRules` last, at `E'`. -/
 def extChainCert {bi : Builtins} (hbi : SubTable bi) (hF : FieldLevel.FieldCalls bi)
     (hW : FieldLevel.FieldCallsWideEq bi) (tf cf : Nat) (hle : tf ≤ cf) {D : List ExtDecl}
     (E' : CallEnv jasminDialect)
@@ -287,6 +308,7 @@ def extChainCert {bi : Builtins} (hbi : SubTable bi) (hF : FieldLevel.FieldCalls
     .cons (lowerSelectsEnvCert E' cf (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
     .cons (rangeEnvCert E' cf (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
     .cons (aegraphEnvCert E' jasminRules cf (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
+    .cons (aegraphEnvCert E' iselRules cf (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
     .nil _
 
 /-- A program the chain accepts has a result type that passes the check `outTyB`. -/
@@ -320,10 +342,10 @@ theorem extChain_denote {bi : Builtins} (hbi : SubTable bi) (hF : FieldLevel.Fie
     ⟨V, rfl, V, rfl, V, rfl, V, rfl, mapVal V, ⟨rfl, hin⟩, mapVal V, rfl,
       ctMapValD (mapVal V), rfl,
       ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl,
-      ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, rfl⟩
+      ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, rfl⟩
     hp
-  obtain ⟨_, rfl, _, rfl, _, rfl, _, rfl, x2, hx2, _, rfl, _, rfl, _, rfl, _, rfl, _, rfl, _, rfl, _, rfl,
-    rfl⟩ := hrel
+  obtain ⟨_, rfl, _, rfl, _, rfl, _, rfl, x2, hx2, _, rfl, _, rfl, _, rfl, _, rfl, _, rfl, _, rfl,
+    _, rfl, _, rfl, rfl⟩ := hrel
   rcases x2 with _ | ⟨x, _ | _⟩
   have hx : VRel t y x := hx2.1
   exact ⟨ctTransTy x, ho', denVal_ctTransTy t ht y x hx⟩
@@ -497,6 +519,137 @@ theorem NFEntry.frontR_run_procs (E : NFEntry) {σ : AbiLayout} {s : E.Src}
   exact ⟨k, _, x, hA, hv.trans hxv.symm, hx, fun T hT hRef fn b0 zf hpc hst =>
     exportR_run_procs fn hT hRef (regionExportableB_sound hB) k _ _ hx b0 zf hpc hst⟩
 
+/-! ## Passes on structured programs and the chain at a pass list -/
+
+/-- **A pass on structured programs of `jasminDialect`**: a chain step at every context and
+    result types whose output keeps every successful run of its input at every call
+    environment and fuel. -/
+structure NFPass where
+  /-- The pass as a chain step; its name is reported when it refuses. -/
+  step : (Γ : Ctxt jasminDialect) → (ts : List JasminTy) →
+    Step (NFProg jasminDialect Γ ts) (NFProg jasminDialect Γ ts)
+  /-- The output keeps every successful run of the input. -/
+  sound : ∀ {Γ : Ctxt jasminDialect} {ts : List JasminTy} {p q : NFProg jasminDialect Γ ts}
+    (E : CallEnv jasminDialect) (fuel : Nat) {V : Ctxt.Valuation Γ}
+    {v : Ctxt.Valuation (d := jasminDialect) ts},
+    (step Γ ts).run p = some q → p.denoteAt E fuel V = some v → q.denoteAt E fuel V = some v
+
+namespace NFPass
+
+/-- The certificate of the pass as a chain step, at equal inputs and outputs. -/
+def cert (P : NFPass) (E : CallEnv jasminDialect) (fuel : Nat) (Γ : Ctxt jasminDialect)
+    (ts : List JasminTy) :
+    StepCert (P.step Γ ts).run (nfSemE E fuel Γ ts) (nfSemE E fuel Γ ts) :=
+  StepCert.ofRefines _ fun _ _ _ _ hf hd => P.sound E fuel hf hd
+
+/-- **The chain of a list of passes**, in order. -/
+def chain : List NFPass → (Γ : Ctxt jasminDialect) → (ts : List JasminTy) →
+    Chain (NFProg jasminDialect Γ ts) (NFProg jasminDialect Γ ts)
+  | [], _, _ => .nil _
+  | P :: Ps, Γ, ts => .cons (P.step Γ ts) (chain Ps Γ ts)
+
+/-- The certificate of the chain of a list of passes. -/
+def chainCert : (Ps : List NFPass) → (E : CallEnv jasminDialect) → (fuel : Nat) →
+    (Γ : Ctxt jasminDialect) → (ts : List JasminTy) →
+    Cert (chain Ps Γ ts) (nfSemE E fuel Γ ts) (nfSemE E fuel Γ ts)
+  | [], _, _, _, _ => .nil _
+  | P :: Ps, E, fuel, Γ, ts => .cons (P.cert E fuel Γ ts) (chainCert Ps E fuel Γ ts)
+
+/-- Run a list of passes in order; the run refuses when one pass refuses. -/
+def runAll : List NFPass → {Γ : Ctxt jasminDialect} → {ts : List JasminTy} →
+    NFProg jasminDialect Γ ts → Option (NFProg jasminDialect Γ ts)
+  | [], _, _, p => some p
+  | P :: Ps, Γ, ts, p => ((P.step Γ ts).run p).bind (runAll Ps)
+
+/-- The chain of a list of passes runs as `runAll`. -/
+theorem chain_run (Ps : List NFPass) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    (p : NFProg jasminDialect Γ ts) : (chain Ps Γ ts).run p = runAll Ps p := by
+  induction Ps generalizing p with
+  | nil => rfl
+  | cons P Ps ih => simp only [chain, Chain.run, runAll, ih]
+
+/-- **A list of passes keeps every successful run.** -/
+theorem runAll_sound (Ps : List NFPass) {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    {p q : NFProg jasminDialect Γ ts} (E : CallEnv jasminDialect) (fuel : Nat)
+    {V : Ctxt.Valuation Γ} {v : Ctxt.Valuation (d := jasminDialect) ts}
+    (h : runAll Ps p = some q) (hv : p.denoteAt E fuel V = some v) :
+    q.denoteAt E fuel V = some v := by
+  induction Ps generalizing p with
+  | nil =>
+    obtain rfl : p = q := by simpa [runAll] using h
+    exact hv
+  | cons P Ps ih =>
+    obtain ⟨p', hp', hrest⟩ := Option.bind_eq_some_iff.mp h
+    exact ih hrest (P.sound E fuel hp' hv)
+
+end NFPass
+
+/-- The select lowering as a pass. -/
+def lowerSelectsP : NFPass where
+  step := lowerSelectsStep
+  sound := by
+    intro Γ ts p q E fuel V v hf hd
+    obtain ⟨o', ho', rfl⟩ := (lowerSelectsEnvCert E fuel Γ ts).sound hf rfl hd
+    exact ho'
+
+/-- The range stage `synRange` as a pass. -/
+def synRangeP : NFPass where
+  step := synRangeStep
+  sound := by
+    intro Γ ts p q E fuel V v hf hd
+    obtain ⟨o', ho', rfl⟩ := (rangeEnvCert E fuel Γ ts).sound hf rfl hd
+    exact ho'
+
+/-- The e-graph pass at the rule set `R` as a pass. -/
+def aegraphP (R : RuleSet jasminDialect) : NFPass where
+  step := aegraphStep R
+  sound := by
+    intro Γ ts p q E fuel V v hf hd
+    obtain ⟨o', ho', rfl⟩ := (aegraphEnvCert E R fuel Γ ts).sound hf rfl hd
+    exact ho'
+
+/-- **The default pass list on structured programs of `jasminDialect`**: the select
+    lowering, the range stage, the e-graph pass at `jasminRules` and the e-graph pass at the
+    instruction-selection rules `iselRules`, the last four steps of `extChain`
+    (`extChain_run_eq_runAll`). -/
+def jasminOpt : List NFPass :=
+  [lowerSelectsP, synRangeP, aegraphP jasminRules, aegraphP iselRules]
+
+/-- **The steps of the linear route up to the field dialect step**: the elimination of
+    aborting branches, tuple flattening, the check `outTyB t`, `dce`, `nfToCatExt` at the
+    declared procedures `D`, the e-graph pass at `catRules`, `map?` along `catToJasmin`,
+    the montify pass and the field dialect step. -/
+def extFront (D : List ExtDecl) (Γ : Ctxt nfDialect) (t : NfTy) :
+    Chain (NFProg nfDialect Γ [t])
+      (NFProg jasminDialect (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) :=
+  .cons (abortElimStep NfOp.isAbort Γ [t]) <| .cons (flatSameStep Γ [t]) <|
+    .cons (outTyStep Γ t) <| .cons (dceStep Γ [t]) <| .cons (extCallStep D Γ [t]) <|
+    .cons (aegraphStep catRules (Γ.map catTy) [catTy t]) <|
+    .cons (mapStep catToJasmin catToJasmin_regionTypes (Γ.map catTy) [catTy t]) <|
+    .cons (montifyStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <|
+    .cons (fieldDialectStep (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) <| .nil _
+
+/-- **The linear route with the declared procedures `D` at the pass list `Ps`**: the front
+    `extFront`, then the chain of `Ps`. -/
+def extChainWith (Ps : List NFPass) (D : List ExtDecl) (Γ : Ctxt nfDialect) (t : NfTy) :
+    Chain (NFProg nfDialect Γ [t])
+      (NFProg jasminDialect (mapCtx (Γ.map catTy)) [mapTy (catTy t)]) :=
+  (extFront D Γ t).append (NFPass.chain Ps (mapCtx (Γ.map catTy)) [mapTy (catTy t)])
+
+/-- The run of `extChainWith Ps` is the run of the front, then `runAll` of `Ps`. -/
+theorem extChainWith_run (Ps : List NFPass) (D : List ExtDecl) (Γ : Ctxt nfDialect) (t : NfTy)
+    (p : NFProg nfDialect Γ [t]) :
+    (extChainWith Ps D Γ t).run p = ((extFront D Γ t).run p).bind (NFPass.runAll Ps) := by
+  simp only [extChainWith, Chain.run_append, NFPass.chain_run]
+
+/-- **The run of `extChain` is the run of the front `extFront`, then `runAll` of the
+    default pass list `jasminOpt`.** -/
+theorem extChain_run_eq_runAll (D : List ExtDecl) (Γ : Ctxt nfDialect) (t : NfTy)
+    (p : NFProg nfDialect Γ [t]) :
+    (extChain D Γ t).run p = ((extFront D Γ t).run p).bind (NFPass.runAll jasminOpt) := by
+  simp only [extChain, extChainCore, extFront, Chain.run, NFPass.runAll, jasminOpt,
+    lowerSelectsP, synRangeP, aegraphP, Option.bind_assoc, Option.bind_some]
+
 end CatCrypt.Crypto.SecureCompilation.Haxc
 
 namespace CatCrypt.Crypto.SecureCompilation.Haxc.ChainTotal
@@ -567,6 +720,7 @@ theorem extChainCore_completeOn_NB (D : List ExtDecl) (Γ : Ctxt nfDialect) (t :
     Chain.completeOn_cons h6 <|
     Chain.completeOn_cons (hT _ (lowerSelectsStep_isSome _ _)) <|
     Chain.completeOn_cons (hT _ (synRangeStep_isSome _ _)) <|
+    Chain.completeOn_cons (hT _ (aegraphStep_isSome _ _ _)) <|
     Chain.completeOn_cons (hT _ (aegraphStep_isSome _ _ _)) <| Chain.completeOn_nil _
 
 /-- **`extChain` is complete on the programs whose flattening after the elimination of
@@ -645,6 +799,7 @@ theorem extChainCore_completeOn_NBD (D : List ExtDecl) (Γ : Ctxt nfDialect) (t 
     Chain.completeOn_cons h6 <|
     Chain.completeOn_cons (hT _ (lowerSelectsStep_isSome _ _)) <|
     Chain.completeOn_cons (hT _ (synRangeStep_isSome _ _)) <|
+    Chain.completeOn_cons (hT _ (aegraphStep_isSome _ _ _)) <|
     Chain.completeOn_cons (hT _ (aegraphStep_isSome _ _ _)) <| Chain.completeOn_nil _
 
 /-- **`extChain` is complete on the programs whose flattening after the elimination of

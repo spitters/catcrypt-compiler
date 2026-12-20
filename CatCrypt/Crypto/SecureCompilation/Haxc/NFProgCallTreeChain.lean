@@ -444,8 +444,14 @@ theorem ruttSA_extChainCore {bi : _root_.Hax.Builtins} (hbi : SubTable bi) (D : 
       (treeAt linkReader tE tf p V) (mfTree fuel q (ctMapValD (mapVal V))) := by
   simp only [extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p₀, s0, p₁, s1, p₂, s2, p₃, s3, p₄, s4, q₁, s5, q₂, s6, q₃, s7, q₄, s8, q₅, s9,
-    hq⟩ := h
+    q₆, s10, hq⟩ := h
   cases hq
+  obtain rfl : Optimizer.Rewrite.AegraphNF.aegraphOptNF _ q₅ = q := Option.some.inj s10
+  have e : mfTree fuel (Optimizer.Rewrite.AegraphNF.aegraphOptNF IselStep.iselRules q₅)
+      (ctMapValD (mapVal V)) = mfTree fuel q₅ (ctMapValD (mapVal V)) := by
+    rw [mfTree, mfTree,
+      NFProgCallTreeSel.treeAt_aegraphOptNF_env mfEnv IselStep.iselRules q₅ fuel _]
+  refine Eq.mpr (congrArg (RuttSA _ _ _ _ _ _) e) ?_
   refine ruttSA_jasminTail Sk₃ (fun e₀ e h => hh e₀ e h.1 h.2) ?_ hSk₃ fuel jasminRules
     s5 s6 s7 s8 s9 _
     (ruttSA_extChainFront hbi D tE (Sk₂ := fun _ _ => True) hSk ?_ hD s0 s1 s2 s3 s4 V hin tf

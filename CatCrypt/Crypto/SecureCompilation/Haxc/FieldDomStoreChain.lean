@@ -460,18 +460,21 @@ section Aegraph
 open CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF (nfGo aegraphOptNF)
 open CatCrypt.Crypto.Optimizer.Rewrite.Aegraph (jasminRules)
 
-/-- The free and load cases of `loadsChainS_nfGo`. -/
-theorem loadsChainS_nfGo_var {Γ Δ : Ctxt jasminDialect} {t : JasminTy} {ts : List JasminTy}
+/-- The free and load cases of `loadsChainS_nfGo_of`. -/
+theorem loadsChainS_nfGo_var_of
+    {R : CatCrypt.Crypto.Optimizer.Rewrite.AegraphGeneric.RuleSet jasminDialect}
+    (hR : RulesKeepMem R)
+    {Γ Δ : Ctxt jasminDialect} {t : JasminTy} {ts : List JasminTy}
     (e : Expr jasminDialect Γ t) (k : NFProg jasminDialect (t :: Γ) ts)
     (hk : ∀ {Δ : Ctxt jasminDialect} (ρ : Ctxt.Hom (t :: Γ) Δ) S,
-      LoadsChainS (nfGo jasminRules ρ S k))
+      LoadsChainS (nfGo R ρ S k))
     (he : ∀ {Θ : Ctxt jasminDialect} (k' : NFProg jasminDialect (t :: Θ) ts) (ρ : Ctxt.Hom Γ Θ),
       LoadsChainS k' → LoadsChainS (.var (e.rename ρ) k'))
     (ρ : Ctxt.Hom Γ Δ) (S : CatCrypt.Crypto.Optimizer.Rewrite.AegraphGeneric.Tbl jasminDialect ×
       CatCrypt.Crypto.Optimizer.Rewrite.Aegraph.Defs) :
-    LoadsChainS (nfGo jasminRules ρ S (.var e k)) := by
+    LoadsChainS (nfGo R ρ S (.var e k)) := by
   simp only [nfGo]
-  have hc := choose_cases S (e.rename ρ)
+  have hc := choose_cases_of hR S (e.rename ρ)
   split
   · exact hk _ _
   · rename_i e2 he2
@@ -489,17 +492,20 @@ theorem loadsChainS_nfGo_var {Γ Δ : Ctxt jasminDialect} {t : JasminTy} {ts : L
     · exact .free _ _ hc.1 (.free _ _ hc.2 (hk _ _))
 
 /-- **The e-graph traversal keeps the shape `LoadsChainS`**, along every renaming and
-    state. -/
-theorem loadsChainS_nfGo {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    state, at a rule set that keeps the memory accesses. -/
+theorem loadsChainS_nfGo_of
+    {R : CatCrypt.Crypto.Optimizer.Rewrite.AegraphGeneric.RuleSet jasminDialect}
+    (hR : RulesKeepMem R)
+    {Γ : Ctxt jasminDialect} {ts : List JasminTy}
     {p : NFProg jasminDialect Γ ts} (h : LoadsChainS p) :
-    ∀ {Δ : Ctxt jasminDialect} (ρ : Ctxt.Hom Γ Δ) S, LoadsChainS (nfGo jasminRules ρ S p) := by
+    ∀ {Δ : Ctxt jasminDialect} (ρ : Ctxt.Hom Γ Δ) S, LoadsChainS (nfGo R ρ S p) := by
   induction h with
   | @free Γ t ts e k he hk ih =>
       intro Δ ρ S
-      exact loadsChainS_nfGo_var e k ih (fun _ _ hk' => .free _ _ he hk') ρ S
+      exact loadsChainS_nfGo_var_of hR e k ih (fun _ _ hk' => .free _ _ he hk') ρ S
   | @load Γ w m ts a i k hk ih =>
       intro Δ ρ S
-      exact loadsChainS_nfGo_var ⟨.stackLoad w m, rfl, .cons a (.cons i .nil)⟩ k ih
+      exact loadsChainS_nfGo_var_of hR ⟨.stackLoad w m, rfl, .cons a (.cons i .nil)⟩ k ih
         (fun _ ρ' hk' => .load (ρ' a) (ρ' i) _ hk') ρ S
   | @store Γ w m ts v i x k hk =>
       intro Δ ρ S
@@ -507,8 +513,27 @@ theorem loadsChainS_nfGo {Γ : Ctxt jasminDialect} {ts : List JasminTy}
       rw [show Expr.rename ρ (⟨.stackStore w m, rfl, .cons v (.cons i (.cons x .nil))⟩ :
           Expr jasminDialect Γ (.stackArr w m)) =
           ⟨.stackStore w m, rfl, .cons (ρ v) (.cons (ρ i) (.cons (ρ x) .nil))⟩ from rfl,
-        choose_store]
-      exact .store _ _ _ _ (chainTail_nfGo hk (Ctxt.Hom.lift ρ) _ _ rfl)
+        choose_store_of hR]
+      exact .store _ _ _ _ (chainTail_nfGo_of hR hk (Ctxt.Hom.lift ρ) _ _ rfl)
+
+/-- The free and load cases of `loadsChainS_nfGo`. -/
+theorem loadsChainS_nfGo_var {Γ Δ : Ctxt jasminDialect} {t : JasminTy} {ts : List JasminTy}
+    (e : Expr jasminDialect Γ t) (k : NFProg jasminDialect (t :: Γ) ts)
+    (hk : ∀ {Δ : Ctxt jasminDialect} (ρ : Ctxt.Hom (t :: Γ) Δ) S,
+      LoadsChainS (nfGo jasminRules ρ S k))
+    (he : ∀ {Θ : Ctxt jasminDialect} (k' : NFProg jasminDialect (t :: Θ) ts) (ρ : Ctxt.Hom Γ Θ),
+      LoadsChainS k' → LoadsChainS (.var (e.rename ρ) k'))
+    (ρ : Ctxt.Hom Γ Δ) (S : CatCrypt.Crypto.Optimizer.Rewrite.AegraphGeneric.Tbl jasminDialect ×
+      CatCrypt.Crypto.Optimizer.Rewrite.Aegraph.Defs) :
+    LoadsChainS (nfGo jasminRules ρ S (.var e k)) :=
+  loadsChainS_nfGo_var_of jasminRules_keepMem e k hk he ρ S
+
+/-- **The e-graph traversal keeps the shape `LoadsChainS`**, along every renaming and
+    state. -/
+theorem loadsChainS_nfGo {Γ : Ctxt jasminDialect} {ts : List JasminTy}
+    {p : NFProg jasminDialect Γ ts} (h : LoadsChainS p) :
+    ∀ {Δ : Ctxt jasminDialect} (ρ : Ctxt.Hom Γ Δ) S, LoadsChainS (nfGo jasminRules ρ S p) :=
+  loadsChainS_nfGo_of jasminRules_keepMem h
 
 end Aegraph
 
@@ -855,7 +880,7 @@ theorem extChain_loadsChainS {Γ : Ctxt nfDialect} {m : FieldMethod} {p : Nat}
   have htag : (fieldTag? (fieldHead m p)).isSome = true := by rw [ht]; rfl
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr, r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p₀) = some p0 at hp0
   cases hp0
@@ -905,7 +930,9 @@ theorem extChain_loadsChainS {Γ : Ctxt nfDialect} {m : FieldMethod} {p : Nat}
   cases hj3
   cases hj4
   cases hj5
-  exact loadsChainS_nfGo (loadsChainS_carriedGo (loadsChainS_lowerSel g4 _) _ _ _) _ _
+  cases hj6
+  exact loadsChainS_nfGo_of iselRules_keepMem
+    (loadsChainS_nfGo (loadsChainS_carriedGo (loadsChainS_lowerSel g4 _) _ _ _) _ _) _ _
 
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions

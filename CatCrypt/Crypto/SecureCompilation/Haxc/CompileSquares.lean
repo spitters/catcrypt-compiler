@@ -121,7 +121,7 @@ theorem relOut_enc {bi : Builtins} (hbi : SubTable bi) (hF : FieldLevel.FieldCal
       enc t (Ctxt.Var.lookup (d := nfDialect) (Γ := [t]) (t := t) .here o) := by
   have ht' := outTy_of_outTyB t ht
   obtain ⟨_, rfl, _, rfl, _, rfl, _, rfl, x2, hx2, _, rfl, _, rfl, _, rfl, _, rfl, _, rfl, _,
-    rfl, _, rfl, rfl⟩ := h
+    rfl, _, rfl, _, rfl, rfl⟩ := h
   rcases x2 with _ | ⟨x, _ | _⟩
   rcases o with _ | ⟨y, _ | _⟩
   exact denVal_ctTransTy t ht' y x hx2.1
@@ -236,7 +236,7 @@ theorem read_sq {bi : Builtins} (hbi : SubTable bi) (hF : FieldLevel.FieldCalls 
     ⟨V, rfl, V, rfl, V, rfl, V, rfl, mapVal V, ⟨rfl, inRange_entry he V hV⟩, mapVal V, rfl,
       ctMapValD (mapVal V), rfl,
       ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl,
-      ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, rfl⟩⟩
+      ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, ctMapValD (mapVal V), rfl, rfl⟩⟩
 
 variable {E s}
 

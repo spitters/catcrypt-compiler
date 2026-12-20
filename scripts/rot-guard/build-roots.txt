@@ -455,6 +455,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
+CatCrypt.Crypto.SecureCompilation.Haxc.IselStep
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDeps
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontDepsWeld
 CatCrypt.Crypto.SecureCompilation.Haxc.LeanFrontEc

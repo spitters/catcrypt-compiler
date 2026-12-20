@@ -348,7 +348,7 @@ theorem extChain_loadsChain {Γ : Ctxt nfDialect} {m : FieldMethod} {p : Nat}
   have htag : (fieldTag? (fieldHead m p)).isSome = true := by rw [ht]; rfl
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr, r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p₀) = some p0 at hp0
   cases hp0
@@ -394,8 +394,9 @@ theorem extChain_loadsChain {Γ : Ctxt nfDialect} {m : FieldMethod} {p : Nat}
   have g2 := nfToCatExt_callRet _ htag (dce_opRet g1) hr
   have g3 := map?_catToJasmin_callRet (aegraphOptNF_callRet g2) _ hj
   have g4 := fieldDialectStep_loadsChain ht hn hw g3 hj2
-  exact loadsChain_aegraphStep
-    (loadsChain_synRangeStep (loadsChain_lowerSelectsStep g4 hj3) hj4) hj5
+  cases hj6
+  exact loadsChain_aegraphOptNF_of iselRules_keepMem (loadsChain_aegraphStep
+    (loadsChain_synRangeStep (loadsChain_lowerSelectsStep g4 hj3) hj4) hj5)
 
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions

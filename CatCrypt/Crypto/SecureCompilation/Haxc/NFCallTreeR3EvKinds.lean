@@ -208,14 +208,14 @@ theorem extChain_callsAll_kindCallB {m : HaxModule} (hnd : (m.linked.map (·.nam
     callsAll (kindCallB m) q = true := by
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr, r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p) = some p0 at hp0
   cases hp0
   change (if outTyB t then some p1 else none) = some p2 at hp2
   change some (NFProg.dce p2) = some p3 at hp3
   change nfToCatExt (fieldDeclsFor _ p3) p3 TRd.id = some r at hr
-  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5
+  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5; cases hj6
   have h0 : callsLoopsAll (fun f as rs => kindCallB m f (as.map catToJasmin.mapTy)
       (rs.map catToJasmin.mapTy)) (fun _ => true) r = true := by
     refine callsLoopsAll_of_loops _ _ r (callsLoopsAll_true r) ?_
@@ -234,7 +234,8 @@ theorem extChain_callsAll_kindCallB {m : HaxModule} (hnd : (m.linked.map (·.nam
   refine callsAll_of_callsLoopsAll (d := jasminDialect) (kindCallB m) (fun _ => true) _ ?_
   unfold CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF.aegraphOptNF
     CatCrypt.Crypto.Optimizer.Rewrite.RangeNFLoop.loopRange
-  rw [callsLoopsAll_nfGo (d := jasminDialect), callsLoopsAll_carriedGo]
+  rw [callsLoopsAll_nfGo (d := jasminDialect), callsLoopsAll_nfGo (d := jasminDialect),
+    callsLoopsAll_carriedGo]
   exact h5
 
 /-! ## The events of the tree -/

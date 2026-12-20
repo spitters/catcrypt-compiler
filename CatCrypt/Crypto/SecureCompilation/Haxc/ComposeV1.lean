@@ -34,7 +34,8 @@ front runs on the entry of the module with the constants of the layout bound at 
 program the region back half refuses has no result. A result is a result of
 `compileRegion` on the program of the region front `NFEntry.frontR`
 (`NFEntry.compileR_spec`). On a module that `nfToCat` translates after `dce` the chain
-returns what `nfChainPre` returns (`extChain_run_of_nfToCat`); the field values at a
+returns what `nfChainPre` returns, followed by the e-graph pass at the instruction-selection
+rules `iselRules` (`extChain_run_of_nfToCat`); the field values at a
 modulus that passes `mont32Cert` are kept in Montgomery form where the degree analysis places
 them (`NFMontify.montifyStep`), and a tagged field call is lowered by the chain's field-dialect
 step through the template of its modulus (`fieldDialectStep`).
@@ -65,6 +66,9 @@ under the table of the module. A program compiled without linked functions has n
   `NFEntry.compileR_correct` — the compiler at an entry (its translation, the chain
   `extChain` and `compileRegion`), the program of the region front it compiles, and its
   theorem: the leg of the region front composed with the correctness of `compileRegion`.
+* `optRegion`, `optRegion_correct`, `NFEntry.compileR_eq_optRegion` — the region back half
+  after a pass list, its correctness, and `compileR` as the front `extFront` followed by
+  `optRegion` at the default pass list `jasminOpt`.
 * `compileARegion`, `linkedNil_compileARegion_eq` — `NFEntry.compileR` at the hax entry
   `haxEntry` and the linked functions of the module, and its value on a module without them.
 * `compileA`, `linkedNil_compileA_eq` — the compiler taking no witness on a module
@@ -182,6 +186,46 @@ theorem NFEntry.compileR_eq_bind (E : NFEntry) (s : E.Src) (σ : AbiLayout) (fna
   | some q =>
       simp only [Option.bind_some]
       cases (extChain (E.decls s) _ q.1).run q.2 <;> rfl
+
+/-- **The region back half after a pass list**: the passes `Ps` in order, then
+    `compileRegion`. -/
+def optRegion (Ps : List NFPass) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
+    {t : JasminTy} (p : NFProg jasminDialect Γ [t]) (linked : List CalleeData := []) :
+    Option (Lprog × List (BitVec 8)) :=
+  (NFPass.runAll Ps p).bind fun q => compileRegion σ a q linked
+
+/-- **Correctness of the region back half after a pass list**, at every list: the first three
+    conjuncts of `compileRegion_correct` for a result of `optRegion`. -/
+theorem optRegion_correct (Ps : List NFPass) {σ : AbiLayout} {a : AbiNames}
+    {Γ : Ctxt jasminDialect} {t : JasminTy} {p : NFProg jasminDialect Γ [t]} {P : Lprog}
+    {bytes : List (BitVec 8)} (h : optRegion Ps σ a p = some (P, bytes))
+    (sa : AState) (V : Ctxt.Valuation Γ)
+    (hV : X86Backend.ExportCertEntry.AbiValOf σ sa (VIR.NarrowWords.mapVal V))
+    (hreg : σ.Regions sa) (fuel : Nat) {v : Ctxt.Valuation (d := jasminDialect) [t]}
+    (hv : p.denote fuel V = some v) :
+    ∃ prog sa', decodeLprog bytes = some prog ∧ Halts aMachine prog 0 sa sa'
+      ∧ σ.ResultOf sa sa' (denVal (VIR.NarrowWords.wideTy t) (VIR.NarrowWords.transTy
+          (Ctxt.Var.lookup (d := jasminDialect) (Γ := [t]) (t := t) .here v))) := by
+  obtain ⟨q, hq, hc⟩ := Option.bind_eq_some_iff.mp h
+  have hq' : q.denote fuel V = some v :=
+    NFPass.runAll_sound Ps (CallDenote.env (d := jasminDialect)) fuel hq hv
+  obtain ⟨prog, sa', hd, hh, hR, -⟩ := compileRegion_correct hc sa V hV hreg fuel hq'
+  exact ⟨prog, sa', hd, hh, hR⟩
+
+/-- **`compileR` is the front `extFront`, then `optRegion` at the default pass list
+    `jasminOpt`**: `NFEntry.compileR_eq_bind` with the run of `extChain` split by
+    `extChain_run_eq_runAll`. -/
+theorem NFEntry.compileR_eq_optRegion (E : NFEntry) (s : E.Src) (σ : AbiLayout)
+    (fname : String) (linked : List CalleeData) :
+    E.compileR s σ fname linked =
+      (E.toNF σ s).bind fun q =>
+        ((extFront (E.decls s) _ q.1).run q.2).bind fun p =>
+          optRegion jasminOpt σ (E.names fname σ) p linked := by
+  rw [NFEntry.compileR_eq_bind]
+  congr 1
+  funext q
+  rw [extChain_run_eq_runAll]
+  simp only [optRegion, Option.bind_assoc]
 
 /-- **A program of the chain that `compileRegion` compiles is the program of the region
     front.** Let the translation of the entry return `q` on `s`, the chain `extChain` at the
@@ -399,8 +443,8 @@ theorem _root_.CatCrypt.Crypto.Hax.LinkedFn.calleeData_sig {l : CatCrypt.Crypto.
     hax entry `haxEntry`, at the data `LinkedFn.calleeData` of the linked functions of the
     module: the translation `haxToNF` of the module, the chain `extChain` at the declared
     procedures `linkedDecls` of the module, and `compileRegion` at those linked functions.
-    On a module without linked functions the chain is `nfChainPre` and the result is that of
-    `haxEntry.compileR` (`linkedNil_compileARegion_eq`). A module whose translation keeps a
+    On a module without linked functions the chain is at no declared procedures and the
+    result is that of `haxEntry.compileR` (`linkedNil_compileARegion_eq`). A module whose translation keeps a
     call of a linked word kernel is compiled when `compileRegion` finds the callee among the
     linked functions; the correctness of such a result is
     `RegionLinkCall.compileRegion_correct_linked`. -/

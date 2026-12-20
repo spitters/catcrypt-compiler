@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.ExtChain
+public import CatCrypt.Crypto.SecureCompilation.Haxc.IselRules
 public import CatCrypt.Crypto.SecureCompilation.Haxc.NFChainCT
 public import CatCrypt.Crypto.SecureCompilation.VIR.NFPassLeakMC
 public import CatCrypt.Crypto.Hax.ImpToNFLeak
@@ -533,17 +534,17 @@ def rangeCTStepC {Pj : JLeakParams}
 
 /-! ## The constant-time certificate of the chain -/
 
-/-- Register arithmetic is quiet at leakage parameters of `jasminDialect` with no
-    variable-time operation. -/
-theorem regArith_quiet_of_opVT {Pj : JLeakParams} (hV : ∀ op, Pj.opVT op = none)
-    (bop : JasminBinOp) (w : Nat) : (jLeakModel Pj).kind (.regArith bop w) = .quiet := by
-  simp only [jLeakModel, jKind, hV]
-
 /-- Register constants are quiet at leakage parameters of `jasminDialect` with no
     variable-time operation. -/
 theorem regConst_quiet_of_opVT {Pj : JLeakParams} (hV : ∀ op, Pj.opVT op = none)
     (w n : Nat) : (jLeakModel Pj).kind (.regConst w n) = .quiet := by
   simp only [jLeakModel, jKind, hV]
+
+/-- **The constant-time certificate of the instruction-selection step**, the e-graph pass at
+    `IselStep.iselRules`, at the leakage parameters `Pj` with no variable-time operation. -/
+def IselStep.iselCTStep {Pj : JLeakParams} (hV : ∀ op, Pj.opVT op = none)
+    (E' : CallEnv jasminDialect) (fuel : Nat) (Γ : Ctxt jasminDialect) (ts : List JasminTy) :=
+  aegraphCTStepC IselStep.iselRules (IselStep.iselRules_indep hV) E' fuel Γ ts
 
 /-- Every tuple operation, also under `named`, is quiet in `nfKind`. -/
 theorem nfKind_of_opIsTuple (op : NfOp) (h : NFFlattenTuples.opIsTuple op = true) :
@@ -613,7 +614,8 @@ def abortElimCTStep (bi : Builtins) (fuel : Nat) (Γ : Ctxt nfDialect) (ts : Lis
     `nfLeakModelL D`, in which a call of a tagged field head or of a declared name is
     quiet. The steps up to the
     montify step run at the call environments `catEnvOf (fieldEnv E')` and `fieldEnv E'`,
-    the inlining step from `fieldEnv E'` to `E'`, and the later steps at `E'`. -/
+    the inlining step from `fieldEnv E'` to `E'`, and the later steps, the e-graph pass at
+    `iselRules` last (`IselStep.iselCTStep`), at `E'`. -/
 def extChainCTCert {P : CatLeakParams} {Pj : JLeakParams} (hP : NoVT P)
     (hc : LeakCompat P Pj) (hV : ∀ op, Pj.opVT op = none) {bi : Builtins}
     (hbi : SubTable bi) (hF : FieldLevel.FieldCalls bi) (hW : FieldLevel.FieldCallsWideEq bi)
@@ -645,6 +647,8 @@ def extChainCTCert {P : CatLeakParams} {Pj : JLeakParams} (hP : NoVT P)
       (fun _ _ h => h) <|
     .cons (aegraphCTStepC jasminRules (jasminRules_indep hq) E' fuel (mapCtx (Γ.map catTy))
       [mapTy (catTy t)]) (fun _ _ h => h) <|
+    .cons (IselStep.iselCTStep hV E' fuel (mapCtx (Γ.map catTy)) [mapTy (catTy t)])
+      (fun _ _ h => h) <|
     .nil _
 
 /-- **Constant time through the chain with declarations.** Two runs of the source `p` at the
@@ -678,6 +682,7 @@ theorem extChain_ctC {P : CatLeakParams} {Pj : JLeakParams} (hP : NoVT P)
     ⟨(V₁, V₂), ⟨rfl, rfl⟩, (V₁, V₂), ⟨rfl, rfl⟩, (V₁, V₂), ⟨rfl, rfl⟩, (V₁, V₂), ⟨rfl, rfl⟩,
       (mapVal V₁, mapVal V₂),
       ⟨⟨rfl, hin₁⟩, ⟨rfl, hin₂⟩⟩, (mapVal V₁, mapVal V₂), ⟨rfl, rfl⟩,
+      (ctMapValD (mapVal V₁), ctMapValD (mapVal V₂)), ⟨rfl, rfl⟩,
       (ctMapValD (mapVal V₁), ctMapValD (mapVal V₂)), ⟨rfl, rfl⟩,
       (ctMapValD (mapVal V₁), ctMapValD (mapVal V₂)), ⟨rfl, rfl⟩,
       (ctMapValD (mapVal V₁), ctMapValD (mapVal V₂)), ⟨rfl, rfl⟩,

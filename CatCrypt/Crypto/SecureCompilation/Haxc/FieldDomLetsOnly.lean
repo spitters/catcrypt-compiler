@@ -634,7 +634,7 @@ theorem extChain_regionFreeB_of_wide {Γ : Ctxt nfDialect} {t : NfTy}
     (hp : opsNB wideOpB p = true) (hr : regionFreeB p = true) : regionFreeB q = true := by
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr', r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p) = some p0 at hp0
   cases hp0
@@ -644,7 +644,7 @@ theorem extChain_regionFreeB_of_wide {Γ : Ctxt nfDialect} {t : NfTy}
   change nfToCatExt (fieldDeclsFor [] p3) p3 TRd.id = some r at hr'
   have hp2' : p1 = p2 := by split at hp2 <;> cases hp2; rfl
   subst hp2'
-  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5
+  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5; cases hj6
   have hab : NFProg.abortFree NfOp.isAbort p = true :=
     FrontComplete.abortFree_of_opsNB (fun o ho => by
       simp only [wideOpB, Bool.and_eq_true, Bool.not_eq_true'] at ho
@@ -685,7 +685,8 @@ theorem extChain_regionFreeB_of_wide {Γ : Ctxt nfDialect} {t : NfTy}
   have g5 : regionFreeB j2 = true := fieldDialectStep_regionFreeB g4 hj2
   unfold CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF.aegraphOptNF
     CatCrypt.Crypto.Optimizer.Rewrite.RangeNFLoop.loopRange
-  rw [regionFreeB_nfGo (d := jasminDialect), regionFreeB_carriedGo]
+  rw [regionFreeB_nfGo (d := jasminDialect), regionFreeB_nfGo (d := jasminDialect),
+    regionFreeB_carriedGo]
   exact regionFreeB_lowerSel _ _ g5
 
 /-- The translation of the literal `let t := f(x, a); t` is region-free. -/

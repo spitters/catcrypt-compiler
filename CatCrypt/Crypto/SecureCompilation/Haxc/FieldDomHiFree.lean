@@ -32,8 +32,8 @@ instruction under `MULXHI` (`ExportHiFree`), and the gate does not refuse at `fu
 * `isMulHiMnem_withWidthTag`: a width-tagged mnemonic other than `MULXHI` is no `MULXHI`.
 * `hiFree_bindOps`, `hiFree_exportR`: the export of a program of bindings of `opMemB` other
   than `mulhi` has no instruction under `MULXHI`.
-* `allOps_lowerSel_hi`, `allOps_carriedGo_hi`, `jasminRules_hi`: the steps after the field
-  dialect step bind no new `mulhi`.
+* `allOps_lowerSel_hi`, `allOps_carriedGo_hi`, `jasminRules_hi`, `iselRules_hi`: the steps after
+  the field dialect step bind no new `mulhi`.
 * `allOps_narrowPrep_hi`: neither do the narrow-word stages.
 * `fieldDom_chain_hi`: the output of the chain on a sum or a difference binds no `mulhi`.
 * `exportHiFree_addSub`: `ExportHiFree` on the sum and the difference.
@@ -372,6 +372,55 @@ theorem jasminRules_hi : RulesOps jasminRules noMulhiB := by
   · exact altOpsB_of_altConstB hC alt (cmpOneAlts_altConst _ D e alt ha)
   · exact mersenneAlts_hi D e alt ha
 
+/-- **The instruction-selection rule set binds no new `mulhi`**: its alternatives bind
+    `andn` and rotates. -/
+theorem iselRules_hi : RulesOps IselStep.iselRules noMulhiB := by
+  intro D Δ s e he alt ha0
+  obtain ⟨r, hr, ha⟩ := List.mem_flatMap.mp ha0
+  clear ha0 he
+  simp only [IselStep.iselRules, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl
+  · change alt ∈ IselStep.andnAlts D e at ha
+    unfold IselStep.andnAlts at ha
+    split at ha
+    · rename_i w' hop args
+      subst hop
+      match args, (rfl : args = args) with
+      | .cons x (.cons y .nil), _ =>
+        simp only [HVector.head, HVector.tail] at ha
+        unfold IselStep.andnTerms at ha
+        split at ha
+        · split at ha
+          · obtain rfl := List.mem_singleton.mp ha
+            simp [altOpsB, CatCrypt.Crypto.Optimizer.Rewrite.Egraph.binE, noMulhiB]
+          · split at ha
+            · obtain rfl := List.mem_singleton.mp ha
+              simp [altOpsB, CatCrypt.Crypto.Optimizer.Rewrite.Egraph.binE, noMulhiB]
+            · cases ha
+        · cases ha
+    · cases ha
+  · change alt ∈ IselStep.rorAlts D e at ha
+    unfold IselStep.rorAlts at ha
+    split at ha
+    · rename_i w' hop args
+      subst hop
+      match args, (rfl : args = args) with
+      | .cons x (.cons y .nil), _ =>
+        simp only [HVector.head, HVector.tail] at ha
+        unfold IselStep.rorTerms at ha
+        split at ha
+        · split at ha
+          all_goals
+            first
+            | (unfold IselStep.rorOf at ha
+               split at ha
+               · obtain rfl := List.mem_singleton.mp ha
+                 simp [altOpsB, IselStep.rorE, noMulhiB]
+               · cases ha)
+            | cases ha
+        · cases ha
+    · cases ha
+
 end Steps
 
 /-! ## 3. The narrow-word stages -/
@@ -666,7 +715,7 @@ theorem extChain_addSub_hi {Γ : Ctxt nfDialect} {m : FieldMethod} {p : Nat}
   have htag : (fieldTag? (fieldHead m p)).isSome = true := by rw [ht]; rfl
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr, r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p₀) = some p0 at hp0
   cases hp0
@@ -713,11 +762,12 @@ theorem extChain_addSub_hi {Γ : Ctxt nfDialect} {m : FieldMethod} {p : Nat}
   have g3 := map?_catToJasmin_callRet (aegraphOptNF_callRet g2) _ hj
   have g4 := fieldDialectStep_addSub_hi ht hM hn hw g3 hj2
   have r4 := fieldDialectStep_regionFreeB (regionFreeB_of_callRet g3) hj2
-  cases hj3; cases hj4; cases hj5
+  cases hj3; cases hj4; cases hj5; cases hj6
   unfold CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF.aegraphOptNF
     CatCrypt.Crypto.Optimizer.Rewrite.RangeNFLoop.loopRange
-  exact ExportChainOps.allOps_nfGo jasminRules _ jasminRules_hi _ _ _
-    (allOps_carriedGo_hi _ _ _ _ (allOps_lowerSel_hi _ _ r4 g4))
+  exact ExportChainOps.allOps_nfGo IselStep.iselRules _ iselRules_hi _ _ _
+    (ExportChainOps.allOps_nfGo jasminRules _ jasminRules_hi _ _ _
+      (allOps_carriedGo_hi _ _ _ _ (allOps_lowerSel_hi _ _ r4 g4)))
 
 
 end Chain

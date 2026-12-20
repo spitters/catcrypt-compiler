@@ -1187,7 +1187,7 @@ theorem extChain_callsLoopsAll (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfT
       (fun cs => cs.all fun s => isRegTy s && widthPos s) q = true := by
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr, r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p) = some p0 at hp0
   cases hp0
@@ -1197,7 +1197,7 @@ theorem extChain_callsLoopsAll (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfT
   change nfToCatExt (fieldDeclsFor D p3) p3 TRd.id = some r at hr
   have hp2' : p1 = p2 := by split at hp2 <;> cases hp2; rfl
   subst hp2'
-  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5
+  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5; cases hj6
   have hd := callsLoopsAll_mono _ _ (fun _ _ _ h => h) (fun cs h => regLoop_of_whileCarry h)
     _ (callsLoopsAll_dce _ _ p1 (hw p1 hp1))
   have h0 : callsLoopsAll (fun _ as rs => wordSig ((as.map catToJasmin.mapTy))
@@ -1217,7 +1217,8 @@ theorem extChain_callsLoopsAll (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfT
   have h5 := callsLoopsAll_lowerSel _ _ _ h4 (fun v => v)
   unfold CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF.aegraphOptNF
     CatCrypt.Crypto.Optimizer.Rewrite.RangeNFLoop.loopRange
-  rw [callsLoopsAll_nfGo (d := jasminDialect), callsLoopsAll_carriedGo]
+  rw [callsLoopsAll_nfGo (d := jasminDialect), callsLoopsAll_nfGo (d := jasminDialect),
+    callsLoopsAll_carriedGo]
   exact h5
 
 /-- **Every program `extChain` returns passes `whileRegB`.** -/
@@ -1714,6 +1715,122 @@ theorem jasminRules_ops : RulesOps jasminRules (opMemPos) := by
   · exact altOpsB_of_altConstB hC alt (copyRule_altConst _ jasminCastCopy D e alt ha)
   · exact altOpsB_of_altConstB hC alt (cmpOneAlts_altConst _ D e alt ha)
   · exact mersenneAlts_ops D e he alt ha
+
+/-- The shift a variable is bound to is by less than the width. -/
+theorem iselShOf_lt {Δ : Ctxt jasminDialect} {w : Nat} {D} {a x : Ctxt.Var Δ (.reg w)}
+    {b : Bool} {n : Nat} (h : IselStep.shOf D a = some (b, n, x)) : n < w := by
+  unfold IselStep.shOf at h
+  split at h
+  · rename_i w' n' l hl
+    split at h
+    · rename_i hc
+      obtain ⟨x', -, hh⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at hh
+      obtain ⟨-, rfl, -⟩ := hh
+      exact hc.2
+    · cases h
+  · rename_i w' n' l hl
+    split at h
+    · rename_i hc
+      obtain ⟨x', -, hh⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at hh
+      obtain ⟨-, rfl, -⟩ := hh
+      exact hc.2
+    · cases h
+  · cases h
+
+/-- The alternatives of the and-not rule at an `and` node emit register arithmetic at the
+    width of the node. -/
+theorem iselAndnTerms_ops {Δ : Ctxt jasminDialect} {w : Nat} {D} (a b : Ctxt.Var Δ (.reg w)) :
+    ∀ alt ∈ IselStep.andnTerms D a b, altOpsB (opMemPos) alt = true := by
+  intro alt h
+  have hw : IselStep.iselWidth w = true → 0 < w := by
+    unfold IselStep.iselWidth
+    grind
+  have key : ∀ (hw' : 0 < w) (x y : Ctxt.Var Δ (.reg w)),
+      altOpsB (opMemPos) (.one (CatCrypt.Crypto.Optimizer.Rewrite.Egraph.binE .andn x y)) =
+        true := by
+    intro hw' x y
+    simp [altOpsB, CatCrypt.Crypto.Optimizer.Rewrite.Egraph.binE, opMemB, bindPosB, widthPos,
+      DialectSignature.ret, hw']
+  unfold IselStep.andnTerms at h
+  split at h
+  · rename_i hi
+    split at h
+    · obtain rfl := List.mem_singleton.mp h
+      exact key (hw hi) _ _
+    · split at h
+      · obtain rfl := List.mem_singleton.mp h
+        exact key (hw hi) _ _
+      · cases h
+  · cases h
+
+/-- The rotate of the rotate rule is by a count between zero and the width. -/
+theorem iselRorOf_ops {Δ : Ctxt jasminDialect} {w : Nat} {n m : Nat}
+    {x y : Ctxt.Var Δ (.reg w)} (hn : n < w) :
+    ∀ alt ∈ IselStep.rorOf n m x y, altOpsB (opMemPos) alt = true := by
+  intro alt h
+  unfold IselStep.rorOf at h
+  split at h
+  · obtain rfl := List.mem_singleton.mp h
+    rename_i hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    simp [altOpsB, IselStep.rorE, opMemB, bindPosB, widthPos, DialectSignature.ret, hn, hc.2,
+      show 0 < w by omega]
+  · cases h
+
+/-- The alternatives of the rotate rule emit rotates by counts between zero and the width. -/
+theorem iselRorTerms_ops {Δ : Ctxt jasminDialect} {w : Nat} {D} (a b : Ctxt.Var Δ (.reg w)) :
+    ∀ alt ∈ IselStep.rorTerms D a b, altOpsB (opMemPos) alt = true := by
+  intro alt h
+  unfold IselStep.rorTerms at h
+  split at h
+  · split at h
+    · rename_i n x m y ha hb
+      exact iselRorOf_ops (iselShOf_lt ha) alt h
+    · rename_i m y n x ha hb
+      exact iselRorOf_ops (iselShOf_lt hb) alt h
+    · cases h
+  · cases h
+
+/-- The alternatives of the and-not rule keep `opMemB` at positive width. -/
+theorem iselAndnAlts_ops {D} {Δ : Ctxt jasminDialect} {s : JasminTy} (e : Expr jasminDialect Δ s) :
+    ∀ alt ∈ IselStep.andnAlts D e, altOpsB (opMemPos) alt = true := by
+  intro alt halt
+  unfold IselStep.andnAlts at halt
+  split at halt
+  · rename_i w' hop args
+    subst hop
+    match args, (rfl : args = args) with
+    | .cons a (.cons b .nil), _ =>
+      simp only [HVector.head, HVector.tail] at halt
+      exact iselAndnTerms_ops a b alt halt
+  · cases halt
+
+/-- The alternatives of the rotate rule keep `opMemB` at positive width. -/
+theorem iselRorAlts_ops {D} {Δ : Ctxt jasminDialect} {s : JasminTy} (e : Expr jasminDialect Δ s) :
+    ∀ alt ∈ IselStep.rorAlts D e, altOpsB (opMemPos) alt = true := by
+  intro alt halt
+  unfold IselStep.rorAlts at halt
+  split at halt
+  · rename_i w' hop args
+    subst hop
+    match args, (rfl : args = args) with
+    | .cons a (.cons b .nil), _ =>
+      simp only [HVector.head, HVector.tail] at halt
+      exact iselRorTerms_ops a b alt halt
+  · cases halt
+
+/-- **The instruction-selection rule set keeps `opMemB` at positive width**: the and-not
+    rule emits `andn` as register arithmetic at the width of the node, and the rotate rule
+    emits `rorImm w k` with `0 < k < w`. -/
+theorem iselRules_ops : RulesOps IselStep.iselRules (opMemPos) := by
+  intro D Δ s e he alt ha
+  obtain ⟨r, hr, ha⟩ := List.mem_flatMap.mp ha
+  simp only [IselStep.iselRules, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl
+  · exact iselAndnAlts_ops e alt ha
+  · exact iselRorAlts_ops e alt ha
 
 open CatCrypt.Crypto.Optimizer.Rewrite.ComPipeline (rangeExpr rangeRule ruleOp_op)
 open CatCrypt.Crypto.Optimizer.ComRangeFold (pointExpr)
@@ -2470,7 +2587,7 @@ theorem extChain_allOps (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfTy}
     q.allOps (opMemPos) = true := by
   simp only [extChain, extChainCore, Chain.run, Option.bind_eq_some_iff] at h
   obtain ⟨p0, hp0, p1, hp1, p2, hp2, p3, hp3, r, hr, r1, hr1, j, hj, j1, hj1, j2, hj2, j3, hj3,
-    j4, hj4, j5, hj5, hq⟩ := h
+    j4, hj4, j5, hj5, j6, hj6, hq⟩ := h
   obtain rfl := Option.some.inj hq
   change some (NFProg.abortElim NfOp.isAbort p) = some p0 at hp0
   cases hp0
@@ -2480,7 +2597,7 @@ theorem extChain_allOps (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfTy}
   change nfToCatExt (fieldDeclsFor D p3) p3 TRd.id = some r at hr
   have hp2' : p1 = p2 := by split at hp2 <;> cases hp2; rfl
   subst hp2'
-  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5
+  cases hp3; cases hr1; cases hj1; cases hj3; cases hj4; cases hj5; cases hj6
   have hu : CatCrypt.Crypto.SecureCompilation.VIR.NFFlattenTuples.UnitFree (NFProg.dce p1) :=
     unitFree_dce _ (unitFree_flatSame hp1)
   have h0 : r.allOps catMemB = true := nfToCatExt_allOps_catMemB _ _ hu TRd.id r hr
@@ -2506,7 +2623,8 @@ theorem extChain_allOps (D : List ExtDecl) {Γ : Ctxt nfDialect} {t : NfTy}
   have h5 := allOps_lowerSel _ _ hΓ h4 hc4 (fun v => v)
   unfold CatCrypt.Crypto.Optimizer.Rewrite.AegraphNF.aegraphOptNF
     CatCrypt.Crypto.Optimizer.Rewrite.RangeNFLoop.loopRange
-  exact allOps_nfGo jasminRules _ jasminRules_ops _ _ _ (allOps_carriedGo _ _ _ _ h5)
+  exact allOps_nfGo IselStep.iselRules _ iselRules_ops _ _ _
+    (allOps_nfGo jasminRules _ jasminRules_ops _ _ _ (allOps_carriedGo _ _ _ _ h5))
 
 /-- The entry context of an ABI layout maps to Jasmin types of positive width. -/
 theorem widthPos_entryCtx (σ : AbiLayout) :
