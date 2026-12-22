@@ -228,7 +228,7 @@ CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.RangeTests
 CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.ReifiedArrays
 CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.XCheckTest
 CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.MontNoCarry
-CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.MontSteps
+CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.MontStepsCIOS
 CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.SquareBlocks
 CatCrypt.Crypto.SecureCompilation.Algebraic.ModArithToJasminLimbsMont4
 CatCrypt.Crypto.SecureCompilation.Algebraic.NttStageToJasminWord
@@ -439,7 +439,7 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashChaCha
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashKeccak
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashSha2
-CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
+CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256VarlenSlots
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.AccessCalls
 CatCrypt.Crypto.SecureCompilation.Haxc.CTVerdict
