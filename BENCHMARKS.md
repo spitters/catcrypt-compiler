@@ -25,12 +25,17 @@ development repository, which is not public, except the hash harness
 | ChaCha20 block |  |  | 2.72 | 1.19 |  |
 | BLAKE2b compression |  |  |  | 0.98 | 0.58 |
 | Keccak-f1600 |  |  | 1.27 | 0.59 |  |
+| X25519 |  |  | 6.09 |  |  |
 
 fiat-crypto's output is compiled with CompCert, so that both sides are verified down to machine code.
 CryptOpt's figures are for its published assembly, checked against fiat-crypto's specification by CryptOpt's
 equivalence checker and assembled with nasm. libjade's code is compiled by jasminc. Its arms time the
 one-shot function on one block (SHA-256 of 55 bytes, SHA3-256 of 135 bytes, ChaCha20 of 64 bytes), so its
-figure includes the padding, the absorb and squeeze or the XOR that our kernel does not do. HACL\* is C
+figure includes the padding, the absorb and squeeze or the XOR that our kernel does not do. Its X25519 figure
+is the MULX variant; against its portable variant (ref5) the ratio is 4.56. The X25519 rows are the median
+of 101 samples in each of two runs of
+[`bench/x25519_libjade_compare`](bench/x25519_libjade_compare), which checks the three implementations against
+each other on 200 random inputs. HACL\* is C
 compiled with gcc 13.3 at `-O3 -march=native`, and libcrux's BLAKE2b is Rust compiled with rustc; neither
 compiler is verified. Our field squaring calls the general multiplication, so the squaring figures overstate
 the cost of a dedicated squaring.
@@ -53,6 +58,7 @@ they link as kernels under this compiler's model.
 | ChaCha20 block |  | 2.30 |  |  |  |  |  |
 | BLAKE2b compression |  |  |  |  | 0.91 |  |  |
 | Keccak-f1600 |  |  | 1.62 | 1.50 |  |  |  |
+| X25519 |  |  |  |  |  | 5.45 |  |
 | mpn_add_n |  |  |  |  |  |  | 5.16 (1.83 to 9.83, 32) |
 | mpn_lshift |  |  |  |  |  |  | 4.43 (2.25 to 7.06, 4) |
 | mpn_mul_1 |  |  |  |  |  |  | 3.75 (2.80 to 4.96, 8) |
