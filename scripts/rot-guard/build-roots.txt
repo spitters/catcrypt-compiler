@@ -302,6 +302,7 @@ CatCrypt.Crypto.SecureCompilation.Ascent.RightUnitOffName
 CatCrypt.Crypto.SecureCompilation.Ascent.RunBlockLoopTriple
 CatCrypt.Crypto.SecureCompilation.Ascent.RunBlockMvcgenMorphism
 CatCrypt.Crypto.SecureCompilation.Ascent.RustMSquareDemo
+CatCrypt.Crypto.SecureCompilation.Ascent.S2nMontmulP384Linked
 CatCrypt.Crypto.SecureCompilation.Ascent.UCLeakageDecomp
 CatCrypt.Crypto.SecureCompilation.Ascent.Width32Leaf
 CatCrypt.Crypto.SecureCompilation.Ascent.XAdvantageHybrid
@@ -802,7 +803,6 @@ CatCrypt.Crypto.SecureCompilation.Width32EmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.X86Backend.Aes128CtrVsimdEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AesEcbBlockObjectEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCheck.CheckKernels
-CatCrypt.Crypto.SecureCompilation.X86Backend.AscendedLeafRecord
 CatCrypt.Crypto.SecureCompilation.X86Backend.Avx2YmmNttUnifiedEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.BackTranslation
 CatCrypt.Crypto.SecureCompilation.X86Backend.BaseReloadImage
