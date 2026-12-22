@@ -1436,6 +1436,7 @@ def pkgModules7 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPins,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceCert,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceInst,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceProps,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FrameAtTable,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FrameNoFaAlloc,
@@ -1451,9 +1452,9 @@ def pkgModules7 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FrontLegOf,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.HaxcCli,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain,
   ]
 def pkgModules8 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.HtermOfKinds,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.IselRules,
@@ -1633,6 +1634,7 @@ def pkgModules8 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapFinal,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapLive,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapPins,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapTouch,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocNoFa,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionArrKeep,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionBackend,
@@ -1652,10 +1654,10 @@ def pkgModules8 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCodeCo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCodeCt,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionGate,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionKernel,
   ]
 def pkgModules9 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionGate,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionKernel,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionKernelCompiled,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionKernelSem,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkArr,
@@ -1681,6 +1683,7 @@ def pkgModules9 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionPrintedFuelBr,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionROGate,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionSegSpec,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RegionStages,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RorLegal,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Haxc.RorLegalComplete,
@@ -1853,11 +1856,11 @@ def pkgModules9 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalFrontSecp256k1EC,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalFrontSecp256k1Emit,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalFrontVesta,
+  ]
+def pkgModules10 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalFrontVestaEC,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalWRP,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.ReprTransferAsym,
-  ]
-def pkgModules10 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RotateSynth,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RupicolaField,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RupicolaFieldExt,
@@ -2055,11 +2058,11 @@ def pkgModules10 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.CrossBlockResidencyUnroll,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.CrossLaneReadback,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.CrossLaneSimdEmit,
+  ]
+def pkgModules11 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.CryptoToJasminCom,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.CryptoToVIR,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.CurveDivisor,
-  ]
-def pkgModules11 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.DataDependentControlFlow,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.DerivedToFieldLowering,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.DialectCategory,
@@ -2257,11 +2260,11 @@ def pkgModules11 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripAddmul,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripCmp,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripDivRem,
+  ]
+def pkgModules12 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripLogical,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripMul1,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemArrTripShift,
-  ]
-def pkgModules12 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemChainBridge,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemChecked,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFLeak,
@@ -2459,11 +2462,11 @@ def pkgModules12 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProg,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgCatToJasmin,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgDCE,
+  ]
+def pkgModules13 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgDCELive,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgJasmin,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgM,
-  ]
-def pkgModules13 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMap,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapAt,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.NFProgMapM,
@@ -2661,11 +2664,11 @@ def pkgModules13 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.ThirDialect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.ThirToCatCryptDialect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.ThirToJasminViaCatCrypt,
+  ]
+def pkgModules14 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.ThirToJasminViaCatCryptOrFlat,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.TileBridge,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.TileBridgeLegal,
-  ]
-def pkgModules14 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.TileDialect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.TileDialectModelTie,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.VIR.TileLegal,
@@ -2863,11 +2866,11 @@ def pkgModules14 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrWLeak,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrWShapes,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG,
+  ]
+def pkgModules15 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedABI,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCT,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCTCall,
-  ]
-def pkgModules15 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCTKernels,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedLsemLoop,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedLsemStep,
@@ -3065,11 +3068,11 @@ def pkgModules15 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogAsmPrinter,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytes,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecode,
+  ]
+def pkgModules16 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesDecodeClosed,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLink,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLinkReloc,
-  ]
-def pkgModules16 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogBytesLinkW,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogCmovTestElim,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.LprogControlFlow,
@@ -3267,11 +3270,11 @@ def pkgModules16 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU1FLinkedCorrect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU1FShipped,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU1LinkedCorrect,
+  ]
+def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU1Shipped,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU2BytesValue,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU2ExportTerm,
-  ]
-def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU2FBytesValue,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU2FLinkedCorrect,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.MpnSubmulU2FShipped,
@@ -3469,11 +3472,11 @@ def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WellFormedX86,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WideAbiFourPtr,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WotsChainEmit,
+  ]
+def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X25519LadderStepBundle,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X25519MonoLadderKernel,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X25519MonoLadderMem2Reg,
-  ]
-def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X25519SpilledLadderKernel,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X86AsmSim,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X86AsmSimImage,
@@ -3671,11 +3674,11 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.CSSCode,
     Lake.Glob.one `CatCrypt.Quantum.CSSCodeKL,
     Lake.Glob.one `CatCrypt.Quantum.CircuitPar,
+  ]
+def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.CircuitToZX,
     Lake.Glob.one `CatCrypt.Quantum.CircuitToZXPar,
     Lake.Glob.one `CatCrypt.Quantum.Compiler,
-  ]
-def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.CompilerBlocks,
     Lake.Glob.one `CatCrypt.Quantum.ControlledGates,
     Lake.Glob.one `CatCrypt.Quantum.ControlledProjections,
@@ -3873,11 +3876,11 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchPhaseFoldX,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRaise,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRefinesUpTo,
+  ]
+def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchRound,
     Lake.Glob.one `CatCrypt.Quantum.QrunchShort,
     Lake.Glob.one `CatCrypt.Quantum.QrunchSwapAbsorb,
-  ]
-def pkgModules20 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchSwapRaise,
     Lake.Glob.one `CatCrypt.Quantum.QuantumErrorCorrection,
     Lake.Glob.one `CatCrypt.Quantum.QuantumSSA,
@@ -4172,6 +4175,7 @@ def exampleModules1 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.MLIR.VectorDialect.ConsumerDemo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.MLIR.VectorDialect.LoweringAVX512Demo,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.MlkemNttWidenProbe,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.Probes.Sha256VarlenProbe,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalWRPCalls,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.RelationalWRPMachine,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.SecureCompileChainDemo,

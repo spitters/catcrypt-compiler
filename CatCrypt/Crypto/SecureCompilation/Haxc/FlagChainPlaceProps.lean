@@ -6,30 +6,23 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
-public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgCmp
+public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapTouch
+import all Init.Data.String.TakeDrop
+import Init.Data.String.Lemmas.Pattern.TakeDrop.String
 
 /-!
-# Facts about the carry chains in the code given to the allocation
-
-The output `placeChain keep code` of the carry-chain pass keeps the instruction-wise side
-conditions of the allocation and of the printed image, the touches and the exposure of the
-names that the local renaming keeps, and the reads and writes that a certificate of definite
-assignment needs.
+# The names the local renaming keeps in the carry chains
 
 ## Main results
 
-* `shapeB_placeChain`, `namesQ_placeChain`, `noCArr_placeChain`, `accP_placeChain`,
-  `noArrImm_placeChain`, `storeOwnBase_placeChain`, `flagForm_placeChain`,
-  `idxAcc_placeChain`: the instruction-wise conditions.
-* `cmpRefines_placeChain`: the output refines the code for `cmpAccFreeB`.
 * `expoP_placeChain`, `localOkK_placeChain`: the exposed names of the code are exposed in the
   output, and the local renaming keeps them.
 * `touches_allocPrep_placeChain`: a kept name an instruction of the code touches is touched by
   an instruction that comes from it.
-* `noName_placeChain_of_dropped`: the name of a removed carry-out binding that is not kept
-  occurs nowhere in the output.
-* `forall₂_placeSegsN`, `PlaceSeg.use`, `PlaceSeg.def_last`: the reads and the writes of a
-  segment, for the certificate of definite assignment.
+* `expLe_placeChain`, `expLe_carrySplit`: a name of `exposedNames` or `callExposedNames` of
+  the code is such a name of the output of `placeChain` (at a name of `keptB`) and of
+  `carrySplit`.
+* `localOkK_placeChain_of_keptB`: the local renaming keeps every name of `keptB`.
 -/
 
 public section
@@ -42,127 +35,16 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop (IsLopn)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.FlagChain
-open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideCmp
-open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrLeak (NoCArr)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRegAlloc (useNames defNames)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRewrites (opNames)
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionExportDefInit (Cert)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionExportDefInitSort
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapDom (ShapeB shapeB_lopn MnemB NamesQ)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapPins (TouchW)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapFinal
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgArg
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgFlag (FlagForm flagForm_lopn)
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSide (IdxAcc)
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgCmp (toL isMemB_mn isCmpB_mn
-  cmpRefines_flatten_of_forall₂)
 
 variable {keep : List String} {code : List LinstrRM}
 
-/-! ## 1. The instruction-wise conditions -/
-
-/-- **The output has the shape `ShapeB`** when the code has it. -/
-theorem shapeB_placeChain (h : ∀ i ∈ code, ShapeB i.1) :
-    ∀ i ∈ placeChain keep code, ShapeB i.1 := by
-  refine forall_placeChain (P := fun i => ShapeB i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
-  have hm : MnemB o' := by rcases ho' with rfl | rfl | rfl | rfl <;> (unfold MnemB; decide)
-  exact hj ▸ shapeB_lopn hm
-
-/-- **Every register name of the output satisfies `Q`** when every one of the code does. -/
-theorem namesQ_placeChain {Q : String → Prop} (h : ∀ i ∈ code, NamesQ Q i.1) :
-    ∀ i ∈ placeChain keep code, NamesQ Q i.1 := by
-  refine forall_placeChain (P := fun i => NamesQ Q i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
-  grind [NamesQ, RegionAllocMapDom.mem_instrNames_lopn]
-
-/-- **The output has no constant-index array operand** when the code has none. -/
-theorem noCArr_placeChain (h : ∀ i ∈ code, NoCArr i.1) :
-    ∀ i ∈ placeChain keep code, NoCArr i.1 := by
-  refine forall_placeChain (P := fun i => NoCArr i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
-  grind [NoCArr]
-
-/-- **The output has the access form `AccP P`** when the code has it. -/
-theorem accP_placeChain {P : String → Prop} (h : ∀ i ∈ code, AccP P i.1) :
-    ∀ i ∈ placeChain keep code, AccP P i.1 := by
-  refine forall_placeChain (P := fun i => AccP P i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
-  have hu : X86Backend.PhysImgEmit.AccUntagged o' := by
-    rcases ho' with rfl | rfl | rfl | rfl <;> exact accUntagged_of_caret_free (by decide)
-  have hb := (hP ds o ss hi).2.2.1
-  have hn : o' ≠ "LOADIDX" ∧ o' ≠ "STOREIDX" ∧ o' ≠ "ZEROARR" ∧ o' ≠ "STOREIMM" := by
-    rcases ho' with rfl | rfl | rfl | rfl <;> decide
-  unfold AccP
-  grind
-
-/-- **The output has no constant-index array write** when the code has none. -/
-theorem noArrImm_placeChain (h : ∀ i ∈ code, NoArrImm i.1) :
-    ∀ i ∈ placeChain keep code, NoArrImm i.1 := by
-  refine forall_placeChain (P := fun i => NoArrImm i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
-  exact hj ▸ noArrImm_lopn (by rcases ho' with rfl | rfl | rfl | rfl <;> decide)
-
-/-- **The memory stores of the output write their own base** when those of the code do. -/
-theorem storeOwnBase_placeChain (h : ∀ i ∈ code, StoreOwnBase i.1) :
-    ∀ i ∈ placeChain keep code, StoreOwnBase i.1 := by
-  refine forall_placeChain (P := fun i => StoreOwnBase i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
-  have hm : isMemStore o' = false := by
-    rcases ho' with rfl | rfl | rfl | rfl <;> decide
-  grind [StoreOwnBase]
-
-/-- **The output has the flag form** when the code has it. -/
-theorem flagForm_placeChain (h : ∀ i ∈ code, FlagForm i.1) :
-    ∀ i ∈ placeChain keep code, FlagForm i.1 := by
-  refine forall_placeChain (P := fun i => FlagForm i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
-  exact hj ▸ flagForm_lopn (by rcases ho' with rfl | rfl | rfl | rfl <;> decide)
-
-/-- **The indexed operands of the output are in its accesses** when those of the code are. -/
-theorem idxAcc_placeChain (h : ∀ i ∈ code, IdxAcc i.1) :
-    ∀ i ∈ placeChain keep code, IdxAcc i.1 := by
-  refine forall_placeChain (P := fun i => IdxAcc i.1) h ?_
-  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
-  have hb := hP ds o ss hi (by rcases ho with rfl | rfl <;> decide)
-    (by rcases ho with rfl | rfl <;> decide)
-  grind [IdxAcc]
-
-/-- An instruction of a changed segment is no memory access and no compare. -/
-theorem PlaceOp.quiet {i j : LinstrRM} (h : PlaceOp i j) :
-    isMemB (toL j).li_i = false ∧ isCmpB (toL j).li_i = false := by
-  obtain ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', -⟩ := h
-  change isMemB j.1 = false ∧ isCmpB j.1 = false
-  rw [hj]
-  rcases ho' with rfl | rfl | rfl | rfl <;>
-    exact ⟨isMemB_mn (by decide +kernel), isCmpB_mn (by decide +kernel)⟩
-
-/-- **The output refines the code** for `cmpAccFreeB`: the instructions of a changed segment
-    are no compare and no memory access. -/
-theorem cmpRefines_placeChain (keep : List String) (code : List LinstrRM) :
-    CmpRefines ((placeChain keep code).map toL) (code.map toL) := by
-  refine cmpRefines_flatten_of_forall₂ (R := PlaceSeg (keptB keep code)) (fun i s h => ?_)
-    (forall₂_placeSegs keep code)
-  by_cases hs : s = [i]
-  · exact hs ▸ CmpRefines.refl _
-  have hi : isOpnB (toL i).li_i = true := by
-    change isOpnB i.1 = true
-    rcases h with h | ⟨x, ss, hi, -⟩ | ⟨o, d, a, b, c, -, hi, -⟩
-    · exact absurd h hs
-    · rw [hi]; rfl
-    · rw [hi]; rfl
-  refine cmpRefines_ops hi (fun r hr hm => ?_) (fun r hr hm => ?_)
-  · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
-    rcases h.mem hj with rfl | hp
-    · exact hm
-    · grind [PlaceOp.quiet]
-  · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
-    rcases h.mem hj with rfl | hp
-    · exact hm
-    · grind [PlaceOp.quiet]
-
-/-! ## 2. The names the renaming keeps -/
+/-! ## 1. The names the renaming keeps -/
 
 /-- A list of instructions reads `y` before it writes it when its first instruction reads `y`,
     or does not write it and the rest reads it before it writes it. -/
@@ -319,192 +201,234 @@ theorem touches_allocPrep_placeChain (keep : List String) (code : List LinstrRM)
     have h8 : q < lo (segStart (placeSegs keep code) (j + 1)) := by omega
     grind
 
-/-! ## 3. The names of the removed bindings -/
+/-! ## 2. The exposed names -/
 
-/-- An empty segment is that of a carry-out binding on registers. -/
-def RegSeg (i : LinstrRM) (s : List LinstrRM) : Prop :=
-  s = [] → ∃ x a b c, i.1 = .Lopn [.reg x] "ADCXHI:64" [.reg a, .reg b, .reg c]
+/-- The states `st` and `st'` of the walk of `exposedNames` or `callExposedNames` on two codes:
+    when `y` is exposed in `st` it is in `st'`, and when it is written in `st'` it is in `st`. -/
+def ExpLe (y : String) (st st' : Std.HashSet String × Std.HashSet String) : Prop :=
+  (y ∈ st.1 → y ∈ st'.1) ∧ (y ∈ st'.2 → y ∈ st.2)
 
-/-- A two-address form is a segment of any instruction. -/
-theorem regSeg_twoAddr (i : LinstrRM) (o : String) (t : MemTag) (d a s : String) :
-    RegSeg i (twoAddr o t d a s) :=
-  fun h => absurd h (twoAddr_ne_nil o t d a s)
+/-- The instruction is an operation that is no shadow instruction of a call. -/
+def NoCall (i : LinstrRM) : Prop :=
+  ∃ ds o ss, i.1 = .Lopn ds o ss ∧ "CALL:".isPrefixOf o = false
 
-/-- Unchanged instructions have nonempty segments. -/
-theorem regSeg_self (l : List LinstrRM) : List.Forall₂ RegSeg l (l.map ([·])) := by
-  induction l with
+/-- A mnemonic has no prefix `CALL:` when its characters have none. -/
+theorem callPrefix_eq_false {o : String} (h : "CALL:".toList.isPrefixOf o.toList = false) :
+    "CALL:".isPrefixOf o = false := by
+  unfold String.isPrefixOf
+  rw [String.startsWith_string_eq_false_iff]
+  rw [← List.isPrefixOf_iff_prefix, h]
+  simp
+
+/-- The names exposed after an operation. -/
+theorem mem_expStep_fst_iff {ds ss : List LOperand} {o y : String} {t : MemTag}
+    {st : Std.HashSet String × Std.HashSet String} :
+    y ∈ (expStep st (.Lopn ds o ss, t)).1 ↔
+      y ∈ st.1 ∨ (y ∈ ss.flatMap opRegNames ++ ds.flatMap dstReads ∧ y ∉ st.2) :=
+  mem_foldl_insRd _ _ _ _
+
+/-- The names written after an operation. -/
+theorem mem_expStep_snd_iff {ds ss : List LOperand} {o y : String} {t : MemTag}
+    {st : Std.HashSet String × Std.HashSet String} :
+    y ∈ (expStep st (.Lopn ds o ss, t)).2 ↔
+      y ∈ st.2 ∨ y ∈ Haxc.regWrites (.Lopn ds o ss) := by
+  have h : LOperand.reg y ∈ ds ↔ y ∈ Haxc.regWrites (.Lopn ds o ss) := by
+    grind [Haxc.regWrites]
+  rw [← h]
+  exact mem_foldl_insReg _ _ _
+
+/-- One instruction keeps `ExpLe` under `expStep`. -/
+theorem ExpLe.expStep {y : String} {st st' : Std.HashSet String × Std.HashSet String}
+    (h : ExpLe y st st') (i : LinstrRM) :
+    ExpLe y (RegionRemat.expStep st i) (RegionRemat.expStep st' i) := by
+  obtain ⟨w, t⟩ := i
+  cases w
+  case Lopn => grind [ExpLe, mem_expStep_fst_iff, mem_expStep_snd_iff]
+  all_goals simpa [ExpLe, RegionRemat.expStep] using h.1
+
+/-- One instruction keeps `ExpLe` under `callExpStep`. -/
+theorem ExpLe.callExpStep {y : String} {st st' : Std.HashSet String × Std.HashSet String}
+    (h : ExpLe y st st') (i : LinstrRM) :
+    ExpLe y (RegionRemat.callExpStep st i) (RegionRemat.callExpStep st' i) := by
+  have hf : ∀ (l : List String) (X : Std.HashSet String),
+      y ∈ l.foldl (fun x n => x.insert n) X ↔ y ∈ X ∨ y ∈ l := by
+    intro l
+    induction l <;> grind
+  unfold RegionRemat.callExpStep
+  split
+  · split
+    · grind [ExpLe]
+    · exact h.expStep i
+  · exact h.expStep i
+
+/-- Outside the shadow instructions of a call, `callExpStep` is `expStep`. -/
+theorem callExpStep_of_noCall {i : LinstrRM} (h : NoCall i)
+    (st : Std.HashSet String × Std.HashSet String) : callExpStep st i = expStep st i := by
+  grind [NoCall, callExpStep]
+
+/-- The segment `s` of the instruction `i` is `i`, or `i` and `s` consist of operations that
+    are no shadow instruction of a call, and the walk along `s` keeps `ExpLe` against `i`. -/
+def SegExp (y : String) (i : LinstrRM) (s : List LinstrRM) : Prop :=
+  s = [i] ∨ NoCall i ∧ (∀ j ∈ s, NoCall j) ∧
+    ∀ st st', ExpLe y st st' → ExpLe y (expStep st i) (s.foldl expStep st')
+
+/-- **`ExpLe` along a segmented rewrite**, for `expStep` and for `callExpStep`. -/
+theorem expLe_flatten {R : LinstrRM → List LinstrRM → Prop} {y : String} {L : List LinstrRM}
+    {segs : List (List LinstrRM)} (h : List.Forall₂ R L segs)
+    (hR : ∀ i s, R i s → SegExp y i s) :
+    ∀ st st', ExpLe y st st' →
+      ExpLe y (L.foldl expStep st) (segs.flatten.foldl expStep st') ∧
+      ExpLe y (L.foldl callExpStep st) (segs.flatten.foldl callExpStep st') := by
+  have hs : ∀ i s, SegExp y i s → ∀ st st', ExpLe y st st' →
+      ExpLe y (expStep st i) (s.foldl expStep st') ∧
+      ExpLe y (callExpStep st i) (s.foldl callExpStep st') := by
+    intro i s hE st st' hst
+    have hc : (∀ j ∈ s, NoCall j) → ∀ st, s.foldl callExpStep st = s.foldl expStep st := by
+      intro hj st
+      exact List.foldl_ext _ _ st fun a j hjs => callExpStep_of_noCall (hj j hjs) a
+    rcases hE with rfl | ⟨h1, h2, h3⟩
+    · exact ⟨hst.expStep i, hst.callExpStep i⟩
+    · grind [callExpStep_of_noCall]
+  induction h with
   | nil => simp
-  | cons i l ih => simp [ih, RegSeg]
+  | cons hr h ih =>
+    intro st st' hst
+    have h1 := hs _ _ (hR _ _ hr) st st' hst
+    simp only [List.foldl_cons, List.flatten_cons, List.foldl_append]
+    exact ⟨(ih _ _ h1.1).1, (ih _ _ h1.2).2⟩
 
-/-- The empty segments of the later adds of a chain are those of bindings on registers. -/
-theorem regSeg_linkTail {ops : FlagOps} {n : Nat} {p : String × String × String × String}
-    {l r : List LinstrRM} {segs : List (List LinstrRM)}
-    (h : linkTail ops keep code n p l = some (segs, r)) :
-    ∃ m, l = m ++ r ∧ List.Forall₂ RegSeg m segs := by
-  induction n generalizing p l segs with
-  | zero => simp [linkTail] at h
-  | succ n ih =>
-    rcases l with _ | ⟨hi, rest⟩
-    · have : segs = [] ∧ r = [] := by grind [linkTail]
-      refine ⟨[], ?_, ?_⟩ <;> simp [this]
-    · cases hx : carryOut? p hi.1 with
-      | none =>
-        have : segs = [] ∧ r = hi :: rest := by grind [linkTail]
-        refine ⟨[], ?_, ?_⟩ <;> simp [this]
-      | some x =>
-        obtain ⟨sk, q, t, r1, segs1, hf, -, ht, rfl⟩ := linkTail_cons_some hx h
-        obtain ⟨i, -, -, -, rfl⟩ := findLink_eq_some hf
-        obtain ⟨m, rfl, hm⟩ := ih ht
-        have h1 : RegSeg hi [] := fun _ => ⟨_, _, _, _, carryOut?_eq_some hx⟩
-        have h2 := List.Forall₂.cons (regSeg_twoAddr i ops.link t q.1 q.2.1 q.2.2.1) hm
-        have h3 := List.rel_append (regSeg_self sk) h2
-        refine ⟨hi :: (sk ++ i :: m), by simp, .cons h1 h3⟩
-
-/-- The empty segments of a chain are those of bindings on registers. -/
-theorem regSeg_chainAt? {ops : FlagOps} {zs : List String} {p : LinstrRM}
-    {rest r : List LinstrRM} {ss : List (List LinstrRM)}
-    (h : chainAt? ops keep code zs p rest = some (ss, r)) :
-    ∃ m, p :: rest = m ++ r ∧ List.Forall₂ RegSeg m ss := by
-  have h' : ∃ q s ss', linkTail ops keep code (rest.length + 1) q rest = some (s :: ss', r) ∧
-      ss = twoAddr ops.head p.2 q.1 q.2.1 q.2.2.1 :: s :: ss' := by
-    unfold chainAt? at h
-    grind
-  obtain ⟨q, s, ss', hl, rfl⟩ := h'
-  obtain ⟨m, rfl, hm⟩ := regSeg_linkTail hl
-  refine ⟨p :: m, rfl, .cons (regSeg_twoAddr _ _ _ _ _ _) hm⟩
-
-/-- The empty segments of the pass are those of bindings on registers. -/
-theorem regSeg_flagChainGo {ops : FlagOps} (n : Nat) {zs : List String} {l : List LinstrRM} :
-    List.Forall₂ RegSeg l (flagChainGo ops keep code n zs l) := by
-  induction n generalizing zs l with
-  | zero => exact regSeg_self l
-  | succ n ih =>
-    rcases l with _ | ⟨p, rest⟩
-    · simp [flagChainGo]
-    · cases h : chainAt? ops keep code zs p rest with
-      | none =>
-        simp only [flagChainGo, h]
-        refine .cons ?_ ih
-        simp [RegSeg]
-      | some y =>
-        obtain ⟨ss, r⟩ := y
-        obtain ⟨m, hm, hs⟩ := regSeg_chainAt? h
-        simp only [flagChainGo, h, hm]
-        exact List.rel_append hs ih
-
-/-- A name of `placeSeg kept i s` that is not kept is a name of the segment `s`. -/
-theorem names_placeSeg {kept : String → Bool} {i j : LinstrRM} {s : List LinstrRM} {y : String}
-    (hs : RegSeg i s) (hj : j ∈ placeSeg kept i s) (hy : y ∈ instrNames j.1)
-    (hk : kept y = false) : ∃ j' ∈ s, y ∈ instrNames j'.1 := by
-  rcases eq_or_ne s [] with rfl | h0
-  · obtain ⟨x, a, b, c, hi⟩ := hs rfl
-    simp only [placeSeg, hi, List.mem_singleton] at hj
-    simp only [hj, chainPin, instrNames, List.mem_flatMap, List.mem_append] at hy
-    grind [keptOp, opRegNames]
-  · have h1 : j ∈ s ∨ ∃ c, kept c = true ∧ j = chainPin [] [.reg c] := by
-      unfold placeSeg at hj
-      grind
-    rcases h1 with h1 | ⟨c, hc, rfl⟩
-    · grind
-    · have h2 : y = c := by simpa [chainPin, instrNames, opRegNames] using hy
-      grind
-
-/-- **The name of a removed carry-out binding** that the local renaming does not keep occurs in
-    no instruction of the output. -/
-theorem noName_placeChain_of_dropped {x : String}
-    (h : Dropped x code (flagChainSegs keep code)) (hk : keptB keep code x = false) :
-    NoName x (placeChain keep code) := by
-  have h1 := (not_mem_names_of_dropped h).2
-  have hr : List.Forall₂ RegSeg code (flagChainSegs keep code) := regSeg_flagChainGo _
-  intro j hj hx
-  obtain ⟨s', hs', hjs⟩ := List.mem_flatten.mp hj
-  obtain ⟨n, hn, rfl⟩ := List.mem_iff_getElem.mp hs'
-  have hn1 : n < code.length ∧ n < (flagChainSegs keep code).length := by
-    simpa [placeSegs] using hn
-  have h2 : RegSeg code[n] (flagChainSegs keep code)[n] := by
-    simpa using (List.forall₂_iff_get.mp hr).2 n hn1.1 hn1.2
-  have h3 : j ∈ placeSeg (keptB keep code) code[n] (flagChainSegs keep code)[n] := by
-    simpa [placeSegs] using hjs
-  obtain ⟨j', hj', hx'⟩ := names_placeSeg h2 h3 hx hk
-  have h4 : j' ∈ flagChain keep code := List.mem_flatten.mpr ⟨_, List.getElem_mem hn1.2, hj'⟩
-  grind [NoName]
-
-/-! ## 4. The certificate of definite assignment -/
-
-/-- A name an instruction reads or writes is one of its names. -/
-theorem mem_instrNames_of_use_or_def {w : LinstrR} {y : String}
-    (h : y ∈ useNames w ∨ y ∈ defNames w) : y ∈ instrNames w := by
-  have ho : ∀ p : LOperand, y ∈ opNames p → y ∈ opRegNames p := by
-    intro p hp
-    cases p <;> simp_all [opNames, opRegNames]
-  cases w <;> simp only [useNames, defNames, instrNames, List.mem_flatMap] at h ⊢ <;> grind
-
-/-- The form `PlaceSeg` with the origin of a liveness instruction in place of a carry-out
-    binding: the name of the binding is kept, or occurs nowhere in `out`. -/
-def PlaceSegN (kept : String → Bool) (out : List LinstrRM) (i : LinstrRM)
-    (s : List LinstrRM) : Prop :=
-  PlaceSeg kept i s ∧ ∀ x ss, i.1 = .Lopn [.reg x] "ADCXHI:64" ss →
-    s = [i] ∨ kept x = true ∨ NoName x out
-
-/-- The segments of `placeChain` have the form `PlaceSegN` at the output. -/
-theorem forall₂_placeSegsN (keep : List String) (code : List LinstrRM) :
-    List.Forall₂ (PlaceSegN (keptB keep code) (placeChain keep code)) code
-      (placeSegs keep code) := by
-  have h1 := List.forall₂_iff_get.mp (forall₂_placeSegs keep code)
-  have h2 := List.forall₂_iff_get.mp (forall₂_flagChainSegs keep code)
-  refine List.forall₂_iff_get.mpr ⟨h1.1, fun n hn hn' => ⟨h1.2 n hn hn', ?_⟩⟩
-  intro x ss hi
-  have hn2 : n < (flagChainSegs keep code).length := by grind
-  have h3 := h2.2 n hn hn2
-  have h4 : (placeSegs keep code).get ⟨n, hn'⟩ = placeSeg (keptB keep code) (code.get ⟨n, hn⟩)
-      ((flagChainSegs keep code).get ⟨n, hn2⟩) := by simp [placeSegs]
-  rw [h4]
-  rcases h3 with h3 | ⟨h3, -⟩ | ⟨o, d, a, b, c, -, hi', -⟩
-  · refine Or.inl ?_
-    simp only [h3, placeSeg]
-    grind
-  · have hz : (code.get ⟨n, hn⟩, []) ∈ code.zip (flagChainSegs keep code) := by
-      grind [List.mem_iff_getElem]
-    have hd : Dropped x code (flagChainSegs keep code) := ⟨_, ss, hz, hi⟩
-    have := noName_placeChain_of_dropped hd
-    grind
-  · grind
-
-/-- **The reads of a segment**: a name an instruction of the segment reads is read by its
-    instruction or written by the instruction directly before it in the segment. -/
-theorem PlaceSeg.use {kept : String → Bool} {i y : LinstrRM} {s : List LinstrRM} {t : Nat}
-    {r : String} (h : PlaceSeg kept i s) (ht : s[t]? = some y) (hr : r ∈ useNames y.1) :
-    r ∈ useNames i.1 ∨ ∃ t0 y', t = t0 + 1 ∧ s[t0]? = some y' ∧ IsLopn y' ∧
-      r ∈ defNames y'.1 := by
+/-- **A segment of `placeChain` keeps the exposure of a kept name.** -/
+theorem PlaceSeg.segExp {kept : String → Bool} {i : LinstrRM} {s : List LinstrRM} {y : String}
+    (h : PlaceSeg kept i s) (hy : kept y = true) : SegExp y i s := by
+  obtain ⟨w, t⟩ := i
   rcases h with rfl | ⟨x, ss, hi, rfl⟩ | ⟨o, d, a, b, c, ho, hi, rfl⟩
-  · grind
-  · refine Or.inl ?_
-    have : y = chainPin ([.reg x].filter (keptOp kept)) (ss.filter (keptOp kept)) := by grind
-    simp only [this, chainPin, useNames, hi, List.mem_flatMap] at hr ⊢
-    grind
-  · unfold twoAddr at ht ⊢
-    rcases t with _ | _ | _ | t <;> split_ifs at ht ⊢ <;>
-      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, List.getElem?_nil,
-        List.nil_append, List.cons_append, Option.some.injEq, reduceCtorEq] at ht <;>
-      subst ht <;> simp [useNames, opNames, hi, defNames, IsLopn, chainPin] at hr ⊢ <;> grind
+  · exact Or.inl rfl
+  · refine Or.inr ⟨⟨_, _, _, hi, callPrefix_eq_false (by decide +kernel)⟩, ?_, ?_⟩
+    · intro j hj
+      obtain rfl := List.mem_singleton.mp hj
+      exact ⟨_, _, _, rfl, callPrefix_eq_false (by decide +kernel)⟩
+    intro st st' hst
+    have h1 : y ∈ (ss.filter (keptOp kept)).flatMap opRegNames ↔ y ∈ ss.flatMap opRegNames :=
+      mem_flatMap_keptOp (by intro p hp; cases p <;> simp_all [keptOp, opRegNames]) _
+    cases (show w = _ from hi)
+    by_cases hx : kept x <;> simp only [List.foldl_cons, List.foldl_nil, chainPin, ExpLe,
+      mem_expStep_fst_iff, mem_expStep_snd_iff, List.mem_append, h1] <;>
+      grind [ExpLe, keptOp, dstReads, Haxc.regWrites]
+  · refine Or.inr ⟨⟨_, _, _, hi, callPrefix_eq_false (by decide +kernel)⟩, ?_, ?_⟩
+    · intro j hj
+      have h1 : ∃ ds o' ss, j.1 = .Lopn ds o' ss ∧
+          (o' = "MOV:64" ∨ o' = "LIVEPIN" ∨ o' = "ADD:64" ∨ o' = "ADCX:64") := by
+        grind [twoAddr, chainPin]
+      obtain ⟨ds, o', ss, h, h'⟩ := h1
+      refine ⟨ds, o', ss, h, ?_⟩
+      rcases h' with rfl | rfl | rfl | rfl <;> exact callPrefix_eq_false (by decide +kernel)
+    intro st st' hst
+    cases (show w = _ from hi)
+    unfold twoAddr
+    split_ifs <;> simp [ExpLe, chainPin, mem_expStep_fst_iff, mem_expStep_snd_iff, opRegNames,
+      dstReads, Haxc.regWrites] <;> grind [ExpLe]
 
-/-- **The writes of a segment**: the last instruction of the segment writes every name its
-    instruction writes, unless it is a carry-out binding whose name is not kept. -/
-theorem PlaceSeg.def_last {kept : String → Bool} {i y : LinstrRM} {s : List LinstrRM} {t : Nat}
-    {r : String} (h : PlaceSeg kept i s) (ht : s[t]? = some y) (hl : t + 1 = s.length)
-    (hr : r ∈ defNames i.1) :
-    r ∈ defNames y.1 ∨ ∃ ss, i.1 = .Lopn [.reg r] "ADCXHI:64" ss ∧ kept r = false := by
-  rcases h with rfl | ⟨x, ss, hi, rfl⟩ | ⟨o, d, a, b, c, ho, hi, rfl⟩
-  · grind
-  · have hx : r = x := by simpa [hi, defNames, opNames] using hr
-    have : y = chainPin ([.reg x].filter (keptOp kept)) (ss.filter (keptOp kept)) := by grind
-    cases hk : kept x <;> simp [this, chainPin, defNames, opNames, keptOp, hk, hx, hi]
-  · refine Or.inl ?_
-    have hx : r = d := by simpa [hi, defNames, opNames] using hr
-    have hy : (twoAddr o i.2 d a b).getLast? = some y := by
-      grind [twoAddr_ne_nil]
-    unfold twoAddr at hy
-    split_ifs at hy <;> simp only [List.getLast?_singleton, List.getLast?_cons_cons,
-      Option.some.injEq] at hy <;> subst hy <;> simp [defNames, opNames, hx]
+/-- A segment of `carrySplit` keeps the exposure of a name other than its fresh name. -/
+theorem segExp_carrySegB {b : Nat} {i : LinstrRM} {s : List LinstrRM} {y : String}
+    (h : CarrySegB b i s) (hy : ∀ m, b ≤ m → y ≠ bodyName m) : SegExp y i s := by
+  obtain ⟨w, t⟩ := i
+  rcases h with rfl | ⟨x, ss, m, hm, he, rfl⟩
+  · exact Or.inl rfl
+  · refine Or.inr ⟨⟨_, _, _, he, callPrefix_eq_false (by decide +kernel)⟩, ?_, ?_⟩
+    · intro j hj
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
+      rcases hj with rfl | rfl <;> exact ⟨_, _, _, rfl, callPrefix_eq_false (by decide +kernel)⟩
+    intro st st' hst
+    have hy' := hy m hm
+    cases (show w = _ from he)
+    simp only [ExpLe, carryMov, List.foldl_cons, List.foldl_nil, mem_expStep_fst_iff,
+      mem_expStep_snd_iff, Haxc.regWrites]
+    grind [ExpLe, opRegNames, dstReads]
+
+/-- A name an operation of the code reads or writes is below the fresh names of the code. -/
+theorem ne_bodyName_of_mem_names {C : List LinstrRM} {y : String}
+    (h : ∃ i ∈ C, ∃ ds o ss, i.1 = .Lopn ds o ss ∧ y ∈ (ds ++ ss).flatMap opRegNames) :
+    ∀ m, freshBase C ≤ m → y ≠ bodyName m := by
+  rintro m hm rfl
+  obtain ⟨i, hi, ds, o, ss, hw, hn⟩ := h
+  have := lt_freshBase hi hw hn (regIdx?_bodyName m)
+  omega
+
+/-- An exposed name of the walk is exposed at the start or is a name of an operation. -/
+theorem names_of_mem_foldl {y : String} (L : List LinstrRM) :
+    ∀ st : Std.HashSet String × Std.HashSet String,
+      y ∈ (L.foldl expStep st).1 ∨ y ∈ (L.foldl callExpStep st).1 → y ∈ st.1 ∨
+        ∃ i ∈ L, ∃ ds o ss, i.1 = .Lopn ds o ss ∧ y ∈ (ds ++ ss).flatMap opRegNames := by
+  have h1 : ∀ st i, y ∈ (expStep st i).1 ∨ y ∈ (callExpStep st i).1 → y ∈ st.1 ∨
+      ∃ ds o ss, i.1 = .Lopn ds o ss ∧ y ∈ (ds ++ ss).flatMap opRegNames := by
+    have hd : ∀ w, y ∈ dstReads w → y ∈ opRegNames w := by
+      intro w
+      cases w <;> simp [dstReads, opRegNames]
+    have hf : ∀ (l : List String) (X : Std.HashSet String),
+        y ∈ l.foldl (fun x n => x.insert n) X ↔ y ∈ X ∨ y ∈ l := by
+      intro l
+      induction l <;> grind
+    have he : ∀ st ds o ss t, y ∈ (expStep st (.Lopn ds o ss, t)).1 →
+        y ∈ st.1 ∨ y ∈ (ds ++ ss).flatMap opRegNames := by
+      intro st ds o ss t h
+      rw [mem_expStep_fst_iff] at h
+      grind
+    intro st i
+    obtain ⟨w, t⟩ := i
+    cases w
+    case Lopn ds o ss =>
+      have h3 := he st ds o ss t
+      have h2 : y ∈ (callExpStep st (.Lopn ds o ss, t)).1 →
+          y ∈ st.1 ∨ y ∈ (ds ++ ss).flatMap opRegNames := by
+        unfold callExpStep
+        dsimp only
+        split
+        · grind
+        · exact h3
+      grind
+    all_goals grind [callExpStep, expStep]
+  induction L with
+  | nil => simp
+  | cons i L ih =>
+    intro st h
+    simp only [List.foldl_cons] at h
+    rcases h with h | h
+    · have h2 := ih _ (Or.inl h)
+      have h3 := h1 st i
+      clear ih h
+      grind
+    · have h2 := ih _ (Or.inr h)
+      have h3 := h1 st i
+      clear ih h
+      grind
+
+/-- **The exposed and the call-exposed names of the code are such names of `placeChain`.** -/
+theorem expLe_placeChain {y : String} (hy : keptB keep code y = true) :
+    (y ∈ exposedNames code → y ∈ exposedNames (placeChain keep code)) ∧
+      (y ∈ callExposedNames code → y ∈ callExposedNames (placeChain keep code)) := by
+  have h := expLe_flatten (forall₂_placeSegs keep code) (fun i s hR => hR.segExp hy)
+    ({}, {}) ({}, {}) ⟨id, id⟩
+  exact ⟨h.1.1, h.2.1⟩
+
+/-- **The exposed and the call-exposed names of a code are such names of `carrySplit`.** -/
+theorem expLe_carrySplit {C : List LinstrRM} {y : String} :
+    (y ∈ exposedNames C → y ∈ exposedNames (carrySplit C)) ∧
+      (y ∈ callExposedNames C → y ∈ callExposedNames (carrySplit C)) := by
+  by_cases h0 : y ∈ exposedNames C ∨ y ∈ callExposedNames C
+  case pos =>
+    have h1 := (names_of_mem_foldl C ({}, {}) h0).resolve_left (by simp)
+    have h2 := expLe_flatten (forall₂_carrySplitGoB (freshBase C) 0 0 C)
+      (fun i s hR => segExp_carrySegB hR (ne_bodyName_of_mem_names h1)) ({}, {}) ({}, {}) ⟨id, id⟩
+    exact ⟨h2.1.1, h2.2.1⟩
+  grind
+
+/-- **The local renaming keeps every name of `keptB`**, the names read after a call before they
+    are written again included. -/
+theorem localOkK_placeChain_of_keptB {n : String} (h : keptB keep code n = true) :
+    localOkK keep (carrySplit (placeChain keep code)) n = false := by
+  have h1 := expLe_placeChain h
+  have h2 := expLe_carrySplit (C := placeChain keep code) (y := n)
+  simp only [keptB, Bool.or_eq_true] at h
+  rcases h with ((h | h) | h) | h <;> simp_all [localOkK, localOk]
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
