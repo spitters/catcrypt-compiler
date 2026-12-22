@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.Mont4
+public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.SquareBlocks
 public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs
 
 /-!
@@ -25,7 +26,7 @@ limbs.
 | `fMul` | `mulBlk x y` |
 | `fInv` | `invBlk x`, the Montgomery power `x^(p-2)` |
 | `fieldDouble` | `addBlk x x` |
-| `fieldSquare` | `mulBlk x x` |
+| `fieldSquare` | `sqrBlk x` |
 | `fConst c` | `constBlk (c · 2^256).val` |
 | `fCopy` | `Curve25519.copyBlk x` |
 
@@ -147,8 +148,7 @@ def lowerOpL : (op : fieldDialect.Op) →
   | .fCopy q => if q = P.p then copyBlk xv₀ xv₁ xv₂ xv₃ else constBlk 0
   | .fieldDouble q => if q = P.p then addBlk P xv₀ xv₁ xv₂ xv₃ xv₀ xv₁ xv₂ xv₃
     else constBlk 0
-  | .fieldSquare q => if q = P.p then mulBlk P xv₀ xv₁ xv₂ xv₃ xv₀ xv₁ xv₂ xv₃
-    else constBlk 0
+  | .fieldSquare q => if q = P.p then sqrBlk P xv₀ xv₁ xv₂ xv₃ else constBlk 0
 
 /-- The multi-value lowering `fieldDialect → jasminDialect` over four limbs in
     Montgomery form: the generic limb lowering with the blocks `lowerOpL P`. -/
@@ -211,7 +211,7 @@ theorem blockSquareV : (loweringL P).BlockSquare (fun {t} x => encL P (t := t) x
     show (lowerOpL P (.fieldSquare P.p)).denote (hvAppend (encL P a) .nil)
       = encL P (t := .fp P.p) (fSquareF a)
     rw [encL_fp, encL_fp, lowerOpL, ite_eq_left rfl]
-    exact mulBlk_denote P _ _ _ _ _ _ _ _ _ a a (nv_encX P a _) (nv_encX P a _)
+    exact sqrBlk_denote P _ _ _ _ _ a (nv_encX P a _)
   · rcases vals with _ | ⟨a, _ | _⟩
     show (lowerOpL P (.fInv P.p)).denote (hvAppend (encL P a) .nil)
       = encL P (t := .fp P.p) (fInvF a)

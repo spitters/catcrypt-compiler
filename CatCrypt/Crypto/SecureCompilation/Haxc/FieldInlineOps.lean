@@ -666,6 +666,255 @@ theorem mulBlkRoute_mem (xs ys : List (Var Γ w64)) :
   · rw [Mont.mulBlk]
     exact mulMK_mem P _ _ fun _ _ => retN_mem _ _
 
+end Blocks
+
+/-! ## 4a. The square and the selected step forms -/
+
+section Gen
+
+/-- `diagK` keeps the operations of every continuation. -/
+theorem diagK_mem : ∀ {Γ Δ : Ctxt jasminDialect} {ts : List JasminTy} (ren : Ctxt.Hom Γ Δ)
+    (xs : List (Var Γ w64))
+    {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → List (Var Δ' w64) → MC Δ' ts},
+    (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') out, CoveredM exprMemPos (k r out)) →
+      CoveredM exprMemPos (Mont.diagK ren xs k)
+  | _, _, _, _, [], _, hk => by rw [Mont.diagK]; exact hk _ _
+  | _, _, _, _, _ :: xs, _, hk => by
+      rw [Mont.diagK]
+      exact bindK_mem _ rfl fun _ _ => bindK_mem _ rfl fun _ _ =>
+        diagK_mem _ xs fun _ _ => hk _ _
+
+/-- `crossAccK` keeps the operations of every continuation. -/
+theorem crossAccK_mem : ∀ {Γ Δ : Ctxt jasminDialect} {ts : List JasminTy} (ren : Ctxt.Hom Γ Δ)
+    (i : Nat) (xs : List (Var Γ w64)) (acc : List (Var Δ w64))
+    {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → List (Var Δ' w64) → MC Δ' ts},
+    (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') out, CoveredM exprMemPos (k r out)) →
+      CoveredM exprMemPos (Mont.crossAccK ren i xs acc k)
+  | _, _, _, _, _, [], _, _, hk => by rw [Mont.crossAccK]; exact hk _ _
+  | _, _, _, _, _, [_], _, _, hk => by rw [Mont.crossAccK]; exact hk _ _
+  | _, _, _, _, _, _ :: y :: ys, _, _, hk => by
+      rw [Mont.crossAccK]
+      exact accK_mem _ _ _ _ fun _ _ => crossAccK_mem _ _ (y :: ys) _ fun _ _ => hk _ _
+
+/-- `sqrNK` keeps the operations of every continuation. -/
+theorem sqrNK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.sqrNK xs k) := by
+  match xs with
+  | [] => rw [Mont.sqrNK]; exact hk _ _
+  | [x] => rw [Mont.sqrNK]; exact diagK_mem _ _ fun _ _ => hk _ _
+  | x :: y :: ys =>
+      rw [Mont.sqrNK]
+      exact mulRowK_mem _ _ fun _ _ => bindK_mem _ rfl fun _ _ =>
+        crossAccK_mem _ _ _ _ fun _ _ => addK_mem _ _ fun _ _ _ =>
+        diagK_mem _ _ fun _ _ => addK_mem _ _ fun _ _ _ => hk _ _
+
+variable {n : Nat} (P : LimbParams n)
+
+/-- `redcStepGK` keeps the operations of every continuation. -/
+theorem redcStepGK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.redcStepGK P acc k) := by
+  rw [Mont.redcStepGK]
+  exact bindK_mem _ rfl fun _ _ => constsK_mem _ fun _ _ => mulRowK_mem _ _ fun _ _ =>
+    addK_mem _ _ fun _ _ _ => hk _ _
+
+/-- `redcStepNK` keeps the operations of every continuation. -/
+theorem redcStepNK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.redcStepNK P acc k) := by
+  rw [Mont.redcStepNK]
+  exact bindK_mem _ rfl fun _ _ => bindK_mem _ rfl fun _ _ => bindK_mem _ rfl fun _ _ =>
+    addK_mem _ _ fun _ _ _ => constsK_mem _ fun _ _ => mulRowK_mem _ _ fun _ _ =>
+    bindK_mem _ rfl fun _ _ => xorR_mem _ _ _ fun _ _ => bindK_mem _ rfl fun _ _ =>
+    adcR_mem _ _ _ _ fun _ _ _ => hk _ _
+
+/-- `redcStepSK` keeps the operations of every continuation. -/
+theorem redcStepSK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.redcStepSK P acc k) := by
+  unfold Mont.redcStepSK
+  split
+  · exact redcStepGK_mem P _ hk
+  · split
+    · exact redcStepNK_mem P _ hk
+    · exact redcStepK_mem P _ hk
+
+/-- `redcChainSK` keeps the operations of every continuation. -/
+theorem redcChainSK_mem : ∀ {Γ : Ctxt jasminDialect} {ts : List JasminTy} (s : Nat)
+    (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts},
+    (∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) →
+      CoveredM exprMemPos (Mont.redcChainSK P s acc k)
+  | _, _, 0, _, _, hk => by rw [Mont.redcChainSK]; exact hk _ _
+  | _, _, s + 1, _, _, hk => by
+      rw [Mont.redcChainSK]
+      exact redcStepSK_mem P _ fun _ _ => redcChainSK_mem s _ fun _ _ => hk _ _
+
+/-- `redcFinSK` keeps the operations of every continuation. -/
+theorem redcFinSK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (T : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.redcFinSK P T k) := by
+  rw [Mont.redcFinSK]
+  exact bindK_mem _ rfl fun _ _ => redcChainSK_mem P _ _ fun _ _ =>
+    csubPCK_mem P _ fun _ _ => hk _ _
+
+/-- `mulMKS` keeps the operations of every continuation. -/
+theorem mulMKS_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs ys : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.mulMKS P xs ys k) := by
+  rw [Mont.mulMKS]
+  exact prodNK_mem _ _ fun _ _ => redcFinSK_mem P _ fun _ _ => hk _ _
+
+/-- `sqrMKS` keeps the operations of every continuation. -/
+theorem sqrMKS_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.sqrMKS P xs k) := by
+  rw [Mont.sqrMKS]
+  exact sqrNK_mem _ fun _ _ => redcFinSK_mem P _ fun _ _ => hk _ _
+
+/-- `ciosRedNK` keeps the operations of every continuation. -/
+theorem ciosRedNK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (S : List (Var Γ w64))
+    (ni z : Var Γ w64)
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.ciosRedNK P S ni z k) := by
+  rw [Mont.ciosRedNK]
+  exact bindK_mem _ rfl fun _ _ => addK_mem _ _ fun _ _ _ => constsK_mem _ fun _ _ =>
+    mulRowK_mem _ _ fun _ _ => bindK_mem _ rfl fun _ _ => xorR_mem _ _ _ fun _ _ =>
+    bindK_mem _ rfl fun _ _ => adcR_mem _ _ _ _ fun _ _ _ => hk _ _
+
+/-- `ciosRedSK` keeps the operations of every continuation. -/
+theorem ciosRedSK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (S : List (Var Γ w64))
+    (ni z : Var Γ w64)
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.ciosRedSK P S ni z k) := by
+  unfold Mont.ciosRedSK
+  split
+  · exact ciosRedNK_mem P _ _ _ hk
+  · exact ciosRedK_mem P _ _ _ hk
+
+/-- `ciosRowsSK` keeps the operations of every continuation. -/
+theorem ciosRowsSK_mem : ∀ {Γ Δ : Ctxt jasminDialect} {ts : List JasminTy}
+    (ren : Ctxt.Hom Γ Δ) (ys : List (Var Δ w64)) (ni z : Var Δ w64) (xs : List (Var Γ w64))
+    (acc : List (Var Δ w64))
+    {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → List (Var Δ' w64) → MC Δ' ts},
+    (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') out, CoveredM exprMemPos (k r out)) →
+      CoveredM exprMemPos (Mont.ciosRowsSK P ren ys ni z xs acc k)
+  | _, _, _, _, _, _, _, [], _, _, hk => by rw [Mont.ciosRowsSK]; exact hk _ _
+  | _, _, _, _, _, _, _, _ :: xs, _, _, hk => by
+      rw [Mont.ciosRowsSK]
+      exact ciosAddK_mem _ _ _ _ fun _ _ => ciosRedSK_mem P _ _ _ fun _ _ =>
+        ciosRowsSK_mem _ _ _ _ xs _ fun _ _ => hk _ _
+
+/-- `ciosMSK` keeps the operations of every continuation. -/
+theorem ciosMSK_mem {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs ys : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.ciosMSK P xs ys k) := by
+  cases xs with
+  | nil => rw [Mont.ciosMSK]; exact hk _ _
+  | cons x xs =>
+      rw [Mont.ciosMSK]
+      exact bindK_mem _ rfl fun _ _ => bindK_mem _ rfl fun _ _ =>
+        mulRowK_mem _ _ fun _ _ => ciosRedSK_mem P _ _ _ fun _ _ =>
+        ciosRowsSK_mem P _ _ _ _ _ _ fun _ _ => csubPCK_mem P _ fun _ _ => hk _ _
+
+/-- `sqrMK` keeps the operations of every continuation. -/
+theorem sqrMK_mem {n : Nat} (P : LimbParams n) {Γ : Ctxt jasminDialect}
+    {ts : List JasminTy} (xs : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (k r out)) :
+    CoveredM exprMemPos (Mont.sqrMK P xs k) := by
+  rw [Mont.sqrMK]
+  exact sqrNK_mem _ fun _ _ => bindK_mem _ rfl fun _ _ =>
+    redcChainK_mem P _ _ fun _ _ => csubPCK_mem P _ fun _ _ => hk _ _
+
+/-- `Solinas.redSK` keeps the operations of every continuation. -/
+theorem redSK_mem {n : Nat} (S : Solinas.SolinasParams n) {Γ : Ctxt jasminDialect}
+    {ts : List JasminTy} (T : List (Var Γ w64))
+    {K : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hK : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (K r out)) :
+    CoveredM exprMemPos (Solinas.redSK S T K) := by
+  rw [Solinas.redSK]
+  exact foldK_mem _ _ _ _ fun _ _ => foldK_mem _ _ _ _ fun _ _ =>
+    csubPCK_mem (Solinas.lp S) _ fun _ _ => hK _ _
+
+/-- `Solinas.sqrSK` keeps the operations of every continuation. -/
+theorem sqrSK_mem {n : Nat} (S : Solinas.SolinasParams n) {Γ : Ctxt jasminDialect}
+    {ts : List JasminTy} (xs : List (Var Γ w64))
+    {K : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hK : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, CoveredM exprMemPos (K r out)) :
+    CoveredM exprMemPos (Solinas.sqrSK S xs K) := by
+  rw [Solinas.sqrSK]
+  exact sqrNK_mem _ fun _ _ => redSK_mem S _ fun _ _ => hK _ _
+
+end Gen
+
+section Blocks
+
+variable {n : Nat} (P : LimbParams n) {Γ : Ctxt jasminDialect}
+
+/-- The block `mulBlkS` binds operations of `opMemB` of positive width only. -/
+theorem mulBlkS_mem (xs ys : List (Var Γ w64)) : CoveredM exprMemPos (Mont.mulBlkS P xs ys) := by
+  rw [Mont.mulBlkS]
+  exact mulMKS_mem P _ _ fun _ _ => retN_mem _ _
+
+/-- The block `sqrBlkS` binds operations of `opMemB` of positive width only. -/
+theorem sqrBlkS_mem (xs : List (Var Γ w64)) : CoveredM exprMemPos (Mont.sqrBlkS P xs) := by
+  rw [Mont.sqrBlkS]
+  exact sqrMKS_mem P _ fun _ _ => retN_mem _ _
+
+/-- The block `mulBlkIS` binds operations of `opMemB` of positive width only. -/
+theorem mulBlkIS_mem (xs ys : List (Var Γ w64)) : CoveredM exprMemPos (Mont.mulBlkIS P xs ys) := by
+  rw [Mont.mulBlkIS]
+  exact ciosMSK_mem P _ _ fun _ _ => retN_mem _ _
+
+/-- The block `mulBlkRouteS` binds operations of `opMemB` of positive width only. -/
+theorem mulBlkRouteS_mem (xs ys : List (Var Γ w64)) :
+    CoveredM exprMemPos (Mont.mulBlkRouteS P xs ys) := by
+  unfold Mont.mulBlkRouteS
+  split
+  · exact mulBlkIS_mem P _ _
+  · exact mulBlkS_mem P _ _
+
+/-- The block `Mont.sqrBlk` binds operations of `opMemB` of positive width only. -/
+theorem sqrBlk_mem (xs : List (Var Γ w64)) : CoveredM exprMemPos (Mont.sqrBlk P xs) := by
+  rw [Mont.sqrBlk]
+  exact sqrMK_mem P _ fun _ _ => retN_mem _ _
+
+/-- The block `sqrBlkRouteS` binds operations of `opMemB` of positive width only. -/
+theorem sqrBlkRouteS_mem (xs : List (Var Γ w64)) :
+    CoveredM exprMemPos (Mont.sqrBlkRouteS P xs) := by
+  unfold Mont.sqrBlkRouteS
+  split
+  · exact mulBlkIS_mem P _ _
+  · split
+    · exact sqrBlkS_mem P _
+    · exact sqrBlk_mem P _
+
+/-- The block `Solinas.sqrDblBlk` binds operations of `opMemB` of positive width only. -/
+theorem sqrDblBlk_mem (S : Solinas.SolinasParams n) (xs : List (Var Γ w64)) :
+    CoveredM exprMemPos (Solinas.sqrDblBlk S xs) := by
+  rw [Solinas.sqrDblBlk]
+  exact sqrSK_mem S _ fun _ _ => retN_mem _ _
+
+end Blocks
+
+/-! ## 4b. The limb blocks of the operations -/
+
+section Blocks
+
+variable {n : Nat} (P : LimbParams n) {Γ : Ctxt jasminDialect}
+
 /-- **The Montgomery limb block of an operation of `arithOpB P.p` binds operations of
     `opMemB` of positive width only.** -/
 theorem lowerOpL_mem (op : FieldDialect.FieldOp) (hop : FieldLower.arithOpB P.p op = true) :
@@ -675,8 +924,9 @@ theorem lowerOpL_mem (op : FieldDialect.FieldOp) (hop : FieldLower.arithOpB P.p 
   · exact montAddBlk_mem P _ _
   · exact montSubBlk_mem P _ _
   · exact montNegBlk_mem P _
-  · exact mulBlkRoute_mem P _ _
+  · exact mulBlkRouteS_mem P _ _
   · exact montConstBlk_mem _ _
+  · exact sqrBlkRouteS_mem P _
 
 /-- **The Solinas limb block of an operation of `arithOpB (Solinas.p S)` binds operations of
     `opMemB` of positive width only.** -/
@@ -692,6 +942,7 @@ theorem solinasLowerOpL_mem (S : Solinas.SolinasParams n) (op : FieldDialect.Fie
   · rw [Solinas.mulBlk]
     exact mulSK_mem S _ _ fun _ _ => retN_mem _ _
   · exact montConstBlk_mem _ _
+  · exact sqrDblBlk_mem S _
 
 end Blocks
 
@@ -833,7 +1084,8 @@ theorem exprBlock_mem {Γ : Ctxt fieldDialect} {t : FieldTy} (e : Expr fieldDial
       ((FieldToJasminLimbs.loweringOf (FieldToJasminLimbs.lowerOpL P)).exprBlock e) := by
   obtain ⟨op, rfl, args⟩ := e
   refine lowerOpL_mem P op ?_
-  rcases he with h | h | h | h | ⟨c, h⟩ <;> (simp only at h; subst h; simp [FieldLower.arithOpB])
+  rcases he with h | h | h | h | ⟨c, h⟩ | h <;>
+    (simp only at h; subst h; simp [FieldLower.arithOpB])
 
 /-- **The block of the canonical Montgomery template binds operations of `opMemB` of positive
     width only**, for an operation of `arithOpB P.p`. -/
@@ -855,7 +1107,8 @@ theorem solinasExprBlock_mem (S : Solinas.SolinasParams n) {Γ : Ctxt fieldDiale
       ((FieldToJasminLimbs.loweringOf (FieldToJasminLimbsSolinas.lowerOpL S)).exprBlock e) := by
   obtain ⟨op, rfl, args⟩ := e
   refine solinasLowerOpL_mem S op ?_
-  rcases he with h | h | h | h | ⟨c, h⟩ <;> (simp only at h; subst h; simp [FieldLower.arithOpB])
+  rcases he with h | h | h | h | ⟨c, h⟩ | h <;>
+    (simp only at h; subst h; simp [FieldLower.arithOpB])
 
 /-- **The blocks of a wide template bind operations of `opMemB` of positive width only**, for
     every operation of `arithOpB p`. -/

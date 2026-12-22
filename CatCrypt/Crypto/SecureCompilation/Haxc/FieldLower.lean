@@ -163,9 +163,10 @@ instance montTemplate {n : Nat} : FieldLowerTemplate (LimbParams n) n where
     rw [fieldCom_denote P hn (opCom op)
       (GoodVB_sound P (opCom op) (by simp [GoodVB, opCom, hg])) V A o hA, opCom_denote]
 
-/-- The operations of `ArithAt p`: `fAdd`, `fSub`, `fNeg`, `fMul` and `fConst` at `p`. -/
+/-- The operations of `ArithAt p`: `fAdd`, `fSub`, `fNeg`, `fMul`, `fConst` and
+    `fieldSquare` at `p`. -/
 def arithOpB (p : Nat) : fieldDialect.Op → Bool
-  | .fAdd q | .fSub q | .fNeg q | .fMul q => q == p
+  | .fAdd q | .fSub q | .fNeg q | .fMul q | .fieldSquare q => q == p
   | .fConst q _ => q == p
   | _ => false
 

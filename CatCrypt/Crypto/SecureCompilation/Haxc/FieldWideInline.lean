@@ -20,8 +20,8 @@ with canonical encodings on both sides: a field element `x` is carried by the li
 `encL P (x · R⁻¹)`, the canonical limbs of `x`. Its block for an operation is the
 Montgomery block `fieldComOf (montBlocks P).blocks` of the twisted field program
 `twistOp n op`: addition, subtraction and negation are unchanged, a product `x · y` becomes
-`(x · y) · R` and a constant `c` becomes `c · R⁻¹`. The radix `R = 2^(64n)` is a unit since
-the modulus of a Montgomery record is odd.
+`(x · y) · R`, a square `x²` becomes `x² · R` and a constant `c` becomes `c · R⁻¹`. The radix
+`R = 2^(64n)` is a unit since the modulus of a Montgomery record is odd.
 
 `wideTemplateOf p` is the rule of wide templates by modulus, at `p ≥ 2^64`: the Solinas
 template `WideTemplate.ofSolinasAt S` (through `solinasBlocks`) when `solinasParamsOf p`
@@ -119,8 +119,8 @@ def untwistV (n : Nat) : {Γ : Ctxt fieldDialect} → Valuation Γ → Valuation
   | _ :: _, .cons x V => .cons (untwist n x) (untwistV n V)
 
 /-- **The twisted field program of an operation**: a product `x · y` is `(x · y) · R`, a
-    constant `c` is `c · R⁻¹`, and every other operation is unchanged, where `R` is the
-    radix `2^(64n)`. -/
+    square `x²` is `x² · R`, a constant `c` is `c · R⁻¹`, and every other operation is
+    unchanged, where `R` is the radix `2^(64n)`. -/
 def twistOp (n : Nat) : (op : fieldDialect.Op) →
     Com fieldDialect (DialectSignature.sig op) (DialectSignature.ret op)
   | .fMul q => .var ⟨.fMul q, rfl, FieldLower.allVars _⟩
@@ -133,7 +133,9 @@ def twistOp (n : Nat) : (op : fieldDialect.Op) →
   | .fInv q => opCom (.fInv q)
   | .fCopy q => opCom (.fCopy q)
   | .fieldDouble q => opCom (.fieldDouble q)
-  | .fieldSquare q => opCom (.fieldSquare q)
+  | .fieldSquare q => .var ⟨.fieldSquare q, rfl, FieldLower.allVars _⟩
+      (.var ⟨.fConst q (radix n q), rfl, .nil⟩
+        (.var ⟨.fMul q, rfl, .cons (.there .here) (.cons .here .nil)⟩ (.ret .here)))
 
 variable {n : Nat}
 
@@ -170,6 +172,8 @@ theorem twistOp_covered (P : LimbParams n) (op : fieldDialect.Op)
   · exact ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), Or.inr (Or.inl rfl),
       trivial⟩
   · exact coveredCom_opCom (goodV_of_arithAt P) _ (by simp [arithOpB])
+  · exact ⟨goodV_of_arithAt P (by simp [TowerToLimbs.ArithAt]),
+      Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), Or.inr (Or.inl rfl), trivial⟩
 
 /-- **The twisted program computes the untwisted value**: on the untwisted arguments, the
     twisted program of an operation at `P.p` that `arithOpB` accepts returns the untwisted
@@ -206,6 +210,11 @@ theorem twistOp_denote (P : LimbParams n) (op : fieldDialect.Op)
     change (opCom (.fConst P.p _)).denote _ = _
     rw [opCom_denote]
     rfl
+  · rcases V with _ | ⟨a, _ | _⟩
+    change (show ZMod P.p from a) * (radix n P.p)⁻¹
+        * ((show ZMod P.p from a) * (radix n P.p)⁻¹) * radix n P.p
+      = (show ZMod P.p from a) * a * (radix n P.p)⁻¹
+    linear_combination ((show ZMod P.p from a) * a * (radix n P.p)⁻¹) * hR
 
 /-- A Montgomery record read with canonical encodings of its inputs and outputs. -/
 structure CanonMont (n : Nat) where
@@ -665,14 +674,14 @@ theorem fieldArm_eq_templateCall (P : α) {Δ : Ctxt nfFieldDialect} {Θ : Ctxt 
 
 end Call
 
-/-- The operation of `fieldDialect` of a method at the modulus `p`: squaring is the product
-    and doubling the sum of the argument with itself. -/
+/-- The operation of `fieldDialect` of a method at the modulus `p`; doubling is the sum of
+    the argument with itself. -/
 def fieldOpOf : FieldMethod → Nat → fieldDialect.Op
   | .add, p => .fAdd p
   | .sub, p => .fSub p
   | .mul, p => .fMul p
   | .neg, p => .fNeg p
-  | .square, p => .fMul p
+  | .square, p => .fieldSquare p
   | .double, p => .fAdd p
 
 theorem arithOpB_fieldOpOf (m : FieldMethod) (p : Nat) : arithOpB p (fieldOpOf m p) = true := by
@@ -686,15 +695,15 @@ def wideSig : FieldMethod → List JasminTy
   | .neg | .square | .double => [arrTy n]
 
 /-- The argument arrays of the operation of a method among its parameters: the two
-    parameters of a method with two arguments, the one parameter twice for squaring and
-    doubling, and once for negation. -/
+    parameters of a method with two arguments, the one parameter twice for doubling, and once
+    for negation and squaring. -/
 def wideArgs (p : Nat) : (m : FieldMethod) →
     HVector (fun t => Var (wideSig n m) t) (arrCtx n (DialectSignature.sig (fieldOpOf m p)))
   | .add => .cons .here (.cons (.there .here) .nil)
   | .sub => .cons .here (.cons (.there .here) .nil)
   | .mul => .cons .here (.cons (.there .here) .nil)
   | .neg => .cons .here .nil
-  | .square => .cons .here (.cons .here .nil)
+  | .square => .cons .here .nil
   | .double => .cons .here (.cons .here .nil)
 
 /-- The first parameter of a method. -/
@@ -723,8 +732,8 @@ def wordNats : (m : FieldMethod) → Valuation (d := jasminDialect) (wordSig m) 
   | .neg, .cons a .nil | .square, .cons a .nil | .double, .cons a .nil => (a.toNat, 0)
 
 /-- The argument registers of the operation of a method among its parameters: the two
-    parameters of a method with two arguments, the one parameter twice for squaring and
-    doubling, and once for negation. -/
+    parameters of a method with two arguments, the one parameter twice for doubling, and once
+    for negation and squaring. -/
 def wordArgs (p : Nat) : (m : FieldMethod) →
     HVector (fun t => Var (d := jasminDialect) (wordSig m) t)
       (ctxFlat (mapTysL 1) (DialectSignature.sig (fieldOpOf m p)))
@@ -732,7 +741,7 @@ def wordArgs (p : Nat) : (m : FieldMethod) →
   | .sub => .cons .here (.cons (.there .here) .nil)
   | .mul => .cons .here (.cons (.there .here) .nil)
   | .neg => .cons .here .nil
-  | .square => .cons .here (.cons .here .nil)
+  | .square => .cons .here .nil
   | .double => .cons .here (.cons .here .nil)
 
 /-- **The body of a call of a method over one limb**: the register block `canonRegBlock P`
@@ -836,10 +845,9 @@ theorem montWordBlock_denoteAt (P : LimbParams 1) {m : FieldMethod}
   | square =>
     rcases x with _ | ⟨u, _ | _⟩
     have hu : u.toNat < P.p := ha
-    refine (key (.cons ((u.toNat : Nat) : ZMod P.p) (.cons ((u.toNat : Nat) : ZMod P.p) .nil))
+    refine (key (.cons ((u.toNat : Nat) : ZMod P.p) .nil)
       (by
-        change HVector.cons u (HVector.cons u .nil) = hvAppend (canonL P (t := .fp P.p) _)
-          (hvAppend (canonL P (t := .fp P.p) _) .nil)
+        change HVector.cons u .nil = hvAppend (canonL P (t := .fp P.p) _) .nil
         rw [canonL_word P u hu]
         rfl)).trans ?_
     change some (HVector.cons (canonL P (t := .fp P.p)
@@ -1029,9 +1037,8 @@ theorem wideBlock_denoteAt {m : FieldMethod} (x : Valuation (d := jasminDialect)
   | square =>
     rcases x with _ | ⟨A, _ | _⟩
     refine (W.wordsOf_of_enc _ ((a : ZMod p) * (a : ZMod p))
-      (templateCall_denote W.P W.n_lt _ hg _ _ _ (.cons (a : ZMod p) (.cons (a : ZMod p) .nil))
-        ?_)).trans ?_
-    · exact W.arrFlat_two A A _ _ (W.arrLimbs_eq_enc A ha hap) (W.arrLimbs_eq_enc A ha hap)
+      (templateCall_denote W.P W.n_lt _ hg _ _ _ (.cons (a : ZMod p) .nil) ?_)).trans ?_
+    · exact W.arrFlat_one A _ (W.arrLimbs_eq_enc A ha hap)
     · simp only [fieldVal, ZMod.val_mul, ZMod.val_natCast, Nat.mod_eq_of_lt hap]
   | double =>
     rcases x with _ | ⟨A, _ | _⟩

@@ -1246,14 +1246,14 @@ end SubBlocks
 /-! ## 9. The Montgomery power and the inversion block -/
 
 /-- Left-to-right square-and-multiply over the bits `bs`, most significant first: each
-    bit squares the accumulator `acc` and, on `true`, multiplies it by the base `xs`,
-    all by Montgomery multiplication. -/
+    bit squares the accumulator `acc` by `sqrMK` and, on `true`, multiplies it by the base
+    `xs` by `mulMK`. -/
 def powK : {Γ : Ctxt jasminDialect} → {ts : List JasminTy} → List Bool →
     List (Var Γ w64) → List (Var Γ w64) →
     (∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts) → MC Γ ts
   | _, _, [], _, acc, k => k (fun v => v) acc
   | _, _, b :: bs, xs, acc, k =>
-      mulMK P acc acc fun r₁ sq =>
+      sqrMK P acc fun r₁ sq =>
       bif b then
         mulMK P sq (xs.map (fun v => r₁ v)) fun r₂ m =>
         powK bs (xs.map (fun v => r₂ (r₁ v))) m fun r₃ out => k (fun v => r₃ (r₂ (r₁ v))) out
@@ -1313,7 +1313,7 @@ theorem powK_denote : ∀ {Γ : Ctxt jasminDialect} {ts : List JasminTy} (bs : L
   | _, _, [], _, acc, _, W, _, _, _, _, hacc, _, hu, hk => hk _ acc W (Pres.id W) hacc hu
   | _, _, b :: bs, xs, acc, k, W, G, x, u, hxs, hacc, hx, hu, hk => by
       rw [powK]
-      refine mulMK_denote_enc P acc acc _ W G hacc hacc u u hu hu
+      refine sqrMK_denote_enc P acc _ W G hacc u hu
         fun r₁ sq W₁ h₁ hsq hsqv => ?_
       cases b with
       | false =>

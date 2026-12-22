@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.MontCIOS
+public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.SquareRoute
 public import CatCrypt.Crypto.SecureCompilation.VIR.FieldDialect
 
 /-!
@@ -17,18 +18,19 @@ registers. A value of `fp P.p` is carried by the limbs of its Montgomery form
 (`FieldLimbs.Mont.enc`); values of other types are carried by `n` zero limbs. The blocks
 are the generic-`n` blocks of `FieldLimbs.Mont`, so the lowering and its denotation
 theorem hold for every limb count, among them `n = 4` (P-256) and `n = 6` (P-384).
-The product block is `Mont.mulBlkRoute`: the interleaved block `Mont.mulBlkI` at six or
-more limbs and `Mont.mulBlk` below; both satisfy the statement of `Mont.mulBlk_denote`.
+The product block is `Mont.mulBlkRouteS`: the separate or the interleaved block, with the
+reduction step selected by a condition on the modulus and the limb count; every choice
+satisfies the statement of `Mont.mulBlk_denote`.
 
 | source op at `P.p` | target block |
 |---|---|
 | `fAdd` | `Mont.addBlk xs ys` |
 | `fSub` | `Mont.subBlk xs ys` |
 | `fNeg` | `Mont.negBlk xs` |
-| `fMul` | `Mont.mulBlkRoute xs ys` |
+| `fMul` | `Mont.mulBlkRouteS xs ys` |
 | `fInv` | `Mont.invBlk xs`, the Montgomery power `x^(p-2)` |
 | `fieldDouble` | `Mont.addBlk xs xs` |
-| `fieldSquare` | `Mont.sqrBlk xs` |
+| `fieldSquare` | `Mont.sqrBlkRouteS xs` |
 | `fConst c` | `Mont.constBlk n (c · 2^(64n)).val` |
 | `fCopy` | `Mont.retN n xs`, the return of the operand limbs |
 
@@ -187,13 +189,13 @@ def lowerOpL : (op : fieldDialect.Op) →
   | .fAdd q => if q = P.p then addBlk P (opX n _) (opY n []) else constBlk n 0
   | .fSub q => if q = P.p then subBlk P (opX n _) (opY n []) else constBlk n 0
   | .fNeg q => if q = P.p then negBlk P (opX n []) else constBlk n 0
-  | .fMul q => if q = P.p then mulBlkRoute P (opX n _) (opY n []) else constBlk n 0
+  | .fMul q => if q = P.p then mulBlkRouteS P (opX n _) (opY n []) else constBlk n 0
   | .fInv q => if q = P.p then invBlk P (opX n []) else constBlk n 0
   | .fConst q c => if h : q = P.p then constBlk n ((cast (congrArg ZMod h) c * R P).val)
     else constBlk n 0
   | .fCopy q => if q = P.p then retN n (opX n []) else constBlk n 0
   | .fieldDouble q => if q = P.p then addBlk P (opX n []) (opX n []) else constBlk n 0
-  | .fieldSquare q => if q = P.p then sqrBlk P (opX n []) else constBlk n 0
+  | .fieldSquare q => if q = P.p then sqrBlkRouteS P (opX n []) else constBlk n 0
 
 /-- The multi-value lowering `fieldDialect → jasminDialect` over `n` limbs in
     Montgomery form. -/
@@ -227,7 +229,7 @@ theorem blockSquareV :
     show (lowerOpL P (.fMul P.p)).denote (hvAppend (encL P a) (hvAppend (encL P b) .nil))
       = encL P (t := .fp P.p) (fMulF a b)
     rw [encL_fp, encL_fp, encL_fp, lowerOpL, ite_eq_left rfl]
-    exact mulBlkRoute_denote P _ _ _ (opX_length _ _) (opY_length _ _) a b (nv_encX P a _)
+    exact mulBlkRouteS_denote P _ _ _ (opX_length _ _) (opY_length _ _) a b (nv_encX P a _)
       (nv_encY P _ b _)
   · obtain ⟨⟩ := vals
     show (lowerOpL P (.fConst P.p c)).denote .nil = encL P (t := .fp P.p) (fConstF c)
@@ -259,7 +261,7 @@ theorem blockSquareV :
     show (lowerOpL P (.fieldSquare P.p)).denote (hvAppend (encL P a) .nil)
       = encL P (t := .fp P.p) (fSquareF a)
     rw [encL_fp, encL_fp, lowerOpL, ite_eq_left rfl]
-    exact sqrBlk_denote P _ _ (opX_length _ _) a (nv_encX P a _)
+    exact sqrBlkRouteS_denote P _ _ (opX_length _ _) a (nv_encX P a _)
   · rcases vals with _ | ⟨a, _ | _⟩
     show (lowerOpL P (.fInv P.p)).denote (hvAppend (encL P a) .nil)
       = encL P (t := .fp P.p) (fInvF a)
@@ -716,11 +718,11 @@ theorem storeOut_denote (hn : n < 2 ^ 64) {Δ : Ctxt jasminDialect} (o : Var Δ 
 /-- **The Montgomery product over word arrays with the row words loaded at their row.**
     The loads of the `n` limbs of the array `ia`, the schoolbook product `prodLoadK` with
     the words of the array `ib`, `n` words of Montgomery reduction with one conditional
-    subtraction (`redcFinK`), and the stores of the result limbs into the array `o`. -/
+    subtraction (`redcFinSK`, the step selected by the modulus), and the stores of the result limbs into the array `o`. -/
 def mulLoadBody {Δ : Ctxt jasminDialect} (ia ib o : Var Δ (arrTy n)) : MC Δ [arrTy n] :=
   loadLimbs n 0 ia fun r h =>
   prodLoadK ((limbVars n).map fun v => h v) (r ib) fun r₂ T =>
-  redcFinK P T fun r₃ out =>
+  redcFinSK P T fun r₃ out =>
   storeOut (r₃ (r₂ (r o))) out
 
 /-- On arrays `ia`, `ib` holding the limbs of the Montgomery forms of `x` and `y`,
@@ -738,7 +740,7 @@ theorem mulLoadBody_denote (hn : n < 2 ^ 64) {Δ : Ctxt jasminDialect}
     fun r₂ T W₂ h₂ hT hTv => ?_
   have hY : arrVal ((r ib).lookup W₁) n 0 = (y * R P).val := by
     rw [hr ib, arrVal_eq, hb, enc, nv_limbVars, Nat.mod_eq_of_lt (val_lt_two_pow P _)]
-  refine redcFinK_denote P T _ W₂ _ (by rw [hT]; ring)
+  refine redcFinSK_denote P T _ W₂ _ (by rw [hT]; ring)
     (by rw [hTv, hX, hY]; exact Nat.mul_lt_mul'' (val_lt P _) (val_lt P _))
     fun r₃ out W₃ h₃ hout hlt hmod => ?_
   have hv : nv W₃ out = (x * y * R P).val :=
@@ -787,13 +789,14 @@ theorem arrLimbs_arrVar (enc : ∀ {t : FieldTy}, ⟦t⟧ → Valuation (mapTysL
 
 end LoadAtUse
 
-/-- The shape `mulShape?` of `c` when the load-at-use product applies: below six limbs.
+/-- The shape `mulShape?` of `c` when the load-at-use product applies: below six limbs, at a
+    modulus whose selected product is the separate one (`interleaveSOk`).
     From six limbs the interleaved CIOS block of `fieldBodyOf` measures faster
     (P-384 multiply 1.18 of fiat C through CIOS against 1.37 through `mulLoadBody`,
     `bench/field_bytes`, 2026-10-05). -/
 def mulShapeLU? {Γ : Ctxt fieldDialect} {t : FieldTy} (c : Com fieldDialect Γ t) :
     Option (MulShape P c) :=
-  if n < 6 then mulShape? P c else none
+  if n < 6 && !interleaveSOk P then mulShape? P c else none
 
 /-- **The lowered field program over word arrays, as a multi-result program**, for the
     Montgomery blocks: `mulLoadBody` on the arrays of the two factors when `c` is one

@@ -810,7 +810,10 @@ theorem regionWide_bytes_ct_of_frame (Pj : JLeakParams) {σ : AbiLayout} {a : Ab
   · rw [regionGateExp_of_roots_nil hnil] at hg hlk hgW
     exact regionWide_bytes_ct_of_virtCT fn fuel (regionVirtCT_of_regionExp Pj fn fuel hp hc hct
       hr hx) hg hlk hprW hgW ok hdec
-  · exact regionWide_bytes_ct_of_frame_ok Pj fn fuel hp hc hct hr hx hok hnil hg hlk hprW
+  · have hcode : (regionGateExp a none t r).code = regionFrameCode a none [t] r := rfl
+    have hres : (regionGateExp a none t r).res = regionFrameRes a none [t] r := rfl
+    rw [hcode, hres] at hg hlk hgW
+    exact regionWide_bytes_ct_of_frame_ok Pj fn fuel hp hc hct hr hx hok hnil hg hlk hprW
       hgW ok hdec
 
 end BytesCT

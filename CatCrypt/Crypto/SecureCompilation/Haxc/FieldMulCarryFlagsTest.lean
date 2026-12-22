@@ -50,7 +50,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 open CatCrypt.Crypto.SecureCompilation.Haxc
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldRoute
 open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs
-open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs (fieldCom)
+open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs
+  (arrTy loadLimbs prodLoadK limbVars storeOut)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightCells (slotArrC)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCells (cellBody)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotRen slotArrOf)
@@ -75,10 +76,14 @@ def regionRef (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect} {t : Jas
   let d := regionCoParts σ exportReg b t (calleeCodeT callee r.code) r.res cert callee
   return (d.outs ++ d.cellOuts, d.ref)
 
-/-- The template field multiply at the P-256 base prime, the program of
-    `FieldInstances.p256_mul_correct_bytes`. -/
-def p256MulProg :=
-  NFProg.ofCom (fieldCom Mont4Instances.p256 (mulProg Mont4Instances.p256.p))
+/-- The template field multiply at the P-256 base prime with the reduction step for every odd
+    modulus: `FieldToJasminLimbs.mulLoadBody` with `redcFinK` in place of the selected step. -/
+def p256MulProg : NFProg jasminDialect [arrTy 4, arrTy 4, arrTy 4] [arrTy 4] :=
+  NFProg.ofCom (MultiReturnCom.toComHead
+    (loadLimbs 4 0 .here fun r h =>
+      prodLoadK ((limbVars 4).map fun v => h v) (r (.there .here)) fun r₂ T =>
+      Mont.redcFinK Mont4Instances.p256 T fun r₃ out =>
+      storeOut (r₃ (r₂ (r (.there (.there .here))))) out))
 
 /-- The observed names of the reference: the four limbs of the result cell. -/
 def p256MulOuts : List String := ["mem.k.1.0", "mem.k.1.8", "mem.k.1.16", "mem.k.1.24"]

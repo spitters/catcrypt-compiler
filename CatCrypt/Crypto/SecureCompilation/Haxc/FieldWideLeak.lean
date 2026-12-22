@@ -409,6 +409,259 @@ theorem mulBlkRoute_memFree (xs ys : List (Var Γ w64)) :
   · rw [Mont.mulBlk]
     exact mulMK_q memFree_prefixClosed P _ _ fun _ _ => retN_memFree _ _
 
+end Blocks
+
+/-! ## 2a. The square and the selected step forms -/
+
+section Gen
+
+variable {Q : ∀ {Γ : Ctxt jasminDialect} {ts : List JasminTy}, MC Γ ts → Prop}
+  (hQ : PrefixClosed @Q)
+include hQ
+
+/-- `diagK` keeps a prefix-closed predicate of every continuation. -/
+theorem diagK_q : ∀ {Γ Δ : Ctxt jasminDialect} {ts : List JasminTy} (ren : Ctxt.Hom Γ Δ)
+    (xs : List (Var Γ w64))
+    {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → List (Var Δ' w64) → MC Δ' ts},
+    (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') out, Q (k r out)) →
+      Q (Mont.diagK ren xs k)
+  | _, _, _, _, [], _, hk => by rw [Mont.diagK]; exact hk _ _
+  | _, _, _, _, _ :: xs, _, hk => by
+      rw [Mont.diagK]
+      exact bindK_q hQ _ rfl fun _ _ => bindK_q hQ _ rfl fun _ _ =>
+        diagK_q _ xs fun _ _ => hk _ _
+
+/-- `crossAccK` keeps a prefix-closed predicate of every continuation. -/
+theorem crossAccK_q : ∀ {Γ Δ : Ctxt jasminDialect} {ts : List JasminTy} (ren : Ctxt.Hom Γ Δ)
+    (i : Nat) (xs : List (Var Γ w64)) (acc : List (Var Δ w64))
+    {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → List (Var Δ' w64) → MC Δ' ts},
+    (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') out, Q (k r out)) →
+      Q (Mont.crossAccK ren i xs acc k)
+  | _, _, _, _, _, [], _, _, hk => by rw [Mont.crossAccK]; exact hk _ _
+  | _, _, _, _, _, [_], _, _, hk => by rw [Mont.crossAccK]; exact hk _ _
+  | _, _, _, _, _, _ :: y :: ys, _, _, hk => by
+      rw [Mont.crossAccK]
+      exact accK_q hQ _ _ _ _ fun _ _ => crossAccK_q _ _ (y :: ys) _ fun _ _ => hk _ _
+
+/-- `sqrNK` keeps a prefix-closed predicate of every continuation. -/
+theorem sqrNK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.sqrNK xs k) := by
+  match xs with
+  | [] => rw [Mont.sqrNK]; exact hk _ _
+  | [x] => rw [Mont.sqrNK]; exact diagK_q hQ _ _ fun _ _ => hk _ _
+  | x :: y :: ys =>
+      rw [Mont.sqrNK]
+      exact mulRowK_q hQ _ _ fun _ _ => bindK_q hQ _ rfl fun _ _ =>
+        crossAccK_q hQ _ _ _ _ fun _ _ => addK_q hQ _ _ fun _ _ _ =>
+        diagK_q hQ _ _ fun _ _ => addK_q hQ _ _ fun _ _ _ => hk _ _
+
+variable {n : Nat} (P : LimbParams n)
+
+/-- `redcStepGK` keeps a prefix-closed predicate of every continuation. -/
+theorem redcStepGK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.redcStepGK P acc k) := by
+  rw [Mont.redcStepGK]
+  exact bindK_q hQ _ rfl fun _ _ => constsK_q hQ _ fun _ _ => mulRowK_q hQ _ _ fun _ _ =>
+    addK_q hQ _ _ fun _ _ _ => hk _ _
+
+/-- `redcStepNK` keeps a prefix-closed predicate of every continuation. -/
+theorem redcStepNK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.redcStepNK P acc k) := by
+  rw [Mont.redcStepNK]
+  exact bindK_q hQ _ rfl fun _ _ => bindK_q hQ _ rfl fun _ _ => bindK_q hQ _ rfl fun _ _ =>
+    addK_q hQ _ _ fun _ _ _ => constsK_q hQ _ fun _ _ => mulRowK_q hQ _ _ fun _ _ =>
+    bindK_q hQ _ rfl fun _ _ => xorR_q hQ _ _ _ fun _ _ => bindK_q hQ _ rfl fun _ _ =>
+    adcR_q hQ _ _ _ _ fun _ _ _ => hk _ _
+
+/-- `redcStepSK` keeps a prefix-closed predicate of every continuation. -/
+theorem redcStepSK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.redcStepSK P acc k) := by
+  unfold Mont.redcStepSK
+  split
+  · exact redcStepGK_q hQ P _ hk
+  · split
+    · exact redcStepNK_q hQ P _ hk
+    · exact redcStepK_q hQ P _ hk
+
+/-- `redcChainSK` keeps a prefix-closed predicate of every continuation. -/
+theorem redcChainSK_q : ∀ {Γ : Ctxt jasminDialect} {ts : List JasminTy} (s : Nat)
+    (acc : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts},
+    (∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) →
+      Q (Mont.redcChainSK P s acc k)
+  | _, _, 0, _, _, hk => by rw [Mont.redcChainSK]; exact hk _ _
+  | _, _, s + 1, _, _, hk => by
+      rw [Mont.redcChainSK]
+      exact redcStepSK_q hQ P _ fun _ _ => redcChainSK_q s _ fun _ _ => hk _ _
+
+/-- `redcFinSK` keeps a prefix-closed predicate of every continuation. -/
+theorem redcFinSK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (T : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.redcFinSK P T k) := by
+  rw [Mont.redcFinSK]
+  exact bindK_q hQ _ rfl fun _ _ => redcChainSK_q hQ P _ _ fun _ _ =>
+    csubPCK_q hQ P _ fun _ _ => hk _ _
+
+/-- `mulMKS` keeps a prefix-closed predicate of every continuation. -/
+theorem mulMKS_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs ys : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.mulMKS P xs ys k) := by
+  rw [Mont.mulMKS]
+  exact prodNK_q hQ _ _ fun _ _ => redcFinSK_q hQ P _ fun _ _ => hk _ _
+
+/-- `sqrMKS` keeps a prefix-closed predicate of every continuation. -/
+theorem sqrMKS_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.sqrMKS P xs k) := by
+  rw [Mont.sqrMKS]
+  exact sqrNK_q hQ _ fun _ _ => redcFinSK_q hQ P _ fun _ _ => hk _ _
+
+/-- `ciosRedNK` keeps a prefix-closed predicate of every continuation. -/
+theorem ciosRedNK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (S : List (Var Γ w64))
+    (ni z : Var Γ w64)
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.ciosRedNK P S ni z k) := by
+  rw [Mont.ciosRedNK]
+  exact bindK_q hQ _ rfl fun _ _ => addK_q hQ _ _ fun _ _ _ => constsK_q hQ _ fun _ _ =>
+    mulRowK_q hQ _ _ fun _ _ => bindK_q hQ _ rfl fun _ _ => xorR_q hQ _ _ _ fun _ _ =>
+    bindK_q hQ _ rfl fun _ _ => adcR_q hQ _ _ _ _ fun _ _ _ => hk _ _
+
+/-- `ciosRedSK` keeps a prefix-closed predicate of every continuation. -/
+theorem ciosRedSK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (S : List (Var Γ w64))
+    (ni z : Var Γ w64)
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.ciosRedSK P S ni z k) := by
+  unfold Mont.ciosRedSK
+  split
+  · exact ciosRedNK_q hQ P _ _ _ hk
+  · exact ciosRedK_q hQ P _ _ _ hk
+
+/-- `ciosRowsSK` keeps a prefix-closed predicate of every continuation. -/
+theorem ciosRowsSK_q : ∀ {Γ Δ : Ctxt jasminDialect} {ts : List JasminTy} (ren : Ctxt.Hom Γ Δ)
+    (ys : List (Var Δ w64)) (ni z : Var Δ w64) (xs : List (Var Γ w64))
+    (acc : List (Var Δ w64))
+    {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → List (Var Δ' w64) → MC Δ' ts},
+    (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') out, Q (k r out)) →
+      Q (Mont.ciosRowsSK P ren ys ni z xs acc k)
+  | _, _, _, _, _, _, _, [], _, _, hk => by rw [Mont.ciosRowsSK]; exact hk _ _
+  | _, _, _, _, _, _, _, _ :: xs, _, _, hk => by
+      rw [Mont.ciosRowsSK]
+      exact ciosAddK_q hQ _ _ _ _ fun _ _ => ciosRedSK_q hQ P _ _ _ fun _ _ =>
+        ciosRowsSK_q _ _ _ _ xs _ fun _ _ => hk _ _
+
+/-- `ciosMSK` keeps a prefix-closed predicate of every continuation. -/
+theorem ciosMSK_q {Γ : Ctxt jasminDialect} {ts : List JasminTy} (xs ys : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.ciosMSK P xs ys k) := by
+  cases xs with
+  | nil => rw [Mont.ciosMSK]; exact hk _ _
+  | cons x xs =>
+      rw [Mont.ciosMSK]
+      exact bindK_q hQ _ rfl fun _ _ => bindK_q hQ _ rfl fun _ _ =>
+        mulRowK_q hQ _ _ fun _ _ => ciosRedSK_q hQ P _ _ _ fun _ _ =>
+        ciosRowsSK_q hQ P _ _ _ _ _ _ fun _ _ => csubPCK_q hQ P _ fun _ _ => hk _ _
+
+/-- `sqrMK` keeps a prefix-closed predicate of every continuation. -/
+theorem sqrMK_q {n : Nat} (P : LimbParams n) {Γ : Ctxt jasminDialect}
+    {ts : List JasminTy} (xs : List (Var Γ w64))
+    {k : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hk : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (k r out)) :
+    Q (Mont.sqrMK P xs k) := by
+  rw [Mont.sqrMK]
+  exact sqrNK_q hQ _ fun _ _ => bindK_q hQ _ rfl fun _ _ =>
+    redcChainK_q hQ P _ _ fun _ _ => csubPCK_q hQ P _ fun _ _ => hk _ _
+
+/-- `Solinas.redSK` keeps a prefix-closed predicate of every continuation. -/
+theorem redSK_q {n : Nat} (S : Solinas.SolinasParams n) {Γ : Ctxt jasminDialect}
+    {ts : List JasminTy} (T : List (Var Γ w64))
+    {K : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hK : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (K r out)) :
+    Q (Solinas.redSK S T K) := by
+  rw [Solinas.redSK]
+  exact foldK_q hQ _ _ _ _ fun _ _ => foldK_q hQ _ _ _ _ fun _ _ =>
+    csubPCK_q hQ (Solinas.lp S) _ fun _ _ => hK _ _
+
+/-- `Solinas.sqrSK` keeps a prefix-closed predicate of every continuation. -/
+theorem sqrSK_q {n : Nat} (S : Solinas.SolinasParams n) {Γ : Ctxt jasminDialect}
+    {ts : List JasminTy} (xs : List (Var Γ w64))
+    {K : ∀ {Δ : Ctxt jasminDialect}, Ctxt.Hom Γ Δ → List (Var Δ w64) → MC Δ ts}
+    (hK : ∀ {Δ : Ctxt jasminDialect} (r : Ctxt.Hom Γ Δ) out, Q (K r out)) :
+    Q (Solinas.sqrSK S xs K) := by
+  rw [Solinas.sqrSK]
+  exact sqrNK_q hQ _ fun _ _ => redSK_q hQ S _ fun _ _ => hK _ _
+
+end Gen
+
+section Blocks
+
+variable {n : Nat} (P : LimbParams n) {Γ : Ctxt jasminDialect}
+
+/-- The block `mulBlkS` binds memory-free operations only. -/
+theorem mulBlkS_memFree (xs ys : List (Var Γ w64)) : MemFree (Mont.mulBlkS P xs ys) := by
+  rw [Mont.mulBlkS]
+  exact mulMKS_q memFree_prefixClosed P _ _ fun _ _ => retN_memFree _ _
+
+/-- The block `sqrBlkS` binds memory-free operations only. -/
+theorem sqrBlkS_memFree (xs : List (Var Γ w64)) : MemFree (Mont.sqrBlkS P xs) := by
+  rw [Mont.sqrBlkS]
+  exact sqrMKS_q memFree_prefixClosed P _ fun _ _ => retN_memFree _ _
+
+/-- The block `mulBlkIS` binds memory-free operations only. -/
+theorem mulBlkIS_memFree (xs ys : List (Var Γ w64)) : MemFree (Mont.mulBlkIS P xs ys) := by
+  rw [Mont.mulBlkIS]
+  exact ciosMSK_q memFree_prefixClosed P _ _ fun _ _ => retN_memFree _ _
+
+/-- The block `mulBlkRouteS` binds memory-free operations only. -/
+theorem mulBlkRouteS_memFree (xs ys : List (Var Γ w64)) :
+    MemFree (Mont.mulBlkRouteS P xs ys) := by
+  unfold Mont.mulBlkRouteS
+  split
+  · exact mulBlkIS_memFree P _ _
+  · exact mulBlkS_memFree P _ _
+
+/-- The block `Mont.sqrBlk` binds memory-free operations only. -/
+theorem sqrBlk_memFree (xs : List (Var Γ w64)) : MemFree (Mont.sqrBlk P xs) := by
+  rw [Mont.sqrBlk]
+  exact sqrMK_q memFree_prefixClosed P _ fun _ _ => retN_memFree _ _
+
+/-- The block `sqrBlkRouteS` binds memory-free operations only. -/
+theorem sqrBlkRouteS_memFree (xs : List (Var Γ w64)) :
+    MemFree (Mont.sqrBlkRouteS P xs) := by
+  unfold Mont.sqrBlkRouteS
+  split
+  · exact mulBlkIS_memFree P _ _
+  · split
+    · exact sqrBlkS_memFree P _
+    · exact sqrBlk_memFree P _
+
+/-- The block `Solinas.sqrDblBlk` binds memory-free operations only. -/
+theorem sqrDblBlk_memFree (S : Solinas.SolinasParams n) (xs : List (Var Γ w64)) :
+    MemFree (Solinas.sqrDblBlk S xs) := by
+  rw [Solinas.sqrDblBlk]
+  exact sqrSK_q memFree_prefixClosed S _ fun _ _ => retN_memFree _ _
+
+end Blocks
+
+/-! ## 2b. The limb blocks of the operations -/
+
+section Blocks
+
+variable {n : Nat} (P : LimbParams n) {Γ : Ctxt jasminDialect}
+
 /-- **The Montgomery limb block of an operation of `arithOpB P.p` binds memory-free
     operations only.** -/
 theorem lowerOpL_memFree (op : FieldDialect.FieldOp)
@@ -419,8 +672,9 @@ theorem lowerOpL_memFree (op : FieldDialect.FieldOp)
   · exact addBlk_memFree P _ _
   · exact subBlk_memFree P _ _
   · exact negBlk_memFree P _
-  · exact mulBlkRoute_memFree P _ _
+  · exact mulBlkRouteS_memFree P _ _
   · exact constBlk_memFree _ _
+  · exact sqrBlkRouteS_memFree P _
 
 /-- **The Solinas limb block of an operation of `arithOpB (Solinas.p S)` binds memory-free
     operations only.** -/
@@ -436,6 +690,7 @@ theorem solinasLowerOpL_memFree (S : Solinas.SolinasParams n) (op : FieldDialect
   · rw [Solinas.mulBlk]
     exact mulSK_q memFree_prefixClosed S _ _ fun _ _ => retN_memFree _ _
   · exact constBlk_memFree _ _
+  · exact sqrDblBlk_memFree S _
 
 end Blocks
 
@@ -633,7 +888,8 @@ theorem exprBlock_memFree {Γ : Ctxt fieldDialect} {t : FieldTy} (e : Expr field
     MemFree ((FieldToJasminLimbs.loweringOf (FieldToJasminLimbs.lowerOpL P)).exprBlock e) := by
   obtain ⟨op, rfl, args⟩ := e
   refine lowerOpL_memFree P op ?_
-  rcases he with h | h | h | h | ⟨c, h⟩ <;> (simp only at h; subst h; simp [FieldLower.arithOpB])
+  rcases he with h | h | h | h | ⟨c, h⟩ | h <;>
+    (simp only at h; subst h; simp [FieldLower.arithOpB])
 
 /-- The twisted program of an operation of `arithOpB P.p` is covered by `ArithAt P.p`. -/
 theorem twistOp_coveredArith (op : fieldDialect.Op) (hg : FieldLower.arithOpB P.p op = true) :
@@ -642,9 +898,10 @@ theorem twistOp_coveredArith (op : fieldDialect.Op) (hg : FieldLower.arithOpB P.
   · exact FieldLower.coveredCom_opCom (fun h => h) _ (by simp [FieldLower.arithOpB])
   · exact FieldLower.coveredCom_opCom (fun h => h) _ (by simp [FieldLower.arithOpB])
   · exact FieldLower.coveredCom_opCom (fun h => h) _ (by simp [FieldLower.arithOpB])
-  · exact ⟨Or.inr (Or.inr (Or.inr (Or.inl rfl))), Or.inr (Or.inr (Or.inr (Or.inr ⟨_, rfl⟩))),
+  · exact ⟨Or.inr (Or.inr (Or.inr (Or.inl rfl))), .inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩)))),
       Or.inr (Or.inr (Or.inr (Or.inl rfl))), trivial⟩
   · exact FieldLower.coveredCom_opCom (fun h => h) _ (by simp [FieldLower.arithOpB])
+  · exact ⟨by simp [ArithAt], by simp [ArithAt], by simp [ArithAt], trivial⟩
 
 variable {Pj : JLeakParams}
 
@@ -688,7 +945,8 @@ theorem solinasExprBlock_memFree (S : Solinas.SolinasParams n) {Γ : Ctxt fieldD
       (FieldToJasminLimbsSolinas.lowerOpL S)).exprBlock e) := by
   obtain ⟨op, rfl, args⟩ := e
   refine solinasLowerOpL_memFree S op ?_
-  rcases he with h | h | h | h | ⟨c, h⟩ <;> (simp only at h; subst h; simp [FieldLower.arithOpB])
+  rcases he with h | h | h | h | ⟨c, h⟩ | h <;>
+    (simp only at h; subst h; simp [FieldLower.arithOpB])
 
 /-- **The Solinas template of a record has fixed events** at leakage parameters with no
     variable-time operation. -/

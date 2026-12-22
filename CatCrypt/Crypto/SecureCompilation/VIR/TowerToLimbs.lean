@@ -93,22 +93,23 @@ theorem CoveredM.mono {d : Dialect} [DialectSignature d]
   | _, _, .ret _, _ => trivial
   | _, _, .var e body, hc => ⟨h e hc.1, CoveredM.mono h body hc.2⟩
 
-/-- The `fieldDialect` expressions that the tower blocks at `p` bind: `fAdd`, `fSub`,
-    `fNeg`, `fMul` and `fConst` at `p`. -/
+/-- The arithmetic expressions of `fieldDialect` at `p`: `fAdd`, `fSub`, `fNeg`, `fMul`,
+    `fConst` and `fieldSquare`. The tower blocks at `p` bind the first five. -/
 def ArithAt (p : Nat) {Γ : Ctxt fieldDialect} {t : FieldTy} (e : Expr fieldDialect Γ t) :
     Prop :=
   e.op = .fAdd p ∨ e.op = .fSub p ∨ e.op = .fNeg p ∨ e.op = .fMul p ∨
-    ∃ c : ZMod p, e.op = .fConst p c
+    (∃ c : ZMod p, e.op = .fConst p c) ∨ e.op = .fieldSquare p
 
 /-- An `ArithAt P.p` expression is `GoodV P`. -/
 theorem goodV_of_arithAt {n : Nat} (P : LimbParams n) {Γ : Ctxt fieldDialect}
     {t : FieldTy} {e : Expr fieldDialect Γ t} (h : ArithAt P.p e) : GoodV P e := by
-  rcases h with h | h | h | h | ⟨c, h⟩
+  rcases h with h | h | h | h | ⟨c, h⟩ | h
   · exact Or.inl h
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
   · exact Or.inr (Or.inl h)
   · exact Or.inr (Or.inr (Or.inl ⟨c, h⟩))
+  · simp [GoodV, h]
 
 variable {p : Nat}
 
@@ -121,7 +122,7 @@ theorem emitT_cov {ts : List FieldTy} {n : Nat} (e : FExpr p n) :
       CoveredM (ArithAt p) (emitT e env k) := by
   induction e with
   | inp i => intro Γ env k hk; exact hk _ _
-  | const c => intro Γ env k hk; exact ⟨Or.inr (Or.inr (Or.inr (Or.inr ⟨c, rfl⟩))), hk _ _⟩
+  | const c => intro Γ env k hk; exact ⟨.inr (.inr (.inr (.inr (.inl ⟨c, rfl⟩)))), hk _ _⟩
   | add a b iha ihb =>
     intro Γ env k hk
     exact iha env _ fun r₁ va => ihb _ _ fun r₂ vb => ⟨Or.inl rfl, hk _ _⟩
@@ -246,7 +247,7 @@ theorem towerLowerOp_cov : ∀ op : TowerOp, CoveredM (ArithAt (towerPrime op)) 
   | .square .twelve _ _ _ => blk6_cov _ _ _
   | .lift .two p _ _ => liftFpBlk_cov p
   | .proj2 _ _ _ => trivial
-  | .constFp _ c => ⟨Or.inr (Or.inr (Or.inr (Or.inr ⟨c, rfl⟩))), trivial⟩
+  | .constFp _ c => ⟨.inr (.inr (.inr (.inr (.inl ⟨c, rfl⟩)))), trivial⟩
 
 /-- The tower expressions at modulus `q`. -/
 def TowerAt (q : Nat) {Γ : Ctxt towerDialect} {t : TowerTy} (e : Expr towerDialect Γ t) :
@@ -288,7 +289,7 @@ structure LimbBlockTemplate (n : Nat) where
   Good : ∀ {Γ : Ctxt fieldDialect} {t : FieldTy}, Expr fieldDialect Γ t → Prop
   /-- The block square of the blocks on the covered expressions. -/
   square : (loweringOf blocks).BlockSquare enc Good
-  /-- `fAdd`, `fSub`, `fNeg`, `fMul` and `fConst` at `p` are covered. -/
+  /-- `fAdd`, `fSub`, `fNeg`, `fMul`, `fConst` and `fieldSquare` at `p` are covered. -/
   arith : ∀ {Γ : Ctxt fieldDialect} {t : FieldTy} {e : Expr fieldDialect Γ t},
     ArithAt p e → Good e
 
@@ -314,12 +315,13 @@ structure LimbBlockTemplate (n : Nat) where
   Good := Algebraic.FieldToJasminLimbsSolinas.GoodL S
   square := Algebraic.FieldToJasminLimbsSolinas.blockSquareL S
   arith := by
-    rintro Γ t e (h | h | h | h | ⟨c, h⟩)
+    rintro Γ t e (h | h | h | h | ⟨c, h⟩ | h)
     · exact Or.inl h
     · exact Or.inr (Or.inl h)
     · exact Or.inr (Or.inr (Or.inl h))
     · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨c, h⟩))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))
 
 variable {n : Nat}
 

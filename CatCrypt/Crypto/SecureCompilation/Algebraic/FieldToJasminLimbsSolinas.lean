@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.Solinas
+public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.SquareBlocks
 public import CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs
 
 /-!
@@ -22,7 +23,7 @@ limbs.
 | `fAdd`, `fieldDouble` | `addBlk x y`, `addBlk x x` |
 | `fSub` | `subBlk x y` |
 | `fNeg` | `negBlk x` |
-| `fMul`, `fieldSquare` | `mulBlk x y`, `sqrBlk x` |
+| `fMul`, `fieldSquare` | `mulBlk x y`, `sqrDblBlk x` |
 | `fConst p c` | `constBlk c` |
 
 Every other operation, and every operation at a modulus other than `p`, lowers to the
@@ -150,7 +151,7 @@ def lowerOpL : (op : fieldDialect.Op) →
   | .fConst q c => if h : q = p S then constBlk S (cast (congrArg ZMod h) c) else zeroBlk
   | .fCopy _ => zeroBlk
   | .fieldDouble q => if q = p S then addBlk S (opVars n) (opVars n) else zeroBlk
-  | .fieldSquare q => if q = p S then sqrBlk S (opVars n) else zeroBlk
+  | .fieldSquare q => if q = p S then sqrDblBlk S (opVars n) else zeroBlk
   | .fInv _ => zeroBlk
 
 /-- The multi-value lowering `fieldDialect → jasminDialect` over `n` limbs: the generic
@@ -210,7 +211,7 @@ theorem blockSquareL : (loweringL S).BlockSquare (fun {t} x => encL S (t := t) x
     show (lowerOpL S (.fieldSquare (p S))).denote (hvAppend (encL S a) .nil)
       = encL S (t := .fp (p S)) (fSquareF a)
     rw [encL_fp, encL_fp, lowerOpL, ite_eq_left rfl]
-    exact sqrBlk_denote S _ _ (opVars_length n) a (nv_encX S a _)
+    exact sqrDblBlk_denote S _ _ (opVars_length n) a (nv_encX S a _)
 
 /-- Denotation preservation of `fieldDialect → jasminDialect` over `n` limbs: a
     `GoodL`-covered field program lowers to a multi-result jasmin program that maps the
