@@ -434,6 +434,9 @@ CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
+CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashChaCha
+CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashKeccak
+CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashSha2
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.AccessCalls
@@ -454,6 +457,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldFrontP256
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
+CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
@@ -798,7 +802,7 @@ CatCrypt.Crypto.SecureCompilation.Width32EmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.X86Backend.Aes128CtrVsimdEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AesEcbBlockObjectEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCheck.CheckKernels
-CatCrypt.Crypto.SecureCompilation.X86Backend.AscendedLeafLink
+CatCrypt.Crypto.SecureCompilation.X86Backend.AscendedLeafRecord
 CatCrypt.Crypto.SecureCompilation.X86Backend.Avx2YmmNttUnifiedEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.BackTranslation
 CatCrypt.Crypto.SecureCompilation.X86Backend.BaseReloadImage
@@ -846,7 +850,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519MulProvenEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519ScalarmultCovered
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttButterflyProbe
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttLoopEmit
-CatCrypt.Crypto.SecureCompilation.X86Backend.FlagChain
 CatCrypt.Crypto.SecureCompilation.X86Backend.FlagClassCmovLowering
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrEntry
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameFuelMemFCfg
