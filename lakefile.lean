@@ -3455,6 +3455,7 @@ def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.TwoAddrFuelMemF,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.TwoAddrLegalize,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.VInstr,
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.VInstrCodec,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.VShaSpec,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.ValidateLowering,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.VecAsmZmm,
@@ -3471,9 +3472,9 @@ def pkgModules17 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.VpackAdd8VpackZmmEmit,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.VsimdGraphColorRegAlloc,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WellFormedX86,
-    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WideAbiFourPtr,
   ]
 def pkgModules18 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WideAbiFourPtr,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.WotsChainEmit,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X25519LadderStepBundle,
     Lake.Glob.one `CatCrypt.Crypto.SecureCompilation.X86Backend.X25519MonoLadderKernel,
@@ -3673,9 +3674,9 @@ def pkgModules18 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.Benchmark.ZXCompileMain,
     Lake.Glob.one `CatCrypt.Quantum.CPInstrument,
     Lake.Glob.one `CatCrypt.Quantum.CSSCode,
-    Lake.Glob.one `CatCrypt.Quantum.CSSCodeKL,
   ]
 def pkgModules19 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.CSSCodeKL,
     Lake.Glob.one `CatCrypt.Quantum.CircuitPar,
     Lake.Glob.one `CatCrypt.Quantum.CircuitToZX,
     Lake.Glob.one `CatCrypt.Quantum.CircuitToZXPar,
@@ -3875,9 +3876,9 @@ def pkgModules19 : Array Lake.Glob := #[
     Lake.Glob.one `CatCrypt.Quantum.QrunchGather,
     Lake.Glob.one `CatCrypt.Quantum.QrunchPhaseFold,
     Lake.Glob.one `CatCrypt.Quantum.QrunchPhaseFoldX,
-    Lake.Glob.one `CatCrypt.Quantum.QrunchRaise,
   ]
 def pkgModules20 : Array Lake.Glob := #[
+    Lake.Glob.one `CatCrypt.Quantum.QrunchRaise,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRefinesUpTo,
     Lake.Glob.one `CatCrypt.Quantum.QrunchRound,
     Lake.Glob.one `CatCrypt.Quantum.QrunchShort,
