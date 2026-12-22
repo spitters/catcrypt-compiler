@@ -102,6 +102,7 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
   program, layout, output path and symbol.
 * `familyRows`: the product, square, sum and difference at the ten fields of `familyFields`,
   through the field template of each form.
+* `sqrRows`: the squares at the five primes of `fieldRows`.
 * `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
 * `ecRows`, `towerRows`: the six rows of the P-256 Jacobian addition and doubling (one per
   coordinate) and the two rows of the BN254 `Fp2` product and square.
@@ -146,8 +147,8 @@ open CatCrypt.Crypto.SecureCompilation.Dialects.JasminComLLeak (JLeakParams jLea
     `fname`, on the program after the steps `kernSteps` (`kernOpt`), which denotes what `p`
     denotes (`kernOpt_denote`). -/
 def fieldBytes {n : Nat} (fname : String) {Γ : Ctxt jasminDialect}
-    (p : NFProg jasminDialect Γ [arrTy n]) : Out :=
-  (compileRegion (fieldAbi2 n) (nfAbiNames fname (fieldAbi2 n)) (kernOpt p)).map
+    (p : NFProg jasminDialect Γ [arrTy n]) (m : Nat := 2) : Out :=
+  (compileRegion (fieldAbi m n) (nfAbiNames fname (fieldAbi m n)) (kernOpt p)).map
     fun (_, bs) => ("-", bs, "-")
 
 /-- The program of the product, `fieldCom P (mulProg P.p)`. -/
@@ -278,16 +279,23 @@ def opName : Op2 → String
 
 /-- The row of the operation `o` at the modulus `p` in the form `f`: the program that the
     template routes, after `kernOpt`, under `fieldAbi2 n` (`op2_correct_bytes` with
-    `kernOpt_denote`). -/
-def templateRow (field : String) (p : Nat) (f : Form) (o : Op2) : Row :=
+    `kernOpt_denote`), and for the square the program of one operand under `fieldAbi 1 n`
+    (`sqr1_correct_bytes`). -/
+def templateRow (dir field : String) (p : Nat) (f : Form) (o : Op2) : Row :=
   let stem := field ++ "_" ++ opName o
   { name := stem, sym := "catcrypt_" ++ stem
-    path := "bench/field_family_compare/gen/" ++ stem ++ ".o"
+    path := "bench/" ++ dir ++ "/gen/" ++ stem ++ ".o"
     call := fun _ => do
       let ⟨_, T⟩ ← f.template p
-      let rp ← T.route (o.prog T.p)
-      let cj ← rp.com.toCom?
-      fieldBytes stem (NFProg.ofCom cj) }
+      match o with
+      | .sqr =>
+          let rp ← T.route (FieldTemplateBytes.sqr1Prog T.p)
+          let cj ← rp.com.toCom?
+          fieldBytes stem (NFProg.ofCom cj) 1
+      | _ =>
+          let rp ← T.route (o.prog T.p)
+          let cj ← rp.com.toCom?
+          fieldBytes stem (NFProg.ofCom cj) }
 
 /-- The fields of `bench/field_family_compare`: name, modulus and form. -/
 def familyFields : List (String × Nat × Form) :=
@@ -307,7 +315,16 @@ def familyFields : List (String × Nat × Form) :=
 
 /-- The rows of the four operations at every field of `familyFields`. -/
 def familyRows : List Row :=
-  familyFields.flatMap fun (nm, p, f) => [Op2.mul, .sqr, .add, .sub].map (templateRow nm p f)
+  familyFields.flatMap fun (nm, p, f) => [Op2.mul, .sqr, .add, .sub].map (templateRow "field_family_compare" nm p f)
+
+/-- The squares at the five primes of `fieldRows`, with one operand. -/
+def sqrRows : List Row :=
+  [ ("p256", 2 ^ 256 - 2 ^ 224 + 2 ^ 192 + 2 ^ 96 - 1),
+    ("secp256k1", 2 ^ 256 - 2 ^ 32 - 977),
+    ("p384", 2 ^ 384 - 2 ^ 128 - 2 ^ 96 + 2 ^ 32 - 1),
+    ("bn254", 21888242871839275222246405745257275088696311157297823662689037894645226208583),
+    ("bls12381", 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab) ].map
+    fun (nm, p) => templateRow "field_bytes" nm p .mont .sqr
 
 /-- The rows of the executable. Each frame row carries the check its `*Linked` module proves
     by `native_decide`: `frameCheck`, and for `sha256_compress` and `chacha20_block`
@@ -362,7 +379,7 @@ def rows : List Row :=
       path := "bench/aeneas_front/gen/and_bool.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.andBoolSrc AeneasFront.Demo.andBoolAbi
         "and_bool" } ]
-    ++ fieldRows ++ familyRows ++ tailRows ++ ecRows ++ towerRows
+    ++ fieldRows ++ familyRows ++ sqrRows ++ tailRows ++ ecRows ++ towerRows
 
 /-- The programs of the frame rows. -/
 def frameProgs : List (String × (Unit → Option FrameProg)) :=

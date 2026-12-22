@@ -135,6 +135,29 @@ theorem template2_correct_bytes {n : Nat} (T : FieldTemplate n)
     ReturnsLimbs (fieldAbi2 n) bytes sa (T.enc (c.denote (.cons x (.cons y .nil)))) :=
   template_correct_bytes_of_denote T c hr hcj hq a h sa hreg _ (arrFlat_opVals2 T sa x y hx hy)
 
+/-- The square `x * x` as a program of one operand at the modulus `p`. -/
+def sqr1Prog (p : Nat) : Com fieldDialect [.fp p] (.fp p) :=
+  .var ⟨.fieldSquare p, rfl, .cons .here .nil⟩ (.ret .here)
+
+/-- **The square of one operand at the bytes**, for every template: `x` is read at `%rsi`, and
+    the program compiled is any `q` that denotes the routed program. -/
+theorem sqr1_correct_bytes {n : Nat} (T : FieldTemplate n)
+    {rp : RouteProg (arrCtx n [.fp T.p] ++ [arrTy n]) (arrTy n)}
+    (hr : T.route (sqr1Prog T.p) = some rp)
+    {cj : Com jasminDialect (arrCtx n [.fp T.p] ++ [arrTy n]) (arrTy n)}
+    (hcj : rp.com.toCom? = some cj)
+    {q : NFProg jasminDialect (arrCtx n [.fp T.p] ++ [arrTy n]) [arrTy n]}
+    (hq : ∀ W, q.denote 0 W = (NFProg.ofCom cj).denote 0 W)
+    (a : AbiNames) {P' : Lprog} {bytes : List (BitVec 8)}
+    (h : compileRegion (fieldAbi 1 n) a q = some (P', bytes))
+    (sa : AState) (hreg : (fieldAbi 1 n).Regions sa) (x : ZMod T.p)
+    (hx : arrLimbs (wordsFn sa (sa.regs "%rsi") n) n 0 = T.enc x) :
+    ReturnsLimbs (fieldAbi 1 n) bytes sa (T.enc (x * x)) := by
+  refine template_correct_bytes_of_denote T (sqr1Prog T.p) hr hcj hq a h sa hreg (.cons x .nil) ?_
+  change hvAppend _ .nil = hvAppend (T.encL (t := .fp T.p) x) .nil
+  rw [T.encL_fp, ← hx]
+  rfl
+
 /-! ## 2. The three arms -/
 
 /-- **The Montgomery arm at the bytes**, for every parameter record and every
