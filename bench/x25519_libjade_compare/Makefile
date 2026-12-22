@@ -6,7 +6,8 @@ COMPILER := $(abspath $(CURDIR)/../..)
 DEV      := $(or $(CATCRYPT_DEV_ROOT),$(COMPILER))
 OURS     ?= $(DEV)/bench/hash_linked_compare/gen/x25519.o
 LIBJADE_OBJ ?= $(DEV)/bench/reference_install/libjade-verified/obj
-SODIUM   ?= -lsodium
+# libsodium: -lsodium where its development package is installed; else the runtime library.
+SODIUM   ?= $(firstword $(wildcard /usr/lib/x86_64-linux-gnu/libsodium.so) -l:libsodium.so.23)
 CPU      ?= 2
 
 build/bench: bench.c tramp.S $(OURS) $(LIBJADE_OBJ)/x25519_ref.o $(LIBJADE_OBJ)/x25519_mulx.o
