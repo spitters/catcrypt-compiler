@@ -459,7 +459,8 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldFrontP256
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
-CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceProps
+CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPins
+CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceCert
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
