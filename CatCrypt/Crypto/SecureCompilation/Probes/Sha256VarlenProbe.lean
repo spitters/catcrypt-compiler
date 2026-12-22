@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 import CatCrypt.Crypto.SecureCompilation.Haxc.LinkedStages
 import CatCrypt.Crypto.SecureCompilation.Haxc.CensusCore
 import CatCrypt.Crypto.SecureCompilation.Haxc.R3ULinkedInstance
+import CatCrypt.Crypto.Primitives.HMACMulti
 
 /-!
 # Stage reports of `compileA` at SHA-256 block loops of a run-time length
@@ -368,6 +369,107 @@ def renImageReport (m : HaxModule) (σ₀ : AbiLayout) (fname : String) : IO Uni
 
 end RenImageDiag
 
+
+/-! ## The read-only check by argument -/
+
+section RODiag
+
+open CatCrypt.Crypto.SecureCompilation
+open CatCrypt.Crypto.Hax (LinkedFn)
+open CatCrypt.Crypto.SecureCompilation.VIR
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionSep
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotRen unren)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (slotOfReg)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeGenNode (abiReg)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.LinkedFnContract (isResRegion)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionArrKeep (noArrWriteB)
+open CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeepRO (regionROTB callOutFreeB)
+
+/-- The conjuncts of `roKeepCB` for each array parameter, at the parts `regionROTB` computes
+    (after the frame renaming `regionGateExp`) and, for comparison, at the parts the line of
+    `LinkedStages.backReport` computes (the webs before `regionGateExp`). -/
+def roParts (pre : String) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminDialect}
+    {t : JasminTy} (q : NFProg jasminDialect Γ [t]) (linked : List CalleeData) : IO Unit := do
+  IO.eprintln s!"{pre}regionROTB: {regionROTB σ a q linked}"
+  let lq := legalizeRegion q
+  let some r0 := exportR Γ.length a.fname lq Γ.length 0 | IO.eprintln s!"{pre}exportR none"
+  let some (some T) := regionCallee linked lq r0.code | IO.eprintln s!"{pre}no callee table"
+  let some (P, cert) := regionLprogC a lq (some T) (regionWebsEx σ exportReg)
+    | IO.eprintln s!"{pre}regionLprogC none"
+  let some b := firstBody (regionPrinted P) | IO.eprintln s!"{pre}firstBody none"
+  let w := regionWebsAt (regionWebsEx σ exportReg) (some T) r0
+  let g := regionGateExp a (some T) t w
+  for (tag, code, res) in [("gate", g.code, g.res), ("webs", w.code, w.res)] do
+    let d := regionCoParts σ exportReg b t (calleeCodeT (some T) code) res cert (some T)
+    let sl := slotRen (slotArrR σ exportReg b) (renOf d.ps)
+    let ao := calleeAOT (some T)
+    let img := X86Backend.ImageAddrCall.callImg sl (siteFn T.lookup sl b) b
+    IO.eprintln s!"{pre}[{tag}] roKeepCB: {LinkKeepRO.roKeepCB σ exportReg d.ps sl ao img}"
+    for j in List.range σ.args.length do
+      match σ.args[j]? with
+      | some x =>
+        match x.kind with
+        | .words n =>
+          let A := renOf d.ps (argName j)
+          IO.eprintln s!"{pre}[{tag}] arg {j} {x.name} at {x.reg}, {n} words: result region {isResRegion σ (x.reg, n)}; slot {sl (slotOfReg (exportReg x.reg)) == some (A, n)} (slot map {repr (sl (slotOfReg (exportReg x.reg)))}, wanted {A}); abiReg {abiReg σ (argName j) == some x.reg}; unren {unren d.ps A == argName j}; no store {img.all (noArrWriteB A)}; no call result {callOutFreeB ao A img}"
+        | .scalar => pure ()
+      | none => pure ()
+
+/-- `roParts` at the module `m`, through the front of `LinkedStages.stagesReport`. -/
+def roReport (m : HaxModule) (σ₀ : AbiLayout) (fname : String) : IO Unit := do
+  let pre := s!"haxc: {fname}: "
+  let x := pairStage m σ₀
+  let σ := x.2
+  let linked := x.1.linked.filterMap LinkedFn.calleeData
+  let some ⟨_, p⟩ := haxEntry.chainNF x.1 σ | IO.eprintln s!"{pre}chainNF none"
+  let some q := VIR.NarrowWords.narrowPrep p | IO.eprintln s!"{pre}narrowPrep none"
+  roParts pre σ (haxEntry.names fname σ) q linked
+
+end RODiag
+
+/-! ## The source run of entry C3 against `sha256Multi` -/
+
+section SrcRun
+
+open _root_.Hax (Value Env)
+open CatCrypt.Crypto.Primitives.HMACMulti (sha256Multi)
+
+/-- An array value of `k` integer words. -/
+def wordsV (k : Nat) (f : Nat → Nat) : Value := .array ((List.range k).map fun i => .int (f i))
+
+/-- The source environment of entry C3 on the message `msg` (one byte per word, `cap` words):
+    `o` the SHA-256 initial value, `s` zero, `L` the length, `n = (L + 8) / 64 + 1`. -/
+def envC3 (cap : Nat) (msg : List UInt8) : Env := fun y =>
+  if y = "o" then some (wordsV 8 fun i =>
+    if h : i < 8 then (HashTemplate.sha256P.H0 ⟨i, h⟩).toNat else 0)
+  else if y = "s" then some (wordsV 24 fun _ => 0)
+  else if y = "m" then some (wordsV cap fun i => (msg.getD i 0).toNat)
+  else if y = "L" then some (.int msg.length)
+  else if y = "n" then some (.int ((msg.length + 8) / 64 + 1))
+  else none
+
+/-- The digest bytes of the source run of entry C3 at the module `modC3`, or `none`. -/
+def runC3 (msg : List UInt8) : Option (List UInt8) :=
+  match ((_root_.Hax.InlineLocalClosures.denoteSpine (modC3.table CatCrypt.Crypto.Hax.hax64WExit 0)
+      64 entryC3.erase).run (envC3 128 msg)).1 with
+  | .val (.array vs) =>
+      if vs.length = 8 then
+        some (List.ofFn (Primitives.SHA256.serializeState fun i : Fin 8 =>
+          UInt32.ofNat (match vs[i.1]? with | some (.int x) => x.toNat | _ => 0)))
+      else none
+  | _ => none
+
+/-- A test message of `L` bytes. -/
+def msgOf (L : Nat) : List UInt8 := (List.range L).map fun i => UInt8.ofNat (7 * i + 13)
+
+end SrcRun
+
 /-! ## The reports -/
 
 /-- The line of `Census.pipeRun` at a module, a function name and a layout. -/
@@ -394,5 +496,12 @@ def report (m : HaxModule) (fname : String) (σ : AbiLayout) : IO Unit := do
 #eval report modC3 "sha256_varlen_c3" abiC
 
 #eval renImageReport modC3 abiC "sha256_varlen_c3"
+
+#eval roReport modB abiB "sha256_varlen_b"
+
+#eval roReport modC3 abiC "sha256_varlen_c3"
+
+#eval [0, 3, 55, 56, 63, 64, 119].map fun L =>
+  (L, runC3 (msgOf L) == some (CatCrypt.Crypto.Primitives.HMACMulti.sha256Multi (msgOf L)))
 
 end CatCrypt.Crypto.SecureCompilation.Probes.Sha256VarlenProbe
