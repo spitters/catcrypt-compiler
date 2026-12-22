@@ -151,6 +151,7 @@ CatCrypt.Crypto.Optimizer.Lattice.NttMultiplyGeneric
 CatCrypt.Crypto.Optimizer.Lattice.SignedNegacyclicConv
 CatCrypt.Crypto.Optimizer.LoopInvariantMotion
 CatCrypt.Crypto.Optimizer.PackedRotateVsimd
+CatCrypt.Crypto.Optimizer.PassReach
 CatCrypt.Crypto.Optimizer.Pipeline
 CatCrypt.Crypto.Optimizer.RegAllocLeakTrace
 CatCrypt.Crypto.Optimizer.Rewrite.AegraphSum
@@ -227,6 +228,7 @@ CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.RangeTests
 CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.ReifiedArrays
 CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.XCheckTest
 CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.MontNoCarry
+CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.SquareBlocks
 CatCrypt.Crypto.SecureCompilation.Algebraic.ModArithToJasminLimbsMont4
 CatCrypt.Crypto.SecureCompilation.Algebraic.NttStageToJasminWord
 CatCrypt.Crypto.SecureCompilation.Algebraic.Poseidon2BabyBearEmit
@@ -431,6 +433,7 @@ CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
+CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256MultiRef
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
 CatCrypt.Crypto.SecureCompilation.Haxc.AccessCalls
@@ -448,7 +451,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomG19
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImgSide
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPosShapeField
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldFrontP256
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
@@ -467,7 +469,7 @@ CatCrypt.Crypto.SecureCompilation.Haxc.MpnBytes
 CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeStatements
 CatCrypt.Crypto.SecureCompilation.Haxc.NFProgCallTreeTransEv
 CatCrypt.Crypto.SecureCompilation.Haxc.NFTreeFuelMono
-CatCrypt.Crypto.SecureCompilation.Haxc.NttInstances
+CatCrypt.Crypto.SecureCompilation.Haxc.NttInstancesMldsaIntt
 CatCrypt.Crypto.SecureCompilation.Haxc.ProducerBytes
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerLazyKey
 CatCrypt.Crypto.SecureCompilation.Haxc.RCHandlerRealize
@@ -796,6 +798,7 @@ CatCrypt.Crypto.SecureCompilation.Width32EmitGoldenPath
 CatCrypt.Crypto.SecureCompilation.X86Backend.Aes128CtrVsimdEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AesEcbBlockObjectEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCheck.CheckKernels
+CatCrypt.Crypto.SecureCompilation.X86Backend.AscendedLeafLink
 CatCrypt.Crypto.SecureCompilation.X86Backend.Avx2YmmNttUnifiedEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.BackTranslation
 CatCrypt.Crypto.SecureCompilation.X86Backend.BaseReloadImage
@@ -806,7 +809,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Bls12381Miller
 CatCrypt.Crypto.SecureCompilation.X86Backend.Bls12381PairingMap
 CatCrypt.Crypto.SecureCompilation.X86Backend.Bn254Fp2AddSubKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.ButterflyBlockComEmit
-CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeLeafKeep
 CatCrypt.Crypto.SecureCompilation.X86Backend.CarryFlagAgree
 CatCrypt.Crypto.SecureCompilation.X86Backend.CellStoreWindowImage
 CatCrypt.Crypto.SecureCompilation.X86Backend.Chacha4WayQrObjectEmit
@@ -844,6 +846,7 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519MulProvenEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.Fe25519ScalarmultCovered
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttButterflyProbe
 CatCrypt.Crypto.SecureCompilation.X86Backend.FheNttLoopEmit
+CatCrypt.Crypto.SecureCompilation.X86Backend.FlagChain
 CatCrypt.Crypto.SecureCompilation.X86Backend.FlagClassCmovLowering
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArrEntry
 CatCrypt.Crypto.SecureCompilation.X86Backend.FrameFuelMemFCfg
@@ -926,6 +929,7 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.PastaMontMulKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.PhysExportCTBridge
 CatCrypt.Crypto.SecureCompilation.X86Backend.Poly1305Kernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.PrintedCoveredStages
+CatCrypt.Crypto.SecureCompilation.X86Backend.RdxSave
 CatCrypt.Crypto.SecureCompilation.X86Backend.RegAllocSpillLowerSeq
 CatCrypt.Crypto.SecureCompilation.X86Backend.RescheduleScratch
 CatCrypt.Crypto.SecureCompilation.X86Backend.RunBlockLsemAgreeMontMulBlock

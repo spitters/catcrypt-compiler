@@ -97,14 +97,14 @@ theorem blkOK_of_instrOKWB {body : Lcmd} {P : Params} {i : LinstrR}
 theorem carryReq_of_agree {frame frame' : String → Option (BitVec 64)} {body : Lcmd}
     (h : ∀ q ∈ bodyNamesI body, frame q = frame' q) {k : Nat} {sa : AState} {s : LstateA}
     (hc : CarryReq frame body k sa s) : CarryReq frame' body k sa s := by
-  intro ii O A S C hb
+  refine ⟨fun ii O A S C hb => ?_, hc.2⟩
   have hmem : ∀ q ∈ instrNames (.Lopn [.reg O] "ADCXHI:64" [.reg A, .reg S, .reg C]),
       frame q = frame' q := fun q hq =>
     h q (List.mem_flatMap.mpr ⟨_, List.mem_of_getElem? hb, hq⟩)
   have hA := hmem A (by simp [instrNames, VIR.JasminLsemExportRewrites.opNames])
   have hS := hmem S (by simp [instrNames, VIR.JasminLsemExportRewrites.opNames])
   have hC := hmem C (by simp [instrNames, VIR.JasminLsemExportRewrites.opNames])
-  have := hc ii O A S C hb
+  have := hc.1 ii O A S C hb
   simpa only [CarryAt, wordA, bitA, hA, hS, hC] using this
 
 /-- The carry requirement reads the frame at the names of the body only. -/

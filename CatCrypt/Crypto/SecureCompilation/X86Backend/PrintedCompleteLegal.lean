@@ -47,8 +47,10 @@ covered instructions, since no covered compare has a spill slot as its first ope
   `MUL`.
 * `condPrevB_of_straight`, `castPosB_of_straight`: the positional conjuncts on conditional
   branches and casts hold at every position of a straight body.
+* `ne_flagAdd_of_covered`: no covered instruction is a two-source carry add
+  `ADCX:64 D, [A, S]`.
 * `carryPrevB_of_carryAdjacent`: the carry conjunct holds at every position of a body whose
-  carry pairs are adjacent.
+  carry pairs are adjacent and whose two-source carry adds stand at positions of `cfAtB`.
 * `printedAddrWB_of_covered`: a decodable body ending in the return, covered before it, with
   the three positional conjuncts at every position, passes `printedAddrWB`.
 * `printedAddrWB_of_straight`: the same for a straight body with adjacent carry pairs.
@@ -116,6 +118,19 @@ theorem not_unfusedMulHi_of_covered {body : Lcmd} {i : LinstrR} (h : Covered bod
       ⟨n, _, _, _, -, -, -, h⟩ | ⟨_, -, h⟩ <;> (try cases n) <;> simp_all
   · rcases h with ⟨_, _, -, -, -, h⟩ | ⟨_, _, _, _, -, -, -, -, h⟩ <;> simp_all
 
+/-- No covered instruction is a two-source carry add `ADCX:64 D, [A, S]`, which reads the
+    carry flag left by an earlier instruction. -/
+theorem ne_flagAdd_of_covered {body : Lcmd} {i : LinstrR} (h : Covered body i)
+    (d a s : String) : i ≠ .Lopn [.reg d] "ADCX:64" [.reg a, .reg s] := by
+  intro hi
+  rcases h with h | h | h
+  · cases h
+    case tagShift b k d s hb _ _ _ _ => simp_all
+    all_goals simp_all (config := { decide := true }) [GateOfLegal.castMnems]
+  · rcases h with ⟨n, _, _, _, -, -, -, h⟩ | ⟨n, _, _, _, -, -, -, h⟩ |
+      ⟨n, _, _, _, -, -, -, h⟩ | ⟨_, -, h⟩ <;> (try cases n) <;> simp_all
+  · rcases h with ⟨_, _, -, -, -, h⟩ | ⟨_, _, _, _, -, -, -, -, h⟩ <;> simp_all
+
 /-! ## 2. The positional conjuncts -/
 
 /-- **A straight printed body**: no conditional branch and no width cast (`classifyK`). -/
@@ -155,11 +170,20 @@ theorem slotSepB_of_gpOk {P : Params} {d x : String} (hd : gpOk d = true) :
     slotSepB P d x = true := by
   simp [slotSepB, GateOfLegal.gpOk_not_slot hd]
 
-/-- On a body whose carry pairs are adjacent, `carryPrevB` holds at every position. -/
-theorem carryPrevB_of_carryAdjacent {body : Lcmd} (h : CarryAdjacent body) (k : Nat) :
+/-- On a body whose carry pairs are adjacent, and whose two-source carry adds
+    `ADCX:64 D, [A, S]` stand where the machine carry flag is the carry flag of the address
+    machine (`cfAtB`), `carryPrevB` holds at every position. -/
+theorem carryPrevB_of_carryAdjacent {body : Lcmd} (h : CarryAdjacent body)
+    (hf : ∀ (k ii : Nat) (d a s : String),
+      body[k]? = some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s]⟩ →
+      cfAtB (Params.ofBody body) body k = true) (k : Nat) :
     carryPrevB body k = true := by
   unfold carryPrevB
   split
+  · next j d o a s hk =>
+    split_ifs with ho
+    · exact hf k j d a s (ho ▸ hk)
+    · rfl
   · next j o m a s c hk =>
     split_ifs with hm
     · subst hm
@@ -183,6 +207,20 @@ theorem printedAddrWB_of_covered {body : Lcmd} (hdec : decodableLcmd body = true
   simp [printedAddrWB, hdec, hret, instrOKWB_all_of_covered hcov, List.all_eq_true, hcond,
     hcarry, hcast]
 
+/-- A body ending in the return and covered before it has no two-source carry add
+    `ADCX:64 D, [A, S]`. -/
+theorem ne_flagAdd_of_mem {body : Lcmd}
+    (hret : body.getLast?.any (fun r => isRetB r.li_i) = true)
+    (hcov : ∀ i ∈ body.dropLast, Covered body i.li_i) {i : Linstr} (hi : i ∈ body)
+    (d a s : String) : i.li_i ≠ .Lopn [.reg d] "ADCX:64" [.reg a, .reg s] := by
+  have hne : body ≠ [] := List.ne_nil_of_mem hi
+  have hsplit : i ∈ body.dropLast ∨ i = body.getLast hne := by
+    grind [List.dropLast_append_getLast]
+  rcases hsplit with h | rfl
+  · exact ne_flagAdd_of_covered (hcov i h) d a s
+  · intro h
+    simp [List.getLast?_eq_getLast_of_ne_nil hne, h, isRetB] at hret
+
 /-- **`printedAddrWB` on straight covered bodies**: a decodable straight body ending in the
     return, each of whose instructions before the return is covered and whose carry pairs are
     adjacent, passes `printedAddrWB`. -/
@@ -193,7 +231,9 @@ theorem printedAddrWB_of_straight {body : Lcmd} (hdec : decodableLcmd body = tru
     printedAddrWB body = true :=
   printedAddrWB_of_covered hdec hret hcov
     (fun k => DecodePrintedAddrW.condPrevW_of_condPrevB (condPrevB_of_straight hs k))
-    (carryPrevB_of_carryAdjacent hc) (castPosB_of_straight hs)
+    (carryPrevB_of_carryAdjacent hc fun _ _ d a s hk =>
+      absurd rfl (ne_flagAdd_of_mem hret hcov (List.mem_of_getElem? hk) d a s))
+    (castPosB_of_straight hs)
 
 /-! ## 4. The reload of spilled compare operands -/
 

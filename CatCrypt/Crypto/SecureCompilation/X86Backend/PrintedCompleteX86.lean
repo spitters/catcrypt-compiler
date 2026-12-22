@@ -104,8 +104,8 @@ theorem instrOKWB_zeroArr (body : Lcmd) (P : Params) {B : String} {n : Nat}
     instrOKWB body P (.Lopn [] "ZEROARR" [.reg B, .imm n, .imm 64]) = true := by
   have hB' := (gpOk_iff_isGp B).2 hB
   simp [instrOKWB, classifyK, movImmStruct?, classifyS, classifyC, classifyM, classifyI,
-    classifyL, classifyV, classifyE, classifyX, classifyEI, classifyR, classifyA, AArm.ok, hB',
-    hn, hk]
+    classifyL, classifyV, classifyE, classifyX, classifyEI, classifyR, classifyF, classifyA,
+    AArm.ok, hB', hn, hk]
 
 /-- **The constant-index store through a base register is covered**: `instrOKWB` accepts
     `STOREIMM D, [B, V, #k]` for all general-purpose registers `D`, `B`, `V` of `x86Abi`, every
@@ -119,8 +119,8 @@ theorem instrOKWB_storeImm (body : Lcmd) (P : Params) {D B V : String} {k : Nat}
   have hB' := (gpOk_iff_isGp B).2 hB
   have hV' := (gpOk_iff_isGp V).2 hV
   simp [instrOKWB, classifyK, movImmStruct?, classifyS, classifyC, classifyM, classifyI,
-    classifyL, classifyV, classifyE, classifyX, classifyEI, classifyR, classifyA, AArm.ok, hD',
-    hB', hV', hk]
+    classifyL, classifyV, classifyE, classifyX, classifyEI, classifyR, classifyF, classifyA,
+    AArm.ok, hD', hB', hV', hk]
 
 /-- **The stack-array shapes** over `x86Abi`: the array zeroing `ZEROARR [], [B, #n, #64]`
     with `0 < n` and the constant-index store `STOREIMM D, [B, V, #k]` over general-purpose

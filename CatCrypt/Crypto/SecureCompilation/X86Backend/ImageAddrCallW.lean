@@ -84,7 +84,8 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG
   (instrOKB condPrevB frameRsp isCondB LoadSafeAt)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedAddrW
   (ACorrW widenS widenCell lvm_of_getW instrOKWB carryPrevB castPosB SafeWN WideSafeAt CellSafeAt
-    NarrowInv CarryReq narrowIn narrowIn_zero narrowIn_succ narrowStep narrowInv_step classifyK)
+    NarrowInv CarryReq CfReq cfAtB cfAtB_succ_of_not_lopn classifyF classifyF_instr narrowIn
+    narrowIn_zero narrowIn_succ narrowStep narrowInv_step classifyK)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSim
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimW
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrSimWCond
@@ -179,12 +180,12 @@ def carryHiB : LinstrR → Bool
 /-- **The positions at which no segment of the wide simulation starts**: a flag of `D` is live
     there, or the instruction there is a carry-out binding, or an indexed store through a cell
     covers the position (`ImageAddrCidx.cidxCoversB`), or the cast width analysis has an entry
-    there. -/
+    there, or the carry flags of the two machines agree there (`cfAtB`). -/
 def liveW (D : DeadTab) (slotArr : String → Option (String × Nat)) (body : Lcmd) (k : Nat) :
     Bool :=
   D.live k || (body[k]?).any (fun i => carryHiB i.li_i)
     || (List.range (body.length - k)).any (fun j => ImageAddrCidx.cidxCoversB slotArr body k (k + j))
-    || !(narrowIn body k).isEmpty
+    || !(narrowIn body k).isEmpty || cfAtB (Params.ofBody body) body k
 
 /-! ## 2. The facts of the class -/
 
@@ -395,16 +396,17 @@ theorem bitsDeadB_last {frame : String → Option (BitVec 64)} {D : DeadTab} {bo
   exact h.1
 
 /-- What a position with `liveW` false gives: no flag of `D` is live, no carry-out binding stands
-    there, no store of a window covers it, and the cast width analysis has no entry there. -/
+    there, no store of a window covers it, the cast width analysis has no entry there, and it is
+    no position of `cfAtB`. -/
 theorem liveW_false_spec {D : DeadTab} {slotArr : String → Option (String × Nat)} {body : Lcmd}
     {k : Nat} (h : liveW D slotArr body k = false) :
     D.live k = false ∧ (body[k]?).any (fun i => carryHiB i.li_i) = false
       ∧ (∀ k', ImageAddrCidx.cidxCoversB slotArr body k k' = false)
-      ∧ narrowIn body k = [] := by
+      ∧ narrowIn body k = [] ∧ cfAtB (Params.ofBody body) body k = false := by
   simp only [liveW, Bool.or_eq_false_iff, Bool.not_eq_false', List.isEmpty_iff, List.any_eq_false,
     List.mem_range] at h
-  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-  refine ⟨h1, h2, fun k' => ?_, h4⟩
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  refine ⟨h1, h2, fun k' => ?_, h4, h5⟩
   by_cases hlt : k' < k
   · exact ImageAddrCidx.cidxCoversB_of_lt hlt
   · by_cases hge : body.length ≤ k'
@@ -415,11 +417,12 @@ theorem liveW_false_spec {D : DeadTab} {slotArr : String → Option (String × N
       rw [show k + (k' - k) = k' by omega] at this
       simpa using this
 
-/-- The carry requirement at a position that holds no carry-out binding. -/
+/-- The carry requirement at a position that holds no carry-out binding, when the carry flags
+    agree at a position of `cfAtB`. -/
 theorem carryReq_of_not_carryHi {frame : String → Option (BitVec 64)} {body : Lcmd} {k : Nat}
-    (h : (body[k]?).any (fun i => carryHiB i.li_i) = false) (sA : AState) (sa : LstateA) :
-    CarryReq frame body k sA sa := by
-  intro ii O A S C hb
+    (h : (body[k]?).any (fun i => carryHiB i.li_i) = false) (sA : AState) (sa : LstateA)
+    (hcf : CfReq body k sA sa) : CarryReq frame body k sA sa := by
+  refine ⟨fun ii O A S C hb => ?_, hcf⟩
   rw [hb] at h
   simp [carryHiB] at h
 
@@ -465,7 +468,8 @@ theorem liveW_succ_call {D : DeadTab} {slotArr : String → Option (String × Na
   have hL := callFlagsB_spec hflags p bi ra t hb hbi
   simp only [liveW, Bool.or_eq_false_iff, Bool.not_eq_false', List.isEmpty_iff, List.any_eq_false,
     List.mem_range]
-  refine ⟨⟨⟨hL, ?_⟩, fun j hj => ?_⟩, ?_⟩
+  refine ⟨⟨⟨⟨hL, ?_⟩, fun j hj => ?_⟩, ?_⟩,
+    cfAtB_succ_of_not_lopn hb (fun ds o ss h => by rw [hbi] at h; cases h)⟩
   · cases hb1 : body[p + 1]? with
     | none => rfl
     | some i =>
@@ -484,7 +488,7 @@ theorem liveW_zero {D : DeadTab} {slotArr : String → Option (String × Nat)} {
     liveW D slotArr body 0 = false := by
   simp only [liveW, Bool.or_eq_false_iff, Bool.not_eq_false', List.isEmpty_iff, List.any_eq_false,
     List.mem_range, narrowIn_zero, and_true]
-  refine ⟨⟨hL, ?_⟩, fun j hj => ?_⟩
+  refine ⟨⟨⟨hL, ?_⟩, fun j hj => ?_⟩, rfl⟩
   · cases hb1 : body[0]? with
     | none => rfl
     | some i =>
@@ -889,10 +893,10 @@ theorem segStW_start {frame : String → Option (BitVec 64)}
     (hL : liveW D slotArr body sa.reg.lpc = false)
     (hrel : ImgRel frame slotArr base body s sa zf) (hA : ACorr rsp sA sa) :
     SegStW frame slotArr base rsp body fn s sa zf sA := by
-  obtain ⟨hD, hcy, hw, hn⟩ := liveW_false_spec hL
+  obtain ⟨hD, hcy, hw, hn, hcf⟩ := liveW_false_spec hL
   refine ⟨hfn, imgRelW_of hrel, CidxInv.of_outside ?_, DecodePrintedAddrW.ACorr.toW hA,
     fun bi hb hc => ?_,
-    carryReq_of_not_carryHi hcy _ _, narrowInv_of_nil hn⟩
+    carryReq_of_not_carryHi hcy _ _ (fun h => by rw [hcf] at h; cases h), narrowInv_of_nil hn⟩
   · rw [← hrel.pc]
     exact hw
   · rw [condLiveB_spec hcond _ bi hb hc] at hD
@@ -1473,11 +1477,27 @@ theorem noWideArm_of_ok {P : Params} {a : AArm} (h : a.ok P = true) : NoWideArm 
   | leaF d q =>
     exact noWideArm_one (by decide +kernel) (by simp (config := { decide := true }) [classifyM])
 
+/-- The narrow instruction class holds no two-source `ADCX:64`. -/
+theorem instrOKB_adcx {body : Lcmd} {P : Params} {d a s : String} :
+    instrOKB body P (.Lopn [.reg d] "ADCX:64" [.reg a, .reg s]) = false := by
+  by_cases h : d = a <;>
+    simp +decide [instrOKB, classifyA, DecodePrinted.classify, AArm.ok, Arm.ok, aluArm, h]
+
+/-- An instruction of the narrow class is no flag-reading carry add. -/
+theorem classifyF_none_of_instrOKB {body : Lcmd} {P : Params} {i : LinstrR}
+    (h : instrOKB body P i = true) : classifyF i = none := by
+  cases hF : classifyF i with
+  | none => rfl
+  | some p =>
+    rw [classifyF_instr (d := p.1) (s := p.2) hF] at h
+    exact absurd h (by simp [DecodePrintedAddrW.adcxFI, instrOKB_adcx])
+
 /-- **The narrow instruction class is in the wide one.** -/
 theorem instrOKWB_of_instrOKB {body : Lcmd} {P : Params} {i : LinstrR}
     (h : instrOKB body P i = true) : instrOKWB body P i = true := by
   cases i with
   | Lopn ds o ss =>
+    have hF := classifyF_none_of_instrOKB h
     simp only [instrOKB] at h
     cases hA : classifyA (.Lopn ds o ss) with
     | none => simp [hA] at h
@@ -1486,7 +1506,7 @@ theorem instrOKWB_of_instrOKB {body : Lcmd} {P : Params} {i : LinstrR}
       have hw := noWideArm_of_ok (P := P) h
       rw [classifyA_instr hA] at hw
       obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := hw
-      simp only [instrOKWB, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, hA]
+      simp only [instrOKWB, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, hF, hA]
       exact h
   | Llabel kd l => rfl
   | Lcond c l =>
@@ -1805,13 +1825,20 @@ theorem noWideArm_of_narrowB {body : Lcmd} (h : DecodePrintedCFG.printedAddrB bo
     | Lcond c l => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | _ => simp [instrOKB] at h1
 
-/-- A body of `printedAddrB` has no carry-out binding, so every position passes `carryPrevB`. -/
+/-- A body of `printedAddrB` has no carry-out binding and no flag-reading carry add, so every
+    position passes `carryPrevB`. -/
 theorem carryPrevB_of_narrowB {body : Lcmd} (h : DecodePrintedCFG.printedAddrB body = true)
     (k : Nat) : carryPrevB body k = true := by
   unfold carryPrevB
   split
-  · rename_i heq
-    rename_i o a s c
+  · next heq =>
+    split_ifs with ho
+    · subst ho
+      rcases narrowB_instr h heq with h1 | h1
+      · simp [isRetB] at h1
+      · exact absurd h1 (by simp [instrOKB_adcx])
+    · rfl
+  · next heq =>
     split_ifs with ho
     · have hC := (noWideArm_of_narrowB h heq).2.2.2.1
       simp [classifyC, ho] at hC

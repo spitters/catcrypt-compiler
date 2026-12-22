@@ -88,33 +88,35 @@ theorem next_not_cond {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body sh
     rw [hs] at hsk'
     exact absurd hsk' (by simp)
 
-/-- The instruction after one that is no `ADCX:64` finds no carry requirement. -/
+/-- The carry conditions hold after an instruction that is no `ADCX:64` with a carry-in, when the
+    carry flags agree at a position of `cfAtB`. -/
 theorem next_no_carry {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) {k : Nat}
     {ii : Nat} {li : LinstrR} (hb : body[k]? = some ⟨ii, li⟩)
     (hna : ∀ d a s c, li ≠ .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c])
-    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
-    CarryReq frame body (k + 1) sa s := by
-  intro ii' O A S C h
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA)
+    (hcf : CfReq body (k + 1) sa s) : CarryReq frame body (k + 1) sa s := by
+  refine ⟨fun ii' O A S C h => ?_, hcf⟩
   have hk : k + 1 < body.length := (List.getElem?_eq_some_iff.mp h).1
-  refine no_carryReq hF hk (fun ii₁ d a₁ s₁ c₁ h₁ => ?_) frame sa s ii' O A S C h
+  refine (no_carryReq hF hk (fun ii₁ d a₁ s₁ c₁ h₁ => ?_) frame sa s hcf).1 ii' O A S C h
   rw [hb] at h₁
   simp only [Option.some.injEq, Linstr.mk.injEq] at h₁
   exact hna d a₁ s₁ c₁ h₁.2
 
-/-- **The relation after an instruction that is no compare arm, no skippable store and no `ADCX:64`**, for every
-    flag and every pair of states related by `ACorrW` at the next instruction. -/
+/-- **The relation after an instruction that is no compare arm, no skippable store and no
+    `ADCX:64` with a carry-in**, for every flag and every pair of states related by `ACorrW` at
+    the next instruction whose carry flags agree at a position of `cfAtB`. -/
 theorem RelW.next {rsp : BitVec 64} {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs)
     {s : LstateA} {ii : Nat} {li : LinstrR} (hb : body[s.reg.lpc]? = some ⟨ii, li⟩)
     (hc : (classifyA li).any cmpArmB = false) (hs : skipStB li = false)
     (hna : ∀ d a s c, li ≠ .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c])
     {sa' : AState} {s' : LstateA} (hac : ACorrW rsp sa' s') (hpc : s'.reg.lpc = s.reg.lpc + 1)
-    (zf' : Bool) : RelW rsp body sa' s' zf' := by
+    (zf' : Bool) (hcf : CfReq body (s.reg.lpc + 1) sa' s') : RelW rsp body sa' s' zf' := by
   refine ⟨hac, ?_, ?_⟩
   · intro ii' c l h
     rw [hpc] at h
     exact absurd h (next_not_cond hF hb hc hs ii' c l)
   · rw [hpc]
-    exact next_no_carry hF hb hna _ _ _
+    exact next_no_carry hF hb hna _ _ _ hcf
 
 /-- The relation after a label. -/
 theorem RelW.label {rsp : BitVec 64} {body : Lcmd} {shs : List DShape}
@@ -123,7 +125,7 @@ theorem RelW.label {rsp : BitVec 64} {body : Lcmd} {shs : List DShape}
     (hb : body[s.reg.lpc]? = some ⟨ii, .Llabel kd l⟩) :
     RelW rsp body sa (s.setLpc (s.reg.lpc + 1)) zf :=
   RelW.next hF hb (by rw [classifyA_label]; rfl) rfl (by intro d a s c h; cases h)
-    (acorrW_setLpc hR.acorr _) rfl zf
+    (acorrW_setLpc hR.acorr _) rfl zf (cfReq_succ_of_not_lopn hb (by simp) _ _)
 
 /-- The relation after a fall-through branch. -/
 theorem RelW.cond_fall {rsp : BitVec 64} {body : Lcmd} {shs : List DShape}
@@ -132,7 +134,7 @@ theorem RelW.cond_fall {rsp : BitVec 64} {body : Lcmd} {shs : List DShape}
     (hb : body[s.reg.lpc]? = some ⟨ii, .Lcond c l⟩) :
     RelW rsp body sa (s.setLpc (s.reg.lpc + 1)) zf :=
   RelW.next hF hb (by rw [classifyA_cond]; rfl) rfl (by intro d a s c h; cases h)
-    (acorrW_setLpc hR.acorr _) rfl zf
+    (acorrW_setLpc hR.acorr _) rfl zf (cfReq_succ_of_not_lopn hb (by simp) _ _)
 
 /-- The relation after a taken branch to the label at position `p`. -/
 theorem RelW.cond_taken {rsp : BitVec 64} {body : Lcmd} {sa : AState} {s : LstateA}
@@ -145,11 +147,12 @@ theorem RelW.cond_taken {rsp : BitVec 64} {body : Lcmd} {sa : AState} {s : Lstat
     rw [List.getElem?_eq_getElem hpl, Option.some.injEq] at h'
     rw [h'] at hlab
     simp [isLabelB] at hlab
-  · intro ii' O A S C h
-    have h' : body[p]? = some ⟨ii', .Lopn [.reg O] "ADCXHI:64" [.reg A, .reg S, .reg C]⟩ := h
-    rw [List.getElem?_eq_getElem hpl, Option.some.injEq] at h'
-    rw [h'] at hlab
-    simp [isLabelB] at hlab
+  · rcases hbp : body[p]'hpl with ⟨ip, lp⟩
+    rw [hbp] at hlab
+    cases lp with
+    | Llabel kp l' =>
+      exact carryReq_label (k := p) (by rw [List.getElem?_eq_getElem hpl, hbp]) _ _ _
+    | _ => simp [isLabelB] at hlab
 
 /-! ## 2. The arm families -/
 

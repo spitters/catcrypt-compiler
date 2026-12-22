@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeCarry
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.DecodePrintedCFG
 public import CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrCongr
 
@@ -104,6 +105,10 @@ arms to the bodies of `DecodePrintedCFG`.
   `0 < k < 64` is printed as `sar $k`, whose run writes the arithmetic shift the address step
   writes; `instrOKWB` accepts every such instruction.
 * `narrowInv_step`, `runSafe_narrow`: every step of the address machine keeps `NarrowInv`.
+* `classifyF`, `cfAtB`, `CfAt`, `sim_adcxF`, `cfReq_step`: the flag-reading carry add
+  `ADCX:64 D, [D, S]`, printed as `adcx S, D` without a `bt`. `cfAtB` gives the positions at
+  which the carry flags of both machines agree: after a link or an `ADD:64` and across
+  instructions that keep the flag on both sides. `carryPrevB` asks it at each link.
 * `condPrevW`, `needB`, `skipStB`, `step_simW_skip`, `BodyFactsCW2`, `step_simWN2`: a conditional
   branch may follow its compare after one frame-word store of a general-purpose name; the store
   keeps the flags of the machine and the flag of the address machine, so the flag agreement is
@@ -424,6 +429,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagGuard
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemFlagNestJoin
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemCast
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMulCarry
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodeCarry (keepsFlags fstepF_flags_quiet
+  carryArgs?_adcx cmpArgs?_carryI aluFlagOp?_addI fstepF_of_carryArgs withALUFlags_reg2)
 
 /-- The address machine steps `ADCX:64 D, A, S, C` on registers by writing `addCarryWord` of
     the 64-bit values of `A`, `S` and the bit of `C` (`regBit`) to `D`. -/
@@ -4642,12 +4649,274 @@ theorem sim_sarImm (P : Params) (rsp : BitVec 64) (D : String) (k : Nat)
     simp [LstateN.nextPc, LstateN.setReg, hr']
   · exact (getW_setReg_nextPcN _ D D _).trans (ite_eq_left rfl)
 
+/-! ## The links of a chain in the flag -/
+
+/-- `ADCX:64 D, [D, S]`: `D := D + S +` the carry flag. -/
+def adcxFI (D S : String) : LinstrR := .Lopn [.reg D] "ADCX:64" [.reg D, .reg S]
+
+/-- `ADD:64 D, [D, S]`, the first link of a chain in the flag. -/
+def addFI (D S : String) : LinstrR := .Lopn [.reg D] "ADD:64" [.reg D, .reg S]
+
+/-- The byte piece of the flag-reading link: `adcx S, D`, with no `bt`. -/
+def adcxFPieces (D S : String) : List (List (BitVec 8) × JInstr 64) :=
+  [(ScalarEncoder.encAdxCarry 0x66 (gpNumU D) (gpNumU S), .adcx (phys D) (.reg (phys S)))]
+
+/-- The conditions of the flag-reading link: general-purpose operands. -/
+def adcxFOk (D S : String) : Bool := gpOk D && gpOk S
+
+/-- **The bytes of the flag-reading link.** -/
+theorem adcxF_bytes (P : Params) (D S : String) :
+    encodeLopn P.frame P.spillW (adcxFI D S) P.qsaveB = (adcxFPieces D S).flatMap Prod.fst
+      ∧ ∀ q ∈ adcxFPieces D S, PieceDec q := by
+  have hst : stripWidthTag "ADCX:64" = "ADCX" := by decide +kernel
+  have hpx : adxPrefix "ADCX" = some 0x66 := rfl
+  refine ⟨?_, ?_⟩
+  · simp (config := { decide := true }) [adcxFI, adcxFPieces, encodeLopn, hst, hpx]
+  · intro q hq
+    obtain rfl := List.mem_singleton.mp hq
+    exact pieceDec_adcx _ _ (gpNumU_lt_16 D) (gpNumU_lt_16 S)
+
+/-! ## The agreement and the instructions between two links -/
+
+/-- The machine carry flag holds the carry flag of the address machine. -/
+def CfAt (sa : AState) (s : LstateA) : Prop := sa.flags.cf = some s.cf
+
+/-- The machine instructions that keep the carry flag: those of `DecodeCarry.keepsFlags`,
+    the widening multiplies, the frame store, the carry materialisation and the address
+    computation. -/
+def keepsCf : JInstr 64 → Bool
+  | .mulx _ _ _ _ => true
+  | .mulxMem _ _ _ _ _ => true
+  | .storeMem _ _ _ => true
+  | .setc _ => true
+  | .lea _ _ _ _ _ => true
+  | j => keepsFlags j
+
+/-- A machine instruction in `keepsCf` keeps the carry flag. -/
+theorem evalInstrA_cf_of_keepsCf {j : JInstr 64} (h : keepsCf j = true) (sa : AState) :
+    (evalInstrA sa j).flags.cf = sa.flags.cf := by
+  cases j <;> first | rfl | simp [keepsCf, keepsFlags] at h
+
+/-- A block of machine instructions in `keepsCf` keeps the carry flag. -/
+theorem runBlock_cf_of_keepsCf :
+    ∀ (js : List (JInstr 64)) (sa : AState), js.all keepsCf = true →
+      (aMachine.runBlock sa js).flags.cf = sa.flags.cf
+  | [], _, _ => rfl
+  | j :: js, sa, h => by
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    exact (runBlock_cf_of_keepsCf js _ h.2).trans (evalInstrA_cf_of_keepsCf h.1 sa)
+
+/-- A register-file step at an instruction that is neither a flag writer nor of the carry
+    family keeps the carry flag of the address machine. -/
+theorem regStepA_cf_quiet {i : LinstrRM} (ha : aluFlagOp? i = none) (hk : carryArgs? i = none)
+    {s s' : LstateA} {zf zf' : Bool} (h : regStepA i s zf = some (s', zf')) : s'.cf = s.cf := by
+  unfold regStepA at h
+  obtain ⟨⟨b, z⟩, hb, he⟩ := Option.map_eq_some_iff.mp h
+  cases he
+  exact (fstepF_flags_quiet ha hk hb).1
+
+/-- A step of the address machine at an instruction that is neither a flag writer nor of
+    the carry family keeps the carry flag of the address machine. -/
+theorem fstepA_cf_quiet {frame : String → Option (BitVec 64)} {i : LinstrRM}
+    (ha : aluFlagOp? i = none) (hk : carryArgs? i = none) {s s' : LstateA} {zf zf' : Bool}
+    (h : fstepA frame i s zf = some (s', zf')) : s'.cf = s.cf := by
+  have hcmp : ∀ d x n t, regStepA (.Lopn [.reg d] "CMP:64" [.reg x, .imm n], t) s zf
+      = some (s', zf') → s'.cf = s.cf := fun d x n t =>
+    regStepA_cf_quiet (by simp +decide [aluFlagOp?]) (by simp +decide [carryArgs?])
+  unfold fstepA at h
+  repeat' split at h
+  all_goals first
+    | (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); rfl)
+    | exact regStepA_cf_quiet ha hk h
+    | exact hcmp _ _ _ _ h
+    | (rcases orElse_some h with h | ⟨-, h⟩
+       · exact regStepA_cf_quiet ha hk h
+       · exact (bitStepA_some h).2.1)
+    | simp at h
+
+/-- The agreement `CfAt` is kept by a step both of whose sides keep their carry flag. -/
+theorem cfAt_of_quiet {sa sb : AState} {s s' : LstateA} (hj : sb.flags.cf = sa.flags.cf)
+    (hs : s'.cf = s.cf) (h : CfAt sa s) : CfAt sb s' := by
+  grind [CfAt]
+
+/-! ## The step simulations with carry-flag agreement -/
+
+/-- The address machine steps `ADCX:64 D, [D, S]` by writing the sum of the words of `D` and
+    `S` and the carry flag to `D`, and the carry-out to the carry flag. -/
+theorem fstepA_adcxF (frame : String → Option (BitVec 64)) (D S : String) (s : LstateA)
+    (zf : Bool) {va vb : BitVec 64} (hD : s.reg.getW D 64 = some va)
+    (hS : s.reg.getW S 64 = some vb) :
+    fstepA frame (adcxFI D S, .reg none) s zf
+      = some ({ s with reg := (s.reg.setReg D (x86_ADCX va vb s.cf).2).nextPc
+                       cf := (x86_ADCX va vb s.cf).1.getD false }, zf) := by
+  have hk : carryArgs? (adcxFI D S, .reg none) = some (.adcx, D, .reg D, .reg S) :=
+    carryArgs?_adcx D D S
+  have hn : cmpArgs? (adcxFI D S, .reg none) = none :=
+    cmpArgs?_carryI "ADCX" D D S (by decide +kernel)
+  refine fstepA_of_reg_some frame (c := none) rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · simp +decide [adcxFI, slotMov?]
+  · simp +decide [adcxFI, slotCmp?]
+  · simp +decide [adcxFI, cellA?]
+  · simp +decide [adcxFI, slotCarry?]
+  · simp +decide [adcxFI, slotImm?]
+  · simp +decide [adcxFI, slotCmov?]
+  · unfold regStepA
+    rw [fstepF_of_carryArgs hn rfl hk]
+    simp only [carryStep, evalOperandN, hD, hS, Option.map_some]
+    rfl
+
+/-- The address machine steps `ADD:64 D, [D, S]` with the carry-out of the sum of the words
+    of `D` and `S` in the carry flag. -/
+theorem fstepA_addF_cf (frame : String → Option (BitVec 64)) (D S : String) (s : LstateA)
+    (zf : Bool) {va vb : BitVec 64} (hD : s.reg.getW D 64 = some va)
+    (hS : s.reg.getW S 64 = some vb) :
+    ∃ t, fstepA frame (addFI D S, .reg none) s zf = some (t, zf)
+      ∧ t.cf = (x86_ADD va vb).cf.getD false := by
+  have hi : aluFlagOp? (addFI D S, .reg none) = some (.add, .reg D, .reg S) :=
+    aluFlagOp?_addI D D S
+  have hs := fstepF_binRegI "ADD:64" "ADD" D D S (by decide +kernel) (by decide +kernel)
+    (by decide) (by decide) (by decide) { reg := s.reg, cf := s.cf, of := s.of } zf va hD rfl
+  simp only [hS, Option.bind_some,
+    show applyOpnN 64 "ADD" [va, vb] = some (va + vb) from rfl, Option.map_some] at hs
+  refine ⟨_, fstepA_of_reg_some frame (c := none) rfl ?_ ?_ ?_ ?_ ?_ ?_
+    (congrArg (Option.map _) hs), (withALUFlags_reg2 hi hD hS _).1⟩
+  · simp +decide [addFI, slotMov?]
+  · simp +decide [addFI, slotCmp?]
+  · simp +decide [addFI, cellA?]
+  · simp +decide [addFI, slotCarry?]
+  · simp +decide [addFI, slotImm?]
+  · simp +decide [addFI, slotCmov?]
+
+/-- **The flag-reading carry add.** From `ACorrW` and the agreement `CfAt`, with `D` and
+    `S` at width `64`, the address-machine step of `ADCX:64 D, [D, S]` is matched by
+    `adcx S, D`: the states end related by `ACorrW`, the zero flag is kept and `CfAt` holds
+    of the reached states. -/
+theorem sim_adcxF (P : Params) (rsp : BitVec 64) (D S : String) (h : adcxFOk D S = true)
+    (sa : AState) (s : LstateA) (zf : Bool) (hc : ACorrW rsp sa s)
+    (hwD : (s.reg.lvm D).1 = 64) (hwS : (s.reg.lvm S).1 = 64) (hcf : CfAt sa s)
+    (s' : LstateA) (zf' : Bool)
+    (hst : fstepA (frameP P rsp) (adcxFI D S, .reg none) s zf = some (s', zf')) :
+    ACorrW rsp (aMachine.runBlock sa ((adcxFPieces D S).map Prod.snd)) s' ∧ zf' = zf
+      ∧ CfAt (aMachine.runBlock sa ((adcxFPieces D S).map Prod.snd)) s' := by
+  simp only [adcxFOk, Bool.and_eq_true] at h
+  rw [fstepA_adcxF _ D S s zf (hc.wide h.1 hwD) (hc.wide h.2 hwS)] at hst
+  cases hst
+  obtain ⟨r, m, c⟩ := evalInstrA_adcx sa (phys D) (phys S)
+  have hb : sa.flags.cf.getD false = s.cf := by rw [hcf]; rfl
+  rw [hb] at r c
+  refine ⟨hc.write h.1 (x86_ADCX (sa.regs (phys D)) (sa.regs (phys S)) s.cf).2
+    (fun x => congrFun r x) (fun x hx => ?_) (fun x hx => ?_) (Or.inl ?_), rfl, c⟩
+  · exact (hc.mem x hx).trans (congrFun m x).symm
+  · simp [LstateN.nextPc, LstateN.setReg, hx]
+  · exact (getW_setReg_nextPcN s.reg D D _).trans (ite_eq_left rfl)
+
+/-- **The first link.** After `ADD:64 D, [D, S]` on general-purpose names at width `64`,
+    matched by `add S, D`, the agreement `CfAt` holds of the reached states. -/
+theorem sim_addF_cf (P : Params) (rsp : BitVec 64) (D S : String) (hD : gpOk D = true)
+    (hS : gpOk S = true) (sa : AState) (s : LstateA) (zf : Bool) (hc : ACorrW rsp sa s)
+    (hwD : (s.reg.lvm D).1 = 64) (hwS : (s.reg.lvm S).1 = 64) (s' : LstateA) (zf' : Bool)
+    (hst : fstepA (frameP P rsp) (addFI D S, .reg none) s zf = some (s', zf')) :
+    CfAt (aMachine.runBlock sa [.add (phys D) (.reg (phys S))]) s' := by
+  obtain ⟨t, ht, hcf⟩ := fstepA_addF_cf (frameP P rsp) D S s zf (hc.wide hD hwD) (hc.wide hS hwS)
+  cases ht.symm.trans hst
+  exact congrArg some hcf.symm
+
+/-! ## The positions at which the carry flag agrees -/
+
+/-- The flag-reading carry arm of an instruction: `ADCX:64 D, [D, S]`. The destination is the
+    first source, because the encoder drops the first source. -/
+def classifyF : LinstrR → Option (String × String)
+  | .Lopn [.reg d] m [.reg a, .reg s] => if m = "ADCX:64" ∧ a = d then some (d, s) else none
+  | _ => none
+
+theorem classifyF_instr {i : LinstrR} {d s : String} (h : classifyF i = some (d, s)) :
+    i = adcxFI d s := by
+  unfold classifyF at h
+  split at h <;> grind [adcxFI]
+
+/-- The instruction leaves the agreement `CfAt` behind it: the flag-reading carry arm or the
+    two-address `ADD:64`, on general-purpose names. -/
+def cfWriterB : LinstrR → Bool
+  | .Lopn [.reg d] m [.reg a, .reg s] =>
+      (m == "ADCX:64" || m == "ADD:64") && a == d && gpOk d && gpOk s
+  | _ => false
+
+theorem cfWriterB_spec {i : LinstrR} (h : cfWriterB i = true) :
+    ∃ d s, (i = adcxFI d s ∨ i = addFI d s) ∧ gpOk d = true ∧ gpOk s = true := by
+  unfold cfWriterB at h
+  split at h
+  · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨hm, rfl⟩, hd⟩, hs⟩ := h
+    exact ⟨_, _, hm.imp (by rintro rfl; rfl) (by rintro rfl; rfl), hd, hs⟩
+  · simp at h
+
+/-- The instruction keeps the agreement `CfAt`: an `Lopn` whose step on the address machine
+    is neither a flag writer nor of the carry family and whose machine instructions keep the
+    carry flag. -/
+def cfQuietB (P : Params) : LinstrR → Bool
+  | .Lopn ds o ss =>
+      (aluFlagOp? (normA (.Lopn ds o ss), .reg none)).isNone
+        && (carryArgs? (normA (.Lopn ds o ss), .reg none)).isNone
+        && (shapeOf P (.Lopn ds o ss)).any (fun sh => sh.ops'.all keepsCf)
+  | _ => false
+
+/-- **The positions at which the machine carry flag holds the carry flag of the address
+    machine**: no label, and reached from an instruction of `cfWriterB` through instructions of
+    `cfQuietB`. -/
+def cfAtB (P : Params) (body : Lcmd) : Nat → Bool
+  | 0 => false
+  | k + 1 =>
+      (match body[k + 1]? with
+        | some ⟨_, .Llabel _ _⟩ => false
+        | _ => true)
+      && (match body[k]? with
+        | some i => cfWriterB i.li_i || (cfQuietB P i.li_i && cfAtB P body k)
+        | none => false)
+
+/-- `cfAtB` over a body held as an array, indexed in constant time. -/
+def cfAtBA (P : Params) (body : Array Linstr) : Nat → Bool
+  | 0 => false
+  | k + 1 =>
+      (match body[k + 1]? with
+        | some ⟨_, .Llabel _ _⟩ => false
+        | _ => true)
+      && (match body[k]? with
+        | some i => cfWriterB i.li_i || (cfQuietB P i.li_i && cfAtBA P body k)
+        | none => false)
+
+/-- `cfAtBA` at the array of a body is `cfAtB`. -/
+theorem cfAtBA_toArray (P : Params) (body : Lcmd) (k : Nat) :
+    cfAtBA P body.toArray k = cfAtB P body k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [cfAtBA, cfAtB, List.getElem?_toArray, ih]
+
+/-- The carry flags are not related at a label. -/
+theorem cfAtB_label {P : Params} {body : Lcmd} {k ii : Nat} {kd : LabelKind} {l : LLabel}
+    (hb : body[k]? = some ⟨ii, .Llabel kd l⟩) : cfAtB P body k = false := by
+  cases k <;> simp [cfAtB, hb]
+
+/-- The instruction before a position of `cfAtB` leaves the agreement behind it or keeps it. -/
+theorem cfAtB_succ {P : Params} {body : Lcmd} {k : Nat} {i : Linstr} (hb : body[k]? = some i)
+    (h : cfAtB P body (k + 1) = true) :
+    cfWriterB i.li_i = true ∨ (cfQuietB P i.li_i = true ∧ cfAtB P body k = true) := by
+  simp only [cfAtB, hb, Bool.and_eq_true, Bool.or_eq_true] at h
+  exact h.2
+
+/-- The carry flags are not related after a label, a branch, a call or a return. -/
+theorem cfAtB_succ_of_not_lopn {P : Params} {body : Lcmd} {k : Nat} {i : Linstr}
+    (hb : body[k]? = some i) (hn : ∀ ds o ss, i.li_i ≠ .Lopn ds o ss) :
+    cfAtB P body (k + 1) = false := by
+  rcases i with ⟨ii, li⟩
+  cases li <;> simp_all [cfAtB, cfWriterB, cfQuietB]
+
 /-- An instruction other than the closing return of a printed body with carry chains: an
     `Lopn` read into a width-carrying cast between general-purpose names, a carry constant, a
     slot carry arm, a carry arm, a cell arm, an immediate
     store into a frame slot, a wide immediate, a register select, a select with a slot true
     value, a select with a slot false value, a materialised comparison against a register or
-    an immediate, a register-count shift, an arithmetic right shift by an immediate or an arm of
+    an immediate, a register-count shift, an arithmetic right shift by an immediate, a
+    flag-reading carry add `ADCX:64 D, [D, S]` or an arm of
     `DecodePrintedAddr` whose conditions hold, a label, or a conditional branch on the zero
     flag to a label the body defines. -/
 def instrOKWB (body : Lcmd) (P : Params) : LinstrR → Bool
@@ -4687,6 +4956,9 @@ def instrOKWB (body : Lcmd) (P : Params) : LinstrR → Bool
               | none =>
               match classifyR (.Lopn ds o ss) with
               | some (d, k) => rOk d k
+              | none =>
+              match classifyF (.Lopn ds o ss) with
+              | some (d, s) => adcxFOk d s
               | none =>
                   match classifyA (.Lopn ds o ss) with
                   | some a => a.ok P
@@ -4977,9 +5249,12 @@ theorem needB_false_of_isLabelB {body : Lcmd} {p : Nat} {l : LLabel} (hp : p < b
 
 /-- A carry-out binding `ADCXHI:64 O, A, S, C` at position `k` directly follows the add
     `ADCX:64 D, A, S, C` on the same sources, whose destination is none of them and, as a
-    slot, has a frame word disjoint from those of slot sources and of a slot carry-in. -/
+    slot, has a frame word disjoint from those of slot sources and of a slot carry-in. A
+    two-source `ADCX:64` at `k` reads a carry flag that both machines share (`cfAtB`). -/
 def carryPrevB (body : Lcmd) (k : Nat) : Bool :=
   match body[k]? with
+  | some ⟨_, .Lopn [.reg _] o [.reg _, .reg _]⟩ =>
+      if o = "ADCX:64" then cfAtB (Params.ofBody body) body k else true
   | some ⟨_, .Lopn [.reg _] o [.reg a, .reg s, .reg c]⟩ =>
       if o = "ADCXHI:64" then
         k != 0 && (match body[k - 1]? with
@@ -5008,6 +5283,8 @@ def printedAddrWB (body : Lcmd) : Bool :=
 /-- `carryPrevB` with the body parameters `P` given as an argument. -/
 def carryPrevBWith (P : Params) (body : Lcmd) (k : Nat) : Bool :=
   match body[k]? with
+  | some ⟨_, .Lopn [.reg _] o [.reg _, .reg _]⟩ =>
+      if o = "ADCX:64" then cfAtB P body k else true
   | some ⟨_, .Lopn [.reg _] o [.reg a, .reg s, .reg c]⟩ =>
       if o = "ADCXHI:64" then
         k != 0 && (match body[k - 1]? with
@@ -5025,6 +5302,8 @@ theorem carryPrevB_eq_with (body : Lcmd) :
 /-- `carryPrevBWith` over a body held as an array, indexed in constant time. -/
 def carryPrevBA (P : Params) (body : Array Linstr) (k : Nat) : Bool :=
   match body[k]? with
+  | some ⟨_, .Lopn [.reg _] o [.reg _, .reg _]⟩ =>
+      if o = "ADCX:64" then cfAtBA P body k else true
   | some ⟨_, .Lopn [.reg _] o [.reg a, .reg s, .reg c]⟩ =>
       if o = "ADCXHI:64" then
         k != 0 && (match body[k - 1]? with
@@ -5039,7 +5318,7 @@ def carryPrevBA (P : Params) (body : Array Linstr) (k : Nat) : Bool :=
 theorem carryPrevBA_toArray (P : Params) (body : Lcmd) :
     carryPrevBA P body.toArray = carryPrevBWith P body := by
   funext k
-  simp only [carryPrevBA, carryPrevBWith, List.getElem?_toArray]
+  simp only [carryPrevBA, carryPrevBWith, List.getElem?_toArray, cfAtBA_toArray]
 
 /-- `printedAddrWB` evaluated with the body parameters `Params.ofBody body` computed once for
     the instruction gates `instrOKWB` and the carry-out gates, the carry-out gates and the cast
@@ -5216,10 +5495,21 @@ theorem runSafe_narrow {frame : String → Option (BitVec 64)} {rsp : BitVec 64}
 
 /-- At position `k` a carry-out binding finds the carry-out of its add in the machine carry
     flag. -/
-def CarryReq (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat) (sa : AState)
+def CarryHiReq (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat) (sa : AState)
     (s : LstateA) : Prop :=
   ∀ ii O A S C, body[k]? = some ⟨ii, .Lopn [.reg O] "ADCXHI:64" [.reg A, .reg S, .reg C]⟩ →
     CarryAt frame sa s A S C
+
+/-- At a position of `cfAtB` the machine carry flag holds the carry flag of the address
+    machine. -/
+def CfReq (body : Lcmd) (k : Nat) (sa : AState) (s : LstateA) : Prop :=
+  cfAtB (Params.ofBody body) body k = true → CfAt sa s
+
+/-- The carry conditions at position `k`: a carry-out binding finds the carry-out of its add
+    in the machine carry flag, and at a position of `cfAtB` the carry flags agree. -/
+def CarryReq (frame : String → Option (BitVec 64)) (body : Lcmd) (k : Nat) (sa : AState)
+    (s : LstateA) : Prop :=
+  CarryHiReq frame body k sa s ∧ CfReq body k sa s
 
 /-- The facts of a body in the class `printedAddrWB` that the simulation reads. -/
 structure BodyFactsW (body : Lcmd) (shs : List DShape) : Prop where
@@ -5306,14 +5596,13 @@ theorem haltedA_eq_falseW {body : Lcmd} {shs : List DShape} (hF : BodyFactsW bod
   rcases body[k] with ⟨ii, li⟩
   cases li <;> simp [instrOKWB]
 
-/-- The instruction after one that is no add is no carry-out binding, in a body that may hold
-    remote transfers. -/
-theorem no_carryReq_of_carryPrevB {body : Lcmd}
+/-- The instruction after one that is no add is no carry-out binding. -/
+theorem no_carryHiReq_of_carryPrevB {body : Lcmd}
     (hcar : ∀ k, k < body.length → carryPrevB body k = true) {k : Nat}
     (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
     (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
-    CarryReq frame body (k + 1) sa s := by
+    CarryHiReq frame body (k + 1) sa s := by
   intro ii O A S C hb
   have hc := hcar (k + 1) hk
   unfold carryPrevB at hc
@@ -5327,38 +5616,55 @@ theorem no_carryReq_of_carryPrevB {body : Lcmd}
     exact absurd heq (h ii' d a' s' c')
   · simp at hc
 
-/-- The instruction after one that is no add is no carry-out binding, in a body that may hold
-    remote transfers. -/
+/-- After an instruction that is no add, the carry conditions hold when the carry flags agree
+    at a position of `cfAtB`. -/
+theorem no_carryReq_of_carryPrevB {body : Lcmd}
+    (hcar : ∀ k, k < body.length → carryPrevB body k = true) {k : Nat}
+    (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
+      some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA)
+    (hcf : CfReq body (k + 1) sa s) : CarryReq frame body (k + 1) sa s :=
+  ⟨no_carryHiReq_of_carryPrevB hcar hk h frame sa s, hcf⟩
+
+/-- `no_carryReq_of_carryPrevB` at the facts `BodyFactsCW`. -/
 theorem no_carryReqC {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW body shs) {k : Nat}
     (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
-    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
-    CarryReq frame body (k + 1) sa s :=
-  no_carryReq_of_carryPrevB hF.carry hk h frame sa s
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA)
+    (hcf : CfReq body (k + 1) sa s) : CarryReq frame body (k + 1) sa s :=
+  no_carryReq_of_carryPrevB hF.carry hk h frame sa s hcf
 
 /-- `no_carryReqC` at the facts `BodyFactsCW2`. -/
 theorem no_carryReqC2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body shs) {k : Nat}
     (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
-    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
-    CarryReq frame body (k + 1) sa s :=
-  no_carryReq_of_carryPrevB hF.carry hk h frame sa s
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA)
+    (hcf : CfReq body (k + 1) sa s) : CarryReq frame body (k + 1) sa s :=
+  no_carryReq_of_carryPrevB hF.carry hk h frame sa s hcf
 
-/-- The instruction after one that is no add is no carry-out binding. -/
+/-- `no_carryReq_of_carryPrevB` at the facts `BodyFactsW`. -/
 theorem no_carryReq {body : Lcmd} {shs : List DShape} (hF : BodyFactsW body shs) {k : Nat}
     (hk : k + 1 < body.length) (h : ∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩)
-    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA) :
-    CarryReq frame body (k + 1) sa s :=
-  no_carryReq_of_carryPrevB hF.carry hk h frame sa s
+    (frame : String → Option (BitVec 64)) (sa : AState) (s : LstateA)
+    (hcf : CfReq body (k + 1) sa s) : CarryReq frame body (k + 1) sa s :=
+  no_carryReq_of_carryPrevB hF.carry hk h frame sa s hcf
 
-/-- A carry-out binding is required at a label. -/
+/-- The carry conditions hold at a label. -/
 theorem carryReq_label {body : Lcmd} {k : Nat} {ii : Nat} {kd : LabelKind} {l : LLabel}
     (hb : body[k]? = some ⟨ii, .Llabel kd l⟩) (frame : String → Option (BitVec 64))
     (sa : AState) (s : LstateA) : CarryReq frame body k sa s := by
-  intro ii' O A S C h
-  rw [hb] at h
-  simp at h
+  refine ⟨fun ii' O A S C h => ?_, fun h => ?_⟩
+  · rw [hb] at h
+    simp at h
+  · rw [cfAtB_label hb] at h
+    cases h
+
+/-- After a label, a branch, a call or a return no agreement of the carry flags is needed. -/
+theorem cfReq_succ_of_not_lopn {body : Lcmd} {k : Nat} {i : Linstr} (hb : body[k]? = some i)
+    (hn : ∀ ds o ss, i.li_i ≠ .Lopn ds o ss) (sa : AState) (s : LstateA) :
+    CfReq body (k + 1) sa s := by
+  grind [CfReq, cfAtB_succ_of_not_lopn]
 
 /-- `normA` keeps the implicit read of `RDX`. -/
 theorem readsRdx_normA (i : LinstrR) : readsRdx (normA i) = readsRdx i := by
@@ -5561,6 +5867,87 @@ theorem AArm.st_zf (P : Params) (rsp : BitVec 64) (m q S : String)
 theorem runBlock_st_flags (P : Params) (m q S : String) (sa : AState) :
     (aMachine.runBlock sa ((AArm.st m q S).js P)).flags = sa.flags := rfl
 
+/-- The machine instruction of the first link `ADD:64 D, [D, S]`. -/
+theorem addF_shape {P : Params} {D S : String} (hD : gpOk D = true) (hS : gpOk S = true)
+    {sh : DShape} (h : shapeOf P (addFI D S) = some sh) :
+    sh.ops' = [.add (phys D) (.reg (phys S))] := by
+  have hok : (AArm.reg (.alu "ADD:64" D S)).ok P = true := by
+    simp +decide [AArm.ok, regArmB, Arm.ok, plainB, Arm.instr, aluArm, hD, hS]
+  exact AArm.shape_ops hok h
+
+/-- The machine instruction of the link `ADCX:64 D, [D, S]`. -/
+theorem adcxF_shape {P : Params} {D S : String} {sh : DShape}
+    (h : shapeOf P (adcxFI D S) = some sh) :
+    sh.ops' = (adcxFPieces D S).map Prod.snd :=
+  shapeOf_lopn_ops _ (adcxF_bytes P D S).1 (adcxF_bytes P D S).2 h
+
+/-- A step of the address machine at a link reads its instruction at the untagged form. -/
+theorem stepA_link {frame : String → Option (BitVec 64)} {body : Lcmd} {k ii : Nat}
+    {o D S : String} {s : LstateA} {zf : Bool} (ho : o = "ADCX:64" ∨ o = "ADD:64")
+    (hb : body[k]? = some ⟨ii, .Lopn [.reg D] o [.reg D, .reg S]⟩) (hpc : s.reg.lpc = k) :
+    stepA frame body s zf
+      = fstepA frame (.Lopn [.reg D] o [.reg D, .reg S], .reg none) s zf := by
+  subst hpc
+  simp only [stepA, hb]
+  rw [tagAt_of_ne (by simp [movImmStruct?])]
+  rcases ho with rfl | rfl <;> simp +decide [normA, tagA]
+
+/-- The general-purpose operands of a link hold 64-bit values. -/
+theorem wide_link {body : Lcmd} {k ii : Nat} {o D S : String} {s : LstateA}
+    (hb : body[k]? = some ⟨ii, .Lopn [.reg D] o [.reg D, .reg S]⟩) (hpc : s.reg.lpc = k)
+    (hw : WideSafeAt body s) {r : String} (hr : r = D ∨ r = S) (hg : gpOk r = true) :
+    (s.reg.lvm r).1 = 64 := by
+  subst hpc
+  have hrd : readsI (.Lopn [.reg D] o [.reg D, .reg S]) r := reg_reads (by simpa using hr)
+  have h1 : r ∉ narrowSrc body s.reg.lpc := by simp [narrowSrc, hb, classifyK]
+  have h2 : r ∉ bitSrc body s := not_mem_bitSrc hb (by simp [slotMov?]) r
+  exact hw ii _ _ _ hb r hrd hg (by simp [carryIns]) (by simp [h1, h2])
+
+/-- **The agreement of the carry flags across one instruction.** A step of the address machine
+    at an `Lopn` and the machine instructions of its shape reach states whose carry flags agree
+    at a position of `cfAtB`. -/
+theorem cfReq_step {body : Lcmd} {rsp : BitVec 64} {k ii : Nat} {ds : List LOperand}
+    {o : String} {ss : List LOperand} {sh : DShape} {sa : AState} {s s' : LstateA}
+    {zf zf' : Bool} (hb : body[k]? = some ⟨ii, .Lopn ds o ss⟩) (hpc : s.reg.lpc = k)
+    (hsh : shapeOf (Params.ofBody body) (.Lopn ds o ss) = some sh) (hc : ACorrW rsp sa s)
+    (hw : WideSafeAt body s) (hcar : carryPrevB body k = true) (hcf : CfReq body k sa s)
+    (hst : stepA (frameP (Params.ofBody body) rsp) body s zf = some (s', zf')) :
+    CfReq body (k + 1) (aMachine.runBlock sa sh.ops') s' := by
+  intro hat
+  have hA : ∀ D S, gpOk D = true → gpOk S = true → LinstrR.Lopn ds o ss = adcxFI D S →
+      CfAt (aMachine.runBlock sa sh.ops') s' := by
+    intro D S hD hS he
+    rw [he] at hb hsh
+    have hk : cfAtB (Params.ofBody body) body k = true := by
+      simpa [carryPrevB, hb, adcxFI] using hcar
+    rw [stepA_link (.inl rfl) hb hpc] at hst
+    rw [adcxF_shape hsh]
+    exact (sim_adcxF _ rsp D S (by simp [adcxFOk, hD, hS]) sa s zf hc
+      (wide_link hb hpc hw (.inl rfl) hD) (wide_link hb hpc hw (.inr rfl) hS) (hcf hk)
+      s' zf' hst).2.2
+  have hB : ∀ D S, gpOk D = true → gpOk S = true → LinstrR.Lopn ds o ss = addFI D S →
+      CfAt (aMachine.runBlock sa sh.ops') s' := by
+    intro D S hD hS he
+    rw [he] at hb hsh
+    rw [stepA_link (.inr rfl) hb hpc] at hst
+    rw [addF_shape hD hS hsh]
+    exact sim_addF_cf _ rsp D S hD hS sa s zf hc (wide_link hb hpc hw (.inl rfl) hD)
+      (wide_link hb hpc hw (.inr rfl) hS) s' zf' hst
+  have hQ : cfQuietB (Params.ofBody body) (.Lopn ds o ss) = true →
+      cfAtB (Params.ofBody body) body k = true → CfAt (aMachine.runBlock sa sh.ops') s' := by
+    intro hq hk
+    simp only [cfQuietB, hsh, Option.any_some, Bool.and_eq_true, Option.isNone_iff_eq_none] at hq
+    refine cfAt_of_quiet (runBlock_cf_of_keepsCf _ sa hq.2) ?_ (hcf hk)
+    subst hpc
+    simp only [stepA, hb] at hst
+    exact fstepA_cf_quiet (i := (normA (.Lopn ds o ss), tagAt body s.reg.lpc (.Lopn ds o ss)))
+      hq.1.1 hq.1.2 hst
+  rcases cfAtB_succ hb hat with hwr | ⟨hq, hk⟩
+  · obtain ⟨D, S, he | he, hD, hS⟩ := cfWriterB_spec hwr
+    · exact hA D S hD hS he
+    · exact hB D S hD hS he
+  · exact hQ hq hk
+
 /-- **One step at a skippable store.** The statement of `step_simWN2` at an instruction
     `skipStB`: the store keeps the flag of the address machine and the flags of the machine, so
     the zero flag at the branch after it is the flag of the compare before the store. -/
@@ -5608,7 +5995,10 @@ theorem step_simW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body
     rcases hm with rfl | rfl <;>
       simpa (config := { decide := true }) [movImmStruct?, classifyS, classifyC,
         classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
-        classifyR, hcl, hcq, hcS] using hok
+        classifyR, classifyF, hcl, hcq, hcS] using hok
+  have hops : shs[k].ops' = (AArm.st m q S).js P := AArm.shape_ops hok' hshk
+  have hcf : CfReq body (k + 1) (aMachine.runBlock sa ((AArm.st m q S).js P)) s' :=
+    hops ▸ cfReq_step hbk? hpc hshk hc hsafe.2.1 (hF.carry k hk) hcy.2 hst
   have hli := AArm.li_eq hok'
   have hstepEq : stepA frame body s zf
       = fstepA frame (normA (.Lopn [.reg q] m [.reg S]),
@@ -5633,8 +6023,7 @@ theorem step_simW_skip {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body
     simp only [Option.some.injEq, Linstr.mk.injEq, LinstrR.Lopn.injEq] at h
     rcases hm with rfl | rfl <;> simp at h
   have hcy' : CarryReq frame body (k + 1) (aMachine.runBlock sa ((AArm.st m q S).js P)) s' :=
-    no_carryReqC2 hF hkn hna frame _ _
-  have hops : shs[k].ops' = (AArm.st m q S).js P := AArm.shape_ops hok' hshk
+    no_carryReqC2 hF hkn hna frame _ _ hcf
   have hc' : ACorrW rsp (aMachine.runBlock sa ((AArm.st m q S).js P)) s' := by
     by_cases h1b : bitSrc body s = []
     · -- a store of a name at the width 64
@@ -5702,8 +6091,8 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
   -- an instruction other than an add leaves no carry-out binding next
   have hnoadd : (∀ ii d a s c, body[k]? ≠
       some ⟨ii, .Lopn [.reg d] "ADCX:64" [.reg a, .reg s, .reg c]⟩) →
-      ∀ sa s, CarryReq frame body (k + 1) sa s :=
-    fun h sa s => no_carryReqC2 hF hkn h frame sa s
+      ∀ sa s, CarryHiReq frame body (k + 1) sa s :=
+    fun h sa s => no_carryHiReq_of_carryPrevB hF.carry hkn h frame sa s
   -- a position that needs the flag next follows a compare arm, as the instruction at `k` is no
   -- skippable store
   have hcondNext : needB body (k + 1) = true →
@@ -5717,19 +6106,21 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
   cases li with
     | Lopn ds o ss =>
       have hok : instrOKWB body P (.Lopn ds o ss) = true := hok0.resolve_left (fun h => h rfl)
+      have hcf : CfReq body (k + 1) (aMachine.runBlock sa shs[k].ops') s' :=
+        cfReq_step hbk? hpc hshk hc hsafe.2.1 (hF.carry k hk) hcy.2 hst
       -- the decoded block of the instruction and the conditions at the next position
       have hnext : ∀ js : List (JInstr 64), shs[k].ops' = js → s'.reg.lpc = k + 1 →
           ACorrW rsp (aMachine.runBlock sa js) s' →
           (needB body (k + 1) = true →
             (aMachine.runBlock sa js).flags.zf.getD false = zf') →
-          CarryReq frame body (k + 1) (aMachine.runBlock sa js) s' →
+          CarryHiReq frame body (k + 1) (aMachine.runBlock sa js) s' →
           ∃ sb, Reaches aMachine prog (posOf shs k) sa (posOf shs s'.reg.lpc) sb
             ∧ ACorrW rsp sb s' ∧ ∃ hl : s'.reg.lpc < body.length,
               (needB body s'.reg.lpc = true → sb.flags.zf.getD false = zf')
                 ∧ CarryReq frame body s'.reg.lpc sb s' := by
         intro js hops hp' hc' hz' hcy'
         simp only [hp']
-        exact ⟨_, reaches_blockP hks hblk hshk hops sa, hc', hkn, hz', hcy'⟩
+        exact ⟨_, reaches_blockP hks hblk hshk hops sa, hc', hkn, hz', hcy', hops ▸ hcf⟩
       have hstepEq : stepA frame body s zf
           = fstepA frame (normA (.Lopn ds o ss), tagAt body k (.Lopn ds o ss)) s zf := by
         simp only [stepA, hget]
@@ -5817,13 +6208,13 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
             rcases hm with rfl | rfl <;>
               simp (config := { decide := true }) [movImmStruct?, classifyS,
                 classifyC, classifyM, classifyI, classifyL, classifyV, classifyE, classifyX,
-                classifyEI, classifyR, hcl, cellParts?_gp hgq, cellParts?_gp hgS] at hok
+                classifyEI, classifyR, classifyF, hcl, cellParts?_gp hgq, cellParts?_gp hgS] at hok
           | some a =>
           have hok' : a.ok P = true := by
             rcases hm with rfl | rfl <;>
               simpa (config := { decide := true }) [movImmStruct?, classifyS, classifyC,
                 classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
-                classifyR, hcl, cellParts?_gp hgq, cellParts?_gp hgS] using hok
+                classifyR, classifyF, hcl, cellParts?_gp hgq, cellParts?_gp hgS] using hok
           obtain ⟨arm, -, rfl⟩ := Option.map_eq_some_iff.mp (hcA.symm.trans hcl)
           have hai := classifyA_instr hcl
           have hli := AArm.li_eq hok'
@@ -5867,7 +6258,7 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
           rcases hm with rfl | rfl <;>
             simpa (config := { decide := true }) [movImmStruct?, classifyS, classifyC,
               classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
-              classifyR, hcl, hcq, hcS]
+              classifyR, classifyF, hcl, hcq, hcS]
               using hok
         have hli := AArm.li_eq hok'
         rw [tagAt_of_not (bitMovB_of_ne (by rcases hm with rfl | rfl <;> rfl))] at hst
@@ -5982,7 +6373,7 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
           have hwS : gpOk S = true → (s.reg.lvm S).1 = 64 := fun hS =>
             hws S (reg_reads (by simp)) hS (by simp [carryIns, hSC])
           obtain ⟨hc', hzz, hcyo⟩ := sim_sadcx P rsp D A S C hok sa s zf hc hwA hwS s' zf' hst
-          have hcy' : CarryReq frame body (k + 1)
+          have hcy' : CarryHiReq frame body (k + 1)
               (aMachine.runBlock sa ((SArm.adcx D A S C).js P)) s' := by
             intro ii' O A' S' C' hb
             have hc2 := hF.carry (k + 1) hkn
@@ -6004,7 +6395,7 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
             hws A (reg_reads (by simp)) hA (by simp [carryIns, hAC])
           have hwS : gpOk S = true → (s.reg.lvm S).1 = 64 := fun hS =>
             hws S (reg_reads (by simp)) hS (by simp [carryIns, hSC])
-          have hcyk := hcy ii O A S C hbk?
+          have hcyk := hcy.1 ii O A S C hbk?
           obtain ⟨hc', -, -⟩ :=
             sim_sadcxhi P rsp O A S C hok sa s zf hc hwA hwS hcyk s' zf' hst
           have hcy' := hnoadd (fun ii' d a' s'' c' h => by
@@ -6020,7 +6411,7 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
           have hwS : gpOk S = true → (s.reg.lvm S).1 = 64 := fun hS =>
             hws S (reg_reads (by simp)) hS (by simp [carryIns, ne_of_gp_slot hS hCs])
           obtain ⟨hc', hzz, hcyo⟩ := sim_sadcxc P rsp D A S C hok sa s zf hc hwA hwS s' zf' hst
-          have hcy' : CarryReq frame body (k + 1)
+          have hcy' : CarryHiReq frame body (k + 1)
               (aMachine.runBlock sa ((SArm.adcxc D A S C).js P)) s' := by
             intro ii' O A' S' C' hb
             have hc2 := hF.carry (k + 1) hkn
@@ -6063,7 +6454,7 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
             have := hcondNext hcnd
             rw [classifyA_three_not_cmp] at this
             cases this
-          have hcy' : CarryReq frame body (k + 1) (aMachine.runBlock sa (CArm.adcx D A S C).js)
+          have hcy' : CarryHiReq frame body (k + 1) (aMachine.runBlock sa (CArm.adcx D A S C).js)
               s' := by
             intro ii' O A' S' C' hb
             have hc2 := hF.carry (k + 1) hkn
@@ -6092,7 +6483,7 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
             (by simp [carryIns, hAC])
           have hwS : (s.reg.lvm S).1 = 64 := hws S (reg_reads (by simp)) hS
             (by simp [carryIns, hSC])
-          have hcyk := hcy ii O A S C hbk?
+          have hcyk := hcy.1 ii O A S C hbk?
           obtain ⟨hc', hzz, hfl⟩ :=
             sim_adcxhi P rsp O A S C hok sa s zf hc hwA hwS hcyk s' zf' hst
           subst zf'
@@ -6415,6 +6806,33 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
               shapeOf_lopn_ops _ hb hp (by rw [hia] at hshk; exact hshk)
             exact hnext _ hops hpc' hc' hz' (hnoadd hnotadd _ _)
           rename_i hclR
+          split at hok
+          · -- the flag-reading carry add
+            rename_i D S hclF
+            have hia := classifyF_instr hclF
+            have hli : (normA (.Lopn ds o ss), tagA (.Lopn ds o ss))
+                = (adcxFI D S, MemTag.reg none) := by
+              rw [hia]; simp (config := { decide := true }) [adcxFI, normA, tagA]
+            rw [hli] at hst
+            rw [hia] at hws hbk? hshk
+            have hok' := hok
+            simp only [adcxFOk, Bool.and_eq_true] at hok'
+            have hwD : (s.reg.lvm D).1 = 64 := hws D (reg_reads (by simp)) hok'.1
+              (by simp [adcxFI, carryIns])
+            have hwS : (s.reg.lvm S).1 = 64 := hws S (reg_reads (by simp)) hok'.2
+              (by simp [adcxFI, carryIns])
+            have hat : cfAtB P body k = true := by
+              simpa [carryPrevB, hbk?, adcxFI] using hF.carry k hk
+            obtain ⟨hc', -, -⟩ := sim_adcxF P rsp D S hok sa s zf hc hwD hwS (hcy.2 hat) s' zf' hst
+            have hpc' : s'.reg.lpc = k + 1 := by rw [fstepA_lpc _ _ _ _ _ _ hst, hpc]
+            have hz' : needB body (k + 1) = true →
+                (aMachine.runBlock sa ((adcxFPieces D S).map Prod.snd)).flags.zf.getD false
+                  = zf' := by
+              intro hcnd
+              have hcm := hcondNext hcnd
+              rw [hia] at hcm
+              simp [adcxFI, classifyA, classify, cmpArmB] at hcm
+            exact hnext _ (adcxF_shape hshk) hpc' hc' hz' (hnoadd hnotadd _ _)
           -- an arm of `DecodePrintedAddr`
           split at hok
           · rename_i ar hcl
@@ -6462,7 +6880,8 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
       have hpos : posOf shs (k + 1) = posOf shs k := by
         rw [posOf_succ shs k hks, hsk]
         simp [nOf]
-      refine ⟨sa, ?_, acorrW_setLpc hc _, hkn, hz', hcy'⟩
+      refine ⟨sa, ?_, acorrW_setLpc hc _, hkn, hz', hcy',
+        cfReq_succ_of_not_lopn hbk? (by simp) _ _⟩
       change Reaches aMachine prog (posOf shs k) sa (posOf shs (k + 1)) sa
       rw [hpos]
       exact .refl _ _
@@ -6495,10 +6914,11 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
             rw [needB_false_of_isLabelB hpl hlabp] at hcnd
             exact absurd hcnd (by simp)
           have hcy' : CarryReq frame body p sa (s.setLpc p) := by
-            intro ii' O A' S' C' hb
-            rw [List.getElem?_eq_getElem hpl] at hb
-            rw [Option.some.inj hb] at hlabp
-            simp [isLabelB] at hlabp
+            rcases hbp : body[p]'hpl with ⟨ip, lp⟩
+            rw [hbp] at hlabp
+            cases lp with
+            | Llabel kp l' => exact carryReq_label (by rw [body_get hpl, hbp]) frame _ _
+            | _ => simp [isLabelB] at hlabp
           rw [ite_eq_left hzp] at hms
           exact ⟨sa, .single hms, acorrW_setLpc hc _, hpl, hz', hcy'⟩
         · have hstep : stepA frame body s zf = some (s.setLpc (k + 1), zf) := by
@@ -6514,7 +6934,8 @@ theorem step_simWN2 {body : Lcmd} {shs : List DShape} (hF : BodyFactsCW2 body sh
           have hcy' := hnoadd (fun ii' d a' s'' c' h => by rw [hbk?] at h; simp at h) sa
             (s.setLpc (k + 1))
           rw [ite_eq_right hzp] at hms
-          refine ⟨sa, ?_, acorrW_setLpc hc _, hkn, hz', hcy'⟩
+          refine ⟨sa, ?_, acorrW_setLpc hc _, hkn, hz', hcy',
+            cfReq_succ_of_not_lopn hbk? (by simp) _ _⟩
           change Reaches aMachine prog (posOf shs k) sa (posOf shs (k + 1)) sa
           rw [posOf_succ shs k hks, hsk]
           exact .single hms
@@ -6772,7 +7193,7 @@ theorem printedAddr_simW_noCall (body : Lcmd) (h : printedAddrWB body = true) (s
     rw [needB_zero_false hF.cond hF.pos] at hcnd
     exact absurd hcnd (by simp)
   have hcy0 : CarryReq (frameP P rsp) body 0 sa1 s := by
-    intro ii O A S C hb
+    refine ⟨fun ii O A S C hb => ?_, fun h => by simp [cfAtB] at h⟩
     have hc := hF.carry 0 hF.pos
     unfold carryPrevB at hc
     rw [hb] at hc

@@ -278,6 +278,13 @@ theorem encodable_of_instrOKWB (body : Lcmd) (P : Params) (i : LinstrR)
       exact encodableLinstrR_of_pieces hb hp (by simp [rPieces])
     rename_i hR
     split at h
+    · -- the flag-reading carry add
+      rename_i D S hcl
+      obtain ⟨hb, hp⟩ := adcxF_bytes P D S
+      rw [classifyF_instr hcl]
+      exact encodableLinstrR_of_pieces hb hp (by simp [adcxFPieces])
+    rename_i hF
+    split at h
     · -- an arm of `DecodePrintedAddr`
       rename_i a hcl
       have hia := classifyA_instr hcl

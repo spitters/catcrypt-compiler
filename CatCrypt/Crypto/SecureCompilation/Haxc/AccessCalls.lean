@@ -375,7 +375,8 @@ theorem byteSegA_of_linked {body : Lcmd} {ds : List DShape}
           simp [nOf]
         have hskip : skipStB (LinstrR.Llabel kd l) = false := rfl
         refine ⟨sA, acorrW_setLpc hc _, hkn, fun bi hb' hcnd => ?_,
-          no_carryReqC2 hF.toCW2 hkn (fun ii' d a' s'' c' h => by rw [hb] at h; simp at h) _ _ _,
+          no_carryReqC2 hF.toCW2 hkn (fun ii' d a' s'' c' h => by rw [hb] at h; simp at h) _ _ _
+            (cfReq_succ_of_not_lopn hb (by simp) _ _),
           fun t s'' hr => ⟨t, ?_⟩⟩
         · have hn := cmp_of_needB_succ hF.toCW2.cond hb hskip (needB_of_isCondB hb' hcnd)
           simp [DecodePrintedAddr.classifyA, DecodePrinted.classify] at hn
@@ -418,10 +419,12 @@ theorem byteSegA_of_linked {body : Lcmd} {ds : List DShape}
               rw [← Option.some.inj hb'] at hcnd
               simp [isLabelB] at hlabp
               cases hh : (body[p]'hpl).li_i <;> simp_all [isCondB]
-            · intro ii' O A' S' C' hb'
-              rw [show (sa.setLpc p).reg.lpc = p from rfl, List.getElem?_eq_getElem hpl] at hb'
-              rw [Option.some.inj hb'] at hlabp
-              simp [isLabelB] at hlabp
+            · rcases hbp : body[p]'hpl with ⟨ip, lp⟩
+              rw [hbp] at hlabp
+              cases lp with
+              | Llabel kp l' =>
+                exact carryReq_label (k := p) (by rw [List.getElem?_eq_getElem hpl, hbp]) _ _ _
+              | _ => simp [isLabelB] at hlabp
             · exact oracleRun_jcc_pol hpol hj (by rw [hzf, ite_eq_left hzp]; exact hr)
           · have hstep : stepA (frameP (Params.ofBody body) rsp) body sa zf
                 = some (sa.setLpc (sa.reg.lpc + 1), zf) := by
@@ -433,7 +436,7 @@ theorem byteSegA_of_linked {body : Lcmd} {ds : List DShape}
               simp [nOf]
             refine ⟨sA, acorrW_setLpc hc _, hkn, fun bi hb' hcnd => ?_,
               no_carryReqC2 hF.toCW2 hkn (fun ii' d a' s'' c' h => by rw [hb] at h; simp at h)
-                _ _ _, fun t s'' hr => ?_⟩
+                _ _ _ (cfReq_succ_of_not_lopn hb (by simp) _ _), fun t s'' hr => ?_⟩
             · have hn := cmp_of_needB_succ hF.toCW2.cond hb hskip (needB_of_isCondB hb' hcnd)
               simp [DecodePrintedAddr.classifyA, DecodePrinted.classify] at hn
             · exact oracleRun_jcc_pol hpol hj (by rw [hzf, ite_eq_right hzp, ← hpos]; exact hr)

@@ -417,10 +417,10 @@ theorem tagMnem_facts {b : String} (hb : b ∈ ["SHL", "SHR"]) {k : Nat} (hk0 : 
 macro "gate_simp" : tactic => `(tactic|
   simp (config := { decide := true }) [instrOKWB, classifyK, movImmStruct?, classifyS,
     classifyC, classifyM, classifyI, classifyL, classifyV, classifyE, classifyX, classifyEI,
-    classifyR, classifyA, classify, AArm.ok, Arm.ok, Arm.instr, regArmB, plainB, isMovM,
-    castMovBits, castTagW, CArm.ok, SArm.ok, MArm.ok, imm32Ok, lOk, iOk, vOk, eOk, xOk, eiOk,
-    rOk, castOk, isShI,
-    aluArm, gpOk_not_slot, withWidthTag_shl0, repr_zero_eq, withWidthTag, arm_shl0_ok, *] <;>
+    classifyR, classifyF, classifyA, classify, AArm.ok, Arm.ok, Arm.instr, regArmB, plainB,
+    isMovM, castMovBits, castTagW, CArm.ok, SArm.ok, MArm.ok, imm32Ok, lOk, iOk, vOk, eOk,
+    xOk, eiOk, rOk, castOk, isShI, aluArm, gpOk_not_slot, withWidthTag_shl0,
+    repr_zero_eq, withWidthTag, arm_shl0_ok, *] <;>
     first | omega | tauto | (intro h; exact ⟨by omega, h⟩))
 
 /-- A frame-array name is no general-purpose name. -/
@@ -514,8 +514,8 @@ theorem instrOKWB_of_gateForm {body : Lcmd} {i : LinstrR} (h : GateForm body i) 
     have hlea : tagMnem b k ≠ "LEA:64" := by tag_ne hb
     simp (config := { decide := true }) only [instrOKWB, classifyK, h1, h2, movImmStruct?,
       classifyS, classifyC, classifyM, classifyI, classifyL, classifyV, classifyE, classifyX,
-      classifyEI, classifyR, classifyA, classify, AArm.ok, regArmB, plainB, h3, h5, h6, hmv,
-      withWidthTag_shl0, hd, hs, Option.map_some, ite_false, Bool.false_and, beq_iff_eq, h7,
+      classifyEI, classifyR, classifyF, classifyA, classify, AArm.ok, regArmB, plainB, h3, h5, h6,
+      hmv, withWidthTag_shl0, hd, hs, Option.map_some, ite_false, Bool.false_and, beq_iff_eq, h7,
       Bool.and_self]
     simp [Arm.instr, h8, h9, h10, h2, hlea, h11, hd, hs]
   | shl0 d s hd hs => gate_simp
