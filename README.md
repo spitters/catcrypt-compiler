@@ -128,10 +128,10 @@ the contract of each linked kernel.
 
 ## Performance
 
-Against verified implementations, the field kernels from the templates take 0.15 to 0.36 of the time of
-fiat-crypto compiled with CompCert, and 2.4 to 2.5 times the time of CryptOpt. Against libjade, compiled by
-jasminc, SHA-256 compression takes 1.25, Keccak-f1600 1.27 and the ChaCha20 block 2.7 times the time of the
-one-shot function on one block, and X25519 6.1 times the time of libjade's MULX variant. Against unverified hand-written assembly (blst, OpenSSL, XKCP, GMP) our
+Against implementations verified down to the assembly, the field kernels from the templates take 0.15 to 0.36 of
+the time of fiat-crypto compiled with CompCert, and 2.4 to 2.5 times the time of CryptOpt. Against libjade,
+compiled by jasminc, SHA-256 compression takes at least 1.25, Keccak-f1600 1.27 and the ChaCha20 block 2.7 times
+the time of the one-shot function on one block, and X25519 6.1 times the time of libjade's MULX variant. Against unverified hand-written assembly (blst, OpenSSL, XKCP, GMP) our
 kernels are slower, by factors of 1.4 to 9. The tables are in [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Further reading

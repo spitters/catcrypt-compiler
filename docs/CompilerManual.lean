@@ -416,8 +416,8 @@ theorems. `CAPABILITIES.md` states, per primitive, which parts are trusted leave
 
 # Benchmarks
 
-`BENCHMARKS.md` reports timings of generated kernels, field multiplications and P-384
-operations against production implementations, and of `compileA` against `jasminc`.
+`BENCHMARKS.md` reports timings of generated kernels and field operations against
+verified and production implementations.
 The harnesses of the kernels and the field multiplications are in the development
 repository, so those ratios cannot be reproduced from this package.
 
