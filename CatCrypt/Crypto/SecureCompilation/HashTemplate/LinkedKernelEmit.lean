@@ -23,8 +23,8 @@ over its rows and its frame programs. The executable `linked-kernel-emit`
 The command line:
 
 * `--list`: the row names, one per line.
-* `--only <row>`: the row named `row` alone; one row per process is the intended use.
-  Without `--only` every row runs.
+* `--only <row> …`: the named rows, in one process; a row of long running time or large memory
+  runs in a process of its own. Without `--only` every row runs.
 * `--stage <s> <row>`: for a frame row, the node count of the program after a prefix of the
   narrow-word stages (`src`, `widen`, `mask`, `dce`) and the wall time in milliseconds; it
   measures the stages one process at a time.
@@ -150,10 +150,13 @@ def runCli (exe : String) (rows : List Row)
   | ["--list"] =>
       for r in rows do IO.println r.name
       return 0
-  | ["--only", nm] =>
-      match rows.find? (·.name == nm) with
-      | some r => return if (← runRow r) then 0 else 3
-      | none => throw (IO.userError s!"{exe}: no row named {nm}")
+  | "--only" :: nms =>
+      let mut ok := !nms.isEmpty
+      for nm in nms do
+        match rows.find? (·.name == nm) with
+        | some r => ok := (← runRow r) && ok
+        | none => throw (IO.userError s!"{exe}: no row named {nm}")
+      return if ok then 0 else 3
   | [] =>
       let mut ok := true
       for r in rows do
@@ -169,6 +172,6 @@ def runCli (exe : String) (rows : List Row)
           return if res.isSome then 0 else 3
       | none => throw (IO.userError s!"{exe}: no frame row named {nm}")
   | _ => throw (IO.userError
-      s!"{exe}: usage: [--list | --only <row> | --stage <src|widen|mask|dce> <row>]")
+      s!"{exe}: usage: [--list | --only <row> ... | --stage <src|widen|mask|dce> <row>]")
 
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
