@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImg
 
 /-!
@@ -540,12 +541,21 @@ theorem noCArr_regionAllocCodeBase {C : List LinstrRM} {rr : Option (String × S
   · show NoCArr (.Lopn [.reg "%livepin"] "LIVEPIN" ([a, z, t].map LOperand.reg))
     exact noCArr_livepin [a, z, t]
 
+/-- **The output has no constant-index array operand** when the code has none. -/
+theorem noCArr_placeChain {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, NoCArr i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, NoCArr i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => NoCArr i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
+  grind [NoCArr]
+
 /-- **The code given to the allocation has no compile-time
     array operand** when the code it is made of has none. -/
 theorem noCArr_regionAllocCode {keep : List String} {C : List LinstrRM}
     {rr : Option (String × String)}
     (h : ∀ i ∈ C, NoCArr i.1) : ∀ i ∈ regionAllocCode keep C [] rr, NoCArr i.1 :=
-  RegionRemat.forall_allocPrep' (P := fun i => NoCArr i.1) (noCArr_regionAllocCodeBase h)
+  RegionRemat.forall_allocPrep' (P := fun i => NoCArr i.1)
+    (noCArr_placeChain (noCArr_regionAllocCodeBase h))
     (fun x ss _ m hP => noCArr_closed_carry x ss m hP)
     (fun _ _ hr hP => noCArr_closed_ren hr.1 hP)
     (fun _ _ hP _ => noCArr_closed_dst _ hP)
@@ -1376,6 +1386,20 @@ theorem accP_pinOp (P : String → Prop) (t : String) (ns : List String) :
     accUntagged_of_caret_free (by decide)⟩
   simp at h
 
+/-- **The output has the access form `AccP P`** when the code has it. -/
+theorem accP_placeChain {P : String → Prop} {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, AccP P i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, AccP P i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => AccP P i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
+  have hu : X86Backend.PhysImgEmit.AccUntagged o' := by
+    rcases ho' with rfl | rfl | rfl | rfl <;> exact accUntagged_of_caret_free (by decide)
+  have hb := (hP ds o ss hi).2.2.1
+  have hn : o' ≠ "LOADIDX" ∧ o' ≠ "STOREIDX" ∧ o' ≠ "ZEROARR" ∧ o' ≠ "STOREIMM" := by
+    rcases ho' with rfl | rfl | rfl | rfl <;> decide
+  unfold AccP
+  grind
+
 end AllocPrepAccP
 
 /-- **The accesses of the allocator input body have the form `AccP P`**, at a result other
@@ -1397,7 +1421,7 @@ theorem accP_regionAllocBody (P : String → Prop) (a : AbiNames) (nArgs : Nat)
       r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       AccP P i.1 := by
-    refine accP_allocPrep ?_
+    refine accP_allocPrep (accP_placeChain ?_)
     refine accP_backEdgePins P fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, b, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -3501,6 +3525,14 @@ theorem noArrImm_allocPrep {keep : List String} {C : List LinstrRM}
     (fun _ _ _ hP _ => mnP_closed_idx (Q := fun o => o ≠ "ZEROARR" ∧ o ≠ "STOREIMM") _ hP)
     (fun _ x _ _ _ => noArrImm_lopn (by decide))
 
+/-- **The output has no constant-index array write** when the code has none. -/
+theorem noArrImm_placeChain {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, NoArrImm i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, NoArrImm i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => NoArrImm i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
+  exact hj ▸ noArrImm_lopn (by rcases ho' with rfl | rfl | rfl | rfl <;> decide)
+
 end AllocPrepNoArrImm
 
 /-- **The allocator input body has no `ZEROARR` and no `STOREIMM`**, at a result other than
@@ -3514,7 +3546,7 @@ theorem noArrImm_regionAllocBody (a : AbiNames) (nArgs : Nat) {ts : List JasminT
       r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       NoArrImm i.1 := by
-    refine noArrImm_allocPrep ?_
+    refine noArrImm_allocPrep (noArrImm_placeChain ?_)
     refine noArrImm_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, b, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi

@@ -446,7 +446,7 @@ theorem namesHF_regionAllocCodeBase {C : List LinstrRM} {rr : Option (String × 
     · exact hf_livepin
     all_goals exact hne _ (by simp [instrNames, opNames])
 
-open RegionAllocMapDom (namesQ_allocPrep) in
+open RegionAllocMapDom (namesQ_allocPrep namesQ_placeChain) in
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat (bodyName) in
 /-- **The code given to the allocation keeps the names
     `HF`.** -/
@@ -457,7 +457,8 @@ theorem namesHF_regionAllocCode {keep : List String} {C : List LinstrRM}
     ∀ i ∈ regionAllocCode keep C [] rr, RegionAllocNoFa.NamesHF i.1 :=
   namesQ_allocPrep (Q := RegionAllocNoFa.HF)
     (fun m => by simp [RegionAllocNoFa.HF, bodyName, String.toList_append])
-    RegionAllocNoFa.hf_livepin (RegionAllocNoFa.namesHF_regionAllocCodeBase hC hrr)
+    RegionAllocNoFa.hf_livepin
+    (namesQ_placeChain (RegionAllocNoFa.namesHF_regionAllocCodeBase hC hrr))
 
 /-- The names the liveness instruction at entry reads are argument names. -/
 theorem entryPinNames_hf (a : AbiNames) (C : List LinstrRM) :

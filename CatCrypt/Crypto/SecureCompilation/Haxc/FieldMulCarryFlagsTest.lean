@@ -86,14 +86,14 @@ def p256MulProg : NFProg jasminDialect [arrTy 4, arrTy 4, arrTy 4] [arrTy 4] :=
       storeOut (r₃ (r₂ (r (.there (.there .here))))) out))
 
 /-- The observed names of the reference: the four limbs of the result cell. -/
-def p256MulOuts : List String := ["mem.k.1.0", "mem.k.1.8", "mem.k.1.16", "mem.k.1.24"]
+def p256MulOuts : List String := ["mem.k.0.0", "mem.k.0.8", "mem.k.0.16", "mem.k.0.24"]
 
 /-- The reference body of `p256MulProg`, with materialised carries. -/
 def p256MulRef : List LinstrRM := [
   (.Lopn [.reg "a0"] "MOV:64" [.reg "RDI"], .reg none),
   (.Lopn [.reg "a1"] "MOV:64" [.reg "RSI"], .reg none),
   (.Lopn [.reg "a2"] "MOV:64" [.reg "RDX"], .reg none),
-  (.Lopn [.reg "k.1"] "MOV:64" [.reg "a0"], .reg none),
+  (.Lopn [.reg "k.0"] "MOV:64" [.reg "a0"], .reg none),
   (.Lopn [.reg "k.2"] "MOV:64" [.reg "a1"], .reg none),
   (.Lopn [.reg "RSI"] "MOV:64" [.reg "a2"], .reg none),
   (.Lopn [.reg "r3"] "MOV:64" [.imm 0], .reg none),
@@ -503,20 +503,20 @@ def p256MulRef : List LinstrRM := [
   (.Lopn [.reg "r311"] "CMOV:64" [.reg "r308", .reg "r303", .reg "r288"], .reg none),
   (.Lopn [.reg "r312"] "CMOV:64" [.reg "r308", .reg "r305", .reg "r290"], .reg none),
   (.Lopn [.reg "r313"] "MOV:64" [.imm 0], .reg none),
-  (.Lopn [.reg "mem.k.1.0"] "STORE:64" [.reg "r309"], .reg none),
+  (.Lopn [.reg "mem.k.0.0"] "STORE:64" [.reg "r309"], .reg none),
   (.Lopn [.reg "r315"] "MOV:64" [.imm 1], .reg none),
-  (.Lopn [.reg "mem.k.1.8"] "STORE:64" [.reg "r310"], .reg none),
+  (.Lopn [.reg "mem.k.0.8"] "STORE:64" [.reg "r310"], .reg none),
   (.Lopn [.reg "r317"] "MOV:64" [.imm 2], .reg none),
-  (.Lopn [.reg "mem.k.1.16"] "STORE:64" [.reg "r311"], .reg none),
+  (.Lopn [.reg "mem.k.0.16"] "STORE:64" [.reg "r311"], .reg none),
   (.Lopn [.reg "r319"] "MOV:64" [.imm 3], .reg none),
-  (.Lopn [.reg "mem.k.1.24"] "STORE:64" [.reg "r312"], .reg none)]
+  (.Lopn [.reg "mem.k.0.24"] "STORE:64" [.reg "r312"], .reg none)]
 
 /-- `p256MulRef` with its carry chains in the carry flag (a test input for the checker). -/
 def p256MulFlags : List LinstrRM := [
   (.Lopn [.reg "a0"] "MOV:64" [.reg "RDI"], .reg none),
   (.Lopn [.reg "a1"] "MOV:64" [.reg "RSI"], .reg none),
   (.Lopn [.reg "a2"] "MOV:64" [.reg "RDX"], .reg none),
-  (.Lopn [.reg "k.1"] "MOV:64" [.reg "a0"], .reg none),
+  (.Lopn [.reg "k.0"] "MOV:64" [.reg "a0"], .reg none),
   (.Lopn [.reg "k.2"] "MOV:64" [.reg "a1"], .reg none),
   (.Lopn [.reg "RSI"] "MOV:64" [.reg "a2"], .reg none),
   (.Lopn [.reg "r3"] "MOV:64" [.imm 0], .reg none),
@@ -856,13 +856,13 @@ def p256MulFlags : List LinstrRM := [
   (.Lopn [.reg "r311"] "CMOV:64" [.reg "r308", .reg "r303", .reg "r288"], .reg none),
   (.Lopn [.reg "r312"] "CMOV:64" [.reg "r308", .reg "r305", .reg "r290"], .reg none),
   (.Lopn [.reg "r313"] "MOV:64" [.imm 0], .reg none),
-  (.Lopn [.reg "mem.k.1.0"] "STORE:64" [.reg "r309"], .reg none),
+  (.Lopn [.reg "mem.k.0.0"] "STORE:64" [.reg "r309"], .reg none),
   (.Lopn [.reg "r315"] "MOV:64" [.imm 1], .reg none),
-  (.Lopn [.reg "mem.k.1.8"] "STORE:64" [.reg "r310"], .reg none),
+  (.Lopn [.reg "mem.k.0.8"] "STORE:64" [.reg "r310"], .reg none),
   (.Lopn [.reg "r317"] "MOV:64" [.imm 2], .reg none),
-  (.Lopn [.reg "mem.k.1.16"] "STORE:64" [.reg "r311"], .reg none),
+  (.Lopn [.reg "mem.k.0.16"] "STORE:64" [.reg "r311"], .reg none),
   (.Lopn [.reg "r319"] "MOV:64" [.imm 3], .reg none),
-  (.Lopn [.reg "mem.k.1.24"] "STORE:64" [.reg "r312"], .reg none)]
+  (.Lopn [.reg "mem.k.0.24"] "STORE:64" [.reg "r312"], .reg none)]
 
 deriving instance DecidableEq for LinstrR
 

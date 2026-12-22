@@ -457,10 +457,6 @@ CatCrypt.Crypto.SecureCompilation.Haxc.FieldFrontP256
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldKinds
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldLoopCT
 CatCrypt.Crypto.SecureCompilation.Haxc.FieldMulCarryFlagsTest
-CatCrypt.Crypto.SecureCompilation.Haxc.FieldTemplateBytes
-CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceCert
-CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceInst
-CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceProps
 CatCrypt.Crypto.SecureCompilation.Haxc.FrontTysPos
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcLinkedMain
 CatCrypt.Crypto.SecureCompilation.Haxc.HaxcMain
@@ -957,7 +953,6 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Sha512RoundT1ThirEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.Sha512X8ZmmWideEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.Sigma0FrontEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.SimdBytesVsimd
-CatCrypt.Crypto.SecureCompilation.X86Backend.SlotCarry
 CatCrypt.Crypto.SecureCompilation.X86Backend.Sm2FieldKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.Sm2FieldProven
 CatCrypt.Crypto.SecureCompilation.X86Backend.Sm2MontMulKernel

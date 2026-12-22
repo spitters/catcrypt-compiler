@@ -14,6 +14,7 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
+import CatCrypt.Crypto.SecureCompilation.Haxc.FieldTemplateBytes
 import CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute
 import CatCrypt.Crypto.SecureCompilation.VIR.TowerToLimbs
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.Compiled
@@ -48,6 +49,7 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `blake2s_compress` | `blake2CompressBodyP blake2sP` | `Blake2sLinked.blake2sKAbi` | `bench/hash_linked_compare/gen/blake2s_compress.o` | `catcrypt_blake2s_compress` |
 | `gf128_mul` | `gf128MulBody` | `Gf128Linked.gf128KAbi` | `bench/hash_linked_compare/gen/gf128_mul.o` | `catcrypt_gf128_mul` |
 | `<prime>_<op>` | `kernOpt` of `fieldCom P (mulProg/addProg/subProg)` | `fieldAbi2 n` | `bench/field_bytes/gen/<prime>_<op>.o` | `catcrypt_<prime>_<op>` |
+| `<field>_<op>` | `kernOpt` of the routed program of `Op2.prog` | `fieldAbi2 n` | `bench/field_family_compare/gen/<field>_<op>.o` | `catcrypt_<field>_<op>` |
 | `p256_jacAdd_<c>` | `NFProg.ofCom` of the straight-line program of `jacAddRoute p256 c` | `EcRoute.addAbi 4` | `bench/p256_group_compare/gen/p256_jacAdd_<c>.o` | `catcrypt_p256_jacAdd_<c>` |
 | `p256_jacDbl_<c>` | `NFProg.ofCom` of the straight-line program of `jacDblRoute p256 a c` | `EcRoute.dblAbi 4` | `bench/p256_group_compare/gen/p256_jacDbl_<c>.o` | `catcrypt_p256_jacDbl_<c>` |
 | `bn254_fp2_mul` | `NFProg.ofCom (towerCom bn254 8 (fp2MulProg ..))` | `fieldAbi2 8` | `bench/bn254_compare/gen/bn254_fp2_mul.o` | `catcrypt_bn254_fp2_mul` |
@@ -98,6 +100,8 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
 * `rows`: the SHA-512, BLAKE2b and Keccak-f kernels, the SHA-256 compression and the ChaCha20
   block at the u64-slot layout and the three compiler rows of the Aeneas front, each with its
   program, layout, output path and symbol.
+* `familyRows`: the product, square, sum and difference at the ten fields of `familyFields`,
+  through the field template of each form.
 * `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
 * `ecRows`, `towerRows`: the six rows of the P-256 Jacobian addition and doubling (one per
   coordinate) and the two rows of the BN254 `Fp2` product and square.
@@ -128,6 +132,8 @@ open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs
 open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldLimbs.Mont (LimbParams)
 open CatCrypt.Crypto.SecureCompilation.Algebraic.FieldToJasminLimbs (fieldCom arrTy)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldRoute
+open CatCrypt.Crypto.SecureCompilation.Haxc.FieldCorrect (solinasTemplateOf montTemplateOf)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FieldTemplateBytes (Op2)
 open CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute (addAbi dblAbi jacAddRoute jacDblRoute)
 open CatCrypt.Crypto.SecureCompilation.Algebraic.EcJacobianLimbs (p256Curve)
 open CatCrypt.Crypto.SecureCompilation.VIR.TowerDialect (towerDialect TowerTy)
@@ -250,6 +256,59 @@ def tailRows : List Row :=
       call := fun _ => rowFrameCompile gf128KAbi "gf128_mul" (NFProg.ofCom gf128MulBody)
       check := some fun _ => gf128KCICheck } ]
 
+/-- The form of a field object: `plain` holds `x` itself, `mont` holds `x * 2^(64 n)`. -/
+inductive Form
+  /-- The canonical limbs of `x`. -/
+  | plain
+  /-- The limbs of the Montgomery form of `x`. -/
+  | mont
+
+/-- The template of a form at the modulus `p` over canonical 64-bit limbs: the arm of the
+    moduli `2^k - c` for `plain`, the Montgomery arm for `mont`. -/
+def Form.template (p : Nat) : Form → Option (Σ n, FieldTemplate n)
+  | .plain => solinasTemplateOf p
+  | .mont => montTemplateOf p
+
+/-- The name of an operation in a row. -/
+def opName : Op2 → String
+  | .mul => "mul"
+  | .sqr => "sqr"
+  | .add => "add"
+  | .sub => "sub"
+
+/-- The row of the operation `o` at the modulus `p` in the form `f`: the program that the
+    template routes, after `kernOpt`, under `fieldAbi2 n` (`op2_correct_bytes` with
+    `kernOpt_denote`). -/
+def templateRow (field : String) (p : Nat) (f : Form) (o : Op2) : Row :=
+  let stem := field ++ "_" ++ opName o
+  { name := stem, sym := "catcrypt_" ++ stem
+    path := "bench/field_family_compare/gen/" ++ stem ++ ".o"
+    call := fun _ => do
+      let ⟨_, T⟩ ← f.template p
+      let rp ← T.route (o.prog T.p)
+      let cj ← rp.com.toCom?
+      fieldBytes stem (NFProg.ofCom cj) }
+
+/-- The fields of `bench/field_family_compare`: name, modulus and form. -/
+def familyFields : List (String × Nat × Form) :=
+  [ ("curve25519", 2 ^ 255 - 19, .plain),
+    ("secp256k1_plain", 2 ^ 256 - 2 ^ 32 - 977, .plain),
+    ("poly1305", 2 ^ 130 - 5, .plain),
+    ("p521", 2 ^ 521 - 1, .plain),
+    ("p448", 2 ^ 448 - 2 ^ 224 - 1, .mont),
+    ("p224", 2 ^ 224 - 2 ^ 96 + 1, .mont),
+    ("sm2", 2 ^ 256 - 2 ^ 224 - 2 ^ 96 + 2 ^ 64 - 1, .mont),
+    ("p256_scalar",
+      2 ^ 256 - 2 ^ 224 + 2 ^ 192 - 0x4319055258e8617b0c46353d039cdaaf, .mont),
+    ("p384_scalar",
+      2 ^ 384 - 0x389cb27e0bc8d220a7e5f24db74f58851313e695333ad68d, .mont),
+    ("secp256k1_scalar",
+      2 ^ 256 - 0x14551231950b75fc4402da1732fc9bebf, .mont) ]
+
+/-- The rows of the four operations at every field of `familyFields`. -/
+def familyRows : List Row :=
+  familyFields.flatMap fun (nm, p, f) => [Op2.mul, .sqr, .add, .sub].map (templateRow nm p f)
+
 /-- The rows of the executable. Each frame row carries the check its `*Linked` module proves
     by `native_decide`: `frameCheck`, and for `sha256_compress` and `chacha20_block`
     `narrowFrameCheck`. -/
@@ -303,7 +362,7 @@ def rows : List Row :=
       path := "bench/aeneas_front/gen/and_bool.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.andBoolSrc AeneasFront.Demo.andBoolAbi
         "and_bool" } ]
-    ++ fieldRows ++ tailRows ++ ecRows ++ towerRows
+    ++ fieldRows ++ familyRows ++ tailRows ++ ecRows ++ towerRows
 
 /-- The programs of the frame rows. -/
 def frameProgs : List (String × (Unit → Option FrameProg)) :=

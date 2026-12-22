@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceProps
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapPins
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapTouch
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgArg
@@ -337,6 +338,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapPins
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapAlign
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapClose
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (srcOf argPairs argBind)
+open CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPins (keptB placeChain)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat (allocPrep localOkK localOk localNames
   localGo carrySplit carrySplitSegs carrySplitGo carrySite? carryMov CarrySeg rematReach
   rematReachSegs ReachSegW InstrFix OpFix TiedRen exposedNames fixedNames expStep freshBase
@@ -373,6 +375,12 @@ theorem shadowCall?_allocCo_of_shapeB {a : AbiNames} {t : JasminTy}
   · exact hr j hj
   · exact RegionAllocMapDom.shapeB_regionLprogCopy a [t] code res j hj
 
+/-- The carry-chain pass and the passes `allocPrep` on the code `A`, at the names `keep` read
+    after the code and the names `chainKeep` adds. -/
+abbrev prepAt (keep : List String) (A : List LinstrRM) : List LinstrRM :=
+  let k := FlagChainKeep.chainKeep keep A
+  allocPrep k (placeChain k A)
+
 /-- **The certified body holds the passes `allocPrep` of the back-edge pins of the pinned
     coalesced code** (`regionAllocBody_split_prep`): `regionAllocBody_split` at one result type
     `t`, with the code given to the allocation unfolded and a suffix that touches every name of
@@ -395,7 +403,7 @@ theorem regionAllocBody_split_prep (a : AbiNames) (nArgs : Nat) (t : JasminTy)
           (resAliasOf none (some a.outArg) [t] r.res)).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ [⟨0, .Lret⟩])) :
     ∃ Pre Suf : Lcmd, regionAllocBody a nArgs [t] r = Pre
-        ++ (allocPrep (allocOuts t r.res)
+        ++ (prepAt (allocOuts t r.res)
           (backEdgePins (pinSelfMoves (allocCo a t r.code r.res)))).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ Suf
       ∧ ∀ z ∈ allocOuts t r.res, ∃ li ∈ Suf, TouchW z li.li_i := by
@@ -412,18 +420,18 @@ theorem regionAllocBody_split_prep (a : AbiNames) (nArgs : Nat) (t : JasminTy)
     names the passes do not rename and a touch of `y` strictly before `k`. -/
 theorem liveAt_hull_prep {B Pre : Lcmd} {P : List LinstrRM} {O keep : List String} {k : Nat}
     {i : LinstrRM} {x y : String}
-    (hB : ∀ q, q < (allocPrep keep (backEdgePins P)).length →
+    (hB : ∀ q, q < (allocPrep keep (placeChain keep (backEdgePins P))).length →
       B[Pre.length + q]?
-        = ((allocPrep keep (backEdgePins P))[q]?).map fun j => (⟨0, j.1⟩ : Linstr))
+        = ((allocPrep keep (placeChain keep (backEdgePins P)))[q]?).map fun j => (⟨0, j.1⟩ : Linstr))
     (hi : P[k]? = some i) (hx : TouchW x i.1) (hy : PLiveR P O (k + 1) y)
-    (hO : ∀ z ∈ O, ∃ q li, Pre.length + (allocPrep keep (backEdgePins P)).length ≤ q
+    (hO : ∀ z ∈ O, ∃ q li, Pre.length + (allocPrep keep (placeChain keep (backEdgePins P))).length ≤ q
       ∧ B[q]? = some li ∧ TouchW z li.li_i)
     (hyb : ∃ q iq, q < k ∧ P[q]? = some iq ∧ TouchW y iq.1)
-    (hkx : localOkK keep (carrySplit (backEdgePins P)) x = false)
-    (hky : localOkK keep (carrySplit (backEdgePins P)) y = false) :
+    (hkx : keptB keep (backEdgePins P) x = true)
+    (hky : keptB keep (backEdgePins P) y = true) :
     ∃ pos, LiveAt (bodyTraceOut B []) pos (nameSlot B y)
       ∧ LiveAt (bodyTraceOut B []) pos (nameSlot B x) := by
-  obtain ⟨lo, hmono, hlen, hT⟩ := touches_allocPrep keep (backEdgePins P)
+  obtain ⟨lo, hmono, hlen, hT⟩ := FlagChainPlace.touches_allocPrep_placeChain keep (backEdgePins P)
   have hac : backEdgePins P = insBefore (bePre (liveRegTab P []) P) P 0 :=
     backEdgePins_eq_insBefore P
   have hbl : (backEdgePins P).length = bp P P.length := by
@@ -435,12 +443,12 @@ theorem liveAt_hull_prep {B Pre : Lcmd} {P : List LinstrRM} {O keep : List Strin
     · exact le_rfl
   -- the image in `B` of a touch at the position `j` of `backEdgePins P`
   have himg : ∀ j iA n, (backEdgePins P)[j]? = some iA → TouchW n iA.1 →
-      localOkK keep (carrySplit (backEdgePins P)) n = false →
+      keptB keep (backEdgePins P) n = true →
       ∃ q l, lo j ≤ q ∧ q < lo (j + 1) ∧ B[Pre.length + q]? = some l ∧ TouchW n l.li_i := by
     intro j iA n hj ht hk
     have hjl : j < (backEdgePins P).length := (List.getElem?_eq_some_iff.mp hj).1
-    obtain ⟨q, i', hq1, hq2, hq, ht'⟩ := hT j iA n hj ht hk
-    have hql : q < (allocPrep keep (backEdgePins P)).length := by
+    obtain ⟨q, i', hq1, hq2, hq, ht'⟩ := hT j iA n hj ht hk (FlagChainPlace.localOkK_placeChain_of_keptB hk)
+    have hql : q < (allocPrep keep (placeChain keep (backEdgePins P))).length := by
       have := hle (j + 1) (backEdgePins P).length (by omega) le_rfl
       omega
     refine ⟨q, ⟨0, i'.1⟩, hq1, hq2, ?_, ht'⟩
@@ -498,7 +506,7 @@ theorem hcov_regionCoParts (σ : AbiLayout) (nm : String → String) (a : AbiNam
       = resAliasOf none (some a.outArg) [t] r.res)
     (hco : ∀ i ∈ r.code, CoShape i)
     (hsplit : ∃ Pre Suf : Lcmd, B = Pre
-      ++ (allocPrep (allocOuts t r.res)
+      ++ (prepAt (allocOuts t r.res)
         (backEdgePins (pinSelfMoves (allocCo a t r.code r.res)))).map
           (fun i => (⟨0, i.1⟩ : Linstr)) ++ Suf
       ∧ ∀ z ∈ allocOuts t r.res, ∃ li ∈ Suf, TouchW z li.li_i)
@@ -549,8 +557,9 @@ theorem hcov_regionCoParts (σ : AbiLayout) (nm : String → String) (a : AbiNam
   have hfix : ∀ y0 z, JasminLsemRenameLoop.renOf d.ps y0 = z → K z → y0 = z :=
     fun y0 z h hz => eq_of_renOf_certArgs_keep_of_noVec h hz.2 hvec
   -- the names the merge keeps are names the passes do not rename
-  have hK0 : ∀ z, K z → localOkK (allocOuts t r.res)
-      (carrySplit (backEdgePins (pinSelfMoves (allocCo a t r.code r.res)))) z = false := by
+  have hK0 : ∀ z, K z → keptB (FlagChainKeep.chainKeep (allocOuts t r.res)
+      (backEdgePins (pinSelfMoves (allocCo a t r.code r.res))))
+      (backEdgePins (pinSelfMoves (allocCo a t r.code r.res))) z = true := by
     intro z hz
     have hzX : z ∈ crossNames (d.pre ++ (allocCo a t r.code r.res
         ++ JasminLsemRenameLoop.movesOf (regionRet σ nm t r.res).toList).map
@@ -559,7 +568,8 @@ theorem hcov_regionCoParts (σ : AbiLayout) (nm : String → String) (a : AbiNam
       have h2 := hz.2
       simp only [certMergeKeep, Bool.and_eq_true, List.contains_iff_mem] at h2
       exact h2.1.1.1.1.1
-    refine not_localOkK_of_mem_crossNames hzX (fun y0 h => hfix y0 z h hz) ?_ ?_ ?_
+    refine keptB_of_mem_crossNames (keep := allocOuts t r.res) hzX (fun y0 h => hfix y0 z h hz)
+      ?_ ?_ ?_ (fun _ h => FlagChainKeep.mem_chainKeep h)
     · intro i hi n hn
       have hi' : i ∈ argBind σ nm ++ JasminLsemRenameLoop.movesOf
           (certArgs σ (allocCertOf B (regionAllocTbl [t] B))) := hi
@@ -675,20 +685,20 @@ theorem hcov_regionCoParts (σ : AbiLayout) (nm : String → String) (a : AbiNam
     pLiveR_pinSelfMoves (ne_livepin_of_keep hKy.2) hyl
   -- the certified body
   obtain ⟨Pre, Suf, hBeq, hSuf⟩ := hsplit
-  have hBq : ∀ q, q < (allocPrep (allocOuts t r.res) (backEdgePins P)).length →
-      B[Pre.length + q]? = ((allocPrep (allocOuts t r.res) (backEdgePins P))[q]?).map
+  have hBq : ∀ q, q < (prepAt (allocOuts t r.res) (backEdgePins P)).length →
+      B[Pre.length + q]? = ((prepAt (allocOuts t r.res) (backEdgePins P))[q]?).map
         fun j => (⟨0, j.1⟩ : Linstr) := by
     intro q hq
     rw [hBeq, List.append_assoc, List.getElem?_append_right (Nat.le_add_right _ _),
       Nat.add_sub_cancel_left, List.getElem?_append_left (by rw [List.length_map]; exact hq),
       List.getElem?_map]
   have hO : ∀ z ∈ allocOuts t r.res, ∃ q li,
-      Pre.length + (allocPrep (allocOuts t r.res) (backEdgePins P)).length ≤ q
+      Pre.length + (prepAt (allocOuts t r.res) (backEdgePins P)).length ≤ q
       ∧ B[q]? = some li ∧ TouchW z li.li_i := by
     intro z hz
     obtain ⟨li, hli, ht⟩ := hSuf z hz
     obtain ⟨s, hs⟩ := List.mem_iff_getElem?.mp hli
-    refine ⟨Pre.length + (allocPrep (allocOuts t r.res) (backEdgePins P)).length + s, li,
+    refine ⟨Pre.length + (prepAt (allocOuts t r.res) (backEdgePins P)).length + s, li,
       by omega, ?_, ht⟩
     rw [hBeq, List.getElem?_append_right (by simp)]
     simpa using hs
@@ -964,6 +974,16 @@ theorem storeOwnBase_allocPrep {keep : List String} {C : List LinstrRM}
     (fun _ _ _ hP _ => storeOwnBase_closed_idx _ hP)
     (fun _ _ _ _ _ => storeOwnBase_livepin _ _)
 
+/-- **The memory stores of the output write their own base** when those of the code do. -/
+theorem storeOwnBase_placeChain {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, StoreOwnBase i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, StoreOwnBase i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => StoreOwnBase i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
+  have hm : isMemStore o' = false := by
+    rcases ho' with rfl | rfl | rfl | rfl <;> decide
+  grind [StoreOwnBase]
+
 end AllocPrepStoreOwn
 
 /-- **The stores of the code `C` agree with the roots of their bases**: the coalescing
@@ -1119,7 +1139,7 @@ theorem mergeSep_regionLprogC_complete (fname : String) (σ : AbiLayout) {ts : L
           exact storeOwnBase_livepin _ _
     · rcases List.mem_append.mp hi with hi | hi
       · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
-        exact storeOwnBase_allocPrep (storeOwnBase_backEdgePins hst) j hj
+        exact storeOwnBase_allocPrep (storeOwnBase_placeChain (storeOwnBase_backEdgePins hst)) j hj
       · rw [List.mem_singleton.mp hi]
         intro dst opn base x s rest he
         cases he

@@ -468,6 +468,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotArrOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteW (baseR)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem (AState)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (faSlotsOf slotArrR baseRF)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.SlotCarry (slotCarryBody)
 
 /-- **No instruction of the printed body of an allocated body of `NoFaI` instructions names a
     frame array.** -/
@@ -479,8 +480,9 @@ theorem noFa_printedBody (res : List String) {b0 : Lcmd} (h : ∀ j ∈ b0, NoFa
 
 /-- **No instruction of the trimmed printed body names a frame array.** -/
 theorem noFa_frameTrim_printedBody (res : List String) {b0 : Lcmd} (h : ∀ j ∈ b0, NoFaI j) :
-    ∀ j ∈ frameTrim (printedBody res b0), NoFaI j :=
-  forall_sublist (frameTrim_sublist _) (noFa_printedBody res h)
+    ∀ j ∈ frameTrim (slotCarryBody (printedBody res b0)), NoFaI j :=
+  forall_sublist (frameTrim_sublist _) (SlotCarryFacts.namesI_slotCarryBody (by decide +kernel)
+    (by decide +kernel) (SlotCarryFacts.faB_parkSlot _) (noFa_printedBody res h))
 
 /-- A body of `NoFaI` instructions has no frame-array name. -/
 theorem faB_bodyNamesI {b : Lcmd} (h : ∀ j ∈ b, NoFaI j) :
@@ -498,7 +500,7 @@ theorem faSlotsOf_printedBody (res : List String) {b0 : Lcmd} (h : ∀ j ∈ b0,
 /-- **The trimmed printed body has no frame array** when the allocated body has no
     frame-array name. -/
 theorem faSlotsOf_frameTrim_printedBody (res : List String) {b0 : Lcmd}
-    (h : ∀ j ∈ b0, NoFaI j) : faSlotsOf (frameTrim (printedBody res b0)) = [] :=
+    (h : ∀ j ∈ b0, NoFaI j) : faSlotsOf (frameTrim (slotCarryBody (printedBody res b0))) = [] :=
   FrameSlotMap.faSlotsOf_eq_nil (faB_bodyNamesI (noFa_frameTrim_printedBody res h))
 
 /-- **The slot map with frame arrays at the printed body is `slotArrOf`** when the allocated
@@ -512,7 +514,7 @@ theorem slotArrR_printedBody (σ : AbiLayout) (nm : String → String) (res : Li
     allocated body has no frame-array name. -/
 theorem slotArrR_frameTrim_printedBody (σ : AbiLayout) (nm : String → String)
     (res : List String) {b0 : Lcmd} (h : ∀ j ∈ b0, NoFaI j) :
-    slotArrR σ nm (frameTrim (printedBody res b0)) = slotArrOf σ nm :=
+    slotArrR σ nm (frameTrim (slotCarryBody (printedBody res b0))) = slotArrOf σ nm :=
   FrameSlotMap.slotArrR_eq_of_nil σ nm (faSlotsOf_frameTrim_printedBody res h)
 
 /-- **The entry bases with frame arrays at the printed body are `baseR`** when the allocated
@@ -526,7 +528,7 @@ theorem baseRF_printedBody (σ : AbiLayout) (sa : AState) (ps : List (String × 
     allocated body has no frame-array name. -/
 theorem baseRF_frameTrim_printedBody (σ : AbiLayout) (sa : AState)
     (ps : List (String × String)) (res : List String) {b0 : Lcmd} (h : ∀ j ∈ b0, NoFaI j) :
-    baseRF σ sa ps (frameTrim (printedBody res b0)) = baseR σ sa ps :=
+    baseRF σ sa ps (frameTrim (slotCarryBody (printedBody res b0))) = baseR σ sa ps :=
   FrameSlotMap.baseRF_eq_of_noFa σ sa ps (faB_bodyNamesI (noFa_frameTrim_printedBody res h))
 
 end Chain

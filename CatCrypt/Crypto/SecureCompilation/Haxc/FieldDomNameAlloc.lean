@@ -1033,6 +1033,7 @@ theorem goodName_abiArgs_fieldAbi {k n : Nat} (hk : k = 1 ∨ k = 2) (fname : St
 
 variable {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String}
 
+attribute [local irreducible] regionAllocCode in
 /-- **The allocated function of a member is of `FoldOK` instructions** when its allocator
     input has the access form. -/
 theorem allocFoldOK_of_allocInputAcc (h : fieldDomB' e σ = true) (hA : AllocInputAcc e σ fname) :

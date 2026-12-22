@@ -27,6 +27,7 @@ passes on the allocated function `regionAllocFnSplit` are the hypothesis `FieldP
 
 * `noArrImm_of_plain`: an instruction of the form `ImmCode` with a plain tag is no `ZEROARR`
   and no `STOREIMM`.
+* `FieldCarryFree`: the condition `carryScratchFreeB` on the printed body of a member.
 * `FieldPhysImgSide`: the side conditions `physImgSideB` on the allocated function of a member
   of the field domain, at the slot map of the gate.
 * `fieldDom_physImgB_of_side`: the region gate does not refuse at `physImgB` on `fieldDomB''`
@@ -55,7 +56,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgArg (ImmCode NoArrImm A
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSplit (regionAllocFnSplit
   regionCoStage_ne_physImgB_split)
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate (physImgSideB)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate (physImgSideB printedBody)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotArrOf slotRen)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightCells (slotArrC)
@@ -72,6 +73,35 @@ theorem noArrImm_of_plain {i : LinstrRM} (hm : ImmCode i) (hp : PlainTag i) : No
   · rintro rfl
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hm.2 ds ss he
     exact absurd hp id
+
+/-- **The scratch condition of the carry adds on a member of the field domain**: at the data of
+    `FieldPhysImgSide`, the printed body of the allocated function satisfies
+    `SlotCarryFacts.carryScratchFreeB` at the slot map of the gate. -/
+def FieldCarryFree (e : _root_.Hax.TExpr) (σ : AbiLayout) (fname : String) : Prop :=
+  ∀ (t0 : JasminTy) (q : NFProg jasminDialect (nfCtx σ) [t0])
+    (q' : NFProg jasminDialect ((nfCtx σ).map NarrowWords.wideTy) [NarrowWords.wideTy t0])
+    (r0 : Exported) (P : Lprog) (cert : List (String × String)) (b : Lcmd) (fd0 : Lfundef),
+    haxEntry.chainNF (HaxModule.single e) σ = some ⟨t0, q⟩ →
+    NarrowWords.narrowPrep q = some q' →
+    exportR ((nfCtx σ).map NarrowWords.wideTy).length fname (legalizeRegion q')
+      ((nfCtx σ).map NarrowWords.wideTy).length 0 = some r0 →
+    regionLprogC (nfAbiNames fname σ) (legalizeRegion q') none (regionWebsEx σ exportReg)
+      = some (P, cert) →
+    firstBody (regionPrinted P) = some b →
+    exportRLfundef fname (legalizeRegion q') = some fd0 →
+    SlotCarryFacts.carryScratchFreeB
+      (slotArrC (regionCoParts σ exportReg b (NarrowWords.wideTy t0)
+          (regionWebsAt (regionWebsEx σ exportReg) none r0).code
+          (regionWebsAt (regionWebsEx σ exportReg) none r0).res cert).cells
+        (slotRen (slotArrOf σ exportReg)
+          (renOf (regionCoParts σ exportReg b (NarrowWords.wideTy t0)
+            (regionWebsAt (regionWebsEx σ exportReg) none r0).code
+            (regionWebsAt (regionWebsEx σ exportReg) none r0).res cert).ps)))
+      (printedBody
+      (regionAllocFnSplit (nfAbiNames fname σ) [NarrowWords.wideTy t0]
+        (regionWebsAt (regionWebsEx σ exportReg) none r0) fd0).lfd_res
+      (regionAllocFnSplit (nfAbiNames fname σ) [NarrowWords.wideTy t0]
+        (regionWebsAt (regionWebsEx σ exportReg) none r0) fd0).lfd_body) = true
 
 /-- **The side conditions of the printer passes on a member of the field domain**: on the
     narrowed output of the chain, its export `r0`, the allocation `regionLprogC` at its default
@@ -107,8 +137,9 @@ variable {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String}
 
 /-- **The check `physImgB` on `fieldDomB''`**: the region gate does not name `physImgB` as the
     refusing stage on a printed body of a member of `fieldDomB''`, under the side conditions
-    `FieldPhysImgSide` of the printer passes. -/
-theorem fieldDom_physImgB_of_side (hS : FieldPhysImgSide e σ fname) {b : Lcmd} {t : JasminTy}
+    `FieldPhysImgSide` of the printer passes and the condition `FieldCarryFree` of the carry adds. -/
+theorem fieldDom_physImgB_of_side (hS : FieldPhysImgSide e σ fname)
+    (hF : FieldCarryFree e σ fname) {b : Lcmd} {t : JasminTy}
     {r : Exported} {cert : List (String × String)} (h : fieldDomB'' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "physImgB" := by
@@ -195,5 +226,6 @@ theorem fieldDom_physImgB_of_side (hS : FieldPhysImgSide e σ fname) {b : Lcmd} 
   exact regionCoStage_ne_physImgB_split fname (fieldAbi k n) (legalizeRegion q') hEx hcf hσ hr0
     hfd hts' hnd ex hacc harr hne hP hnil hb hfa fname
     (hS _ q q' r0 P cert b fd0 hq hq' hr0 hP hb hfd)
+    (hF _ q q' r0 P cert b fd0 hq hq' hr0 hP hb hfd)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImg

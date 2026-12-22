@@ -132,10 +132,12 @@ theorem fieldAllocFn?_eq {e : _root_.Hax.TExpr} {σ : AbiLayout} {fname : String
   rw [h1, regionAllocC_fname, hx]
   simp [hf]
 
-/-- **The frame fit of an allocated function**: its printed body after the frame trim passes
+/-- **The frame fit of an allocated function**: its printed body after the pass `slotCarryBody`
+    and the frame trim passes
     the frame check `frameOkB` of `σ`. -/
 def fnFrameFitB (σ : AbiLayout) (f : Lfundef) : Bool :=
-  X86Backend.ImageAddrFrame.frameOkB σ (frameTrim (printedBody f.lfd_res f.lfd_body))
+  X86Backend.ImageAddrFrame.frameOkB σ
+    (frameTrim (X86Backend.SlotCarry.slotCarryBody (printedBody f.lfd_res f.lfd_body)))
 
 /-- **The frame fit of the field pipeline**: the printed body of the allocated function
     `fieldAllocFn?` passes the frame check `frameOkB`. -/

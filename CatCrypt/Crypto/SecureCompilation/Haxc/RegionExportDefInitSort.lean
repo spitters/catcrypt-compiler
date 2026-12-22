@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlaceCert
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionSegSpec
 
 @[expose] public section
@@ -1884,7 +1885,11 @@ theorem regionAllocCode_chain {keep : List String} {E : String → Prop} {C : Li
     (canonMemrefName (Haxc.resAliasTab outs rr C)) hN hG hR
   obtain ⟨hN2, hG2⟩ := pinSelfMoves_nest_noGoto hN1 hG1
   obtain ⟨hN4, hG4⟩ := backEdgePins_nest_noGoto hN2 hG2
-  exact allocPrep_chain hC' hN4 hG4
+  let base := regionAllocCodeBase C outs rr
+  let k := FlagChainKeep.chainKeep keep base
+  have hS := FlagChainPlace.segSpec_placeChain k base
+  obtain ⟨D2, hC2⟩ := FlagChainPlace.Cert.placeChain hC' k
+  exact allocPrep_chain hC2 (hS.nest hN4) (hS.noGoto hG4)
 
 /-! ## 15. The tagged certificate of the webs -/
 

@@ -375,7 +375,7 @@ theorem flagForm_regionAllocBody_of (a : AbiNames) (nArgs : Nat) {ts : List Jasm
       r.res) []
             (resAliasOf none (some a.outArg) ts r.res),
       FlagForm i.1 := by
-    refine RegionPhysImgFlag.flagForm_allocPrep ?_
+    refine RegionPhysImgFlag.flagForm_allocPrep (RegionPhysImgFlag.flagForm_placeChain ?_)
     refine flagForm_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, c, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
@@ -583,7 +583,8 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgArg (ArgSlotName
   noArrImm_regionLprogCopy exportR_noCArr noCArr_renArr accP_regionAllocBody accArg_of_accP
   arrNamed_nfCtx noArrImm_regionAllocBody)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomComplete
-open CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImg (FieldPhysImgSide noArrImm_of_plain
+open CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImg (FieldPhysImgSide FieldCarryFree
+  noArrImm_of_plain
   fieldDom_physImgB_of_side)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FieldRoute (fieldAbi)
 open CatCrypt.Crypto.Hax (HaxModule)
@@ -716,13 +717,13 @@ theorem fieldPhysImgSide_of_opt (h : fieldDomB'' e σ = true) (hopt : FieldOptSi
 
 /-- **The check `physImgB` on `fieldDomB''` from the optimizer conditions**: the region
     gate does not name `physImgB` as the refusing stage on a printed body of a member of
-    `fieldDomB''` under the optimizer condition `FieldOptSide` and the holder condition
-    `FieldMemMovFree`. -/
+    `fieldDomB''` under the optimizer condition `FieldOptSide`, the holder condition
+    `FieldMemMovFree` and the condition `FieldCarryFree` of the carry adds. -/
 theorem fieldDom_physImgB_of_opt (hopt : FieldOptSide e σ fname)
-    (hhold : FieldMemMovFree e σ fname) {b : Lcmd} {t : JasminTy} {r : Exported}
+    (hhold : FieldMemMovFree e σ fname) (hcarry : FieldCarryFree e σ fname) {b : Lcmd} {t : JasminTy} {r : Exported}
     {cert : List (String × String)} (h : fieldDomB'' e σ = true)
     (hB : FieldBody e σ fname b t r cert) :
     regionCoStage σ exportReg b t r.code r.res cert none fname ≠ some "physImgB" :=
-  fieldDom_physImgB_of_side (fieldPhysImgSide_of_opt h hopt hhold) h hB
+  fieldDom_physImgB_of_side (fieldPhysImgSide_of_opt h hopt hhold) hcarry h hB
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.FieldDomPhysImgSide

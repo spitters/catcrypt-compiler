@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSide
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgFlag
 
@@ -634,6 +635,39 @@ theorem cmpRefines_allocPrep (keep : List String) (C : List LinstrRM) :
     CmpRefines ((allocPrep keep C).map toL) (C.map toL) :=
   (cmpRefines_rematReach _).trans ((cmpRefines_localNames keep _).trans (cmpRefines_carrySplit C))
 
+/-- An instruction of a changed segment is no memory access and no compare. -/
+theorem placeOp_quiet {i j : LinstrRM} (h : FlagChainPlace.PlaceOp i j) :
+    isMemB (toL j).li_i = false ∧ isCmpB (toL j).li_i = false := by
+  obtain ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', -⟩ := h
+  change isMemB j.1 = false ∧ isCmpB j.1 = false
+  rw [hj]
+  rcases ho' with rfl | rfl | rfl | rfl <;>
+    exact ⟨isMemB_mn (by decide +kernel), isCmpB_mn (by decide +kernel)⟩
+
+/-- **The output refines the code** for `cmpAccFreeB`: the instructions of a changed segment
+    are no compare and no memory access. -/
+theorem cmpRefines_placeChain (keep : List String) (code : List LinstrRM) :
+    CmpRefines ((FlagChainPins.placeChain keep code).map toL) (code.map toL) := by
+  refine cmpRefines_flatten_of_forall₂ (R := FlagChainPlace.PlaceSeg (FlagChainPins.keptB keep code)) (fun i s h => ?_)
+    (FlagChainPlace.forall₂_placeSegs keep code)
+  by_cases hs : s = [i]
+  · exact hs ▸ CmpRefines.refl _
+  have hi : isOpnB (toL i).li_i = true := by
+    change isOpnB i.1 = true
+    rcases h with h | ⟨x, ss, hi, -⟩ | ⟨o, d, a, b, c, -, hi, -⟩
+    · exact absurd h hs
+    · rw [hi]; rfl
+    · rw [hi]; rfl
+  refine cmpRefines_ops hi (fun r hr hm => ?_) (fun r hr hm => ?_)
+  · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
+    rcases h.mem hj with rfl | hp
+    · exact hm
+    · grind [placeOp_quiet]
+  · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
+    rcases h.mem hj with rfl | hp
+    · exact hm
+    · grind [placeOp_quiet]
+
 end AllocPrepCmp
 
 /-- **The allocator input code refines the exported code** for
@@ -641,7 +675,8 @@ end AllocPrepCmp
 theorem cmpRefines_regionAllocCode (keep : List String) (C : List LinstrRM)
     (outs : List (String × Nat)) (rr : Option (String × String) := none) :
     CmpRefines ((regionAllocCode keep C outs rr).map toL) (C.map toL) :=
-  (cmpRefines_allocPrep keep _).trans (cmpRefines_regionAllocCodeBase C outs rr)
+  (cmpRefines_allocPrep _ _).trans
+    ((cmpRefines_placeChain _ _).trans (cmpRefines_regionAllocCodeBase C outs rr))
 
 theorem cmpRefines_canonicalizeMemrefThread (body : Lcmd) :
     CmpRefines (canonicalizeMemrefThread body) body := by

@@ -1008,7 +1008,7 @@ theorem physImgB_printedBody_pre {sl : String → Option (String × Nat)}
     allocator input body of the webs has its array accesses at array parameters of `σ` with a
     save slot (`AccArg σ`), names no `qsave.` slot in an array operand and is no `ZEROARR` or
     `STOREIMM`, and the side conditions `physImgSideB` hold on the allocated function
-    `regionAllocFnSplit`, then `physImgB sl (cellBody sl b)` holds at every slot map `sl` of
+    `regionAllocFnSplit` and `carryScratchFreeB` on its printed body, then `physImgB sl (cellBody sl b)` holds at every slot map `sl` of
     the gate. -/
 theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasminDialect}
     {ts : List JasminTy} (p : NFProg jasminDialect Γ ts) (hp : regionExportableB p = true)
@@ -1031,6 +1031,11 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
     (hside : physImgSideB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_res
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body
+        = true)
+    (hcarry : SlotCarryFacts.carryScratchFreeB
+      (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
+      (printedBody (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_res
+        (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body)
         = true) :
     physImgB (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps)))
       (cellBody (slotArrC R (slotRen (slotArrOf σ exportReg) (renOf ps))) b) = true := by
@@ -1044,17 +1049,20 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
   have hX : RegionExp fname p ex (regionWebsAt ex none r0) := by
     rw [regionWebsAt_none]; exact regionExp_webs ex hr0
   have h0 := physImgB_regionExport_split fname σ p hp hc hX hts fd0 hnd hacc harr hne R ps
-  have h6 := physImgB_printedBody_pre hq (RegionPhysImgGate.regionSl_scratchSave hσ R ps) h0 hside
+  have h6 := SlotCarryFacts.physImgB_slotCarryBody hq hcarry
+    (physImgB_printedBody_pre hq (RegionPhysImgGate.regionSl_scratchSave hσ R ps) h0 hside)
   have hcell : X86Backend.PhysImgFold.cellBaseFreeB (printedBody
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_res
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body)
       = true := by
     simp only [physImgSideB, Bool.and_eq_true] at hside
     exact hside.2
-  have hcell' : X86Backend.PhysImgFold.cellBaseFreeB (frameTrim (printedBody
+  have hcell' : X86Backend.PhysImgFold.cellBaseFreeB (frameTrim
+      (X86Backend.SlotCarry.slotCarryBody (printedBody
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_res
-      (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body))
+      (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body)))
       = true := by
+    replace hcell := SlotCarryFacts.cellBaseFreeB_slotCarryBody hcell
     unfold X86Backend.PhysImgFold.cellBaseFreeB at hcell ⊢
     rw [List.all_eq_true] at hcell ⊢
     exact fun j hj => hcell j ((FieldDomComplete.frameTrim_sublist _).subset hj)
@@ -1100,11 +1108,20 @@ theorem regionCoStage_ne_physImgB_split (fname : String) (σ : AbiLayout)
             (regionWebsAt ex none r0).res cert).ps)))
       (regionAllocFnSplit (nfAbiNames fname σ) [t] (regionWebsAt ex none r0) fd0).lfd_res
       (regionAllocFnSplit (nfAbiNames fname σ) [t] (regionWebsAt ex none r0) fd0).lfd_body
+        = true)
+    (hcarry : SlotCarryFacts.carryScratchFreeB
+      (slotArrC (regionCoParts σ exportReg b t (regionWebsAt ex none r0).code
+          (regionWebsAt ex none r0).res cert).cells
+        (slotRen (slotArrOf σ exportReg)
+          (renOf (regionCoParts σ exportReg b t (regionWebsAt ex none r0).code
+            (regionWebsAt ex none r0).res cert).ps)))
+      (printedBody (regionAllocFnSplit (nfAbiNames fname σ) [t] (regionWebsAt ex none r0) fd0).lfd_res
+        (regionAllocFnSplit (nfAbiNames fname σ) [t] (regionWebsAt ex none r0) fd0).lfd_body)
         = true) :
     regionCoStage σ exportReg b t (regionWebsAt ex none r0).code (regionWebsAt ex none r0).res
       cert none fn ≠ some "physImgB" :=
   RegionPhysImgGate.regionCoStage_ne_physImgB_of σ exportReg b t _ _ cert none fn hfa
     (physImgB_printed_split fname σ p hp hc hσ hr0 hfd hts hnd ex hacc harr hne hP hnil hb _ _
-      hside)
+      hside hcarry)
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgSplit

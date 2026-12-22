@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionAllocMapLive
 
 @[expose] public section
@@ -775,12 +776,22 @@ theorem shapeB_regionAllocCodeBase {C : List LinstrRM} {rr : Option (String × S
   · exact shapeB_lopn mnemB_livepin
   · exact shapeB_lopn mnemB_livepin
 
+/-- **The output has the shape `ShapeB`** when the code has it. -/
+theorem shapeB_placeChain {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, ShapeB i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, ShapeB i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => ShapeB i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
+  have hm : MnemB o' := by rcases ho' with rfl | rfl | rfl | rfl <;> (unfold MnemB; decide)
+  exact hj ▸ shapeB_lopn hm
+
 /-- **The code given to the allocation has the shape
     `ShapeB`** when the code it is made of has it. -/
 theorem shapeB_regionAllocCode {keep : List String} {C : List LinstrRM}
     {rr : Option (String × String)}
     (h : ∀ i ∈ C, ShapeB i.1) : ∀ i ∈ regionAllocCode keep C [] rr, ShapeB i.1 :=
-  RegionRemat.forall_allocPrep' (P := fun i => ShapeB i.1) (shapeB_regionAllocCodeBase h)
+  RegionRemat.forall_allocPrep' (P := fun i => ShapeB i.1)
+    (shapeB_placeChain (shapeB_regionAllocCodeBase h))
     (fun x ss _ m hP => shapeB_closed_carry x ss m hP)
     (fun _ _ hr hP => shapeB_closed_ren hr.1 hP)
     (fun _ _ hP _ => shapeB_closed_dst _ hP)
@@ -1581,6 +1592,14 @@ theorem namesQ_closed_pin {Q : String → Prop} (hl : Q "%livepin") {j : LinstrR
     rw [hza]
     exact h x (idxReg_mem hx)
 
+/-- **Every register name of the output satisfies `Q`** when every one of the code does. -/
+theorem namesQ_placeChain {Q : String → Prop} {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, NamesQ Q i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, NamesQ Q i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => NamesQ Q i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
+  grind [NamesQ, mem_instrNames_lopn]
+
 /-- **`NamesQ Q` holds on `allocPrep`** when it holds on the code, `Q` holds of every body
     register name and of `%livepin`. -/
 theorem namesQ_allocPrep {Q : String → Prop} (hQ : ∀ m, Q (bodyName m)) (hl : Q "%livepin")
@@ -1628,7 +1647,7 @@ theorem namesNE_regionAllocCode {keep : List String} {C : List LinstrRM}
     ∀ i ∈ regionAllocCode keep C [] rr, NamesNE i.1 :=
   namesQ_allocPrep (Q := fun x => x ≠ "") (fun m => by simp [RegionRemat.bodyName])
     livepin_ne_empty
-    (namesNE_regionAllocCodeBase hC hrr)
+    (namesQ_placeChain (namesNE_regionAllocCodeBase hC hrr))
 
 /-- The names the liveness instruction at entry reads are argument names. -/
 theorem entryPinNames_ne_empty (a : AbiNames) (C : List LinstrRM) :

@@ -81,7 +81,8 @@ theorem noArrImm_regionAllocCode (keep : List String) (a : AbiNames) {ts : List 
     (hC : ∀ i ∈ r.code ++ regionLprogCopy a none ts r.code r.res, NoArrImm i.1 ∧ ShapeB i.1) :
     ∀ i ∈ regionAllocCode keep (r.code ++ regionLprogCopy a none ts r.code r.res) []
       (resAliasOf none (some a.outArg) ts r.res), NoArrImm i.1 :=
-  RegionPhysImgArg.noArrImm_allocPrep (noArrImm_regionAllocCodeBase a r hC)
+  RegionPhysImgArg.noArrImm_allocPrep
+    (RegionPhysImgArg.noArrImm_placeChain (noArrImm_regionAllocCodeBase a r hC))
 
 /-- **The code given to the allocation has no frame root.** -/
 theorem frameRootsOf_regionAllocCode (keep ex : List String) (a : AbiNames) {ts : List JasminTy}

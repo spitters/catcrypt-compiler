@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass
@@ -527,6 +528,14 @@ theorem flagForm_allocPrep {keep : List String} {C : List LinstrRM}
     (fun _ _ _ hP _ => flagForm_closed_idx _ hP)
     (fun _ _ _ _ _ => flagForm_livepin _)
 
+/-- **The output has the flag form** when the code has it. -/
+theorem flagForm_placeChain {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, FlagForm i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, FlagForm i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => FlagForm i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ -
+  exact hj ▸ flagForm_lopn (by rcases ho' with rfl | rfl | rfl | rfl <;> decide)
+
 end AllocPrepFlag
 
 /-- **The flag form of the allocator input body**: every instruction of
@@ -544,7 +553,7 @@ theorem flagForm_regionAllocBody (fn : String) (a : AbiNames) {Γ : Ctxt jasminD
       r.res) []
             (resAliasOf none (some a.outArg) ts r.res),
       FlagForm i.1 := by
-    refine flagForm_allocPrep ?_
+    refine flagForm_allocPrep (flagForm_placeChain ?_)
     refine flagForm_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, c, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi

@@ -867,7 +867,8 @@ theorem regionAllocBody_pin {a : AbiNames} {nArgs : Nat} {t : JasminTy} {r : Exp
           exact storeOwnBase_livepin _ _
       · rcases List.mem_append.mp hi with hi | hi
         · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
-          exact RegionAllocMapFinal.storeOwnBase_allocPrep (storeOwnBase_backEdgePins hown) j hj
+          exact RegionAllocMapFinal.storeOwnBase_allocPrep
+            (RegionAllocMapFinal.storeOwnBase_placeChain (storeOwnBase_backEdgePins hown)) j hj
         · rw [List.mem_singleton.mp hi]
           intro dst opn base x s rest he
           cases he

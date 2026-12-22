@@ -5,6 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainPlace
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSideAlloc
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgSidePass
@@ -272,6 +273,16 @@ theorem idxAcc_pinOp (t : String) (ns : List String) :
   obtain ⟨rfl, rfl, rfl⟩ := e
   simp at hm
 
+/-- **The indexed operands of the output are in its accesses** when those of the code are. -/
+theorem idxAcc_placeChain {keep : List String} {code : List LinstrRM}
+    (h : ∀ i ∈ code, RegionPhysImgSide.IdxAcc i.1) :
+    ∀ i ∈ FlagChainPins.placeChain keep code, RegionPhysImgSide.IdxAcc i.1 := by
+  refine FlagChainPlace.forall_placeChain (P := fun i => RegionPhysImgSide.IdxAcc i.1) h ?_
+  rintro i j ⟨ds, o, ss, ds', o', ss', hi, ho, hj, ho', hsub⟩ hP
+  have hb := hP ds o ss hi (by rcases ho with rfl | rfl <;> decide)
+    (by rcases ho with rfl | rfl <;> decide)
+  grind [RegionPhysImgSide.IdxAcc]
+
 end AllocPrepIdxAcc
 
 /-- **The indexed operands of the allocator input body are in its accesses**, at a result
@@ -285,7 +296,7 @@ theorem idxAcc_regionAllocBody (a : AbiNames) (nArgs : Nat) {ts : List JasminTy}
       r.res) []
       (resAliasOf none (some a.outArg) ts r.res),
       IdxAcc i.1 := by
-    refine idxAcc_allocPrep ?_
+    refine idxAcc_allocPrep (idxAcc_placeChain ?_)
     refine idxAcc_backEdgePins fun i hi => ?_
     rcases mem_pinSelfMoves hi with hi | ⟨t, c, z, _, _, _, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi

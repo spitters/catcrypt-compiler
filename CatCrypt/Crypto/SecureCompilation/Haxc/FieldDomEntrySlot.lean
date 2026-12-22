@@ -182,7 +182,7 @@ theorem entryPrologue_of_argReaders (h : fieldDomB' e σ = true)
   obtain ⟨k, n, hk, rfl, -⟩ := fieldDomB'_layout h
   rw [hb]
   exact slot_mem_frameNames (exportReg_fieldAbi (fieldDomE_k hk) ha)
-    (hA t0 q q' P0 cert f hq hq' hx hf a ha)
+    (SlotCarryFacts.slotReader_slotCarryBody (hA t0 q q' P0 cert f hq hq' hx hf a ha))
 
 /-- **The entry check `entryB` on `fieldDomB'`** from `ArgReaders`. -/
 theorem fieldDom_entryB_of_argReaders (h : fieldDomB' e σ = true)

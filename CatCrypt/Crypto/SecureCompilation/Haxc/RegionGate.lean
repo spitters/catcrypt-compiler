@@ -26,6 +26,8 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteWF
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeStackRoomFrame
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
+public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainKeep
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.SlotCarry
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeLeafKeep
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
 import Mathlib.Tactic.Linter.Style
@@ -313,7 +315,7 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
 * `regionAllocCodeBase`: the renamed code with liveness instructions in place of the array
   moves of an array onto itself (`pinSelfMoves`) and at the back edges (`backEdgePins`).
 * `regionAllocCode`: the code given to the allocation, `regionAllocCodeBase` after the
-  allocation-input passes `allocPrep` (carry split, local names, index rematerialization),
+  carry-chain pass `FlagChainPins.placeChain` and the allocation-input passes `allocPrep` (carry split, local names, index rematerialization),
   which rename no name of the list `keep` of names read after the code.
 * `arrBasePins`: the liveness instruction that keeps the array bases and the argument names
   live at entry live together from entry on the array-result allocation
@@ -322,7 +324,8 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   register liveness table at its target.
 * `regionPostFuse`: the fusion post-pass on an allocated program.
 * `regionLprog`: the allocated one-function program of a region export.
-* `regionPrinted`: the printed program with its frames trimmed by `frameTrim`.
+* `regionPrinted`: the printed program with its carry adds on registers (`slotCarryBody`) and
+  its frames trimmed by `frameTrim`.
 * `regionEncode`: the stages after the allocation.
 * `regionCtB`, `calleeCtB`: the constant-time check of a printed body, and the check at an
   optional callee.
@@ -7316,14 +7319,18 @@ def regionAllocCodeBase (code : List LinstrRM) (outs : List (String × Nat) := [
     (rr : Option (String × String) := none) : List LinstrRM :=
   backEdgePins (pinSelfMoves (code.map (renArr (canonMemrefName (resAliasTab outs rr code)))))
 
-/-- The code given to the allocation: `regionAllocCodeBase` after the allocation-input passes
+/-- The code given to the allocation: `regionAllocCodeBase` after the carry-chain pass
+    `FlagChainPins.placeChain`, at the kept names `keep` and the carries of the adds with a
+    source of unknown width (`FlagChainKeep.chainKeep`), and the allocation-input passes
     `RegionRemat.allocPrep keep`, the carry split, the local renaming of the body registers
     other than the names of `keep` and the rematerialization of constant array indices. The
     list `keep` holds the names read after the code. -/
 def regionAllocCode (keep : List String) (code : List LinstrRM)
     (outs : List (String × Nat) := []) (rr : Option (String × String) := none) :
     List LinstrRM :=
-  RegionRemat.allocPrep keep (regionAllocCodeBase code outs rr)
+  let base := regionAllocCodeBase code outs rr
+  let k := FlagChainKeep.chainKeep keep base
+  RegionRemat.allocPrep k (FlagChainPins.placeChain k base)
 
 /-- **On code without a zeroing the code `regionAllocCodeBase` does not depend on the result
     alias.** -/
@@ -8059,15 +8066,18 @@ def calleeBytes (callee : Option CalleeTab) (b : Lcmd) : Option (List (BitVec 8)
 @[simp] theorem calleeBytes_none (b : Lcmd) :
     calleeBytes none b = X86Backend.LprogBytes.encodeLfundefBytesChecked b := rfl
 
-/-- **The printed program of the region back half**: the printed program `printedLprog`
-    with the frame of each body trimmed to the registers it writes (`frameTrim`). -/
+/-- **The printed program of the region back half**: the printed program `printedLprog` with
+    the two-source carry adds of each body on registers (`SlotCarry.slotCarryBody`) and its
+    frame trimmed to the registers it then writes (`frameTrim`). -/
 def regionPrinted (P : Lprog) : Lprog :=
-  X86Backend.LprogOptPipeline.mapBodies frameTrim (printedLprog P)
+  X86Backend.LprogOptPipeline.mapBodies
+    (fun b => frameTrim (X86Backend.SlotCarry.slotCarryBody b)) (printedLprog P)
 
-/-- The first body of the printed program of the region back half is the trimmed first body
-    of `printedLprog`. -/
+/-- The first body of the printed program of the region back half is the first body of
+    `printedLprog` after `slotCarryBody` and `frameTrim`. -/
 theorem firstBody_regionPrinted (P : Lprog) :
-    firstBody (regionPrinted P) = (firstBody (printedLprog P)).map frameTrim :=
+    firstBody (regionPrinted P) = (firstBody (printedLprog P)).map
+      fun b => frameTrim (X86Backend.SlotCarry.slotCarryBody b) :=
   firstBody_mapBodies _ _
 
 /-- **The stages after the allocation** on an allocated program `P` with the gate `gate` on

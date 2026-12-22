@@ -436,10 +436,23 @@ theorem allocPos_length (code : List LinstrRM) (outs : List (String × Nat))
 
 section AllocPrepPos
 
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat (allocPrepPos getElem?_allocPrepPos
-  prepMap segInv)
-open CatCrypt.Crypto.SecureCompilation.Haxc.RegionExportDefInitSort (segSpec_allocPrep)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat (prepMap segInv)
+open CatCrypt.Crypto.SecureCompilation.Haxc.RegionExportDefInitSort (SegSpec)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMemLoop (IsLopn)
+
+/-- The position map of the carry-chain pass and the allocation-input passes: the position in
+    the code `base` of each position of `regionAllocCode`. -/
+def allocCodeMap (keep : List String) (base : List LinstrRM) (x : Nat) : Nat :=
+  let k := FlagChainKeep.chainKeep keep base
+  FlagChainPins.placeMap k base (prepMap k (FlagChainPins.placeChain k base) x)
+
+/-- **`regionAllocCode` is a segmented rewrite** of `regionAllocCodeBase` with the position map
+    `allocCodeMap`. -/
+theorem segSpec_regionAllocCode (keep : List String) (code : List LinstrRM)
+    (outs : List (String × Nat)) (rr : Option (String × String)) :
+    SegSpec (regionAllocCodeBase code outs rr) (regionAllocCode keep code outs rr)
+      (allocCodeMap keep (regionAllocCodeBase code outs rr)) :=
+  FlagChainPlace.segSpec_allocPrep_placeChain _ _
 
 open RegionAllocMapPins (allocPos allocPos_lt allocPos_length getElem?_allocPos) in
 /-- **The position in `regionAllocCode` of the position `k`** of the coalesced code: the first
@@ -447,7 +460,7 @@ open RegionAllocMapPins (allocPos allocPos_lt allocPos_length getElem?_allocPos)
     passes is `allocPos code outs rr k`. -/
 def allocPosPrep (keep : List String) (code : List LinstrRM) (outs : List (String × Nat))
     (rr : Option (String × String)) (k : Nat) : Nat :=
-  segInv (prepMap keep (regionAllocCodeBase code outs rr)) (regionAllocCode keep code outs
+  segInv (allocCodeMap keep (regionAllocCodeBase code outs rr)) (regionAllocCode keep code outs
       rr).length
     (allocPos code outs rr k)
 
@@ -467,7 +480,7 @@ open RegionAllocMapPins (allocPos allocPos_lt) in
 theorem allocPosPrep_lt (keep : List String) (code : List LinstrRM) (outs : List (String × Nat))
     (rr : Option (String × String)) {k k' : Nat} (hk : k < k') (hk' : k' ≤ code.length) :
     allocPosPrep keep code outs rr k < allocPosPrep keep code outs rr k' :=
-  (segSpec_allocPrep keep _).segInv_lt (allocPos_lt code outs rr hk hk')
+  (segSpec_regionAllocCode keep code outs rr).segInv_lt (allocPos_lt code outs rr hk hk')
     (allocPos_le_length code outs rr hk')
 
 /-- The map `allocPosPrep` is injective on the positions of the code and its end. -/
@@ -487,31 +500,26 @@ theorem allocPosPrep_length (keep : List String) (code : List LinstrRM) (outs : 
     allocPosPrep keep code outs rr code.length = (regionAllocCode keep code outs rr).length := by
   unfold allocPosPrep
   rw [allocPos_length]
-  exact (segSpec_allocPrep keep _).segInv_length
+  exact (segSpec_regionAllocCode keep code outs rr).segInv_length
 
 open RegionAllocMapPins (allocPos) in
 /-- The position map of the passes sends `allocPosPrep code outs rr k` to `allocPos code outs rr k`
-    (`allocPrepPos` at the positions of `regionAllocCode`). -/
-theorem prepMap_allocPosPrep (keep : List String) (code : List LinstrRM)
+    (`allocCodeMap` at the positions of `regionAllocCode`). -/
+theorem allocCodeMap_allocPosPrep (keep : List String) (code : List LinstrRM)
     (outs : List (String × Nat))
     (rr : Option (String × String)) {k : Nat} (hk : k ≤ code.length) :
-    prepMap keep (regionAllocCodeBase code outs rr) (allocPosPrep keep code outs rr k)
+    allocCodeMap keep (regionAllocCodeBase code outs rr) (allocPosPrep keep code outs rr k)
       = allocPos code outs rr k :=
-  (segSpec_allocPrep keep _).map_segInv (allocPos_le_length code outs rr hk)
+  (segSpec_regionAllocCode keep code outs rr).map_segInv (allocPos_le_length code outs rr hk)
 
-open RegionAllocMapPins (allocPos) in
 /-- `allocPosPrep code outs rr k` is a position of `regionAllocCode` at a position `k` of the
-    code, and `allocPrepPos` maps it to `allocPos code outs rr k`. -/
-theorem getElem?_allocPrepPos_allocPosPrep (keep : List String) (code : List LinstrRM)
+    code. -/
+theorem allocPosPrep_lt_length (keep : List String) (code : List LinstrRM)
     (outs : List (String × Nat))
     (rr : Option (String × String)) {k : Nat} (hk : k < code.length) :
-    allocPosPrep keep code outs rr k < (regionAllocCode keep code outs rr).length ∧
-      (allocPrepPos keep (regionAllocCodeBase code outs rr))[allocPosPrep keep code outs rr k]?
-        = some (allocPos code outs rr k) := by
-  have hlt : allocPosPrep keep code outs rr k < (regionAllocCode keep code outs rr).length := by
-    rw [← allocPosPrep_length]
-    exact allocPosPrep_lt keep code outs rr hk le_rfl
-  exact ⟨hlt, by rw [getElem?_allocPrepPos hlt, prepMap_allocPosPrep keep code outs rr hk.le]⟩
+    allocPosPrep keep code outs rr k < (regionAllocCode keep code outs rr).length := by
+  rw [← allocPosPrep_length]
+  exact allocPosPrep_lt keep code outs rr hk le_rfl
 
 open RegionAllocMapPins (allocPos getElem?_allocPos) in
 /-- **The instruction of `regionAllocCode` at `allocPosPrep code outs rr k`** is the instruction of
@@ -524,9 +532,9 @@ theorem getElem?_allocPosPrep (keep : List String) (code : List LinstrRM)
       (pinSelfMoves (code.map (X86Backend.ImageCoalesceCfg.renArr
         (canonMemrefName (Haxc.resAliasTab outs rr code)))))[k]?
         = some i ∧ (y = i ∨ (IsLopn y ∧ IsLopn i)) := by
-  obtain ⟨hlt, -⟩ := getElem?_allocPrepPos_allocPosPrep keep code outs rr hk
-  obtain ⟨i, hi, hg⟩ := (segSpec_allocPrep keep _).get _ _ (List.getElem?_eq_getElem hlt)
-  rw [prepMap_allocPosPrep keep code outs rr hk.le, getElem?_allocPos code outs rr hk] at hi
+  have hlt := allocPosPrep_lt_length keep code outs rr hk
+  obtain ⟨i, hi, hg⟩ := (segSpec_regionAllocCode keep code outs rr).get _ _ (List.getElem?_eq_getElem hlt)
+  rw [allocCodeMap_allocPosPrep keep code outs rr hk.le, getElem?_allocPos code outs rr hk] at hi
   refine ⟨_, i, List.getElem?_eq_getElem hlt, hi, ?_⟩
   rcases hg with ⟨h, -⟩ | ⟨h1, h2, -⟩
   · exact Or.inl h

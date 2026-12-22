@@ -26,7 +26,7 @@ reads before it writes them, to those of the output of the passes before the all
 * `touches_allocPrep`: the passes `allocPrep` keep the touches of a name they do not rename.
 * `expoP_flatten`, `expoP_carrySplit`, `mem_exposedNames_of_expoP`: exposure through segments and
   `carrySplit`, and in the table `exposedNames`.
-* `not_localOkK_of_mem_crossNames`: a name of `crossNames` fixed by the pairs is read after the
+* `keptB_of_mem_crossNames`: a name of `crossNames` fixed by the pairs is read after the
   code or not renamed.
 -/
 
@@ -929,28 +929,30 @@ theorem expoP_of_append {pre C mv : List LinstrRM} {keep : List String}
     rw [List.getElem?_append_right (by omega)] at hi0
     exact hmv i0 (List.mem_of_getElem? hi0) y0 hy0
 
-/-- **Leaf K.** A name of `crossNames` of the reference that the pairs fix is read after the
-    code or is no name `localNames keep` renames. -/
-theorem not_localOkK_of_mem_crossNames {pre C mv : List LinstrRM} {keep : List String}
+/-- **A name of `crossNames` of the reference that the pairs fix is a kept name**: it is no body
+    register, is a name of `K`, or is exposed in the code. The names `keep` read after the code
+    are names of `K`. -/
+theorem keptB_of_mem_crossNames {pre C mv : List LinstrRM} {keep : List String}
     {τ : String → String} {y : String}
     (hy : y ∈ crossNames (pre ++ (C ++ mv).map (JasminLsemExportTransfer.renRM τ)))
     (hfix : ∀ y0, τ y0 = y → y0 = y)
     (hpre : ∀ i ∈ pre, ∀ n ∈ Haxc.regReads i.1, regIdx? n = none)
     (hmv : ∀ i ∈ mv, ∀ n ∈ Haxc.regReads i.1, n ∈ keep)
     (hcall : ∀ i ∈ pre ++ (C ++ mv).map (JasminLsemExportTransfer.renRM τ),
-      LprogIsa.shadowCall? i.1 = none) :
-    localOkK keep (carrySplit (backEdgePins (pinSelfMoves C))) y = false := by
+      LprogIsa.shadowCall? i.1 = none)
+    {K : List String} (hK : ∀ n ∈ keep, n ∈ K) :
+    FlagChainPins.keptB K (backEdgePins (pinSelfMoves C)) y = true := by
   by_cases hidx : regIdx? y = none
-  · simp [localOkK, localOk, hidx]
+  · simp [FlagChainPins.keptB, hidx]
   have hlp : y ≠ "%livepin" := by
     rintro rfl
     simp [regIdx?] at hidx
   rcases expoP_of_append (expoP_of_mem_crossNames hy hcall) hfix
     (fun i hi hy => hidx (hpre i hi y hy)) hmv with hk | hE
-  · simp [localOkK, hk]
+  · simp [FlagChainPins.keptB, hK y hk]
   · have h3 := mem_exposedNames_of_expoP
-      (expoP_carrySplit (expoP_backEdgePins hlp (expoP_pinSelfMoves hlp hE)))
-    simp [localOkK, localOk, h3]
+      (expoP_backEdgePins hlp (expoP_pinSelfMoves hlp hE))
+    simp [FlagChainPins.keptB, h3]
 
 /-- An argument name is no body register name. -/
 theorem regIdx?_argName (j : Nat) : regIdx? (argName j) = none := by
