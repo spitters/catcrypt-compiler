@@ -37,6 +37,7 @@ checks of `calleeChecksB` in the place of `calleeBodyBT`, and `calleeCtB`. When 
 * `stage`: one timed and flushed line of the report.
 * `calleeChecksReport`: the checks of `calleeChecksB` at the arguments of `calleeBodyBT`.
 * `regionCoReport`: the conjuncts of `regionCoB` at a callee table.
+* `imageReport`: the conjuncts of the image check `renImageB`.
 * `backReport`: the stages of `regionBack`.
 * `stagesReport`: the stages of `compileA` on a module at a layout.
 -/
@@ -65,6 +66,14 @@ open CatCrypt.Crypto.SecureCompilation.VIR.LprogCallCut (sites cutAt)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked (ownedCheckMCIn)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (slotArrR)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem (LinstrRM)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (physImgB)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCells (cellBody)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrFrame (frameOkB)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (entryB rsOf unren)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCellFold (Slots)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageStraightCells (slotArrC)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheck (idxInvCheckB idxAnnot)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked (ownedCheckMC)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemWidthN (operandName)
 
 /-- **One line of the report**: the prefix `pre` and the name `nm` printed and flushed on
@@ -180,6 +189,36 @@ def calleeChecksReport (pre : String) (σ : AbiLayout) (nm : String → String) 
     why pre (RegionDiag.bitsDeadWhy (frameMark (frameNames body)) D body)
   return bits
 
+/-- **The conjuncts of the image check `renImageB`**, one by one in the order of its definition,
+    stopping at the first `false` one: the allocation check `ownedCheckMC` with the reason
+    `RegionDiag.ownedWhy`, the bounds invariant `idxInvCheckB` with the reason
+    `RegionDiag.idxWhy`, `physImgB`, `calleeImgBT` with the reasons `RegionDiag.callClassWhy` and
+    `RegionDiag.callGateWhy` at a callee table, `frameOkB`, `entryB`, `cellsFrameB` and the
+    regions of the cell arrays. The value is that of `renImageB`. -/
+def imageReport (pre : String) (σ : AbiLayout) (nm : String → String)
+    (ps : List (String × String)) (R : Slots) (outs : List String) (body : Lcmd)
+    (B : List LinstrRM) (callee : Option CalleeTab) : IO Bool := do
+  let sl := slotArrC R (slotRen (slotArrR σ nm body) (renOf ps))
+  let img := calleeImgT callee sl (cellBody sl body)
+  let F := boundFacts σ nm
+  let c (k : String) (f : Unit → Bool) : IO Bool := check pre s!"renImageB {k}" f
+  unless ← c "ownedCheckMC" (fun _ => ownedCheckMC outs B img) do
+    why pre (RegionDiag.ownedWhy outs B img); return false
+  unless ← c "idxInvCheckB" (fun _ => idxInvCheckB F (idxAnnot F B) B) do
+    why pre (RegionDiag.idxWhy F (idxAnnot F B) B); return false
+  unless ← c "physImgB" (fun _ => physImgB sl (cellBody sl body)) do return false
+  unless ← c "calleeImgBT" (fun _ => calleeImgBT callee sl R outs body) do
+    let some T := callee | why pre (RegionDiag.imgWhy sl R outs body); return false
+    why pre (RegionDiag.callClassWhy T.frame body)
+    why pre (RegionDiag.callGateWhy (X86Backend.ImageStraightCells.frameMarkC R body) sl
+      (cellBody sl body))
+    return false
+  unless ← c "frameOkB" (fun _ => frameOkB σ body) do return false
+  unless ← c "entryB" (fun _ => entryB σ nm body) do return false
+  unless ← c "cellsFrameB" (fun _ => cellsFrameB σ ps R body) do return false
+  c "cell arrays" (fun _ => R.all fun p =>
+    X86Backend.DecodeGenMem.regLen (rsOf σ) (unren ps p.1) == p.2 && renOf ps (unren ps p.1) == p.1)
+
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemExportRewrites (mulxFree) in
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemFuseMulHi (clsB) in
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCoalesceCfg (coCfgB) in
@@ -188,8 +227,8 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageCoalesceCfg (coCfgB) in
     `regionFreshB`), the instruction classes, `coCfgB`, the fixed entry names, the checks of
     `calleeBodyBT` (`calleeChecksReport`) and the empty cell list, `renB`, the observed and
     returned names, `regionResultB`, `regionMergeB`, `regionNopB`, `regionSitesB`,
-    `regionFoldB` and `renImageB`; stopping at the first `false` one, with the reason of
-    `RegionDiag.regionCoWhy` where it has one. -/
+    `regionFoldB` and those of `renImageB` (`imageReport`); stopping at the first `false` one,
+    with the reason of `RegionDiag.regionCoWhy` where it has one. -/
 def regionCoReport (pre : String) (σ : AbiLayout) (nm : String → String) (body : Lcmd)
     (t : JasminTy) (code : List LinstrRM) (res : List LOperand) (cert : List (String × String))
     (T : CalleeTab) (fn : String) : IO Bool := do
@@ -232,7 +271,7 @@ def regionCoReport (pre : String) (σ : AbiLayout) (nm : String → String) (bod
     why pre (RegionDiag.regionNopWhy d); return false
   unless ← c "regionSitesB" (fun _ => regionSitesB (fuseRegs σ nm) d) do return false
   unless ← c "regionFoldB" (fun _ => regionFoldB d) do return false
-  c "renImageB" (fun _ => renImageB σ nm d.ps d.cells (d.outs ++ d.cellOuts) body d.ref callee)
+  imageReport s!"{pre}regionCoB " σ nm d.ps d.cells (d.outs ++ d.cellOuts) body d.ref callee
 
 /-- **The stages of `regionBack`** on the widened program `q` at the linked data `linked`:
     `regionExportableB` of the legalized program, `exportR`, `regionCallee`, `regionLprogC`,
