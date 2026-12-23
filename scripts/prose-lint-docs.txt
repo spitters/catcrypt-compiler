@@ -61,6 +61,7 @@ bench/bn254_safegcd_compare/README.md
 bench/goldilocks_fieldmul_compare/README.md
 bench/halo2_marlin_compare/README.md
 bench/hash_linked_compare/README.md
+bench/round_hash_compare/README.md
 bench/msm_compare/README.md
 bench/p384_ecdsa_rust/PERF.md
 bench/p384_ecdsa_rust/README.md
