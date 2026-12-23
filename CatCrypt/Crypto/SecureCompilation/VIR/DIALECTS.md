@@ -340,6 +340,75 @@ mathematical Tate or Weil pairing.
   `denote_unannotateFieldCom` and siblings), so a variant reaches bytes exactly
   when its base dialect does.
 
+## The Jasp route
+
+Kernels in the dialect `jasp` of Qrisp reach dynamic circuits through four stages. Paths in
+this section are relative to the package root; "(dev)" marks the sibling development package,
+as above. No stage of the route is a `VIR.Dialect` with `Com` programs: the region dialect is
+the control-flow layer `Prog O` over an operation alphabet `O` (`OpSig`). The generated
+lowering graph excludes `CatCrypt/Quantum`, so the route has no edge there, and
+`quantumDialect` in the tables above is a different object.
+
+1. **Front syntax.** `Jasp.Op` (`CatCrypt/Quantum/JaspSyntax.lean`, dev) is the operation
+   type: the scalar operations share the constructor `scalar`, the regions of `whileOp`,
+   `ifOp` and `switch` are lists of operations, and a linked `call` holds the operations of
+   its callee. Its denotation in `QIO` is `Jasp.denoteOps`
+   (`CatCrypt/Quantum/JaspSemantics.lean`, dev) and, with fuel for loops on measured bits,
+   `Jasp.denoteOpsF` (`CatCrypt/Quantum/JaspFuel.lean`, dev). No theorem covers the exporter
+   `bridge/catq/jasp_export.py`, which writes the JSON form of a program.
+2. **Landing.** `valGo` (`CatCrypt/Quantum/QValue/Front.lean`, dev) translates a list of
+   operations to a value-level program `VProg`, through the arms `valOp`, `valOps`, `valCase`
+   and `valBase` of the same file. It refuses some programs, among them allocation inside a
+   conditional on a measured bit.
+3. **Region dialect.** `VProg` is `Prog (QOp ⊕ BitOp)`. `Prog`, its denotation `Prog.denote`
+   in an effect and the linear-use check `Linear` are in
+   `CatCrypt/Quantum/Dialect/Region.lean`; the alphabets `QOp` and `BitOp` are in
+   `CatCrypt/Quantum/Dialect/QuantumOps.lean`. Their meaning as completely positive
+   instruments (the effect `WireM`) is in `CatCrypt/Quantum/QValue/Denote.lean` (dev). Passes
+   stay in this dialect: the list driver `runPasses`
+   (`CatCrypt/Quantum/QValue/Passes/Pipeline.lean`, dev) maps a `VProg` to a `VProg`, and
+   its theorems require each pass to satisfy `PassOk`
+   (`CatCrypt/Quantum/QValue/Passes/PassOk.lean`, dev).
+4. **Lowering.** `scan` (`CatCrypt/Quantum/QValue/Lower.lean`, dev) lowers a `VProg` to a
+   dynamic circuit on wires (`SCircuit`), placing an allocation on a released wire. `fresh`,
+   in the same file, is the lowering with a new wire for each allocation. Both are `lower`,
+   which is `lowerWith` (the control flow, for any alphabet) at `lowerOp` (one operation).
+
+The control flow is defined once over any alphabet (`lowerWith`), and the sum of two
+alphabets has the `OpSig` and `OpDenote` instances built from those of its parts, as
+`Dialect.opSum` does for `VIR.Dialect`.
+
+Correctness, stage by stage. All theorems are in the development package, and the file paths
+in this list are under `CatCrypt/Quantum/`.
+
+- Landing: `valGo_linear` and `valGo_fresh` (`QValue/Front.lean`) state that the program is
+  linear and that `fresh` succeeds on it.
+- Landing: `valGo_sound` (`QValue/FrontDyn.lean`) states that the `fresh` circuit of the
+  program has the denotation of the circuit of `dynGo`.
+- Lowering with new wires: `denote_fresh` (`QValue/Denote.lean`) states that on a linear
+  program `Prog.denote` and the `fresh` circuit agree on the bits in scope at the end.
+- Reuse of wires: `scan_trace` (`QValue/ScanSound.lean`) states that from clean wires `scan`
+  and `fresh` give every register outcome the same weight.
+- Passes and lowering: `runPasses_scan_trace` (`QValue/Passes/Pipeline.lean`) states that
+  `scan` after the passes and `fresh` before them give every readout outcome the same weight.
+
+The landing has no theorem between neighbouring stages. Its soundness, `valGo_sound` (the
+statement `FrontSound valGo`), does not mention `Jasp.denoteOpsF` or `Prog.denote`; it goes
+through `dynGo` (`CatCrypt/Quantum/JaspToDyn.lean`, dev), a second translation from
+`Jasp.Op` to circuits, whose soundness against the source (`dynGo_alloc`) supplies the other
+half. `compileVal_sound` uses it through `valGo_dyn`.
+
+The composed driver is `compileVal`, with `compileVal_sound` and, for modules,
+`compileValModule_sound` (`CatCrypt/Quantum/QValue/Passes/Pipeline.lean`, dev): every outcome
+has the same weight under `Jasp.denoteOpsF` and in the compiled circuit, from clean wires and
+from the fuel of the compilation on. It runs `compileDyn`
+(`CatCrypt/Quantum/JaspDynCompile.lean`, dev), which is built on `dynGo`, for the numbers of
+wires and bits, so a program that `compileDyn` refuses is refused. It then runs `valGo`, the
+pass `cancelPass` and `scan`; where the front ends at another wire count or the slot check
+`slotsOk` fails, `cancelScanVal` runs the same three steps without that check. The executable
+`CatCrypt/Quantum/Benchmark/JaspDyn.lean` (dev) takes this driver by default; its mode
+`--no-reuse` emits the circuit of `compileDyn` and does not enter the region dialect.
+
 ## Reading the lowering graph
 
 - There are two byte sinks, `jasminDialect` and `x86Dialect`. `Com (x86Dialect w)`
