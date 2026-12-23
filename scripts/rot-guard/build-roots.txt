@@ -1069,6 +1069,7 @@ CatCrypt.Hax.ReifyImpEndToEnd
 CatCrypt.Hax.ReprBridge
 CatCrypt.Hax.RustM
 CatCrypt.Hax.TypedToRawCode
+CatCrypt.Hax.UsizeIndex
 CatCrypt.Hax.VacuityAudit
 CatCrypt.Quantum.AffAngle
 CatCrypt.Quantum.Benchmark.NamBench
