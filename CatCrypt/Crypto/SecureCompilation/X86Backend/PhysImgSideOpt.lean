@@ -197,12 +197,14 @@ theorem fuse_step (s : Bool)
       rcases hp' with rfl | hp'
       · cases s
         · exact h1.1
-        · simp only [ite_true, lowHome]
-          split
-          · rcases hag d with he' | he'
+        · simp only [ite_true]
+          rcases lowHome_cases ef d s2 rest with hl | hl | ⟨hl, -⟩
+          · rw [hl]; exact h1.1
+          · rw [hl]
+            rcases hag d with he' | he'
             · rw [he']; exact h1.2
             · exact slotArr_scratch hq (Or.inl he')
-          · exact h1.1
+          · exact slotArr_of_hasPrefix_k hq hl
       · exact hp p hp'
   · have hsite : mulHiSiteB i = true := by simp [mulHiSiteB, heq, hhi]
     have h1 := hs.1

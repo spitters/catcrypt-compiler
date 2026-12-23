@@ -318,9 +318,51 @@ theorem pendOk_span {b : Lcmd} {pend before after : List (String × String)}
   simp only [List.mem_append, List.mem_cons] at hr ⊢
   tauto
 
+/-- **The store targets of the reloaded destinations**: every spill slot `k.…` that a `MOV`
+    of `b` writes from a register is a store target of `b`. -/
+def StoreHomes (b : Lcmd) : Prop :=
+  ∀ x ∈ b, ∀ (h m r : String), x.li_i = .Lopn [.reg h] m [.reg r] → stripWidthTag m = "MOV" →
+    hasPrefix h "k." = true → StoreOk b h
+
+/-- A spill slot that is a store target is a home. -/
+theorem homeOk_of_store {b : Lcmd} {n : String} (h : StoreOk b n)
+    (hk : hasPrefix n "k." = true) : HomeOk b n := by
+  have hs := EncodeComplete.isSpill_reg n
+  refine ⟨fun _ => h, fun h' => ?_⟩
+  simp_all
+
+/-- A body of covered instructions and unfused high-word bindings has `StoreHomes`. -/
+theorem storeHomes_of_covered {b : Lcmd}
+    (hcov : ∀ x ∈ b, Covered b x.li_i ∨ UnfusedMulHi x.li_i) : StoreHomes b := by
+  intro x hx h m r he hm hk
+  have hcell : ∀ p, VIR.JasminLsemAddrMem.cellParts? h ≠ some p := by
+    have hh := head_of_hasPrefix_k hk
+    have e : ("mem." : String).toList = ['m', 'e', 'm', '.'] := by decide +kernel
+    have hm' : hasPrefix h "mem." = false := by
+      unfold hasPrefix
+      rw [e]
+      cases hl : h.toList <;> simp_all [List.isPrefixOf]
+    simp [VIR.JasminLsemAddrMem.cellParts?, hm']
+  have hgate : GateForm b x.li_i → StoreOk b h := by
+    rw [he]
+    intro hg
+    cases hg <;> grind [StoreOk]
+  have hshape : ¬ VIR.LprogIsa.PrintedShape LprogAsmPrinter.x86Abi x.li_i := by
+    rw [he]
+    simp [VIR.LprogIsa.PrintedShape]
+  have harr : ¬ PrintedCompleteX86.ArrShape x.li_i := by
+    rw [he]
+    simp [PrintedCompleteX86.ArrShape]
+  have hun : ¬ UnfusedMulHi x.li_i := by
+    rintro ⟨ds, ss, hu⟩
+    have hm' : stripWidthTag "MULXHI:64" ≠ "MOV" := by decide +kernel
+    grind
+  grind [Covered]
+
 /-- **The output of the fusion worker** on a part `c` of `b`, from an environment and a
     pending list of homes: every instruction is an instruction of `c` or a gate form of `b`. -/
-theorem mem_fuseMulHiAux {b : Lcmd} (hin : FuseInputOk b) (saveRdx : Bool) :
+theorem mem_fuseMulHiAux {b : Lcmd} (hin : FuseInputOk b) (hst : StoreHomes b)
+    (saveRdx : Bool) :
     ∀ (c : Lcmd) (env : ScratchEnv) (pend : List (String × String)), (∀ x ∈ c, x ∈ b) →
       EnvOk b env → PendOk b pend →
       ∀ y ∈ fuseMulHiAux saveRdx env pend c, y ∈ c ∨ GateForm b y.li_i := by
@@ -356,10 +398,10 @@ theorem mem_fuseMulHiAux {b : Lcmd} (hin : FuseInputOk b) (saveRdx : Bool) :
           · have hd := hI.1 hlow
             dsimp only
             split
-            · unfold lowHome
-              split
-              · exact homeOk_scratchResolve he hd
-              · exact hd
+            · rcases lowHome_cases env d s2 rest with hl | hl | ⟨hl, x, hx, m, hm, hxm⟩
+              · rw [hl]; exact hd
+              · rw [hl]; exact homeOk_scratchResolve he hd
+              · exact homeOk_of_store (hst x (hrest x hx) _ m d hxm hm hl) hl
             · exact hd
           · exact hp p hp'
       · split at hy
@@ -432,7 +474,7 @@ theorem covered_fuseMulHiBody {b : Lcmd} (saveRdx : Bool) (hin : FuseInputOk b)
     rw [he] at hxl
     simp [isLabelB] at hxl
   intro y hy
-  rcases mem_fuseMulHiAux hin saveRdx b [] [] (fun _ h => h) (by simp [EnvOk])
+  rcases mem_fuseMulHiAux hin (storeHomes_of_covered hcov) saveRdx b [] [] (fun _ h => h) (by simp [EnvOk])
     (by simp [PendOk]) y hy with h | h
   · rcases hcov y h with h | h
     · exact Or.inl (covered_of_frameAgree h hf hl)

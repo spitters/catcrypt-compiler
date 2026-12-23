@@ -177,6 +177,15 @@ theorem faB_scratchResolve {env : ScratchEnv} (h : EnvNoFa env) {r : String}
     exact h _ (List.mem_of_find?_eq_some hf)
   · exact hr
 
+/-- The home of a low product at a destination that is no frame-array name, under an
+    environment without frame-array names, is no frame-array name. -/
+theorem faB_lowHome {env : ScratchEnv} (h : EnvNoFa env) {d s2 : String} {rest : Lcmd}
+    (hd : faB d = false) : faB (lowHome env d s2 rest) = false := by
+  rcases lowHome_cases env d s2 rest with hl | hl | ⟨hl, -⟩
+  · rw [hl]; exact hd
+  · rw [hl]; exact faB_scratchResolve h hd
+  · exact X86Backend.PhysImgFuse.faB_of_hasPrefix_k hl
+
 /-- **The scratch step at an instruction of `NoFaI` keeps `EnvNoFa`.** -/
 theorem envNoFa_scratchStep {env : ScratchEnv} (h : EnvNoFa env) {i : Linstr} (hi : NoFaI i) :
     EnvNoFa (scratchStep env i) := by
@@ -279,7 +288,7 @@ theorem noFa_fuseMulHiAux : ∀ (b : Lcmd) (env : ScratchEnv) (pend : List (Stri
         · refine noFa_fuseMulHiAux rest _ _ he' ?_ hrest j hj
           intro p hp'
           rcases List.mem_cons.mp hp' with rfl | hp'
-          · exact faB_ite (faB_scratchResolve he hd) hd
+          · grind only [faB_lowHome]
           · exact hp p hp'
       · split at hj
         · dsimp only at hj

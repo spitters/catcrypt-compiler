@@ -1139,7 +1139,7 @@ theorem fuseMulHiAux_cons_lowMul (s : Bool) (env : ScratchEnv) (pend : List (Str
         :: fuseMulHiAux s (scratchStep env ⟨ii, .Lopn [.reg d] opn [.reg s1, .reg s2]⟩)
           ((d, scratchResolve env s2) :: pend) rest := by
   rw [fuseMulHiAux]
-  simp [hlo, lowHome_of_not_scratch env hs2]
+  simp [hlo, lowHome_of_not_scratch env rest hs2]
 
 /-- **The fused site in the looped-body mode.** A `MULXHI` whose resolved
     multiplicand matches a pending low `MUL` with register destinations, with a

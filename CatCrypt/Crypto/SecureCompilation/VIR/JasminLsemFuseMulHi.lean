@@ -641,6 +641,12 @@ theorem nameOK_of_mem {i : LinstrR} (h : wireOK i = true) {n : String}
 theorem mulOK_of_wireOK {i : LinstrR} (h : wireOK i = true) : mulOK i = true :=
   (Bool.and_eq_true _ _ ▸ (Bool.and_eq_true _ _ ▸ h).1).2
 
+/-- A name of `nameOK` is no reserved reload scratch. -/
+theorem fuseReloadScratches_of_nameOK {n : String} (h : nameOK n = true) :
+    fuseReloadScratches.contains n = false := by
+  simp only [nameOK, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  simp [fuseReloadScratches, reloadScratch, reloadScratch2, h.1, h.2]
+
 /-- **The looped-body fusion as an expansion by position.** On a body whose names are left
     alone by the fusion, `fuseMulHiAux` keeps every instruction except a matched `MULXHI`,
     which it expands by `siteL` with the low destination `fuseLoAux` assigns. -/
@@ -656,7 +662,7 @@ theorem fuseMulHiAux_eq : ∀ (xs : Lcmd) (pend : List (String × String)),
       simp only [scratchStep_nil hi, List.map_cons]
       obtain ⟨ii, w⟩ := i
       dsimp only at hi ⊢
-      simp only [fuseLoAux, scratchResolve_nil, lowHome_nil, ite_self]
+      simp only [fuseLoAux, scratchResolve_nil]
       split
       · rename_i d opn s1 s2
         have hn : ∀ n ∈ [d, s1, s2], nameOK n = true := fun n hn =>
@@ -665,7 +671,10 @@ theorem fuseMulHiAux_eq : ∀ (xs : Lcmd) (pend : List (String × String)),
         have hm := mulOK_of_wireOK hi
         by_cases hlo : isLowMulMnem opn = true
         · have hsp := mulOK_spill hm (by simp [hlo])
-          simp only [hlo, ite_true, fuseL, List.singleton_append]
+          have hs2 : fuseReloadScratches.contains s2 = false :=
+            fuseReloadScratches_of_nameOK (hn s2 (by simp))
+          simp only [hlo, ite_true, lowHome_of_not_scratch _ _ hs2, ite_self, fuseL,
+            List.singleton_append]
           rw [fuseMulHiAux_eq rest ((d, s2) :: pend)
             (fun p hp' => by
               rcases List.mem_cons.mp hp' with rfl | hp'
