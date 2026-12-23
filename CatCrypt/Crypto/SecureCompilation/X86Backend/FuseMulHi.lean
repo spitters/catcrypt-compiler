@@ -186,21 +186,57 @@ def scratchStep (env : ScratchEnv) (i : Linstr) : ScratchEnv :=
         | _ => e) env
   | _ => env
 
-/-- The home of the destination `d` of a low `MUL` with second source `s2`: when both are
-    reserved reload scratches, the two-address legalizer has reloaded a spilled destination
-    into `d`, and the home is the name last moved into `d`; otherwise `d` itself. -/
-def lowHome (env : ScratchEnv) (d s2 : String) : String :=
-  if fuseReloadScratches.contains d && fuseReloadScratches.contains s2 then scratchResolve env d
+/-- The home of the destination `d` of a low `MUL` with second source `s2`, followed by
+    `rest`. When `d` and `s2` are both reserved reload scratches, the two-address legalizer
+    has reloaded a spilled destination into `d`, and the home is the spill slot that the next
+    instruction stores `d` to; without such a store it is the name last moved into `d`. In
+    every other case the home is `d` itself. -/
+def lowHome (env : ScratchEnv) (d s2 : String) (rest : Lcmd) : String :=
+  if fuseReloadScratches.contains d && fuseReloadScratches.contains s2 then
+    match rest with
+    | ⟨_, .Lopn [.reg h] m [.reg r]⟩ :: _ =>
+        if r == d && stripWidthTag m == "MOV" && hasPrefix h "k." then h
+        else scratchResolve env d
+    | _ => scratchResolve env d
   else d
 
-/-- Under the empty scratch environment the home of a low destination is the destination. -/
-theorem lowHome_nil (d s2 : String) : lowHome [] d s2 = d := by
-  simp [lowHome, scratchResolve]
-
-/-- A low destination that is no reserved reload scratch is its own home. -/
-theorem lowHome_of_not_scratch (env : ScratchEnv) {d s2 : String}
-    (h : fuseReloadScratches.contains s2 = false) : lowHome env d s2 = d := by
+/-- The home of a low destination whose second source is no reserved reload scratch is the
+    destination. -/
+theorem lowHome_of_not_scratch (env : ScratchEnv) {d s2 : String} (rest : Lcmd)
+    (h : fuseReloadScratches.contains s2 = false) : lowHome env d s2 rest = d := by
   simp only [lowHome, h, Bool.and_false, Bool.false_eq_true, ite_false]
+
+/-- A spill name `k.…` begins with `k`. -/
+theorem head_of_hasPrefix_k {n : String} (h : hasPrefix n "k." = true) :
+    n.toList.head? = some 'k' := by
+  have e : ("k." : String).toList = ['k', '.'] := by decide +kernel
+  unfold hasPrefix at h
+  rw [e] at h
+  cases hl : n.toList with
+  | nil => simp [hl] at h
+  | cons c t => grind [List.isPrefixOf]
+
+/-- The home of a low destination `d` is `d`, the name last moved into `d`, or a spill slot
+    that an instruction of the rest of the body stores `d` to. -/
+theorem lowHome_cases (env : ScratchEnv) (d s2 : String) (rest : Lcmd) :
+    lowHome env d s2 rest = d ∨ lowHome env d s2 rest = scratchResolve env d ∨
+      (hasPrefix (lowHome env d s2 rest) "k." = true ∧ ∃ x ∈ rest, ∃ m,
+        stripWidthTag m = "MOV" ∧
+          x.li_i = .Lopn [.reg (lowHome env d s2 rest)] m [.reg d]) := by
+  unfold lowHome
+  split
+  · split
+    · split
+      · simp_all
+      · grind
+    · grind
+  · grind
+
+/-- The home of the low product of a spilled square is the slot of its store. -/
+theorem lowHome_square :
+    lowHome [("R14", "k.13"), ("R15", "k.13")] "R15" "R14"
+      [⟨0, .Lopn [.reg "k.14"] "MOV:64" [.reg "R15"]⟩] = "k.14" := by
+  decide +kernel
 
 /-- The fused site of a squaring `MULXHI d, [s1, s1]` with a spilled high destination `d` in
     the looped-body mode: the save of `RDX` in `R15`, the pin of `s1` in `RDX`, the two-output
@@ -269,7 +305,7 @@ def fuseMulHiAux (saveRdx : Bool) :
           -- Remember this low MUL (dst + resolved multiplicand) for a later
           -- MULXHI. (`s1` is the low op's own dst in two-address form.)
           i :: fuseMulHiAux saveRdx env'
-            ((if saveRdx then lowHome env d s2 else d, scratchResolve env s2) :: pend) rest
+            ((if saveRdx then lowHome env d s2 rest else d, scratchResolve env s2) :: pend) rest
         else if isMulHiMnem opn then
           -- Match the MOST-RECENT pending low `MUL` with the same multiplicand and
           -- CONSUME it (remove from `pend`), so a later `MULXHI` with the same

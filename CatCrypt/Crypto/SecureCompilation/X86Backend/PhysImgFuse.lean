@@ -305,13 +305,24 @@ theorem site_assoc {α : Type} (a b c e t : List α) (x y : α) :
     a ++ x :: (b ++ y :: ((c ++ e) ++ t)) = (a ++ x :: (b ++ y :: (c ++ e))) ++ t := by
   simp
 
+/-- A spill name `k.…` is no frame-array name. -/
+theorem faB_of_hasPrefix_k {n : String} (h : hasPrefix n "k." = true) : faB n = false := by
+  have e : ("fa." : String).toList = ['f', 'a', '.'] := by decide +kernel
+  have hh := head_of_hasPrefix_k h
+  cases hf : faB n
+  · rfl
+  · have hp := hasPrefix_fa_of_faB hf
+    unfold hasPrefix at hp
+    rw [e] at hp
+    cases hl : n.toList <;> simp_all [List.isPrefixOf]
+
 theorem fuseMulHiAux_cons_step (s : Bool) (env : ScratchEnv) (pend : List (String × String))
     (i : Linstr) (rest : Lcmd) :
     ∃ L env' pend', fuseMulHiAux s env pend (i :: rest) = L ++ fuseMulHiAux s env' pend' rest ∧
       (∃ ks : List String, env' = ks.foldl scratchKill (scratchStep env i)) ∧
       ((L = [i] ∧ (pend' = pend ∨ ∃ d opn s1 s2,
           i.li_i = .Lopn [.reg d] opn [.reg s1, .reg s2] ∧ isLowMulMnem opn = true ∧
-          pend' = ((if s then lowHome env d s2 else d), scratchResolve env s2) :: pend)) ∨
+          pend' = ((if s then lowHome env d s2 rest else d), scratchResolve env s2) :: pend)) ∨
         ∃ d opn s1 s2, i.li_i = .Lopn [.reg d] opn [.reg s1, .reg s2] ∧
           isMulHiMnem opn = true ∧ (∀ p ∈ pend', p ∈ pend) ∧
           ∃ lo k, (lo, k) ∈ pend ∧ SiteOut d lo L) := by
@@ -596,6 +607,17 @@ theorem slotArr_scratch
     List.not_mem_nil, or_false] at hn
   rcases hn with (rfl | rfl) | rfl <;> exact slotArr_none_of_prefix hq (by decide +kernel)
 
+/-- A spill name `k.…` is no array slot. -/
+theorem slotArr_of_hasPrefix_k
+    (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
+    {n : String} (h : hasPrefix n "k." = true) : slotArr n = none := by
+  have e : ("qsave." : String).toList = ['q', 's', 'a', 'v', 'e', '.'] := by decide +kernel
+  have hh := head_of_hasPrefix_k h
+  refine slotArr_none_of_prefix hq ?_ (faB_of_hasPrefix_k h)
+  unfold hasPrefix
+  rw [e]
+  cases hl : n.toList <;> simp_all [List.isPrefixOf]
+
 theorem fuseMulHiAux_nil (s : Bool) (env : ScratchEnv) (pend : List (String × String)) :
     fuseMulHiAux s env pend [] = [] := by
   rw [fuseMulHiAux]
@@ -632,12 +654,14 @@ theorem physImgB_fuseMulHiAux (s : Bool)
         rcases hp' with rfl | hp'
         · cases s
           · exact h1.1
-          · simp only [ite_true, lowHome]
-            split
-            · rcases hag d with he' | he'
+          · simp only [ite_true]
+            rcases lowHome_cases ef d s2 rest with hl | hl | ⟨hl, -⟩
+            · rw [hl]; exact h1.1
+            · rw [hl]
+              rcases hag d with he' | he'
               · rw [he']; exact h1.2
               · exact slotArr_scratch hq (Or.inl he')
-            · exact h1.1
+            · exact slotArr_of_hasPrefix_k hq hl
         · exact hp p hp'
     · refine physImgB_fuseMulHiAux s hq rest (A ++ L) _ _ pend' ?_ hs.2 hh.2 hag' hes'
         (fun p hp' => hp p (hsub p hp'))

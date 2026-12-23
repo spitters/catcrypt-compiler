@@ -796,13 +796,18 @@ theorem envGood_scratchStep {env : ScratchEnv} (h : EnvGood env) {i : Linstr} (h
     · exact he'
   · exact h
 
+/-- A spill name `k.…` is good. -/
+theorem goodName_of_hasPrefix_k {n : String} (h : hasPrefix n "k." = true) : GoodName n := by
+  have hh := head_of_hasPrefix_k h
+  exact goodName_of_head (by simp [hh]) (abiStackOff?_of_head (by simp [hh]))
+
 /-- The home of a low product at a good destination under a good environment is good. -/
-theorem goodName_lowHome {env : ScratchEnv} (h : EnvGood env) {d s2 : String}
-    (hd : GoodName d) : GoodName (lowHome env d s2) := by
-  unfold lowHome
-  split
-  · exact goodName_scratchResolve h hd
-  · exact hd
+theorem goodName_lowHome {env : ScratchEnv} (h : EnvGood env) {d s2 : String} {rest : Lcmd}
+    (hd : GoodName d) : GoodName (lowHome env d s2 rest) := by
+  rcases lowHome_cases env d s2 rest with hl | hl | ⟨hl, -⟩
+  · rw [hl]; exact hd
+  · rw [hl]; exact goodName_scratchResolve h hd
+  · exact goodName_of_hasPrefix_k hl
 
 /-- An operation whose destinations are good registers and whose one source is a good
     register is good before the fold. -/
@@ -886,7 +891,7 @@ theorem foldOK_fuseMulHiAux : ∀ (b : Lcmd) (env : ScratchEnv) (pend : List (St
         · refine foldOK_fuseMulHiAux rest _ _ he' ?_ hrest j hj
           intro p hp'
           rcases List.mem_cons.mp hp' with rfl | hp'
-          · exact goodName_ite (goodName_scratchResolve he hd) hd
+          · grind only [goodName_lowHome]
           · exact hp p hp'
       · split at hj
         · dsimp only at hj
