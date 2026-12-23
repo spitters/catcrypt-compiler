@@ -4274,7 +4274,7 @@ require catcryptCore from git
 -- refinement-wp, pinned here at the revision of the core pin, so that the compiler builds against it
 -- also with an older core pin: `RelationalWRP` uses `RefinementWP.Refines.of_wp_le`.
 require «refinement-wp» from git
-  "https://github.com/spitters/refinement-wp" @ "a4ba734e3972d9f59795e5790a994625ad7e4790"
+  "https://github.com/spitters/refinement-wp" @ "fc1da52b5aaf36cf61cd778e5e798ea46fe6f41c"
 
 -- IR lowering target (`Com` → Veir / MLIR). Pinned to the public fork
 -- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `ae4fa0a1` plus the five
