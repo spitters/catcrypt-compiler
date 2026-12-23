@@ -20,6 +20,7 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.AsconRound
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldTemplateBytes
 import CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute
+import CatCrypt.Crypto.SecureCompilation.Haxc.NttRoute
 import CatCrypt.Crypto.SecureCompilation.VIR.TowerToLimbs
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.Compiled
 import CatCrypt.Crypto.SecureCompilation.AeneasFront.Demo.CompiledOptAdd
@@ -58,6 +59,8 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `p256_jacDbl_<c>` | `NFProg.ofCom` of the straight-line program of `jacDblRoute p256 a c` | `EcRoute.dblAbi 4` | `bench/p256_group_compare/gen/p256_jacDbl_<c>.o` | `catcrypt_p256_jacDbl_<c>` |
 | `bn254_fp2_mul` | `NFProg.ofCom (towerCom bn254 8 (fp2MulProg ..))` | `fieldAbi2 8` | `bench/bn254_compare/gen/bn254_fp2_mul.o` | `catcrypt_bn254_fp2_mul` |
 | `bn254_fp2_sqr` | `NFProg.ofCom (towerCom bn254 8 (fp2SqrProg ..))` | `fieldAbi 1 8` | `bench/bn254_compare/gen/bn254_fp2_sqr.o` | `catcrypt_bn254_fp2_sqr` |
+| `mlkem_ntt`, `mldsa_ntt` | `NFProg.ofCom` of the straight-line program of `nttRoute` | `NttRoute.lanesAbi 256` | `bench/ntt_compare/gen/<row>.o` | `catcrypt_<row>` |
+| `mlkem_intt`, `mldsa_intt` | `NFProg.ofCom` of the straight-line program of `inttRoute` | `NttRoute.lanesAbi 256` | `bench/ntt_compare/gen/<row>.o` | `catcrypt_<row>` |
 | `aeneas_incr_array` | `AeneasFront.Demo.incrArraySrc` | `AeneasFront.Demo.incrAbi` | `bench/aeneas_front/gen/incr_array.o` | `catcrypt_aeneas_incr_array` |
 | `aeneas_opt_add` | `AeneasFront.Demo.optAddSrc` | `AeneasFront.Demo.optAddAbi` | `bench/aeneas_front/gen/opt_add_1_or_panic.o` | `catcrypt_aeneas_opt_add` |
 | `aeneas_and_bool` | `AeneasFront.Demo.andBoolSrc` | `AeneasFront.Demo.andBoolAbi` | `bench/aeneas_front/gen/and_bool.o` | `catcrypt_aeneas_and_bool` |
@@ -111,6 +114,7 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
 * `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
 * `ecRows`, `towerRows`: the six rows of the P-256 Jacobian addition and doubling (one per
   coordinate) and the two rows of the BN254 `Fp2` product and square.
+* `nttRows`: the forward and inverse transforms of ML-KEM and ML-DSA.
 * `frameProgs`: the programs of the frame rows.
 * `main`: the command line `LinkedKernelEmit.runCli` over these rows.
 -/
@@ -248,6 +252,24 @@ def towerRows : List Row :=
       call := fun _ => (compileRegion (fieldAbi 1 8) (nfAbiNames "bn254_fp2_sqr" (fieldAbi 1 8))
         (NFProg.ofCom (towerCom Mont4Instances.bn254 8
           (fp2SqrProg Mont4Instances.bn254.p (-1) 9)))).map fun (_, bs) => ("-", bs, "-") } ]
+
+/-- The row of a transform on `N` words: the route program `rp` under `NttRoute.lanesAbi N`, the
+    call of `mlkem_ntt_correct_bytes_wide` and `mldsa_ntt_correct_bytes_wide`. -/
+def nttRow (stem : String) {N : Nat}
+    (rp : Unit → RouteProg (NttRoute.lanesCtx N) (arrTy N)) : Row :=
+  { name := stem, sym := "catcrypt_" ++ stem
+    path := "bench/ntt_compare/gen/" ++ stem ++ ".o"
+    call := fun _ => routeBytes (NttRoute.lanesAbi N) stem (rp ()) }
+
+open VIR.NegacyclicNttTemplate in
+/-- The forward and inverse transforms of ML-KEM and ML-DSA on 64-bit lanes: the NTT template at
+    the two parameter records. The scaling constants of the inverses are `128⁻¹` modulo `3329`
+    and `256⁻¹` modulo `8380417`. -/
+def nttRows : List Row :=
+  [ nttRow "mlkem_ntt" fun _ => NttRoute.nttRoute mlkemNtt mlkemLazy 16,
+    nttRow "mlkem_intt" fun _ => NttRoute.inttRoute mlkemNtt mlkemLazy 16 3303,
+    nttRow "mldsa_ntt" fun _ => NttRoute.nttRoute mldsaNtt mldsaLazy 32,
+    nttRow "mldsa_intt" fun _ => NttRoute.inttRoute mldsaNtt mldsaLazy 32 8347681 ]
 
 /-- The rows of the BLAKE2s compression and the GF(2^128) multiplication, with the checks of
     their linked modules. -/
@@ -402,6 +424,7 @@ def rows : List Row :=
       call := fun _ => aeneasBytes AeneasFront.Demo.andBoolSrc AeneasFront.Demo.andBoolAbi
         "and_bool" } ]
     ++ fieldRows ++ familyRows ++ sqrRows ++ roundHashRows ++ tailRows ++ ecRows ++ towerRows
+    ++ nttRows
 
 /-- The programs of the frame rows. -/
 def frameProgs : List (String × (Unit → Option FrameProg)) :=
