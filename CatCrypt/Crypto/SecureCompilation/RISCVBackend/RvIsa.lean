@@ -1165,9 +1165,7 @@ theorem rvAndBody_bounds (n : Nat) (b : RMState64) (h : (b.regs.get "a4").toNat 
   simp [MemBounds, IdxBound, rvAndBody, loadStruct?, storeStruct?, rvSelM, rvSel, rvBopOf?,
     rvBops, rvRinst, rvMemRegs, rvAndArrs, rvRegs, rinst64DstSrcs, withWidthTag, binOpName,
     rvIdxAddr, runRMBlock64, evalRMInst64, evalRInst64, RState64.set] at h ⊢
-  refine ⟨h, ?_⟩
-  rintro _ _ _ _ rfl rfl rfl rfl
-  simpa using h
+  exact h
 
 /-- **The `mpn_and_n` body at RV64 bytes.** The bytes of `rvAndCode` decode to it, and from an
     `LstateMF` related to a machine state on `rvMemRegs` and on the arrays `a0`, `a1`, `a3` of

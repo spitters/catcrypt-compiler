@@ -340,9 +340,9 @@ theorem fstepF_withWidthTag_flag {w : Nat} (hw : w ≠ 64) {m : String}
   have l3 : loadCStruct? (.Lopn [.reg d] (withWidthTag w m) [a, b]) = none := by
     unfold loadCStruct?; split <;> simp_all
   have l4 : storeCStruct? (.Lopn [.reg d] (withWidthTag w m) [a, b]) = none := by
-    unfold storeCStruct?; split <;> simp_all
+    unfold storeCStruct?; rfl
   have l5 : zeroStruct? (.Lopn [.reg d] (withWidthTag w m) [a, b]) = none := by
-    unfold zeroStruct?; split <;> simp_all
+    simp only [zeroStruct?, ite_eq_right (hne "ZEROARR" (by decide)).1]
   have l6 : storeImmStruct? (.Lopn [.reg d] (withWidthTag w m) [a, b]) = none := by
     unfold storeImmStruct?; split <;> simp_all
   have hS : stepMemF (.Lopn [.reg d] (withWidthTag w m) [a, b], τ) s = none := by

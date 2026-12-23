@@ -151,7 +151,9 @@ theorem ladderOut_x25519_spec {M : Nat} (K : Fin M → BitVec 64) (sk pk : Spec.
         = ((List.range 255).map (scalarBitAt K)).foldl (fun s b => ladderStepF 121665 b s)
             (initF (Spec.decodeUCoord pk)) := by
       rw [ladderOut, List.foldl_map]
-    rw [Spec.scalarBits, ← hbits, xladderFold_reverse, hf, ladderPts_foldl, a24_eq]
+    rw [Spec.scalarBits]
+    dsimp only
+    rw [← hbits, xladderFold_reverse, hf, ladderPts_foldl, a24_eq]
     rfl
   simp only [Spec.x25519_spec, key]
   rfl

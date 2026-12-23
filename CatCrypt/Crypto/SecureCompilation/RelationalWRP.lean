@@ -97,8 +97,9 @@ theorem wp_fragPT_apply (frag : Frag w s) (Q : Unit → FragState w → Prop) (E
     (st : FragState w) :
     wp (fragPT frag) Q E st ↔ ∀ k : SCont w s, ∃ (Γ' : Ctxt jasminDialect) (envF : Env w Γ')
       (VF : Ctxt.Valuation Γ'),
-      (frag st.2.1 k).denote st.2.2 = (k envF).denote VF ∧ Q () ⟨Γ', envF, VF⟩ :=
-  Iff.rfl
+      (frag st.2.1 k).denote st.2.2 = (k envF).denote VF ∧ Q () ⟨Γ', envF, VF⟩ := by
+  rw [MonoPT.wp_apply_eq]
+  exact Iff.rfl
 
 /-- The abstract program of a total update `f` of the abstract state. -/
 def stepPT {A : Type} (f : A → A) : MonoPT A Unit :=
@@ -128,7 +129,7 @@ theorem refines_iff_wrp (spec : StateStep w) (frag : Frag w s) :
     have h1 := wrp_transport h (fun _ vw => vw = spec (readView e V)) () ⟨Γ, e, V⟩
     rw [meet_apply, meet_prop_eq_and] at h1
     obtain ⟨Γ', envF, VF, he, hpost⟩ := (wp_fragPT_apply ..).1
-      (h1 ⟨by simp only [top_apply, top_prop_eq], _, rfl, rfl⟩) k
+      (h1 ⟨by simp only [top_apply, top_prop_eq], _, rfl, by rw [stepPT, wp_optD_apply]⟩) k
     obtain ⟨_, _, a', hs', ha'⟩ := (Concretization.post_apply ..).1 hpost
     exact ⟨Γ', envF, VF, he, hs'.trans ha'⟩
 
@@ -137,9 +138,10 @@ theorem refines_iff_wrp (spec : StateStep w) (frag : Frag w s) :
 theorem fragPT_seq (frag₁ frag₂ : Frag w s) (Q : Unit → FragState w → Prop) (E : Unit) :
     wp (fragPT frag₁ >>= fun _ => fragPT frag₂) Q E ⊑ wp (fragPT (frag₁.seq frag₂)) Q E := by
   intro st H
+  rw [WPMonadExact.wp_bind_eq] at H
   refine (wp_fragPT_apply ..).2 fun k => ?_
-  obtain ⟨Γ₁, env₁, V₁, he₁, H₂⟩ := H (fun e' => frag₂ e' k)
-  obtain ⟨Γ₂, env₂, V₂, he₂, hq⟩ := H₂ k
+  obtain ⟨Γ₁, env₁, V₁, he₁, H₂⟩ := (wp_fragPT_apply ..).1 H (fun e' => frag₂ e' k)
+  obtain ⟨Γ₂, env₂, V₂, he₂, hq⟩ := (wp_fragPT_apply ..).1 H₂ k
   exact ⟨Γ₂, env₂, V₂, he₁.trans he₂, hq⟩
 
 /-- `RelationalCompile.Refines.seq` by horizontal pasting of the two squares. -/
@@ -182,8 +184,9 @@ def ffragPT (frag : FFrag Γ Δ) : MonoPT FState Unit where
 theorem wp_ffragPT_apply (frag : FFrag Γ Δ) (Q : Unit → FState → Prop) (E : Unit)
     (st : FState) :
     wp (ffragPT frag) Q E st ↔ ∃ h : st.1 = Γ, ∀ (s : FieldTy) (k : Com fieldDialect Δ s),
-      ∃ V' : FView Δ, (frag k).denote (h ▸ st.2) = k.denote V' ∧ Q () ⟨Δ, V'⟩ :=
-  Iff.rfl
+      ∃ V' : FView Δ, (frag k).denote (h ▸ st.2) = k.denote V' ∧ Q () ⟨Δ, V'⟩ := by
+  rw [MonoPT.wp_apply_eq]
+  exact Iff.rfl
 
 /-- The abstract program of a state step from `Γ` to `Δ`: at a valuation `V` over `Γ` it
     establishes `Q` when `Q` holds at `spec V`. -/
@@ -194,8 +197,9 @@ def fstepPT (spec : FStateStep Γ Δ) : MonoPT FState Unit where
 /-- The weakest precondition of `fstepPT` (the unfolding lemma of `fstepPT`). -/
 theorem wp_fstepPT_apply (spec : FStateStep Γ Δ) (Q : Unit → FState → Prop) (E : Unit)
     (st : FState) :
-    wp (fstepPT spec) Q E st ↔ ∃ h : st.1 = Γ, Q () ⟨Δ, spec (h ▸ st.2)⟩ :=
-  Iff.rfl
+    wp (fstepPT spec) Q E st ↔ ∃ h : st.1 = Γ, Q () ⟨Δ, spec (h ▸ st.2)⟩ := by
+  rw [MonoPT.wp_apply_eq]
+  exact Iff.rfl
 
 /-- `FRefines spec frag` is the refinement of the step `fstepPT spec` by the program
     `ffragPT frag` of the fragment along the identity. -/
@@ -230,9 +234,12 @@ theorem ffragPT_seq (frag₁ : FFrag Γ Δ) (frag₂ : FFrag Δ Δ₂) (Q : Unit
     (E : Unit) :
     wp (ffragPT frag₁ >>= fun _ => ffragPT frag₂) Q E ⊑
       wp (ffragPT (Δ := Δ₂) (fun {s} k => frag₁ (frag₂ (s := s) k))) Q E := by
-  rintro st ⟨h, H⟩
+  intro st H
+  rw [WPMonadExact.wp_bind_eq] at H
+  obtain ⟨h, H⟩ := (wp_ffragPT_apply ..).1 H
   refine (wp_ffragPT_apply ..).2 ⟨h, fun s k => ?_⟩
-  obtain ⟨V₁, he₁, _, H₂⟩ := H s (frag₂ k)
+  obtain ⟨V₁, he₁, H₁⟩ := H s (frag₂ k)
+  obtain ⟨_, H₂⟩ := (wp_ffragPT_apply ..).1 H₁
   obtain ⟨V₂, he₂, hq⟩ := H₂ s k
   exact ⟨V₂, he₁.trans he₂, hq⟩
 
@@ -241,8 +248,10 @@ theorem wp_fstepPT_seq (spec₁ : FStateStep Γ Δ) (spec₂ : FStateStep Δ Δ�
     (Q : Unit → FState → Prop) (E : Unit) :
     wp (fstepPT (fun V => spec₂ (spec₁ V))) Q E ⊑
       wp (fstepPT spec₁ >>= fun _ => fstepPT spec₂) Q E := by
-  rintro st ⟨h, hq⟩
-  exact ⟨h, rfl, hq⟩
+  intro st H
+  obtain ⟨h, hq⟩ := (wp_fstepPT_apply ..).1 H
+  rw [WPMonadExact.wp_bind_eq]
+  exact (wp_fstepPT_apply ..).2 ⟨h, (wp_fstepPT_apply ..).2 ⟨rfl, hq⟩⟩
 
 /-- The compilation lemma of one field operation, registered for `wrp_step`. -/
 instance bindOp_call (op : FieldOp)
@@ -283,15 +292,18 @@ theorem dotFrag_refines_of_wrp (p : Nat) : FRefines (dotStep p) (dotFrag p) := b
     refine ffragPT_seq (Γ := Γ₀ p) (bindOp (.fMul p) (.cons (va (p := p)) (.cons vb .nil)))
       (fun {s} k => bindOp (.fMul p) (.cons (.there vc) (.cons (.there vd) .nil))
         (bindOp (.fAdd p) (.cons (.there .here) (.cons .here .nil)) k)) Q E st ?_
-    exact MonoPT.mono (ffragPT (bindOp (.fMul p) (.cons (va (p := p)) (.cons vb .nil)))) _ _
-      (fun _ st' => ffragPT_seq (Γ := FieldTy.fp p :: Γ₀ p)
+    rw [WPMonadExact.wp_bind_eq] at H ⊢
+    exact WP.wp_monotone_post
+      (fun _ => ffragPT_seq (Γ := FieldTy.fp p :: Γ₀ p)
         (bindOp (.fMul p) (.cons (.there vc) (.cons (.there vd) .nil)))
-        (bindOp (.fAdd p) (.cons (.there .here) (.cons .here .nil))) Q E st') st H
+        (bindOp (.fAdd p) (.cons (.there .here) (.cons .here .nil))) Q E) st H
   · intro Q E st H
-    refine MonoPT.mono (fstepPT (fOpStep (.fMul p) (.cons (va (p := p)) (.cons vb .nil)))) _ _
-      (fun _ st' => wp_fstepPT_seq (Γ := FieldTy.fp p :: Γ₀ p)
+    rw [WPMonadExact.wp_bind_eq]
+    refine WP.wp_monotone_post
+      (fun _ => wp_fstepPT_seq (Γ := FieldTy.fp p :: Γ₀ p)
         (fOpStep (.fMul p) (.cons (.there vc) (.cons (.there vd) .nil)))
-        (fOpStep (.fAdd p) (.cons (.there .here) (.cons .here .nil))) Q E st') st ?_
+        (fOpStep (.fAdd p) (.cons (.there .here) (.cons .here .nil))) Q E) st ?_
+    rw [← WPMonadExact.wp_bind_eq]
     exact wp_fstepPT_seq (Γ := Γ₀ p) (fOpStep (.fMul p) (.cons (va (p := p)) (.cons vb .nil)))
       (fun V => fOpStep (.fAdd p) (.cons (.there .here) (.cons .here .nil))
         (fOpStep (.fMul p) (.cons (.there vc) (.cons (.there vd) .nil)) V)) Q E st H
@@ -372,7 +384,7 @@ theorem fnCorres_iff_refines [HaxEnc β] (bi : Builtins) (e : ImpExpr) (entry : 
         (fun _ : Unit => (bot : Unit)) (evalPT bi e) (fnProg G f)
         (fun v b _ => v = enc b) := by
   refine Iff.trans ?_ (refines_optD_iff (T := Eval bi e) (Rv := fun b v => v = enc b)
-    (evalPT bi e) fun Q s => Iff.rfl).symm
+    (evalPT bi e) fun Q s => by rw [MonoPT.wp_apply_eq]; exact Iff.rfl).symm
   constructor
   · intro h env x p hx hp
     obtain ⟨a, d⟩ := x

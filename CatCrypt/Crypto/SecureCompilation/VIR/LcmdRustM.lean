@@ -197,9 +197,9 @@ theorem run_of_triple {σ α : Type} {x : StateT σ RustM α} {Pre : σ → Prop
   have h' := h.le_wp s hs
   rw [StateT.wp_apply_eq] at h'
   cases hx : x.run s with
-  | ok p => rw [hx] at h'; exact ⟨p.1, p.2, rfl, h'⟩
-  | fail e => rw [hx] at h'; exact (Lean.Order.bot_le (fun _ : Error => False) e h').elim
-  | div => rw [hx] at h'; exact h'.elim
+  | ok p => rw [hx, HaxLean.Aeneas.Std.RustM.wp_ok] at h'; exact ⟨p.1, p.2, rfl, h'⟩
+  | fail e => rw [hx, HaxLean.Aeneas.Std.RustM.wp_fail] at h'; exact (Lean.Order.bot_le (fun _ : Error => False) e h').elim
+  | div => rw [hx, HaxLean.Aeneas.Std.RustM.wp_div] at h'; exact h'.elim
 
 /-- **A triple of the body reading is a run of the interpreter.** For the program whose
     whole body is the plain-`Lopn` list `body`, a triple of `bodyM body` gives, from a state
@@ -267,6 +267,8 @@ theorem stepM_load_spec (dst base idx : String) (sc w n : Nat)
       = some ((s.setReg dst (stackGet arr vi.toNat)).nextPc) := by
     simp only [stepMemF, lsemStepMem, loadStruct?, ite_true, ha, hi, withALUFlags, aluFlagOp?]
   rw [StateT.wp_apply_eq, stepM_run, hstep]
+  change wp (HaxLean.Aeneas.Std.RustM.ok _) _ _
+  rw [HaxLean.Aeneas.Std.RustM.wp_ok]
   exact hp
 
 /-- **The array store.** `STOREIDX dst ← base[idx] := val` at shape `(w, n)`: when `base`
@@ -296,6 +298,8 @@ theorem stepM_store_spec (dst base idx val : String) (sc w n : Nat)
     simp only [stepMemF, lsemStepMem, storeStruct?, ite_true, ha, hi, hv,
       withALUFlags_of_none hflag]
   rw [StateT.wp_apply_eq, stepM_run, hstep]
+  change wp (HaxLean.Aeneas.Std.RustM.ok _) _ _
+  rw [HaxLean.Aeneas.Std.RustM.wp_ok]
   exact hp
 
 /-- **The 64-bit addition.** `ADD:64 dst ← a, b` (the emitted mnemonic
@@ -331,6 +335,8 @@ theorem stepM_add_spec (dst a b : String) (cd : Option Nat)
     simp [aluFlagOp?, withWidthTag]
   rw [StateT.wp_apply_eq, stepM_run, stepMemF_of_lsemStepMem hlow]
   simp only [withALUFlags, hflag, evalOperandN, ha, hb, Option.map_some]
+  change wp (HaxLean.Aeneas.Std.RustM.ok _) _ _
+  rw [HaxLean.Aeneas.Std.RustM.wp_ok]
   exact hp
 
 /-! ## 5. A worked example: load, add, store

@@ -11,6 +11,10 @@ public import Transfer.Combinators.ParamData
 import all Init.Data.String.Legacy
 import all Init.Data.String.TakeDrop
 import all Init.Data.String.Slice
+import all Init.Data.String.Slice.Basic
+import all Init.Data.String.Pattern.Memcmp
+import all Init.Data.String.Slice.Pattern
+import all Init.Data.String.Slice.Numeric
 
 /-!
 # Importing OpenQASM files from their bytes
@@ -384,7 +388,9 @@ theorem trimAsciiStart_copy (s : String) :
   have h4 := congrArg String.toList h1
   rw [String.toList_append] at h4
   simp only [String.copy_toSlice] at h4
-  rw [String.trimAsciiStart, String.Slice.trimAsciiStart, ← h4, dropWhile_of_append h2 h3,
+  rw [String.trimAsciiStart]
+  unfold String.Slice.trimAsciiStart
+  rw [← h4, dropWhile_of_append h2 h3,
     String.ofList_toList]
 
 /-- `startsWith` by a string is `isPrefixOf` on the characters. -/
@@ -413,6 +419,8 @@ theorem flatMap_utf8EncodeChar {l : List Char} (h : IsAsciiList l) :
 theorem toByteArray_ascii {s : String} (h : IsAsciiList s.toList) :
     s.toByteArray = (s.toList.map fun c => c.val.toUInt8).toByteArray := by
   rw [← String.utf8Encode_toList, List.utf8Encode, flatMap_utf8EncodeChar h]
+  apply ByteArray.ext
+  simp
 
 section Raw
 
@@ -1010,6 +1018,7 @@ theorem statementsB_eq (s : ByteSpan) :
   rw [chars_of_le (s := ⟨bs, lo, lo⟩) le_rfl] at h
   rw [statementsB, OpenQASMImport.statements]
   simp only [List.reverse_nil, List.map_nil] at h
+  dsimp only
   rw [← h]
   split <;> simp_all
 

@@ -1260,9 +1260,9 @@ theorem aeXfer_sound (f : String) (as : List NfTy) (r : NfTy) (avs : AVals as) (
       rw [aeTable_call_of_ok (f := f) (as := [t, c, d])
         (xs := .cons xv (.cons yv (.cons zv .nil))) hv]
       exact hw, hwm⟩
-  | [], .nil, .nil, h, _ => simp [aeXfer] at h
+  | [], .nil, .nil, h, _ => cases h
   | _ :: _ :: _ :: _ :: _, .cons _ (.cons _ (.cons _ (.cons _ _))), _, h, _ =>
-    simp [aeXfer] at h
+    cases h
 
 theorem readW_int_val {ty : UScalarTy} {n : Nat} {u : UScalar ty}
     (h : readW ty (.int (n : Int)) = .ok u) : u.val = n := by

@@ -114,7 +114,7 @@ theorem distinct_prepQ_of_emitted (elide snap : Bool) (qs : List (QGate n))
 
 /-- The clean projector of a pool has norm at most `1`. -/
 theorem norm_cleanProj_le_one (anc : List (Fin n)) : ‖cleanProj anc‖ ≤ 1 :=
-  IsStarProjection.norm_le _ ⟨(isPred_cleanProj anc).1.2, (isPred_cleanProj anc).2⟩
+  IsStarProjection.norm_le ⟨(isPred_cleanProj anc).1.2, (isPred_cleanProj anc).2⟩
 
 /-- **Compiling a well-typed program.** For a well-typed program whose elaboration has no
 real-angle `Rz`, the exported OpenQASM text reads back as statements `qs`, and on the clean pool

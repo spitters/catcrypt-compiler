@@ -499,6 +499,7 @@ theorem resolveVar_ne_arrIdx {Γ : Ctxt jasminDialect} {τ : JasminTy}
     (v : Ctxt.Var Γ τ) (base idx : String) (scale : Nat) :
     resolveVar curDepth nArgs argNames immSlotMap v ≠ LOperand.arrIdx base idx scale := by
   rw [resolveVar]
+  dsimp only
   split
   · split <;> simp
   · simp

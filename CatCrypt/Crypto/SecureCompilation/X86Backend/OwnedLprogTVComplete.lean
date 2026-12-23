@@ -1939,6 +1939,7 @@ theorem liveIter_single {outs : List String} {B : List LinstrRM} {G : AllocCheck
   rw [hG]
   show LiveCov ((liveIter outs B G R (67 + 1) #[([], false)]).getD 0 ([], false)) N
   rw [liveIter, hround]
+  dsimp only
   split
   · rename_i heq
     have hc := joinLive_cov ([], false) N

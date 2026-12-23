@@ -94,6 +94,7 @@ def relD {σ α : Type} (T : σ → α → Prop) : MonoPT σ α where
     form `refines_optD_iff` asks of a concrete program. -/
 theorem wp_relD {σ α : Type} (T : σ → α → Prop) (Q : α → σ → Prop) (E : Unit) (s : σ) :
     wp (relD T) Q E s ↔ ∃ v s', (T s v ∧ s' = s) ∧ Q v s' := by
+  rw [RefinementWP.MonoPT.wp_apply_eq]
   change (∃ v, T s v ∧ Q v s) ↔ _
   grind
 
@@ -235,7 +236,10 @@ theorem emit_sq {c : LowCT} {name : String} (hNT : ¬ isTmpName name)
     RefinementWP.Refines top (Concretization.ofStateRel (entryRel c)) (fun _ : Unit => (bot : Unit))
       (jasD F.jcom) (kernelD c name) (fun v w _ => v = ctTransTy (t := .sword 64) w) := by
   refine refines_top_iff.2 fun Qa Ea u => ?_
-  rintro ⟨env, ⟨rs, rfl, hR⟩, w, hk, hQ⟩
+  rw [RefinementWP.MonoPT.wp_apply_eq (jasD F.jcom)]
+  rintro ⟨env, ⟨rs, rfl, hR⟩, hw⟩
+  rw [RefinementWP.MonoPT.wp_apply_eq] at hw
+  obtain ⟨w, hk, hQ⟩ := hw
   refine ⟨_, rfl, ?_⟩
   exact (Concretization.post_apply ..).2
     ⟨w, emit_word hNT hReads hOut F hR hk, _, ⟨rs, rfl, hR⟩, hQ⟩
@@ -329,11 +333,14 @@ theorem refines_relD_iff_lsq {σ τ α β : Type} {R : σ → τ → Prop} {Rv :
   rw [refines_top_iff, lsq_iff]
   constructor
   · rintro h s t ⟨w, t'⟩ hR ⟨hT', rfl⟩
-    have h1 := h (fun b t'' => b = w ∧ t'' = t') () s ⟨t', hR, w, hT', rfl, rfl⟩
+    have h1 := h (fun b t'' => b = w ∧ t'' = t') () s
+      ⟨t', hR, by rw [RefinementWP.MonoPT.wp_apply_eq]; exact ⟨w, hT', rfl, rfl⟩⟩
     obtain ⟨v, s', ⟨hT, rfl⟩, hpost⟩ := (wp_relD T _ _ s).1 h1
     obtain ⟨b, hRv, t'', hR', rfl, rfl⟩ := (Concretization.post_apply ..).1 hpost
     exact ⟨(v, s'), ⟨hT, rfl⟩, hRv, hR'⟩
-  · rintro h Qa Ea s ⟨t, hR, w, hT', hQ⟩
+  · rintro h Qa Ea s ⟨t, hR, hw⟩
+    rw [RefinementWP.MonoPT.wp_apply_eq] at hw ⊢
+    obtain ⟨w, hT', hQ⟩ := hw
     obtain ⟨⟨v, s'⟩, ⟨hT, rfl⟩, hRv, hR'⟩ := h s t (w, t) hR ⟨hT', rfl⟩
     exact ⟨v, hT, (Concretization.post_apply ..).2 ⟨w, hRv, t, hR', hQ⟩⟩
 

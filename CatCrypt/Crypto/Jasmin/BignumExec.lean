@@ -2838,6 +2838,8 @@ example :
     ⦃fun _ s => s.regs "r" = 42 ∧ s.regs "t" = 42⦄ := by
   simp only [smokeBodyM]
   vcgen [StdWP.stepInstrM_spec]
+  change Std.WP.wp (stepInstrM emptyRegistry copyRToT) _ _ _
+  rw [Util.wp_apply_run]
   exact ⟨rfl, rfl⟩
 
 /-- The same body, but written via `bignumExecM` (i.e., `forM` over a
@@ -2850,6 +2852,8 @@ example :
     ⦃fun _ s => s.regs "r" = 42 ∧ s.regs "t" = 42⦄ := by
   simp only [bignumExecM_cons, bignumExecM_nil]
   vcgen [StdWP.stepInstrM_spec]
+  change Std.WP.wp (stepInstrM emptyRegistry copyRToT >>= fun _ => pure PUnit.unit) _ _ _
+  rw [Util.wp_apply_run]
   exact ⟨rfl, rfl⟩
 
 /-! ### `Copn` smoke: a SUB_64 intrinsic step
@@ -2879,6 +2883,8 @@ example :
     ⦃fun _ s => s.regs "r" = 58⦄ := by
   simp only [bignumExecM_cons, bignumExecM_nil]
   vcgen [StdWP.stepInstrM_spec]
+  change Std.WP.wp (pure PUnit.unit : BignumM PUnit) _ _ _
+  rw [Util.wp_apply_run]
   rfl
 
 /-! ### Pload limitation
@@ -2917,6 +2923,8 @@ example :
     ⦃fun _ s => s.regs "p3" = 0x7FFFFFFFFFFFFFFF⦄ := by
   simp only [stressBody, bignumExecM_cons, bignumExecM_nil]
   vcgen [StdWP.stepInstrM_spec]
+  change Std.WP.wp (_ : BignumM PUnit) _ _ _
+  rw [Util.wp_apply_run]
   rfl
 
 end MVCGenSmoke

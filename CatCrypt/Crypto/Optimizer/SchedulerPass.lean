@@ -166,7 +166,7 @@ theorem filterMap_tower_invariant (rs : RustState) (l : Located)
     (h : ∀ a ∈ args, a.locVar ≠ l.locVar) :
     args.filterMap (fun a => (locatedUpdate rs l v).rsTower a.locVar)
   = args.filterMap (fun a => rs.rsTower a.locVar) := by
-  apply List.filterMap_congr; intro a ha
+  apply List.filterMap_congr rfl; intro a ha
   rw [locatedUpdate_rsTower_other rs l v a.locVar (h a ha)]
 
 /-- Two tower writes to distinct vars commute. -/

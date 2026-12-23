@@ -101,7 +101,8 @@ theorem searchU_pipeline (x : Nat) :
                      (.seq (.letBind "i" (.app "add" [.var "i", .var "one"]) (.var "i")) .unitVal)
                      (.seq (.letBind "c" (.app "lt" [.var "i", .var "three"]) (.var "c"))
                        .unitVal)))))
-             (.lit (.uintLit .w64 100))))))) := rfl
+             (.lit (.uintLit .w64 100))))))) := by
+  rfl
 
 /-- `searchU x` is loop-scoped: it has no `break` or `continue`. -/
 theorem searchU_loopScoped (x : Nat) : _root_.Hax.LoopScoped (searchU x) := by

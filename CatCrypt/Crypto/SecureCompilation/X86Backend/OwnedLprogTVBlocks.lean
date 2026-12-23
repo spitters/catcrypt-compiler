@@ -317,6 +317,7 @@ theorem liveIter_post_aux (outs : List String) (B : List LinstrRM) (G : CFG)
         intro k hk
         simp [Array.getD, hk, hs]
       rw [liveIter]
+      dsimp only
       split
       · rename_i heq
         have heq' := beq_iff_eq.mp heq

@@ -172,6 +172,7 @@ theorem padMessage_of_le (msg : List UInt8) (h : 168 ≤ msg.length) :
       show ¬ (168 < SHAKE128.rate) from by decide, ↓reduceIte]
     rfl
   | cons y ys =>
+    dsimp only
     rw [List.getLast?_cons_cons, List.dropLast_cons_cons]
     cases hl : (y :: ys).getLast? with
     | none => simp at hl

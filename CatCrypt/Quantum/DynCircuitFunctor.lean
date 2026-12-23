@@ -205,7 +205,7 @@ theorem loopbackω_loopSys (b : Fin m) (body : DCircuit n m) :
   refine QRSys.ext_step rfl fun t s => ?_
   rw [QRSys.loopbackω_step, toQRSys_step]
   let c := fixedPoints.iterateChain (α := CReg m → CPComp (2 ^ n) (CReg m))
-    (loopStepC b body.denoteCP) (fun _ => CPComp.qfail) (fail_le _)
+    (loopStepC b body.denoteCP).toOrderHom (fun _ => CPComp.qfail) (fail_le _)
   have hlfp : (DCircuit.whileBit b body).denoteCP s = ωSup (c.map (Pi.evalOrderHom s)) := rfl
   rw [hlfp]
   apply le_antisymm
@@ -386,9 +386,9 @@ theorem denoteCP_lift (c : DCircuit n m) (s : CReg m) :
   | whileBit b body ih =>
     have hB : (body.lift k).denoteCP = fun s => liftCP k (body.denoteCP s) := funext ih
     let c := fixedPoints.iterateChain (α := CReg m → CPComp (2 ^ n) (CReg m))
-      (loopStepC b body.denoteCP) (fun _ => CPComp.qfail) (fail_le _)
+      (loopStepC b body.denoteCP).toOrderHom (fun _ => CPComp.qfail) (fail_le _)
     let c' := fixedPoints.iterateChain (α := CReg m → CPComp (2 ^ (n + k)) (CReg m))
-      (loopStepC b (body.lift k).denoteCP) (fun _ => CPComp.qfail) (fail_le _)
+      (loopStepC b (body.lift k).denoteCP).toOrderHom (fun _ => CPComp.qfail) (fail_le _)
     change ωSup (c'.map (Pi.evalOrderHom s)) = liftCP k (ωSup (c.map (Pi.evalOrderHom s)))
     refine relabel_frame_ωSup _ _ _ fun j => ?_
     change (loopStep b (body.lift k).denoteCP)^[j] (fun _ => CPComp.qfail) s =

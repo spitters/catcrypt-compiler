@@ -5941,7 +5941,7 @@ theorem oneBitSeed_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body
     intro n
     induction n with
     | zero => intro B; rfl
-    | succ n ih => intro B; rw [seedRounds, seedRounds, ht, ih]
+    | succ n ih => intro B; rw [seedRounds, seedRounds]; dsimp only; rw [ht, ih]
   exact hs _ _
 
 theorem oneBitSt_congr (h : ∀ q, (frame q).isSome = (frame' q).isSome) (body : Lcmd)

@@ -978,7 +978,7 @@ theorem bindClosed_literal (excl : List String) (consts : List (String × TExpr)
     hl c (mem_of_mem_closedConsts hc).1, hsel]
   congr 1
   simp only [litVals, List.filterMap_filter, List.filter_filterMap]
-  refine List.filterMap_congr fun c _ => ?_
+  refine List.filterMap_congr rfl fun c _ => ?_
   cases bodyLit c.2.erase <;> grind
 
 /-! ## The module with its constants -/

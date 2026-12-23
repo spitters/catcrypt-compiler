@@ -4182,7 +4182,7 @@ theorem rbRhs_sound (bi : Builtins) (fuel : Nat) {Γ : Ctxt nfDialect} {ρ : RBE
   | .mkPair _ _, _, _, _, h, _ | .fst _ _, _, _, _, h, _ | .snd _ _, _, _, _, h, _
   | .ctr, _, _, _, h, _ | .trip _, _, _, _, h, _ | .thead _ _, _, _, _, h, _
   | .ttail _ _, _, _, _, h, _ | .named _ _, _, _, _, h, _ | .boundInt _, _, _, _, h, _ => by
-      simp [rbRhs] at h
+      cases h
 
 /-- What the readback of a binding states about the value `w` of the binding: an emitted
     right-hand side runs to `w` at every fuel, leaving the environment unchanged; an inline
@@ -4302,7 +4302,7 @@ theorem rbBind_sound (bi : Builtins) {Γ : Ctxt nfDialect} {ρ : RBEnv Γ} {env 
   | .mkPair _ _, _, _, _, h, _ | .fst _ _, _, _, _, h, _ | .snd _ _, _, _, _, h, _
   | .ctr, _, _, _, h, _ | .thead _ _, _, _, _, h, _ | .ttail _ _, _, _, _, h, _
   | .boundInt _, _, _, _, h, _ => by
-      simp [rbBind] at h
+      cases h
 
 /-- The names `ns` hold the values `ws` in `env`. -/
 def NamesVals (env : Env) : List String → List Value → Prop

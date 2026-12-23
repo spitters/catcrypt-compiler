@@ -522,14 +522,16 @@ theorem blockAM_storeMoveBody_triple {p v : BitVec 64} (st₀ : (LstateA × Bool
     simp [movOk, hn, hB, hV]
   · rename_i s h
     obtain ⟨rfl, hpc, hB, hV⟩ := h
-    simp [movNext, hn, hpc]
+    simp [movNext, hn]
+    exact hpc
   · rename_i s h
     obtain ⟨rfl, hpc, hB, hV⟩ := h
     simp [movOk, hD, hS]
   · rename_i s h
     obtain ⟨rfl, hpc, hB, hV⟩ := h
     rw [movNext_store hn hB hV, movNext_move hD hS]
-    simp [hpc]
+    simp
+    exact hpc
   · rename_i s h
     obtain ⟨rfl, hpc, hB, hV⟩ := h
     rw [movNext_store hn hB hV, movNext_move hD hS]

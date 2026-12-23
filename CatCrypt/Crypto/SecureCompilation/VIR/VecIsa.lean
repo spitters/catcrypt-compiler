@@ -245,7 +245,7 @@ theorem lsemStepMem_fresh (h : FreshMnem opn) (tag : MemTag) (s : LstateM) :
     split <;> first | rfl | (rename_i heq; cases heq; exact ite_eq_right (h.ne _ (by decide)))
   have e4 : storeCStruct? (.Lopn [.reg dst] opn srcs) = none := by
     unfold storeCStruct?
-    split <;> first | rfl | (rename_i heq; cases heq)
+    rfl
   have e5 : zeroStruct? (.Lopn [.reg dst] opn srcs) = none := by
     simp only [zeroStruct?, ite_eq_right (h.ne "ZEROARR" (by decide))]
   have e6 : storeImmStruct? (.Lopn [.reg dst] opn srcs) = none := by

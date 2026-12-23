@@ -43,7 +43,7 @@ theorem wp_runBlockM_std (c : List (JInstr 64)) (Q : Unit → JState 64 → Prop
     Std.WP.wp (runBlockM c) Q E s ↔ Q () (runBlock s c) := by
   have h := runBlockM_run c s
   simp only [runBlockM, List.forM_eq_forM] at h
-  simp only [runBlockM, List.forM_eq_forM, StateT.wp_apply_eq, h]
+  simp only [runBlockM, List.forM_eq_forM, StateT.wp_apply_eq, h, Id.wp_apply_eq]
   exact Iff.rfl
 
 open scoped Classical in

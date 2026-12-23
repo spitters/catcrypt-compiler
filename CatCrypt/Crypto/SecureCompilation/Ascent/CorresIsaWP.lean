@@ -52,10 +52,12 @@ theorem wp_runM_bot_iff (isa : VIR.LprogIsa.Isa) (P : VIR.JasminLsemMemLoop.Lpro
   have hr : (isa.runM P fuel).run s = (isa.lsemFuelMemF P fuel s).map ((), ·) := rfl
   simp only [StateT.wp_apply_eq, hr]
   cases h : isa.lsemFuelMemF P fuel s <;> simp
-  · intro h
+  · rw [Option.wp_apply_eq]
+    intro h
     change (bot : Unit → Prop) () at h
     simp only [bot_apply, bot_prop_eq] at h
-  · exact ⟨fun h => ⟨(), h⟩, fun ⟨⟨⟩, h⟩ => h⟩
+  · rw [Option.wp_apply_eq]
+    exact ⟨fun h => ⟨(), h⟩, fun ⟨⟨⟩, h⟩ => h⟩
 
 variable {AState : Type}
 

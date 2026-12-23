@@ -83,12 +83,19 @@ theorem stepM_spec (Q : Bool → LstateMF → Prop) (E : Unit → Prop) :
   refine Triple.intro fun s h => ?_
   simp only [StateT.wp_apply_eq, StateT.run, stepM]
   cases hf : findInstrMem P s.prog with
-  | none => exact h.1 hf
+  | none =>
+    change wp (some (true, s)) _ _
+    rw [Option.wp_apply_eq]
+    exact h.1 hf
   | some i =>
     dsimp only
     cases hs : I.step P i s with
-    | none => exact (h.2 i hf).2 hs
-    | some s' => exact (h.2 i hf).1 s' hs
+    | none =>
+      rw [Option.map_none, Option.wp_apply_eq]
+      exact (h.2 i hf).2 hs
+    | some s' =>
+      rw [Option.map_some, Option.wp_apply_eq]
+      exact (h.2 i hf).1 s' hs
 
 /-- The weakest precondition of the run at the exception postcondition `⊥` is monotone in
     the fuel. -/

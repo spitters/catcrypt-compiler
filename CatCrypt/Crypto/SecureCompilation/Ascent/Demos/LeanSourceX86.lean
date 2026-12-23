@@ -108,11 +108,11 @@ theorem sub_descent_solver :
   simp only [opToStmts]
   corres_sym
 
-/-- info: 'CatCrypt.Crypto.SecureCompilation.Ascent.Demos.add_descent_solver' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'CatCrypt.Crypto.SecureCompilation.Ascent.Demos.add_descent_solver' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms add_descent_solver
 
-/-- info: 'CatCrypt.Crypto.SecureCompilation.Ascent.Demos.sub_descent_solver' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'CatCrypt.Crypto.SecureCompilation.Ascent.Demos.sub_descent_solver' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms sub_descent_solver
 

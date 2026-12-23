@@ -59,7 +59,7 @@ theorem opIndexPublic_of_noMem {Γ : Ctxt jasminDialect} (op : JasminOp)
     (args : HVector (fun ty => Ctxt.Var Γ ty) (DialectSignature.sig op))
     (L : LabelCtxt Γ) (h : jOpNoMem op = true) :
     opIndexPublic op args L = true := by
-  cases op <;> simp_all [jOpNoMem, opIndexPublic]
+  cases op <;> first | rfl | cases h
 
 /-- A Jasmin `Com` has no memory op iff every let-bound expression's op is
     non-memory. -/

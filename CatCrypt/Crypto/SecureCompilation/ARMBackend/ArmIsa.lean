@@ -1330,7 +1330,6 @@ theorem armAndBody_bounds (n : Nat) (b : BMState) (h : (b.regs.get "x4").toNat <
   simp [armAndRegs_mem, BoundsOK, IdxBound, armAndBody, loadStruct?, storeStruct?, armSelM,
     armSel, armBopOf?, armBops, armBinst, armImmOf?, armAndArrs, withWidthTag, binOpName] at h ⊢
   refine ⟨h, by simpa [evalBMInst, BState.set] using h, ?_⟩
-  rintro _ _ _ _ rfl rfl rfl rfl
   simpa [evalBMInst, evalBInst, BState.set] using h
 
 /-- **The `mpn_and_n` body at AArch64 bytes.** The bytes of `armAndCode` decode to it, and from

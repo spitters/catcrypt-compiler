@@ -162,10 +162,8 @@ theorem frames_meet_of_writesAt {x : RunM σ T α} {P : σ × T → Prop} {W : �
     (hW : RunWritesUnder x P W) (F : SAssert σ L) (s : σ × T) (hP : P s)
     (hd : Disjoint (W s.1) F.fp) :
     WP.Frames meet x (fun st : σ × T => F.holds st.1)
-      (fun u => Lean.Order.meet ⌜u = s⌝ Lean.Order.top) :=
-  frames_meet_of_writesUnder hW F fun st h => by
-    have he : st = s := by simpa using h
-    exact he ▸ ⟨hP, hd⟩
+      (fun u => u = s) :=
+  frames_meet_of_writesUnder hW F fun _ h => h ▸ ⟨hP, hd⟩
 
 end Frame
 
@@ -392,9 +390,9 @@ example : ⦃fun st => st.1 1 = 7⦄ (do wr 0 5; wr 2 6 : MemM Unit)
   vcgen frames
   | wr a v => fun st => (cell 1 7).holds st.1
   | wr a v => fun st => (cell 1 7).holds st.1
-  case vc1 s hs =>
+  case vc1 m l hs =>
     exact frames_meet_of_writesAt ((runWritesIn_wr 0 5).under fun st => st.1 1 = 7)
-      (cell 1 7) s hs (by simp [cell])
+      (cell 1 7) (m, l) hs (by simp [cell])
   case vc2 => frames_writes (runWritesIn_wr 2 6) (cell 1 7) [cell]
   all_goals grind [cell]
 

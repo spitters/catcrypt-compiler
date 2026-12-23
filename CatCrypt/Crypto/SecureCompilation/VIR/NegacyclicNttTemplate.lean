@@ -703,6 +703,7 @@ theorem lazyLayer_cast (hS : SchedOk P S) (hq : 0 < P.q) (ℓ : ℕ) (f : ℕ �
         tmul_cast P S hq hR hcop hN k _ (hf _)]
       ring
   rw [lazyLayer]
+  dsimp only
   split
   · rw [ZMod.natCast_mod]; exact hpre
   · exact hpre

@@ -165,7 +165,9 @@ theorem allocGp_eq_zip {w : Nat} (pinned : GpAlloc) (block : List (JInstr w)) :
     allocGp pinned block
       = pinned ++ ((blockNames block).filter (fun n => (pinned.lookup n).isNone)).zip
           (gpPool.filter (fun r => ¬ (pinned.map Prod.snd).contains r)) := by
-  rw [allocGp, CatCrypt.Crypto.Optimizer.GenericRegAlloc.firstFitScan_eq_zip]
+  rw [allocGp]
+  dsimp only
+  rw [CatCrypt.Crypto.Optimizer.GenericRegAlloc.firstFitScan_eq_zip]
 
 /-- The distinct GP names a block needs beyond the pinned ones, and the number
     of pool registers available for them. The block fits the budget iff

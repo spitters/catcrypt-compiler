@@ -392,7 +392,7 @@ theorem common_site {T : ProcTable}
       (callShadow dst' e.name ops, .reg none) u1 = some (retRes dst' x u1) := by
     show (match procCall? (fun _ => some pr) (callShadow dst' e.name ops) with
       | some q => procStep q.1 q.2.1 q.2.2 u1
-      | none => _) = _
+      | none => x86Isa.step (singletonProgM fn B') (callShadow dst' e.name ops, .reg none) u1) = _
     rw [procCall?_callShadow]
     simp only [Option.map_some]
     refine procStep_constSummary x dst' ?_ ?_

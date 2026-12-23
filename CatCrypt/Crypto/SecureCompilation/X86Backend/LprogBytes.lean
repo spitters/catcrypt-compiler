@@ -1268,7 +1268,6 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
           | _ => []
         else []
       else
-      let base := stripWidthTag opn
       -- The op width `w` is the `REX.W` bit of this `Lopn`: `1` iff the mnemonic
       -- carries the `:64` tag (or is `MOVQ`), else `0`. This is exactly the width
       -- `LprogAsmPrinter.mnemWidth` reads for the AT&T `l`/`q` size suffix, so the
@@ -1279,7 +1278,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
       -- `ScalarEncoder.encMulxRR`/`encMulxMem`. The implicit src1 (`%rdx`) is not
       -- an operand; `src2` is the single reg source (reg form) or a `mem.*` (mem
       -- form). Always U64 (`W=1` is baked into the `ScalarEncoder` encoders).
-      if base == "MULX" then
+      if stripWidthTag opn == "MULX" then
         match dsts, srcs with
         | [.reg dlN, .reg dhN], [.reg s2] =>
             -- `mulx` writes registers only: a destination in a frame slot or a
@@ -1306,7 +1305,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
             if dlN == dhN then encMulxSameDst (gpNumU dhN) (gpNumU s2)
             else encMulxRR (gpNumU dhN) (gpNumU dlN) (gpNumU s2)
         | _, _ => []
-      else if base == "MULXMEM" then
+      else if stripWidthTag opn == "MULXMEM" then
         match dsts, srcs with
         | [.reg dlN, .reg dhN], [.reg memName] =>
             match parseMemNameGp memName with
@@ -1314,7 +1313,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
             | none => []
         | _, _ => []
       else
-      match adxPrefix base with
+      match adxPrefix (stripWidthTag opn) with
       -- ADX carry chains `ADCX`/`ADOX` (`Lopn [dst] [dst, src]`) — DELEGATE to
       -- `ScalarEncoder.encAdxCarry`. The carry-in is the implicit CF/OF flag (a
       -- side input, not an operand); the dst self-source `srcs[0]` is dropped.
@@ -1462,7 +1461,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
       -- pair, the byte image of `renderLopn`'s SETC arm (the open-coded carry
       -- chain `add; setc cy` keeps the carry across the loop back-edge).
       | [.reg dn], [] =>
-          if base == "SETC" then encSetccMovzx 0x92 (gpNumU dn) else []
+          if stripWidthTag opn == "SETC" then encSetccMovzx 0x92 (gpNumU dn) else []
       | [d], [s] =>
           match s with
           | .imm v =>
@@ -1478,7 +1477,8 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
             -- the residual rather than under this weaker test.
             match d with
             | .reg dn =>
-              if isSpillOrQsave dn && (base == "MOV" || base == "MOVQ") then
+              if isSpillOrQsave dn
+                  && (stripWidthTag opn == "MOV" || stripWidthTag opn == "MOVQ") then
                 match spillQsaveOff frame spillW dn qsaveB with
                 | none => []
                 | some offD =>
@@ -1488,7 +1488,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- imm-to-memory form — this is the stack zeroizer's `movq $0, k.N`
                   -- and `movq $0, qsave.X`. Only a value needing all 64 bits falls to
                   -- the borrowed-scratch `movabs` + store above.
-                  let wSt := if base == "MOVQ" then 1 else w
+                  let wSt := if stripWidthTag opn == "MOVQ" then 1 else w
                   if v < 2 ^ 31 || 2 ^ 64 - 2 ^ 31 ≤ v then
                     encMovImmRspMem wSt offD v
                   else if mnemWidth opn == 64 then
@@ -1498,8 +1498,8 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                       ++ encRspMem 1 0x89 acc offD
                       ++ encRspMem 1 0x8b acc (-128)
                   else []
-              else encImmOp w base d v
-            | _ => encImmOp w base d v
+              else encImmOp w (stripWidthTag opn) d v
+            | _ => encImmOp w (stripWidthTag opn) d v
           | _ =>
             -- Count-in-tag register-source shift (`SHR:<n>:64 [d] [s]`): the rotate
             -- form `Com.toLprogPhysAbi` emits, with the count in `base` (the tag).
@@ -1510,22 +1510,22 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
             -- `mov` when it does not, so the shifted value is the source's. A 64-bit
             -- rotate into a register other than its source is the BMI2 three-operand
             -- `rorx $n, %s, %d` (`ScalarEncoder.encRorx`), which needs no copy.
-            match tagShiftExt base, d, s with
+            match tagShiftExt (stripWidthTag opn), d, s with
             | some ext, .reg dn, .reg sn =>
                 if isGpName dn && isGpName sn then
-                  let n := tagShiftCount base
+                  let n := tagShiftCount (stripWidthTag opn)
                   let movPart :=
                     if dn == sn then []
                     else encAluRRw w 0x89 (gpNumU dn) (gpNumU sn)
                   if n = 0 then movPart
                   else if ext = 1 ∧ w = 1 ∧ dn ≠ sn then encRorx (gpNumU dn) (gpNumU sn) n
-                  else movPart ++ encTagShift w ext (gpNumU dn) base
+                  else movPart ++ encTagShift w ext (gpNumU dn) (stripWidthTag opn)
                 else []
             | _, _, _ =>
-              match aluOpcode base with
+              match aluOpcode (stripWidthTag opn) with
               | some op => encTwoAddr frame spillW w op d s qsaveB
               | none =>
-                match twoByteOpcode base, d, s with
+                match twoByteOpcode (stripWidthTag opn), d, s with
                 | some op, .reg dn, .reg sn => enc0FRRw w op (gpNumU dn) (gpNumU sn)
                 | _, _, _ =>
                   -- Effective-address load `LEA [dst] [mem.<base>.<off>]` (`8D /r`):
@@ -1544,7 +1544,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- the SIB tail `encMemMovSibw` builds, at opcode `0x8D`, for a stride
                   -- x86 SIB encodes (1/2/4/8) and an index other than `%rsp`, which a
                   -- SIB index field cannot name.
-                  if base == "LEA" then
+                  if stripWidthTag opn == "LEA" then
                     match d, s with
                     | .reg dn, .reg mn =>
                         if isGpName dn then
@@ -1571,7 +1571,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- reaches this arm last: it is in none of `tagShiftExt` /
                   -- `aluOpcode` / `twoByteOpcode`, so the dispatch lemmas that
                   -- enumerate those tables are unaffected by it.
-                  else if base == "LOADIDX" then
+                  else if stripWidthTag opn == "LOADIDX" then
                     match d, s with
                     | .reg dn, .arrIdx bn idxn scale =>
                         if isGpName dn && isGpName bn && isGpName idxn && gpNumU idxn != 4 then
@@ -1581,7 +1581,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- `NEG [d] [s]` (`d := 0 - s`) at the 64-bit width: `REX.W F7 /3` on
                   -- `d`, after a `mov s, d` (`REX.W 89 /r`) when the registers differ,
                   -- as `renderLopn` prints it. Reached last, as `LEA` and `LOADIDX`.
-                  else if base == "NEG" then
+                  else if stripWidthTag opn == "NEG" then
                     match d, s with
                     | .reg dn, .reg sn =>
                         if w = 1 && isGpName dn && isGpName sn then
@@ -1594,7 +1594,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- Register operands only, as the printer's arm. Reached last, as
                   -- `NEG`.
                   else
-                    match castMovBits base, d, s with
+                    match castMovBits (stripWidthTag opn), d, s with
                     | some m, .reg dn, .reg sn =>
                         if isGpName dn && isGpName sn then
                           encCastW m (gpNumU dn) (gpNumU sn)
@@ -1607,24 +1607,24 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
             -- `renderSetcc`'s `cmp $v, %a ; mov $0, %d ; set<cc> %d8`
             -- (`encSetccCmpImm`). The printer declines a 64-bit immediate at or above
             -- `2^31`, and so does this arm.
-            if base == "SETE" || base == "SETNE" then
+            if stripWidthTag opn == "SETE" || stripWidthTag opn == "SETNE" then
               match d, a with
               | .reg dn, .reg an =>
                   if isGpName dn && isGpName an && !(w == 1 && decide (2 ^ 31 ≤ v)) then
-                    encSetccCmpImm w ((setccCmpOp base).getD 0x94) (gpNumU dn) (gpNumU an) v
+                    encSetccCmpImm w ((setccCmpOp (stripWidthTag opn)).getD 0x94) (gpNumU dn) (gpNumU an) v
                   else []
               | _, _ => []
             -- Array zeroing `ZEROARR [d] <- [imm n; imm 64]`: one `movq $0` per word.
-            else if base == "ZEROARR" then encZeroArrOp d a v
-            else encImmOp w base d v
+            else if stripWidthTag opn == "ZEROARR" then encZeroArrOp d a v
+            else encImmOp w (stripWidthTag opn) d v
           | _ =>
-            match tagShiftExt base, d with
-            | some ext, .reg dn => encTagShift w ext (gpNumU dn) base
+            match tagShiftExt (stripWidthTag opn), d with
+            | some ext, .reg dn => encTagShift w ext (gpNumU dn) (stripWidthTag opn)
             | _, _ =>
-              match aluOpcode base with
+              match aluOpcode (stripWidthTag opn) with
               | some op => encTwoAddr frame spillW w op d s qsaveB
               | none =>
-                match twoByteOpcode base, d, s with
+                match twoByteOpcode (stripWidthTag opn), d, s with
                 | some op, .reg dn, .reg sn => enc0FRRw w op (gpNumU dn) (gpNumU sn)
                 | _, _, _ =>
                   -- Register-indexed element store `STOREIDX [arr] [.arrIdx b i s, val]`
@@ -1636,7 +1636,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- `LOADIDX`. Like `LOADIDX` above, this sits below
                   -- `tagShiftExt` / `aluOpcode` / `twoByteOpcode`, so no dispatch lemma
                   -- over a variable mnemonic reaches it.
-                  if base == "STOREIDX" then
+                  if stripWidthTag opn == "STOREIDX" then
                     match a, s with
                     | .arrIdx bn idxn scale, .reg vn =>
                         if isGpName vn && isGpName bn && isGpName idxn && gpNumU idxn != 4 then
@@ -1655,7 +1655,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- `tagShiftExt` / `aluOpcode` / `twoByteOpcode`, so the
                   -- dispatch lemmas that enumerate those tables are unaffected
                   -- by it.
-                  else if base == "CMP" then
+                  else if stripWidthTag opn == "CMP" then
                     match d, s with
                     | .reg dn, .reg sn =>
                         if isGpName dn && isGpName sn then
@@ -1682,11 +1682,11 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- byte list. Reached last: the untagged `SHL`/`SHR`/`SAR` is
                   -- in none of `tagShiftExt` (which needs the `SH?:` count
                   -- prefix), `aluOpcode` and `twoByteOpcode`.
-                  else if base == "SHL" || base == "SHR" || base == "SAR" then
+                  else if stripWidthTag opn == "SHL" || stripWidthTag opn == "SHR" || stripWidthTag opn == "SAR" then
                     match d, a, s with
                     | .reg dn, .reg an, .reg sn =>
                         if w = 1 && isGpName dn && isGpName an && isGpName sn then
-                          encShiftX (if base == "SHL" then 4 else if base == "SAR" then 7 else 5)
+                          encShiftX (if stripWidthTag opn == "SHL" then 4 else if stripWidthTag opn == "SAR" then 7 else 5)
                             (gpNumU dn) (gpNumU an) (gpNumU sn)
                         else []
                     | _, _, _ => []
@@ -1696,7 +1696,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                   -- visible empty byte list. Reached last: `SETE`/`SETNE` are in none
                   -- of `tagShiftExt`, `aluOpcode` and `twoByteOpcode`.
                   else
-                    match setccCmpOp base, d, a, s with
+                    match setccCmpOp (stripWidthTag opn), d, a, s with
                     | some op, .reg dn, .reg an, .reg sn =>
                         if isGpName dn && isGpName an && isGpName sn then
                           encSetccCmp w op (gpNumU dn) (gpNumU an) (gpNumU sn)
@@ -1709,7 +1709,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                     -- visible empty byte list. Reached last: `ANDN` is in none of
                     -- `tagShiftExt`, `aluOpcode`, `twoByteOpcode` and `setccCmpOp`.
                     | none, _, _, _ =>
-                        if base == "ANDN" then
+                        if stripWidthTag opn == "ANDN" then
                           match d, a, s with
                           | .reg dn, .reg an, .reg sn =>
                               if w = 1 && isGpName dn && isGpName an && isGpName sn then
@@ -1733,7 +1733,7 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
       -- list rather than addressed as `%rax`. A slot false value with the destination
       -- equal to the true value is printed as `cmove` from the slot.
       | [d], [a, s, cin] =>
-          if base == "CMOV" then
+          if stripWidthTag opn == "CMOV" then
             match d, a, s, cin with
             | .reg dn, .reg cn, .reg tn, .reg fn =>
                 if isGpName dn && isGpName cn && isGpName tn && isGpName fn then
@@ -1775,12 +1775,12 @@ def encodeLopn (frame spillW : Nat) (i : LinstrR)
                       else []
             | _, _, _, _ => []
           -- Constant-index store `STOREIMM [d] <- [base; val; imm k]`: `movq %val, 8k(%base)`.
-          else if base == "STOREIMM" then encStoreImmOp a s cin
+          else if stripWidthTag opn == "STOREIMM" then encStoreImmOp a s cin
           else []
       -- Array zeroing in the source form `ZEROARR [] <- [base; imm n; imm 64]`, the base a
       -- source register: the stores `encZeroArrOp` from the base.
       | [], [b, .imm n, .imm v] =>
-          if base == "ZEROARR" then encZeroArrOp b (.imm n) v else []
+          if stripWidthTag opn == "ZEROARR" then encZeroArrOp b (.imm n) v else []
       | _, _ => []
   | _ => []
 

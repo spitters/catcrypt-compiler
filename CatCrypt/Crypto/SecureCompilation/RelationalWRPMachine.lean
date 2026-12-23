@@ -156,8 +156,11 @@ theorem rel_of_refines_pure {α β : Type} {R : α → β → Prop} {c : α} {a 
       (fun x y => CompleteLattice.ofProp (R x y))) :
     R c a := by
   have h1 : Concretization.id.post (fun x y => CompleteLattice.ofProp (R x y))
-      (fun y (_ : Unit) => y = a) c () :=
-    refines_top_iff.1 h (fun y _ => y = a) () () rfl
+      (fun y (_ : Unit) => y = a) c () := by
+    have h0 := refines_top_iff.1 h (fun y _ => y = a) () () (by
+      change wp (pure a : MonoPT Unit β) _ _ _
+      rw [WPMonadExact.wp_pure_eq])
+    rwa [WPMonadExact.wp_pure_eq] at h0
   obtain ⟨av, hR, rfl⟩ := (Concretization.post_apply ..).1 h1
   grind
 

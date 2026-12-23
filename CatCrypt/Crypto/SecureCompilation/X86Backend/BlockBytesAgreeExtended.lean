@@ -372,6 +372,7 @@ theorem encodeLopn_shr19_ne_nil (frame spillW : Nat) (dn sn : String)
     (hgp : (isGpName dn && isGpName sn) = true) (hds : (dn == sn) = true) :
     encodeLopn frame spillW (.Lopn [.reg dn] "SHR:19:64" [.reg sn]) ≠ [] := by
   rw [encodeLopn_shr19_emits frame spillW dn sn hgp hds, encTagShift]
+  dsimp only
   split <;> simp [encShift1, encShiftImmw, rexOpt]
 
 /-- The bare (un-tagged) count-in-tag shift form `SHR:<n>` encodes too: `tagShiftExt`

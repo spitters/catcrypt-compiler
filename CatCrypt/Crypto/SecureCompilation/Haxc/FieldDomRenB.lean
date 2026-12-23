@@ -811,7 +811,6 @@ theorem storeOwnBase_allocCo {a : AbiNames} {t : JasminTy} {code : List LinstrRM
   have hC : (∀ i ∈ code ++ regionLprogCopy a none [t] code res, StoreClass i)
       ∧ AliasAgree (code ++ regionLprogCopy a none [t] code res) := by
     unfold regionLprogCopy
-    dsimp only
     split
     · rename_i src D m hc
       obtain rfl := RegionAllocMapPins.resCopyOf_buf hc

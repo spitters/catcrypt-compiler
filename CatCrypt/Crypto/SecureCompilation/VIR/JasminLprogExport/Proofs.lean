@@ -8,6 +8,7 @@ module
 import all Init.Data.Repr
 import all Init.Data.List.Sort.Basic
 import all Init.Data.String.Slice
+import all Init.Data.String.Slice.Numeric
 import all Init.Data.String.Search
 public meta import CatCrypt.Crypto.SecureCompilation.VIR.Core
 public meta import CatCrypt.Crypto.SecureCompilation.VIR.JasminDialect

@@ -564,9 +564,9 @@ def ascendExtraction (ns : Name) (only? : Option (List String) := none) :
   let env ← getEnv
   let clsName := Name.str ns (lastStr ns ++ "Deps")
   let anchor ← if env.contains clsName then pure clsName else
-    match (env.constants.map₁.toList.find? fun (n, _) =>
+    match (env.header.moduleData.findSome? fun d => d.constNames.find? fun n =>
         n.getPrefix == ns && (lastStr n).endsWith "_impExpr") with
-    | some (n, _) => pure n
+    | some n => pure n
     | none => throwError "hax_ascend: no extraction in {ns}"
   let consts ← moduleConsts anchor ns
   let mut notes : Array String := #[]

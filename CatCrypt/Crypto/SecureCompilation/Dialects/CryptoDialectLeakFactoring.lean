@@ -466,6 +466,7 @@ theorem translateDialectFull_cont_leakFactors {Γ : Ctx} (vm : VarMap Γ) {c : L
       · simp at h
   | rLetU64Zero _ ih =>
       rw [translateDialectFull] at h
+      dsimp only at h
       split at h
       · next o' heq =>
           rw [Option.some.injEq] at h; subst h
@@ -598,6 +599,7 @@ theorem translateDialectControl_cont_leakFactors {Γ : Ctx} (vm : VarMap Γ) {c 
       exact translateDialectFull_cont_leakFactors vm hcov h
   | rLetU64Zero _ ih =>
       rw [translateDialectControl_rLetU64Zero] at h
+      dsimp only at h
       split at h
       · next o' heq =>
           rw [Option.some.injEq] at h; subst h
@@ -1044,6 +1046,7 @@ theorem translateDialectFull_cont_leakFactorsTrace {Γ : Ctx} (vm : VarMap Γ) {
       · simp at h
   | rLetU64Zero _ ih =>
       rw [translateDialectFull] at h
+      dsimp only at h
       split at h
       · next o' heq =>
           rw [Option.some.injEq] at h; subst h
@@ -1169,6 +1172,7 @@ theorem translateDialectControl_cont_leakFactorsTrace {Γ : Ctx} (vm : VarMap Γ
       exact translateDialectFull_cont_leakFactorsTrace vm hcov h
   | rLetU64Zero _ ih =>
       rw [translateDialectControl_rLetU64Zero] at h
+      dsimp only at h
       split at h
       · next o' heq =>
           rw [Option.some.injEq] at h; subst h

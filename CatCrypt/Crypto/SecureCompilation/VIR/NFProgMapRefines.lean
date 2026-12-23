@@ -351,11 +351,13 @@ section OptionRefines
 
 /-- The weakest precondition of `none` (the unfolding lemma of `wp` at `Option`). -/
 theorem wp_none_option {β : Type} (Q : β → Prop) (E : Unit → Prop) :
-    wp (none : Option β) Q E = E () := rfl
+    wp (none : Option β) Q E = E () :=
+  Option.wp_apply_eq _ _ _
 
 /-- The weakest precondition of `some` (the unfolding lemma of `wp` at `Option`). -/
 theorem wp_some_option {β : Type} (b : β) (Q : β → Prop) (E : Unit → Prop) :
-    wp (some b : Option β) Q E = Q b := rfl
+    wp (some b : Option β) Q E = Q b :=
+  Option.wp_apply_eq _ _ _
 
 /-- The identity concretization does not change an assertion (the unfolding lemma of
     `Concretization.id`). -/
@@ -392,7 +394,8 @@ theorem refines_option_iff {α α' : Type} (f : α' → α) (c : Option α) (a :
       simp [hz]
   · rintro rfl Qa Ea
     rcases a with _ | x
-    · exact id
+    · rw [Option.map_none, wp_none_option, wp_none_option]
+      exact id
     · intro hq
       simp only [pred_id_prop, Option.map_some, wp_some_option, post_id_graphRel] at hq ⊢
       exact ⟨x, rfl, hq⟩
@@ -442,7 +445,11 @@ theorem map?_denoteAtM_of_refines (P : PartialBlockLowering d d') (transTy : P.T
   (refines_option_iff _ _ _).mp
     (map?_refines (mc := Option) (ma := Option) Concretization.id (fun e => e) P transTy mapVal hT
       hVar hBlk hExt hR E E' hCall
-      (fun _ => refines_top_iff.mpr fun _ _ => PartialOrder.rel_refl) fuel p ren V W hren q hq)
+      (fun _ => refines_top_iff.mpr fun _ _ => by
+        change (Concretization.id (APred := Prop)).pred (wp (none : Option _) _ _) ⊑
+          wp (none : Option _) _ _
+        rw [wp_none_option, wp_none_option]
+        exact id) fuel p ren V W hren q hq)
 
 /-- **Preservation at `Option` on both sides, forward form.** The same hypotheses at the call
     environments `E` and `E'`: a successful source run gives the transported result

@@ -95,15 +95,16 @@ theorem Runs.mono (h : t.Runs post s) (hp : ∀ u, post u → post' u) : t.Runs 
 
 /-- The weakest precondition of a text: a run to an exit satisfying its postcondition. -/
 instance instWP : WP Text Unit (LstateMF → Prop) (Nat → LstateMF → Prop) where
-  trans t := ⟨fun Q E => t.Runs (t.exitPost Q E)⟩
-  trans_monotone t := fun Q Q' E E' hE hQ s h => h.mono fun u => by
+  trans t := PredTrans.mk (fun Q E => t.Runs (t.exitPost Q E)) fun hQ hE s h => h.mono fun u => by
     unfold exitPost
     split
     · exact hQ () u
     · exact hE _ u
 
 /-- The unfolding lemma of the weakest precondition of a text. -/
-theorem wp_apply : wp t Q E s = t.Runs (t.exitPost Q E) s := rfl
+theorem wp_apply : wp t Q E s = t.Runs (t.exitPost Q E) s := by
+  show (PredTrans.mk _ _).apply Q E s = _
+  rw [PredTrans.apply_mk]
 
 /-- The steps are deterministic, so the runs are closed under conjunction. -/
 theorem Runs.and (h : t.Runs post s) (h' : t.Runs post' s) :
@@ -158,7 +159,7 @@ theorem wp_sub {inner outer : Text} (hisa : inner.isa = outer.isa)
   have hpost : inner.exitPost (fun _ => wp outer Q E) (fun _ => wp outer Q E) =
       outer.Runs (outer.exitPost Q E) := by
     funext u
-    exact ite_self _
+    exact (ite_self _).trans wp_apply
   simp only [wp_apply, hpost]
   constructor
   · intro h

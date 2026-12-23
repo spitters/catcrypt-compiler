@@ -948,9 +948,7 @@ theorem loadCStruct?_dst {o : String} {srcs : List LOperand} {dst base : String}
 theorem storeCStruct?_reg_dst (o : String) (srcs : List LOperand) :
     storeCStruct? (.Lopn [.reg d] o srcs) = none := by
   unfold storeCStruct?
-  split
-  · next heq => simp at heq
-  · rfl
+  rfl
 
 theorem aluFlagOp?_srcs {o : String} {srcs : List LOperand} {tg : MemTag} {op : AluOp}
     {a b : LOperand} (h : aluFlagOp? (.Lopn [.reg d] o srcs, tg) = some (op, a, b)) :

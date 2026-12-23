@@ -97,6 +97,8 @@ theorem stepM_adc_spec (dst a b : String)
     simp [carryArgs?, withWidthTag]
   rw [StateT.wp_apply_eq, stepM_run]
   simp only [stepMemF, hnone, hcarry, carryStep, evalOperandN, ha, hb, Option.map_some]
+  change wp (HaxLean.Aeneas.Std.RustM.ok _) _ _
+  rw [HaxLean.Aeneas.Std.RustM.wp_ok]
   exact hp
 
 /-- **The 64-bit subtraction.** `SUB:64 dst ← a, b`: when `a` and `b` hold 64-bit words,
@@ -131,6 +133,8 @@ theorem stepM_sub_spec (dst a b : String) (cd : Option Nat)
     simp [aluFlagOp?, withWidthTag]
   rw [StateT.wp_apply_eq, stepM_run, stepMemF_of_lsemStepMem hlow]
   simp only [withALUFlags, hflag, evalOperandN, ha, hb, Option.map_some]
+  change wp (HaxLean.Aeneas.Std.RustM.ok _) _ _
+  rw [HaxLean.Aeneas.Std.RustM.wp_ok]
   exact hp
 
 /-! ## 2. Carry equations of the machine's addition -/

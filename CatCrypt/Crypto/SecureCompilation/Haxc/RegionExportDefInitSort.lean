@@ -462,13 +462,13 @@ theorem labelsOf_map_renArr (σ : String → String) (C : List LinstrRM) :
     labelsOf (C.map (renArr σ)) = labelsOf C := by
   unfold labelsOf
   rw [List.filterMap_map]
-  exact List.filterMap_congr fun i _ => by simp [(renArr_ctl σ i).1]
+  exact List.filterMap_congr rfl fun i _ => by simp [(renArr_ctl σ i).1]
 
 theorem targetsOf_map_renArr (σ : String → String) (C : List LinstrRM) :
     targetsOf (C.map (renArr σ)) = targetsOf C := by
   unfold targetsOf
   rw [List.filterMap_map]
-  exact List.filterMap_congr fun i _ => by
+  exact List.filterMap_congr rfl fun i _ => by
     simp [← jumpLabel?_eq_jumpTarget?, (renArr_ctl σ i).2.1]
 
 /-- **The names of the renaming of array positions factor through the tagged namespace**: on

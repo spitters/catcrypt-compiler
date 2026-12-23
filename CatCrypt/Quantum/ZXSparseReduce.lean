@@ -1099,6 +1099,7 @@ theorem graphEquiv_roundsS (k r : ℕ) (t : SpGraph m n) :
   | zero => exact GraphEquiv.refl _
   | succ r ih =>
     rw [roundsS]
+    dsimp only
     split
     · exact graphEquiv_roundS k t
     · exact GraphEquiv.trans (ih _) (graphEquiv_roundS k t)
@@ -1109,6 +1110,7 @@ theorem tCount_roundsS_le (k r : ℕ) (t : SpGraph m n) :
   | zero => exact le_rfl
   | succ r ih =>
     rw [roundsS]
+    dsimp only
     split
     · exact tCount_roundS_le k t
     · exact (ih _).trans (tCount_roundS_le k t)

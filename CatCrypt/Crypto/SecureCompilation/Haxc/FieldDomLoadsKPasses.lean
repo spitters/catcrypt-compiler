@@ -589,10 +589,12 @@ theorem rangeExpr_const {Γ : Ctxt jasminDialect} (A : AEnv Γ) (len c : Nat) :
   have hlt : c % 2 ^ 64 < 2 ^ 64 := Nat.mod_lt _ (by decide)
   have h1 : ((c % 2 ^ 64 : Nat) : Int) / 2 ^ 64 = 0 :=
     Int.ediv_eq_zero_of_lt (by omega) (by omega)
+  have hop : ∀ len, ComRange.opAbs A (.regConst 64 c) .nil len =
+      (RangeDomain.ivConst 64 c, .none) := fun _ => rfl
   unfold rangeExpr
   simp only [CatCrypt.Crypto.Optimizer.Rewrite.ComGVN.pairLowOp, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte, CatCrypt.Crypto.Optimizer.Rewrite.ComPipeline.stageAbs,
-    CatCrypt.Crypto.Optimizer.Rewrite.ComPipeline.stageOpAbs, ComRange.opAbs,
+    CatCrypt.Crypto.Optimizer.Rewrite.ComPipeline.stageOpAbs, hop,
     RangeDomain.ivConst, RangeDomain.ivLane, RangeDomain.ivSingle?,
     CatCrypt.Crypto.Optimizer.ComRangeFold.pointExpr, h1, zero_mul, sub_zero,
     and_self, Int.natCast_nonneg, Int.toNat_natCast, Option.map_some]

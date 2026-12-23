@@ -469,7 +469,6 @@ theorem simS_cmovSpillDst? {tg : LinstrR → MemTag} {w : Nat}
         tg (.Lopn [.reg D] (withWidthTag w "CMOV") [.reg C, .reg T, .reg F]))
       (L.map fun y => (y, tg y)) := by
   unfold cmovSpillDst? at h
-  dsimp only at h
   split_ifs at h
   cases h
   exact simS_cmovSpillSeq htg hC hT hF
@@ -486,7 +485,6 @@ theorem simS_setccSpill? {tg : LinstrR → MemTag} {c : JasminDialect.JasminCmp}
         tg (.Lopn [.reg D] (withWidthTag wOp (cmpName c)) [.reg A, .reg B]))
       (L.map fun y => (y, tg y)) := by
   unfold setccSpill? at h
-  dsimp only at h
   split_ifs at h
   cases h
   intro a a' t zf zt hA hs
@@ -506,7 +504,6 @@ theorem simS_andnSpill? {tg : LinstrR → MemTag} (htg : RegTagOn tg "ANDN:64")
     SimS (.Lopn [.reg D] opn [.reg A, .reg B], tg (.Lopn [.reg D] opn [.reg A, .reg B]))
       (L.map fun y => (y, tg y)) := by
   unfold andnSpill? andnSpillI? at h
-  dsimp only at h
   split_ifs at h with hc
   simp only [Bool.and_eq_true, beq_iff_eq] at hc
   obtain ⟨-, rfl⟩ := hc

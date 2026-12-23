@@ -73,6 +73,5 @@ example : ⦃fun s => s = 0⦄
     ⦃fun _ s => s = 7⦄ := by
   simp only [runToyDo, stepToy]
   vcgen
-  grind
 
 end CatCrypt.Crypto.Jasmin.MVCGenSmoke

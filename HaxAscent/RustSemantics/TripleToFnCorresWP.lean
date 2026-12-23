@@ -53,11 +53,11 @@ theorem stdWP_triple_iff_exists_ok {α : Type} {x : RustM α} {P : Prop} {Q : α
   · rintro ⟨h⟩ hP
     have h' := h hP
     cases x with
-    | ok a => exact ⟨a, rfl, h'⟩
-    | fail e => exact (Lean.Order.bot_le (fun _ : Error => False) e h').elim
-    | div => exact h'.elim
+    | ok a => rw [HaxLean.Aeneas.Std.RustM.wp_ok] at h'; exact ⟨a, rfl, h'⟩
+    | fail e => rw [HaxLean.Aeneas.Std.RustM.wp_fail] at h'; exact (Lean.Order.bot_le (fun _ : Error => False) e h').elim
+    | div => rw [HaxLean.Aeneas.Std.RustM.wp_div] at h'; exact h'.elim
   · intro h
-    exact ⟨fun hP => by obtain ⟨a, rfl, hQ⟩ := h hP; exact hQ⟩
+    exact ⟨fun hP => by obtain ⟨a, rfl, hQ⟩ := h hP; rw [HaxLean.Aeneas.Std.RustM.wp_ok]; exact hQ⟩
 
 /-- **The `Std.WP` triple is the total `Std.Do` triple.** For a `RustM` program `x`, the
     `Std.WP` triple `⦃True⦄ x ⦃Q⦄` (exception postcondition `⊥`) holds exactly when the

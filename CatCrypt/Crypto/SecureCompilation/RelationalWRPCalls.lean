@@ -228,10 +228,12 @@ theorem dotFrag_frefines_of_wrp (p : Nat) : FRefines (dotStep p) (dotFrag p) := 
   rw [frefines_iff_wrp]
   refine Refines.of_abs_wp_le ?_ (dotFrag_wrp p)
   intro Q E st H
-  refine MonoPT.mono (fstepPT (fOpStep (.fMul p) (.cons (va (p := p)) (.cons vb .nil)))) _ _
-    (fun _ st' => wp_fstepPT_seq (Γ := FieldTy.fp p :: Γ₀ p)
+  rw [WPMonadExact.wp_bind_eq]
+  refine WP.wp_monotone_post
+    (fun _ => wp_fstepPT_seq (Γ := FieldTy.fp p :: Γ₀ p)
       (fOpStep (.fMul p) (.cons (.there vc) (.cons (.there vd) .nil)))
-      (fOpStep (.fAdd p) (.cons (.there .here) (.cons .here .nil))) Q E st') st ?_
+      (fOpStep (.fAdd p) (.cons (.there .here) (.cons .here .nil))) Q E) st ?_
+  rw [← WPMonadExact.wp_bind_eq]
   exact wp_fstepPT_seq (Γ := Γ₀ p) (fOpStep (.fMul p) (.cons (va (p := p)) (.cons vb .nil)))
     (fun V => fOpStep (.fAdd p) (.cons (.there .here) (.cons .here .nil))
       (fOpStep (.fMul p) (.cons (.there vc) (.cons (.there vd) .nil)) V)) Q E st H

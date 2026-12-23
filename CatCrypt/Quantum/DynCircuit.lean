@@ -183,7 +183,7 @@ theorem fail_le (X : CReg m → CPComp (2 ^ n) (CReg m)) : (fun _ => CPComp.qfai
 zero arrow. -/
 def whileLfp (b : Fin m) (B : CReg m → CPComp (2 ^ n) (CReg m)) :
     CReg m → CPComp (2 ^ n) (CReg m) :=
-  ωSup (fixedPoints.iterateChain (loopStepC b B) (fun _ => CPComp.qfail)
+  ωSup (fixedPoints.iterateChain (loopStepC b B).toOrderHom (fun _ => CPComp.qfail)
     (fail_le _))
 
 /-- The loop is a fixed point of its one-step unfolding. -/

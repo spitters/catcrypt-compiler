@@ -38,7 +38,7 @@ variable {σ α : Type _}
 theorem wp_apply_run (x : StateT σ Option α) (Q : α → σ → Prop) (E : Unit → Prop) (s : σ) :
     wp x Q E s = (match x.run s with | some (a, s') => Q a s' | none => E ()) := by
   rw [StateT.wp_apply_eq]
-  rcases x.run s with _ | ⟨a, s'⟩ <;> rfl
+  rcases x.run s with _ | ⟨a, s'⟩ <;> rw [Option.wp_apply_eq] <;> rfl
 
 /-- **Triples over `StateT σ Option` are statements on `run`.** The triple with the failure
     postcondition `⊥` says that from every state satisfying `P` the run returns a value and a

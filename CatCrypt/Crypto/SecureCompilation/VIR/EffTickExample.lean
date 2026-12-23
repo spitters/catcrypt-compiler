@@ -201,7 +201,11 @@ theorem tick_call (f : String) (as rs : List TickTy) (x : Valuation (d := srcD) 
       (graphRel (transArgs tickLowering.mapTy tickTransTy)) := by
   refine refines_top_iff.mpr fun Qa Ea => ?_
   intro s hs
-  exact hs
+  refine (StateT.wp_apply_eq _ _ _ _).mpr ?_
+  have hs' := (StateT.wp_apply_eq _ _ _ _).mp hs
+  change wp (none : Option _) _ _ at hs' ⊢
+  rw [Option.wp_apply_eq] at hs' ⊢
+  exact hs'
 
 /-- The out-of-fuel leaf: both fail. -/
 theorem tick_out {α α' : Type} (Q : α → α' → Nat → Prop) :
@@ -209,7 +213,11 @@ theorem tick_out {α α' : Type} (Q : α → α' → Nat → Prop) :
       (FuelOut.out : StateT Nat Option α) (FuelOut.out : StateT Nat Option α') Q := by
   refine refines_top_iff.mpr fun Qa Ea => ?_
   intro s hs
-  exact hs
+  refine (StateT.wp_apply_eq _ _ _ _).mpr ?_
+  have hs' := (StateT.wp_apply_eq _ _ _ _).mp hs
+  change wp (none : Option _) _ _ at hs' ⊢
+  rw [Option.wp_apply_eq] at hs' ⊢
+  exact hs'
 
 /-- **The lowered two-tick program refines the source program.** Every program that `map?`
     returns for `twoTick` refines it in `StateT Nat Option`, at every fuel and every initial

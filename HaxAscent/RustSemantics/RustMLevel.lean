@@ -70,8 +70,20 @@ open CatCrypt.Refinement RefinementWP
 /-- The `Std.WP` interpretation of `RustM` is exact at `pure` and at `bind`. -/
 instance instWPMonadExact :
     WPMonadExact RustM.{u} (Pred := Prop) (EPosts := Error → Prop) where
-  wp_pure_le _ _ _ := PartialOrder.rel_refl
-  wp_bind_le x _ _ _ := by cases x <;> exact PartialOrder.rel_refl
+  wp_pure_le _ _ _ := by
+    change wp (RustM.ok _) _ _ ⊑ _
+    rw [RustM.wp_ok]
+  wp_bind_le x f Q E := by
+    cases x with
+    | ok a =>
+      change wp (f a) Q E ⊑ wp (RustM.ok a) _ _
+      rw [RustM.wp_ok]
+    | fail e =>
+      change wp (RustM.fail e) Q E ⊑ wp (RustM.fail e) _ _
+      rw [RustM.wp_fail, RustM.wp_fail]
+    | div =>
+      change wp RustM.div Q E ⊑ wp RustM.div _ _
+      rw [RustM.wp_div, RustM.wp_div]
 
 /-- `RustM` as a level: `Prop` assertions, exception postconditions `Error → Prop`. -/
 abbrev rustMLevel : WRPDouble.Level.{0, 0, 0, 0} where
@@ -154,7 +166,7 @@ theorem sq_iff_forall_ok {X Y X' Y' : Type} (f : X → Y) (p : X' → RustM Y')
     simp only [meet_prop_eq_and, WPMonadExact.wp_pure_eq, Concretization.id]
     rintro ⟨hR, hQ⟩
     obtain ⟨r, hr, hRo⟩ := h hR
-    rw [hr]
+    rw [hr, RustM.wp_ok]
     change Concretization.id.post Rout Qa r
     simp only [Concretization.post, Concretization.frame, FConc.post, Concretization.id,
       iSup_prop_eq_exists, meet_prop_eq_and]

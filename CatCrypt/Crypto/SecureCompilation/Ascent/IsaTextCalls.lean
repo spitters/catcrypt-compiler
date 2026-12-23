@@ -58,6 +58,13 @@ def reachPT (I : Isa) (P : LprogM) (B k : Nat) : MonoPT LstateMF Unit where
   trans Q s := ∃ n u, n ≤ B ∧ Steps I P n s u ∧ atPc P k u ∧ Q () u
   mono _ _ h _ := fun ⟨n, u, hn, hs, hat, hq⟩ => ⟨n, u, hn, hs, hat, h () u hq⟩
 
+/-- The unfolding lemma of the weakest precondition of `reachPT`. -/
+theorem wp_reachPT_apply {I : Isa} {P : LprogM} {B k : Nat} {Q : Unit → LstateMF → Prop}
+    {E : Unit} {s : LstateMF} :
+    wp (reachPT I P B k) Q E s ↔ ∃ n u, n ≤ B ∧ Steps I P n s u ∧ atPc P k u ∧ Q () u := by
+  rw [MonoPT.wp_apply_eq]
+  exact Iff.rfl
+
 /-- A procedure of `P` with its specification, the index of its label and its return. -/
 structure Proc (I : Isa) (P : LprogM) (A : Type) where
   /-- The label of the procedure. -/
@@ -120,7 +127,8 @@ theorem refines_reachPT_iff {B k : Nat} {SR : LstateMF → C → Prop}
   refine (refines_optD_iff (Rv := fun _ _ => True)
     (T := fun s _ u => ∃ n, n ≤ B ∧ Steps I P n s u ∧ atPc P k u) (reachPT I P B k)
     fun Q s => ?_).trans ?_
-  · constructor
+  · rw [wp_reachPT_apply]
+    constructor
     · rintro ⟨n, u, hn, hs, hat, hq⟩
       exact ⟨(), u, ⟨n, hn, hs, hat⟩, hq⟩
     · rintro ⟨_, u, ⟨n, hn, hs, hat⟩, hq⟩
@@ -146,9 +154,11 @@ theorem wp_reachPT_bind {B B' k k' : Nat} {d : Unit → MonoPT LstateMF Unit}
     (h : ∀ Q s, wp (d ()) Q () s → wp (reachPT I P B' k') Q () s)
     (Q : Unit → LstateMF → Prop) (s : LstateMF) :
     wp (reachPT I P B k >>= d) Q () s → wp (reachPT I P (B + B') k') Q () s := by
-  rintro ⟨n, u, hn, hs, _, hd⟩
-  obtain ⟨n', u', hn', hs', hat, hq⟩ := h Q u hd
-  exact ⟨n + n', u', by omega, hs.trans hs', hat, hq⟩
+  intro H
+  rw [WPMonadExact.wp_bind_eq] at H
+  obtain ⟨n, u, hn, hs, _, hd⟩ := wp_reachPT_apply.1 H
+  obtain ⟨n', u', hn', hs', hat, hq⟩ := wp_reachPT_apply.1 (h Q u hd)
+  exact wp_reachPT_apply.2 ⟨n + n', u', by omega, hs.trans hs', hat, hq⟩
 
 /-- A refinement of an abstract program that computes `fa` by a program below a segment that
     ends past the body gives the correspondence at the bound of the segment. -/
@@ -161,7 +171,8 @@ theorem corresIsa_of_refines {B k : Nat} {SR : LstateMF → C → Prop} {Pre : C
     CorresIsa I P SR Pre fa B := by
   intro m x hSR hPre
   obtain ⟨n, u, hn, hs, hat, hq⟩ :=
-    hc _ m (refines_top_iff.1 h (fun _ y => y = fa x) () m ⟨x, hSR, ha x hPre⟩)
+    wp_reachPT_apply.1
+      (hc _ m (refines_top_iff.1 h (fun _ y => y = fa x) () m ⟨x, hSR, ha x hPre⟩))
   obtain ⟨_, _, y, hy, rfl⟩ := (Concretization.post_apply ..).1 hq
   refine ⟨u, ?_, hy⟩
   have hrun := IsaCfg.lsemFuelMemF_of_steps I P hs (IsaCfg.halted_of_atPc hat hk) (B - n)
@@ -236,7 +247,8 @@ example (fn : String) (sp : BitVec 64) :
       exact ⟨1, _, Nat.le_refl _, (IsaCfg.steps_goto _ (q := 6) ⟨hfn, hpc⟩ rfl rfl).1,
         ⟨hfn, rfl⟩, hfn, rfl, hregs⟩
   · rintro ⟨x, y, pc⟩ rfl
-    exact rfl
+    simp only [WPMonadExact.wp_bind_eq, wp_optD_apply]
+    rfl
 
 end CallExample
 
@@ -280,6 +292,7 @@ theorem wp_whole_of_cutPoint {L : Type} (I : Isa) (P : LprogM) (Inv : L → Lsta
       obtain ⟨n, m', hn, hst, hd⟩ := hseg l m hm
       exact ⟨n, m', b, hn, hst, trivial, hd.imp_left fun he => ⟨(), he⟩⟩
   obtain ⟨u, hrun, hu⟩ := h s false rfl rfl
+  rw [wp_apply]
   exact runs_whole_iff.2 ⟨_, u, hrun, hu⟩
 
 /-- Calls: in a text of the instruction set with calls that contains every counter of the
@@ -303,8 +316,9 @@ theorem wp_call {A : Type} (I : Isa) {P : LprogM} {inside : Nat → Prop} {fall 
         wp (⟨I.withCalls, P, inside, fall⟩ : Text) Q E (retState I.sp v (k + 1) m₂) := by
   obtain ⟨n, m₂, _, hs, hat', hSR₂, hF⟩ :=
     Ascent.IsaCall.steps_call I hspec hret hat hi hl hsp hk hSR hPre
-  exact ⟨m₂, hSR₂, hF, hat', fun Q E =>
-    Runs.steps_iff (t := ⟨I.withCalls, P, inside, fall⟩) hcov hs⟩
+  exact ⟨m₂, hSR₂, hF, hat', fun Q E => by
+    rw [wp_apply, wp_apply]
+    exact Runs.steps_iff (t := ⟨I.withCalls, P, inside, fall⟩) hcov hs⟩
 
 /-- A body of one label satisfies the hypotheses of the cut-point rule. -/
 example (I : Isa) (fn : String) (k : LabelKind) (l : LLabel) (tag : MemTag) (s : LstateMF)

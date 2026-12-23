@@ -1577,7 +1577,7 @@ theorem reloadPairs_slot_eq_save (argAbi : List (String × String)) (P : String 
         match abiSaveOfExt p.2 with
         | some s => some (P p.1, s)
         | none => none) :=
-  List.filterMap_congr fun p hp => by rw [abiSlotOfExt_of_stackOff_none (h p hp)]
+  List.filterMap_congr rfl fun p hp => by rw [abiSlotOfExt_of_stackOff_none (h p hp)]
 
 /-- A frame slot of an argument is no frame-array name. -/
 theorem abiSlotOfExt_faB {r s : String} (h : abiSlotOfExt r = some s) : faB s = false := by

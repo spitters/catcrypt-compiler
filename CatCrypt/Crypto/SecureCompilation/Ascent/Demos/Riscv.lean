@@ -53,7 +53,9 @@ theorem addCarry_readout (st : AStateR) :
     addCarryStep st "t1" = (if st "a0" + st "a1" < st "a0" then 1 else 0) := by
   simp +decide [addCarryStep, sltuStepR, addStepR, writeR]
 
-/-- info: 'CatCrypt.Crypto.SecureCompilation.Ascent.Demos.addCarry_ascends' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'CatCrypt.Crypto.SecureCompilation.Ascent.Demos.addCarry_ascends' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms addCarry_ascends
 

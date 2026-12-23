@@ -74,7 +74,6 @@ theorem slotMov?_of_slotReader {R : String} {x : LinstrR} (h : SlotReader R x) :
   obtain ⟨d, o, rfl, ho, hd⟩ := h
   refine ⟨d, hd, ?_⟩
   unfold slotMov?
-  dsimp only
   split_ifs <;> simp
 
 /-- A reader of the slot of `R` is no save of a register other than `qsave.R`. -/

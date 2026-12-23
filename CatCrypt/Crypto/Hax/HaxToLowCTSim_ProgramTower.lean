@@ -424,7 +424,7 @@ theorem filterMap_rsSetTower_avoid (rs : RustState) (name : String)
     (hAF : ∀ a ∈ args', a.locVar ≠ name) :
     args'.filterMap (fun a => (rsSetTower rs name x).rsTower a.locVar)
       = args'.filterMap (fun a => rs.rsTower a.locVar) := by
-  apply List.filterMap_congr
+  apply List.filterMap_congr rfl
   intro a ha
   exact CatCrypt.Crypto.Jasmin.LowCT.rsSetTower_other rs name a.locVar x (Ne.symm (hAF a ha))
 

@@ -350,9 +350,9 @@ theorem denoteCP_seq_whileBit_slide (b : Fin m) (p q : DCircuit n m)
         grind [loopStep]
   funext s
   let c₁ := fixedPoints.iterateChain (α := CReg m → CPComp (2 ^ n) (CReg m))
-    (loopStepC b (DCircuit.seq p q).denoteCP) (fun _ => CPComp.qfail) (fail_le _)
+    (loopStepC b (DCircuit.seq p q).denoteCP).toOrderHom (fun _ => CPComp.qfail) (fail_le _)
   let c₂ := fixedPoints.iterateChain (α := CReg m → CPComp (2 ^ n) (CReg m))
-    (loopStepC b (DCircuit.seq q p).denoteCP) (fun _ => CPComp.qfail) (fail_le _)
+    (loopStepC b (DCircuit.seq q p).denoteCP).toOrderHom (fun _ => CPComp.qfail) (fail_le _)
   change (ωSup (c₁.map (Pi.evalOrderHom s))).qbind p.denoteCP = (p.denoteCP s).qbind (ωSup c₂)
   rw [CPComp.ωSup_qbind, CPComp.qbind_ωSup]
   congr 1

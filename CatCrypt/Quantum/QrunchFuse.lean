@@ -1836,7 +1836,9 @@ theorem fuseAuxM_eq (l : List (QGate n)) :
   | cons g gs ih =>
     intro m v h
     obtain ⟨h1, h2⟩ := stepM_spec h g
-    rw [fuseAuxM, fuseAux, h1, ih _ _ h2]
+    rw [fuseAuxM, fuseAux]
+    dsimp only
+    rw [h1, ih _ _ h2]
 
 /-- `fuseQM` computes `fuseQ`, and replaces it in compiled code. -/
 @[csimp] theorem fuseQ_eq_fuseQM : @fuseQ = @fuseQM := by

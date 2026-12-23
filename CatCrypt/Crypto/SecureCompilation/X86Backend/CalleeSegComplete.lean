@@ -167,6 +167,7 @@ theorem liveIter_eq_iterate : ∀ (n : Nat) (L : Array (List String × Bool)),
   | 0, _, _ => rfl
   | n + 1, L, hs => by
       rw [liveIter]
+      dsimp only
       split
       · rename_i h
         have hf := liveRound_eq_of_lengths outs B G R dec hs h
@@ -182,6 +183,7 @@ theorem liveIter_le_post {P : Array (List String × Bool)} (hP : LivePost outs B
   | 0, _, hL => hL
   | n + 1, L, hL => by
       rw [liveIter]
+      dsimp only
       split
       · exact hL
       · refine liveIter_le_post hP n _ fun k => ?_

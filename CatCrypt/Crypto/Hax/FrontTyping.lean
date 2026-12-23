@@ -199,7 +199,7 @@ theorem carried_tysOf {Γ : Ctxt nfDialect} (σ : NfEnv Γ) (i : String) (b : Im
     (carried σ i b).map (fun e => (e.1, e.2.1)) = carriedTy (tysOf σ) i b := by
   unfold carried carriedTy
   rw [names_tysOf, List.map_filterMap]
-  apply List.filterMap_congr
+  apply List.filterMap_congr rfl
   intro x _
   rw [lookup_tysOf]
   cases σ.lookup x <;> rfl
@@ -208,7 +208,7 @@ theorem condCarried_tysOf {Γ : Ctxt nfDialect} (σ : NfEnv Γ) (a b : ImpExpr) 
     (condCarried σ a b).map (fun e => (e.1, e.2.1)) = condCarriedTy (tysOf σ) a b := by
   unfold condCarried condCarriedTy
   rw [names_tysOf, List.map_filterMap]
-  apply List.filterMap_congr
+  apply List.filterMap_congr rfl
   intro x _
   rw [lookup_tysOf]
   cases σ.lookup x <;> rfl
@@ -217,7 +217,7 @@ theorem condFresh_tysOf {Γc Δa Δb : Ctxt nfDialect} (σc : NfEnv Γc) (σa : 
     (σb : NfEnv Δb) : condFresh σc σa σb = condFreshTy (tysOf σc) (tysOf σa) (tysOf σb) := by
   unfold condFresh condFreshTy
   rw [names_tysOf]
-  apply List.filterMap_congr
+  apply List.filterMap_congr rfl
   intro y _
   simp only [lookup_tysOf]
   cases σc.lookup y <;> cases σa.lookup y <;> cases σb.lookup y <;> simp

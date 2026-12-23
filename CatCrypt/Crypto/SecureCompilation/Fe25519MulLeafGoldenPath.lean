@@ -1385,6 +1385,7 @@ def fe25519MulWritebackCom :
     ret S4
   }
 
+set_option maxHeartbeats 1000000 in
 /-- **Denote — `funext` + per-slot `rfl`.** The fully-overwritten array equals the `![…]` vector
     of the per-slot products — the `feMulModel`-shaped `Matrix.of` / `vecCons` writeback target. -/
 theorem fe25519MulWritebackCom_denote (A B : Fin 5 → BitVec 64) :

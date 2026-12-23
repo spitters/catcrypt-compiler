@@ -281,6 +281,7 @@ theorem unitaryDenote_cancelRounds :
   | 0, _ => rfl
   | k + 1, gs => by
     rw [cancelRounds]
+    dsimp only
     split
     · rw [unitaryDenote_cancelRounds k, unitaryDenote_cancelSweep]
     · exact unitaryDenote_cancelSweep _ gs
