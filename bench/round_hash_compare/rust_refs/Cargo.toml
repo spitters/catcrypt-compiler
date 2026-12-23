@@ -1,0 +1,23 @@
+[package]
+name = "round-hash-rust-refs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Rust peers of bench/round_hash_compare, as a static library with a C interface"
+
+[lib]
+crate-type = ["staticlib"]
+path = "lib.rs"
+
+[dependencies]
+# From the local cargo registry.
+sha1 = { version = "=0.10.7", features = ["compress"] }
+ascon-core = "=0.4.1"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"
+
+[workspace]
