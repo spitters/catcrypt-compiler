@@ -386,7 +386,7 @@ def callOKF (σ : AbiLayout) (F : List Int) (dst : Option (String × Nat)) (m : 
 /-- The check at index `pc` for a caller whose call to a target `t` writes, when
     `w t = some d`, the destination of `d.2` words from the register `d.1`. An instruction
     passes `safeWF` and the certificate assigns the next index an abstract state below its
-    effect `transF`; a `call t` passes `callOKF` and the certificate assigns the next index an
+    effect `transFS`; a `call t` passes `callOKF` and the certificate assigns the next index an
     abstract state below its effect `transCallF`; the other instructions are checked by
     `checkAtM`. -/
 def checkAtMXT (σ : AbiLayout) (clob : String → Bool) (G : Nat)
@@ -397,7 +397,7 @@ def checkAtMXT (σ : AbiLayout) (clob : String → Bool) (G : Nat)
   | some m =>
     match prog[pc]? with
     | some (.op i) =>
-        safeWF σ F m i && match transF σ m i with
+        safeWF σ F m i && match transFS σ m i with
           | some o => succOkM M (pc + 1) o
           | none => false
     | some (.call t) =>
@@ -537,7 +537,7 @@ theorem run_frameSepXT {r : DoitRegime} {clob : String → Bool} {G : Nat}
     · rename_i o ho
       obtain ⟨b, hb, hle⟩ := succOkM_spec ht
       exact .op h (frameSep_of_safeWF hR hI hs)
-        (ih b hb (Inv.of_leM hle (transF_sound hR hI ho)))
+        (ih b hb (Inv.of_leM hle (transFS_sound hR hI ho)))
     · simp at ht
   | @jcc pc s cc tgt c t s' h hcc _ ih =>
     intro m hm hI

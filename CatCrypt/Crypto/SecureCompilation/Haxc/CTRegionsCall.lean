@@ -384,7 +384,7 @@ def sweepMX (σ : AbiLayout) (clob : String → Bool) (G : Nat) (w : Nat → Opt
   (List.range prog.length).foldl (fun (acc : Array (Option MA) × Bool) pc =>
     match acc.1.getD pc none, prog[pc]? with
     | some m, some (.op i) =>
-        match transF σ m i with
+        match transFS σ m i with
         | some o => let r := meetIntoM acc.1 (pc + 1) o; (r.1, acc.2 || r.2)
         | none => acc
     | some m, some (.jcc cc t) =>
