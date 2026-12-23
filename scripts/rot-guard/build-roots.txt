@@ -328,10 +328,8 @@ CatCrypt.Crypto.SecureCompilation.Blake2SpecTie
 CatCrypt.Crypto.SecureCompilation.Bn254TowerFrontEmit
 CatCrypt.Crypto.SecureCompilation.BorrowToMemoryBridgeRustState
 CatCrypt.Crypto.SecureCompilation.CT.LowCTMachineCT
-CatCrypt.Crypto.SecureCompilation.CompileFromHaxAscon
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxBlake2Tie
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxBlake2bTie
-CatCrypt.Crypto.SecureCompilation.CompileFromHaxBlake3
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxChachaTie
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxCompressLoop
 CatCrypt.Crypto.SecureCompilation.CompileFromHaxCompressRound
@@ -432,10 +430,13 @@ CatCrypt.Crypto.SecureCompilation.FieldNtt8EmitQ
 CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
+CatCrypt.Crypto.SecureCompilation.HashTemplate.AsconRound
+CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake3Round
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashChaCha
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashKeccak
+CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha1Round
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256VarlenSlots
 CatCrypt.Crypto.SecureCompilation.HashTemplate.SipHashRound
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
