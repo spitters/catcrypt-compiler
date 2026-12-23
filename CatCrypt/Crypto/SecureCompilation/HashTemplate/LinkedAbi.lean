@@ -125,4 +125,24 @@ theorem keccakFKernelAbi_linked : LinkedKernel keccakFKernelAbi :=
     ((congrArg (List.map _) (redLayout_args _ _)).trans keccakF_args)
     (by simp [keccakFData]) (by decide) rfl
 
+/-- **The linked function of the Keccak-f[1600] permutation at the System V convention at its
+    literal code**: the record of `keccakFKernelAbi` with the frame size `keccakFFrameLit` and
+    the bytes `keccakFBytes`. -/
+def keccakFKernelAbiLit : LinkedFn :=
+  let d := (keccakFData keccakFFrameLit keccakFFrameLit_fit).toProgKernelData
+  LinkedFn.ofRegion d.name d.params (.arr d.nOut (.word 64)) d.sem d.sem_res d.layout d.prog
+    (abiClob d.clob) d.frame keccakFBytes d.post_sem d.pubWords d.pol
+
+/-- The linked function at a frame size equal to the literal is the one at the literal code. -/
+theorem keccakFData_abiKernel_eq_lit {F : Nat} (e : F = keccakFFrameLit)
+    (hF : F + redZone + 8 ≤ 2 ^ 64) (hck : (keccakFData F hF).check = true) :
+    (keccakFData F hF).abiKernel hck = keccakFKernelAbiLit := by
+  subst e
+  unfold TemplateKernelData.abiKernel ProgKernelData.abiKernel keccakFKernelAbiLit
+  rw [keccakFLit_bytes]
+
+/-- **The linked function at the System V convention is the one at its literal code.** -/
+theorem keccakFKernelAbi_eq_lit : keccakFKernelAbi = keccakFKernelAbiLit :=
+  keccakFData_abiKernel_eq_lit keccakFFrame_eq _ _
+
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinked

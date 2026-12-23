@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCryptCore.Hax.FoldRange
+import HaxLean.FoldRangeNat
 
 /-!
 # Counting loops and mapped folds of hax extractions
@@ -74,9 +75,11 @@ theorem whileFold_count_merge {T σ : Type} (mk : σ → Int → T) (proj : T �
     `φ` of the fold of the step on the other side. -/
 theorem foldRange_map_bounded {α β : Type} (φ : β → α) {lo hi : Int} {fa : Int → α → α}
     (fb : Int → β → β) (hstep : ∀ j b, lo ≤ j → j < hi → fa j (φ b) = φ (fb j b)) (b : β) :
-    Hax.foldRange lo hi (φ b) fa = φ (Hax.foldRange lo hi b fb) :=
-  foldRange_rel_bounded (R := fun a b => a = φ b) rfl
-    fun j hj hj' a b' hab => by subst hab; exact hstep j b' hj hj'
+    Hax.foldRange lo hi (φ b) fa = φ (Hax.foldRange lo hi b fb) := by
+  rw [foldRange_eq_foldRange_zero lo hi (φ b), foldRange_eq_foldRange_zero lo hi b,
+    foldRange_map_nat φ _ _ (fun i x => fb (lo + i) x) (fun _ _ => True) b trivial
+      fun i _ x _ => ⟨hstep _ _ (by omega) (by omega), trivial⟩,
+    foldRange_eq_foldl_natCast]
 
 /-- Indexing an array mapped by `f` is `f` of the indexed entry, for a nonempty array. -/
 theorem index_map {α β : Type} [Inhabited α] [Inhabited β] (f : α → β) (a : Array α)
