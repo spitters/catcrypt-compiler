@@ -13,6 +13,10 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.SipHashRound
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha1Round
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake3Round
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.AsconRound
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldTemplateBytes
 import CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute
@@ -102,6 +106,7 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
   program, layout, output path and symbol.
 * `familyRows`: the product, square, sum and difference at the ten fields of `familyFields`,
   through the field template of each form.
+* `roundHashRows`: SHA-1, BLAKE3, Ascon and SipHash as round-hash records.
 * `sqrRows`: the squares at the five primes of `fieldRows`.
 * `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
 * `ecRows`, `towerRows`: the six rows of the P-256 Jacobian addition and doubling (one per
@@ -326,6 +331,23 @@ def sqrRows : List Row :=
     ("bls12381", 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab) ].map
     fun (nm, p) => templateRow "field_bytes" nm p .mont .sqr
 
+/-- The row of a round-hash record: the code of its body under `hashLayout`, written when the
+    record is accepted (`RoundHash.accepts`, the hypothesis of `RoundHash.kernelAbi_correct`). -/
+def roundHashRow (stem : String) (R : RoundHash) : Row :=
+  { name := stem, sym := "catcrypt_" ++ stem
+    path := "bench/hash_linked_compare/gen/" ++ stem ++ ".o"
+    call := fun _ => rowFrameCompile (hashLayout R.nMem R.nReg R.nOut) stem (NFProg.ofCom R.body)
+    check := some fun _ => R.accepts stem }
+
+/-- The rows of the round-hash records without a module of their own kernel. -/
+def roundHashRows : List Row :=
+  [ roundHashRow "sha1_compress" sha1RoundHash,
+    roundHashRow "blake3_compress" blake3RoundHash,
+    roundHashRow "ascon_p12" (asconRoundHash 12),
+    roundHashRow "ascon_p8" (asconRoundHash 8),
+    roundHashRow "siphash_c2" (sipRoundHash 2),
+    roundHashRow "siphash_c4" (sipRoundHash 4) ]
+
 /-- The rows of the executable. Each frame row carries the check its `*Linked` module proves
     by `native_decide`: `frameCheck`, and for `sha256_compress` and `chacha20_block`
     `narrowFrameCheck`. -/
@@ -379,7 +401,7 @@ def rows : List Row :=
       path := "bench/aeneas_front/gen/and_bool.o"
       call := fun _ => aeneasBytes AeneasFront.Demo.andBoolSrc AeneasFront.Demo.andBoolAbi
         "and_bool" } ]
-    ++ fieldRows ++ familyRows ++ sqrRows ++ tailRows ++ ecRows ++ towerRows
+    ++ fieldRows ++ familyRows ++ sqrRows ++ roundHashRows ++ tailRows ++ ecRows ++ towerRows
 
 /-- The programs of the frame rows. -/
 def frameProgs : List (String × (Unit → Option FrameProg)) :=
