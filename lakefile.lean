@@ -4287,14 +4287,14 @@ require Veir from git
 require paramTransfer from git
   "https://github.com/spitters/ParamTransfer.git" @ "fd3eacb116c82bd18d0083cd1dbe422bc9108206"
 require CompPoly from git
-  "https://github.com/Verified-zkEVM/CompPoly" @ "ab99722d732540d50314d07589c202266ed0b845"
+  "https://github.com/Verified-zkEVM/CompPoly" @ "565d0759ea4a8e6541f833fa170937f22390bf00"
 
 -- hax-lean: the typed haxpipeT front (`Hax.TExpr`).
 require «hax-lean» from git
   "https://github.com/spitters/hax-lean.git" @ "338550113b1cf801eb42b2ba323d5bf8ae26a1ac"
 
 require mathlib from git
-  "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
+  "https://github.com/leanprover-community/mathlib4" @ "v4.37.0"
 
 -- API documentation (opt-in, dev only — not in the normal build closure).
 --   lake -R -Kenv=doc build CatCryptCompiler:docs
@@ -4303,7 +4303,7 @@ require mathlib from git
 -- library build.
 meta if get_config? env = some "doc" then
 require «doc-gen4» from git
-  "https://github.com/leanprover/doc-gen4" @ "v4.36.0"
+  "https://github.com/leanprover/doc-gen4" @ "v4.37.0"
 
 -- Executables whose root modules live in this package. A dependent package invokes
 -- them through `lake exe`, which resolves executable targets across the workspace.
