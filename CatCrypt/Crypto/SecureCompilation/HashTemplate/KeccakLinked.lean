@@ -9,6 +9,8 @@ public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.Keccak
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.Keccak
 public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinkedData
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinkedData
+public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinkedCode
+public import CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinkedCode
 public meta import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
 public import CatCrypt.Crypto.SecureCompilation.HashTemplate.TemplateKernel
 public meta import CatCrypt.Crypto.SecureCompilation.Haxc.RegionLinkCompose
@@ -181,13 +183,51 @@ def keccakFCICheck : Bool :=
   frameCheck keccakFAbi (nfAbiNames "keccak_f" keccakFAbi) (NFProg.ofCom keccakFLayoutBody)
     keccakFPol keccakFClob
 
+/-- **The comparison of a result of the back half with the literal code**: the frame size is
+    `keccakFFrameLit`, the bytes are `keccakFBytes`, and the result passes `frameCheckOf`. -/
+def keccakFLitCheckOf
+    (r : Option (Nat × JasminLprogExport.Lprog × List (BitVec 8) × Bool)) : Bool :=
+  r.any (fun x => x.1 == keccakFFrameLit && x.2.2.1 == keccakFBytes)
+    && frameCheckOf keccakFAbi keccakFPol keccakFClob r
+
+/-- `keccakFLitCheckOf` of one evaluation of the back half on the template. -/
+def keccakFLitCheck : Bool :=
+  keccakFLitCheckOf (frameCompile keccakFAbi (nfAbiNames "keccak_f" keccakFAbi)
+    (NFProg.ofCom keccakFLayoutBody))
+
 set_option linter.style.native false in
+/-- **The Keccak-f[1600] template compiles to its literal code**: the back half returns the
+    frame size `keccakFFrameLit` and the bytes `keccakFBytes`, and its result passes the
+    checks of `keccakFCICheck`. -/
+theorem keccakFLitCheck_true : keccakFLitCheck = true := by
+  native_decide
+
+/-- **The back half returns the literal code**: `frameCompile` of the template returns the
+    frame size `keccakFFrameLit` and the bytes `keccakFBytes`. -/
+theorem keccakF_frameCompile : ∃ P ro,
+    frameCompile keccakFAbi (nfAbiNames "keccak_f" keccakFAbi)
+      (NFProg.ofCom keccakFLayoutBody) = some (keccakFFrameLit, P, keccakFBytes, ro) := by
+  have h := keccakFLitCheck_true
+  simp only [keccakFLitCheck, keccakFLitCheckOf, Bool.and_eq_true] at h
+  obtain ⟨⟨F, P, bs, ro⟩, hr, hx⟩ := (Option.any_eq_true _ _).mp h.1
+  simp only [Bool.and_eq_true, beq_iff_eq] at hx
+  rw [hx.1, hx.2] at hr
+  exact ⟨P, ro, hr⟩
+
+/-- The frame size of the code is the literal. -/
+theorem keccakFFrame_eq : keccakFFrame = keccakFFrameLit := by
+  obtain ⟨P, ro, h⟩ := keccakF_frameCompile
+  rw [keccakFFrame, codeFrame, h]
+  rfl
+
 /-- **The check of the compiled permutation at the frame of its code**: the frame with the red
     zone fits, the back half succeeds at `redLayout keccakFAbi keccakFFrame`, the layout
     passes `layoutFootRoB`, the template passes the read-only check, and the decoded block
     passes `clobOkB` at `keccakFClob`. -/
 theorem keccakFCICheck_true : keccakFCICheck = true := by
-  native_decide
+  have h := keccakFLitCheck_true
+  simp only [keccakFLitCheck, keccakFLitCheckOf, Bool.and_eq_true] at h
+  exact h.2
 
 /-- The frame of the compiled permutation fits with its red zone. -/
 theorem keccakFFrame_fit : keccakFFrame + redZone + 8 ≤ 2 ^ 64 := by
@@ -210,6 +250,23 @@ theorem keccakF_check_at {F : Nat} (hF : F + redZone + 8 ≤ 2 ^ 64)
 /-- **The check of the Keccak-f[1600] kernel** at the frame of its code. -/
 theorem keccakF_check : (keccakFData keccakFFrame keccakFFrame_fit).check = true :=
   keccakF_check_at keccakFFrame_fit (by rw [keccakFFrame])
+
+/-- The literal frame size fits with its red zone. -/
+theorem keccakFFrameLit_fit : keccakFFrameLit + redZone + 8 ≤ 2 ^ 64 := by
+  decide
+
+/-- The check of the Keccak-f[1600] kernel at the literal frame size. -/
+theorem keccakFLit_check : (keccakFData keccakFFrameLit keccakFFrameLit_fit).check = true :=
+  keccakF_check_at keccakFFrameLit_fit (by rw [← keccakFFrame_eq, keccakFFrame])
+
+/-- The bytes of the compiled template at the literal frame size are the literal bytes. -/
+theorem keccakFLit_bytes :
+    ProgKernelData.bytes (d := (keccakFData keccakFFrameLit keccakFFrameLit_fit).toProgKernelData)
+      keccakFLit_check = keccakFBytes := by
+  obtain ⟨P, ro, h⟩ := keccakF_frameCompile
+  have h1 := ProgKernelData.compile_eq
+    (d := (keccakFData keccakFFrameLit keccakFFrameLit_fit).toProgKernelData) keccakFLit_check
+  exact (Prod.mk.inj (Option.some.inj (h1.symm.trans (frameCompile_spec h).1))).2
 
 set_option linter.style.native false in
 /-- The parameters of the layout: the output array of 25 words at `RDI` and the input array of
