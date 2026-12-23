@@ -234,7 +234,7 @@ theorem sample_support_eq_image (n : Nat) (h : Heap) :
       classical
       unfold SPComp.sample SDistr.bind
       rw [PMF.bind_apply]
-      apply ENNReal.tsum_eq_zero.mpr
+      apply tsum_eq_zero_iff.mpr
       intro ob
       cases ob with
       | none => simp [SDistr.uniform_apply_none]

@@ -194,7 +194,7 @@ theorem mem_expIBall (p : PiLin) : Mem (exp (I * (PiLin.toReal p : ℂ))) (expIB
       push_cast
       ring
     rw [h, Complex.exp_add, Complex.exp_add, Complex.exp_int_mul_two_pi_mul_I, mul_one,
-      Complex.exp_nat_mul, exp_pi_div_two_mul_I', mul_comm]
+      Complex.exp_natCast_mul, exp_pi_div_two_mul_I', mul_comm]
   rw [hred]
   apply mem_rotI
   apply mem_expIQ_widen

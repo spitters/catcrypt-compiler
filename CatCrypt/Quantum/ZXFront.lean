@@ -124,7 +124,7 @@ theorem expPhase_quarterResidue {p : PiLin} {r : Fin 8} (h : quarterResidue p = 
     rw [hreal, zeta8]
     rw [show (Complex.I * ((((m : ℝ) / 4) * Real.pi : ℝ) : ℂ))
         = (m : ℂ) * (Complex.I * ((Real.pi / 4 : ℝ) : ℂ)) from by push_cast; ring,
-      Complex.exp_int_mul]
+      Complex.exp_intCast_mul]
   · exact absurd h (by simp)
 
 /-- Append a fresh vertex of residue `k` to wire `q`. -/

@@ -271,7 +271,7 @@ theorem foldl_toDigits_ten : ∀ (k a : Nat),
   | ind k ih =>
     intro a
     by_cases hk : k < 10
-    · grind only [Nat.toDigits_eq_if, List.foldl_cons, = List.length_cons,
+    · grind only [Nat.toDigits_eq_ite, List.foldl_cons, = List.length_cons,
         Nat.toNat_digitChar_sub_48_of_lt_ten, List.foldl_nil, = List.length_nil]
     · rw [Nat.toDigits_of_base_le (by decide) (by omega), List.foldl_append, ih (k / 10) (by omega) a]
       have hlt : k % 10 < 10 := Nat.mod_lt _ (by decide)

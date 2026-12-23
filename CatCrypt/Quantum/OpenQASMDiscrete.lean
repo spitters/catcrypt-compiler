@@ -267,7 +267,7 @@ theorem parsePiAngle_toQASM (q : QasmAngle) :
       rw [h] at this
       simp [parseNumPi] at this
     simpa [parsePiAngle, List.splitOn_eq_singleton (hs _), hne, parseNumPi_numPiToString]
-      using Rat.coe_int_num_of_den_eq_one h1
+      using Rat.intCast_num_of_den_eq_one h1
   · simp only [toString, String.toList_append]
     simp [parsePiAngle, List.splitOn_append_cons_self_of_not_mem (hs _),
       List.splitOn_eq_singleton (not_mem_toDigits '/' (by decide) _), parseNumPi_numPiToString,
@@ -286,7 +286,7 @@ theorem parseRat_toString (a : ℚ) : parseRat (toString a).toList = some a := b
   change parseRat (if a.den = 1 then toString a.num else s!"{a.num}/{a.den}").toList = some a
   split_ifs with h1
   · simpa [parseRat, toString, List.splitOn_eq_singleton hs] using
-      Rat.coe_int_num_of_den_eq_one h1
+      Rat.intCast_num_of_den_eq_one h1
   · simp only [toString, String.toList_append]
     simp [parseRat, List.splitOn_append_cons_self_of_not_mem hs,
       List.splitOn_eq_singleton (not_mem_toDigits '/' (by decide) _), toNat?_ofList_toDigits,

@@ -522,13 +522,13 @@ lemma fuseTouched_swap (g : ZXGraph m n) (u a w : Fin g.totalVertices)
       ↔ fuseTouched g u a w i j := by
   have hea : ∀ x : Fin g.totalVertices, Equiv.swap a w x = a ↔ x = w := by
     intro x
-    rw [Equiv.apply_eq_iff_eq_symm_apply, Equiv.symm_swap, Equiv.swap_apply_left]
+    rw [← Equiv.eq_symm_apply, Equiv.symm_swap, Equiv.swap_apply_left]
   have hew : ∀ x : Fin g.totalVertices, Equiv.swap a w x = w ↔ x = a := by
     intro x
-    rw [Equiv.apply_eq_iff_eq_symm_apply, Equiv.symm_swap, Equiv.swap_apply_right]
+    rw [← Equiv.eq_symm_apply, Equiv.symm_swap, Equiv.swap_apply_right]
   have hu : ∀ x : Fin g.totalVertices, Equiv.swap a w x = u ↔ x = u := by
     intro x
-    rw [Equiv.apply_eq_iff_eq_symm_apply, Equiv.symm_swap,
+    rw [← Equiv.eq_symm_apply, Equiv.symm_swap,
       Equiv.swap_apply_of_ne_of_ne (fun h => hau h.symm) (fun h => hwu h.symm)]
   simp only [fuseTouched, hu, hea, hew, ne_eq]
   constructor

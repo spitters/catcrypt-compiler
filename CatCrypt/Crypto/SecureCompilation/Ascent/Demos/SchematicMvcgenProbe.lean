@@ -50,7 +50,6 @@ decomposition of the block into the per-instruction condition.
 @[expose] public section
 
 set_option autoImplicit false
-set_option mvcgen.warning false
 
 namespace CatCrypt.Crypto.SecureCompilation.Ascent.Demos
 

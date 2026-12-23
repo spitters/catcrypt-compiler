@@ -127,6 +127,6 @@ def arrNat (n : Nat) : Value → Option Nat
 theorem arrNat_wordsAt (m : AMem) (p : BitVec 64) (n : Nat) :
     arrNat n (.array (wordsAt m p n)) = some (wordsNat m p n) := by
   have h : (wordsAt m p n).length = n := by simp [wordsAt]
-  simp only [arrNat, h, if_true, limbsDec_wordsAt]
+  simp only [arrNat, h, ite_true, limbsDec_wordsAt]
 
 end CatCrypt.Crypto.SecureCompilation.X86Backend.AscendedLeafSpec

@@ -366,7 +366,7 @@ theorem fieldDom_isArrB_renOf (h : fieldDomB e σ = true) (hB : FieldBody e σ f
     unfold certArgs
     rw [RegionAllocMapComplete.renOf_filter_allocCertOf B tbl _
       (fun s => isArgNameB σ s || faB s) y]
-    rw [if_neg]
+    rw [ite_eq_right]
     rintro ⟨hm, hp⟩
     simp [hya, hfaN y hm] at hp
   rw [hfix]

@@ -433,7 +433,7 @@ theorem sdist_readBack_ruttF {V : Type}
             simp [optSP, SPComp.pure, SDistr.pure_apply_some]
         _ ≤ d₂ none := tsub_le_iff_left.mpr hd.ge
         _ ≤ ε + δ := hnone.trans le_self_add
-    · refine le_of_eq_of_le (ENNReal.tsum_eq_zero.mpr fun b => tsub_eq_zero_of_le ?_)
+    · refine le_of_eq_of_le (tsum_eq_zero_iff.mpr fun b => tsub_eq_zero_of_le ?_)
         (by simp)
       by_cases h0 : d₂ (some b) = 0
       · simp [h0]

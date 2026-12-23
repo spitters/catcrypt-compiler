@@ -192,7 +192,7 @@ section BadMass
 variable (bad : α → Prop) [DecidablePred bad]
 
 theorem badMass_le_one (d : SDistr α) : badMass bad d ≤ 1 := by
-  refine le_trans (ENNReal.tsum_le_tsum fun a => ?_) (SDistr.tsum_some_le_one d)
+  refine le_trans (tsum_le_tsum fun a => ?_) (SDistr.tsum_some_le_one d)
   by_cases h : bad a <;> simp [h]
 
 theorem badMass_ne_top (d : SDistr α) : badMass bad d ≠ ⊤ :=
@@ -202,7 +202,7 @@ theorem badMass_ne_top (d : SDistr α) : badMass bad d ≠ ⊤ :=
 theorem badMass_mono {bad' : α → Prop} [DecidablePred bad']
     (hb : ∀ a, bad a → bad' a) (d : SDistr α) :
     badMass bad d ≤ badMass bad' d := by
-  refine ENNReal.tsum_le_tsum fun a => ?_
+  refine tsum_le_tsum fun a => ?_
   by_cases h : bad a
   · simp [h, hb a h]
   · simp [h]
@@ -211,8 +211,8 @@ theorem badMass_mono {bad' : α → Prop} [DecidablePred bad']
     analogue of `BadEvent.prTrue_union_bound`. -/
 theorem badMass_or_le (bad' : α → Prop) [DecidablePred bad'] (d : SDistr α) :
     badMass (fun a => bad a ∨ bad' a) d ≤ badMass bad d + badMass bad' d := by
-  rw [badMass, badMass, badMass, ← ENNReal.tsum_add]
-  refine ENNReal.tsum_le_tsum fun a => ?_
+  rw [badMass, badMass, badMass, ← tsum_add]
+  refine tsum_le_tsum fun a => ?_
   by_cases h : bad a <;> by_cases h' : bad' a <;> simp [h, h']
 
 /-- Bad mass of a point mass: the indicator of the bad event (unit law of the
@@ -251,14 +251,14 @@ theorem badMass_bind_le {bb : β → Prop} [DecidablePred bb]
             exact SDistr.bind_apply_some d k b
           · simp [h]
       _ = ∑' a, ∑' b, d (some a) * (if bb b then (k a) (some b) else 0) :=
-          ENNReal.tsum_comm
+          tsum_comm
       _ = ∑' a, d (some a) * badMass bb (k a) := by
           refine tsum_congr fun a => ?_
           rw [badMass, ENNReal.tsum_mul_left]
   rw [hsum]
   calc ∑' a, d (some a) * badMass bb (k a)
       ≤ ∑' a, d (some a) * ε := by
-        refine ENNReal.tsum_le_tsum fun a => ?_
+        refine tsum_le_tsum fun a => ?_
         by_cases h0 : d (some a) = 0
         · simp [h0]
         · exact mul_le_mul_right (hk a h0) _
@@ -377,14 +377,14 @@ theorem tvMargin_truncBad (bad : α → Prop) [DecidablePred bad] (d : SDistr α
 theorem tvMargin_truncBad_le_zero (bad : α → Prop) [DecidablePred bad] (d : SDistr α) :
     tvMargin (truncBad bad d) d = 0 := by
   rw [tvMargin]
-  refine ENNReal.tsum_eq_zero.mpr fun a => ?_
+  refine tsum_eq_zero_iff.mpr fun a => ?_
   exact tsub_eq_zero_of_le (truncBad_le_some bad d a)
 
 /-- One-sided distance vanishes under pointwise domination (helper). -/
 theorem tvMargin_eq_zero_of_le {d₀ d₁ : SDistr α}
     (h : ∀ a, d₀ (some a) ≤ d₁ (some a)) : tvMargin d₀ d₁ = 0 := by
   rw [tvMargin]
-  exact ENNReal.tsum_eq_zero.mpr fun a => tsub_eq_zero_of_le (h a)
+  exact tsum_eq_zero_iff.mpr fun a => tsub_eq_zero_of_le (h a)
 
 /-! ## The graded reading: transport along the truncation
 
@@ -459,7 +459,7 @@ theorem truncBadE_apply_none (d : SDistr α) :
         SDistr (Except Unit α)) none = 0 := by
     intro a
     by_cases h : bad a <;> simp [h]
-  rw [ENNReal.tsum_eq_zero.mpr hz, add_zero]
+  rw [tsum_eq_zero_iff.mpr hz, add_zero]
 
 /-- **Tagged factorization**: equality of the tagged truncations is exactly
     identical-until-bad **plus** equality of the bad masses — the
@@ -578,7 +578,7 @@ theorem bind_trunc_le_some {b₁ : α → Prop} [DecidablePred b₁]
     ((truncBad b₁ d).bind fun a => truncBad b₂ (k a)) (some b)
       ≤ (d.bind k) (some b) := by
   rw [SDistr.bind_apply_some, SDistr.bind_apply_some]
-  exact ENNReal.tsum_le_tsum fun a =>
+  exact tsum_le_tsum fun a =>
     mul_le_mul' (truncBad_le_some b₁ d a) (truncBad_le_some b₂ (k a) b)
 
 /-- **Graded bind law for the truncated mass**: the one-sided distance from a
@@ -619,7 +619,7 @@ theorem tvMargin_bind_trunc_le {b₁ : α → Prop} [DecidablePred b₁]
           = ∑' b, (d (some a) * (k a) (some b)
               - d (some a) * truncBad b₂ (k a) (some b)) := by rw [ht]
         _ ≤ ∑' b, d (some a) * ((k a) (some b) - truncBad b₂ (k a) (some b)) :=
-            ENNReal.tsum_le_tsum fun b => mul_tsub_le' _ _ _
+            tsum_le_tsum fun b => mul_tsub_le' _ _ _
         _ = d (some a) * badMass b₂ (k a) := by
             rw [ENNReal.tsum_mul_left]
             exact congrArg (d (some a) * ·) (tvMargin_truncBad b₂ (k a))
@@ -628,16 +628,16 @@ theorem tvMargin_bind_trunc_le {b₁ : α → Prop} [DecidablePred b₁]
   calc tvMargin (d.bind k) ((truncBad b₁ d).bind fun a => truncBad b₂ (k a))
       ≤ ∑' b, ∑' a, (d (some a) * (k a) (some b)
           - truncBad b₁ d (some a) * truncBad b₂ (k a) (some b)) := by
-        refine ENNReal.tsum_le_tsum fun b => ?_
+        refine tsum_le_tsum fun b => ?_
         rw [SDistr.bind_apply_some, SDistr.bind_apply_some]
         exact tsum_tsub_tsum_le _ _
     _ = ∑' a, ∑' b, (d (some a) * (k a) (some b)
           - truncBad b₁ d (some a) * truncBad b₂ (k a) (some b)) :=
-        ENNReal.tsum_comm
+        tsum_comm
     _ ≤ ∑' a, ((if b₁ a then d (some a) else 0) + d (some a) * ε₂) :=
-        ENNReal.tsum_le_tsum hper
+        tsum_le_tsum hper
     _ = badMass b₁ d + ∑' a, d (some a) * ε₂ := by
-        rw [ENNReal.tsum_add, badMass]
+        rw [tsum_add, badMass]
     _ ≤ badMass b₁ d + ε₂ := by
         refine add_le_add le_rfl ?_
         calc ∑' a, d (some a) * ε₂
@@ -786,7 +786,7 @@ theorem prTrue_badProg (bad : Bool × Heap → Prop) [DecidablePred bad]
       = ∑' h', ∑' p : Bool × Heap, if bad p ∧ p.2 = h' then G h (some p) else 0 :=
         tsum_congr fun h' => badProg_apply_true bad G h h'
     _ = ∑' p : Bool × Heap, ∑' h', if bad p ∧ p.2 = h' then G h (some p) else 0 :=
-        ENNReal.tsum_comm
+        tsum_comm
     _ = ∑' p : Bool × Heap, if bad p then G h (some p) else 0 := by
         refine tsum_congr fun p => ?_
         by_cases hb : bad p
@@ -813,7 +813,7 @@ theorem identicalUntilBad_badProg {G₀ G₁ : SPComp Bool}
   by_cases hb : bad (b, h')
   · have hle : G₀ h (some (b, h')) ≤ badProg bad G₀ h (some (true, h')) := by
       rw [badProg_apply_true]
-      refine le_trans ?_ (ENNReal.le_tsum (b, h'))
+      refine le_trans ?_ (le_tsum _ (b, h'))
       simp [hb]
     exact le_add_left hle
   · have heq := ((eqUntilBad_iff_truncBad_eq bad (G₀ h) (G₁ h)).mpr (htrunc h))

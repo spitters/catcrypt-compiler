@@ -36,7 +36,6 @@ it is given one for.
 @[expose] public section
 
 set_option autoImplicit false
-set_option mvcgen.warning false
 
 namespace CatCrypt.Crypto.SecureCompilation.Ascent.Demos
 

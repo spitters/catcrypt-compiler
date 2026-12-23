@@ -103,7 +103,7 @@ theorem contPowBound_add_le (M : QComp d Bool) (C : QComp d Unit) (m n : ℕ) :
   refine Finset.sum_le_sum fun i _ => ?_
   rw [Finset.mul_sum]
   refine Finset.sum_le_sum fun j _ => ?_
-  rw [pow_add, Module.End.mul_apply, mul_comm]
+  rw [pow_add, mul_apply_eq_comp, mul_comm]
   exact norm_contMap_pow_apply_le M C m _
 
 /-- Under termination, the bound `aₙ` is summable. -/
@@ -146,7 +146,7 @@ theorem isRanking_of_qwhileTerminates {M : QComp d Bool} {C : QComp d Unit}
   decrease ρ _ := by
     have hsplit := (summable_trace_contMap_pow h ρ).tsum_eq_zero_add
     have hshift : ∀ k, (contMap M C ^ (k + 1 + 1)) ρ = (contMap M C ^ (k + 1)) (contMap M C ρ) :=
-      fun k => by rw [pow_succ, Module.End.mul_apply]
+      fun k => by rw [pow_succ, mul_apply_eq_comp]
     simp only [rankingOf, hshift, zero_add, pow_one] at hsplit ⊢
     linarith
 

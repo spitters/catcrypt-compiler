@@ -279,7 +279,7 @@ theorem match2_iff_pos (i j : Fin n) (r c : Fin (2 ^ n)) :
       have hki : k ≠ i := fun hh => hpi (hposk ▸ congrArg (pos n) hh)
       have hkj : k ≠ j := fun hh => hpj (hposk ▸ congrArg (pos n) hh)
       have := h k hki hkj; rwa [hposk] at this
-    · push_neg at hp
+    · push Not at hp
       rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le r.isLt (Nat.pow_le_pow_right (by omega) hp)),
         Nat.testBit_lt_two_pow (lt_of_lt_of_le c.isLt (Nat.pow_le_pow_right (by omega) hp))]
 
@@ -491,7 +491,7 @@ theorem eq_qubitBitPerm_swap_iff (a b : Fin n) (r c : Fin (2 ^ n)) :
       have hposk : pos n k = p := by simp only [pos, hk]; omega
       rw [← hposk, qubitBitPerm_swapBitPerm_testBit_pos]
       exact h k
-    · push_neg at hpn
+    · push Not at hpn
       rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le c.isLt
           (Nat.pow_le_pow_right (by omega) hpn)),
         Nat.testBit_lt_two_pow (lt_of_lt_of_le (qubitBitPerm (swapBitPerm a b) r).isLt
@@ -529,7 +529,7 @@ theorem embedGate2_swap_eq_perm {a b : Fin n} (hab : a ≠ b) :
           have hka : k ≠ a := fun hh => hpa (hposk ▸ congrArg (pos n) hh)
           have hkb : k ≠ b := fun hh => hpb (hposk ▸ congrArg (pos n) hh)
           rw [← hposk, h k, Equiv.swap_apply_of_ne_of_ne hka hkb]
-        · push_neg at hpn
+        · push Not at hpn
           rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le c.isLt
               (Nat.pow_le_pow_right (by omega) hpn)),
             Nat.testBit_lt_two_pow (lt_of_lt_of_le r.isLt

@@ -971,7 +971,7 @@ theorem parseInt_cons (k : Int) (c : Char) (r : List Char) (hc : isIntChar c = f
     parseInt ((Int.repr k).toList ++ c :: r) = some (k, c :: r) := by
   have hd : ∀ x ∈ (Int.repr k).toList, isIntChar x = true := by
     intro x hx
-    rw [Int.repr_eq_if] at hx
+    rw [Int.repr_eq_ite] at hx
     split at hx
     · simp only [Nat.toList_repr] at hx
       simp [isIntChar, Nat.isDigit_of_mem_toDigits (by omega) (by omega) hx]

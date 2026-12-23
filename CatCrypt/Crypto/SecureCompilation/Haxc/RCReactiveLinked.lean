@@ -80,13 +80,13 @@ theorem one_sub_mass_le_of_sdist_map {c : SPComp α} {g : α → β} {v : β} {�
   obtain ⟨w, hw⟩ := rHoareApprox_of_sdist h s s rfl
   have h1 : 1 - ∑' x, w.joint (some (x, (v, s))) ≤ ε := by
     refine le_trans ?_ w.right_deficit
-    refine le_trans (le_of_eq ?_) (ENNReal.le_tsum (v, s))
+    refine le_trans (le_of_eq ?_) (le_tsum _ (v, s))
     simp [SPComp.pure, SDistr.pure_apply_some]
   have h2 : ∑' x, w.joint (some (x, (v, s))) ≤ (SPComp.map g c) s (some (v, s)) := by
     rw [tsum_eq_single (v, s) fun x hx => by
       by_contra h0
       exact hx (Prod.ext (hw x (v, s) h0).1 (hw x (v, s) h0).2)]
-    exact (ENNReal.le_tsum (v, s)).trans (w.left_le (v, s))
+    exact (le_tsum _ (v, s)).trans (w.left_le (v, s))
   have h3 : (SPComp.map g c) s (some (v, s)) =
       ∑' p : α × Heap, (if g p.1 = v ∧ p.2 = s then c s (some p) else 0) := by
     simp only [SPComp.map, SPComp.bind, SPComp.pure]

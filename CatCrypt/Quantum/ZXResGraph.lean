@@ -195,7 +195,7 @@ lemma zeta8_ne_zero : zeta8 ≠ 0 := Complex.exp_ne_zero _
 
 lemma zeta8_zpow_natCast (j : ℕ) :
     zeta8 ^ (j : ℤ) = Complex.exp (Complex.I * ((j * (Real.pi / 4) : ℝ) : ℂ)) := by
-  rw [zpow_natCast, zeta8, ← Complex.exp_nat_mul]
+  rw [zpow_natCast, zeta8, ← Complex.exp_natCast_mul]
   push_cast
   ring_nf
 

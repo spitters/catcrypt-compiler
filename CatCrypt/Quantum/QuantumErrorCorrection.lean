@@ -376,20 +376,20 @@ theorem exists_eq_smul_of_forall_mulVec {d : ℕ} {P M : Matrix (Fin d) (Fin d) 
     intro x
     constructor
     · rintro ⟨y, rfl⟩
-      simp [Matrix.toLin'_apply, mulVec_mulVec, hP]
+      simp [Matrix.mulVecLin_apply, mulVec_mulVec, hP]
     · intro hx
-      exact ⟨x, by simpa [Matrix.toLin'_apply] using hx⟩
+      exact ⟨x, by simpa [Matrix.mulVecLin_apply] using hx⟩
   have hMW : ∀ x ∈ W, Matrix.toLin' M x ∈ W := by
     intro x hx
     obtain ⟨c, hc⟩ := h x ((memW x).1 hx)
-    rw [Matrix.toLin'_apply, hc]
+    rw [Matrix.toLin'_apply', Matrix.mulVecLin_apply, hc]
     exact W.smul_mem c hx
   let f : W →ₗ[ℂ] W := (Matrix.toLin' M).restrict hMW
   obtain ⟨a, ha⟩ := LinearMap.exists_eq_smul_id_of_forall_notLinearIndependent (f := f) (by
     intro x hx
     obtain ⟨c, hc⟩ := h x ((memW x).1 x.2)
     have hfx : f x = c • x := Subtype.ext (by
-      simp [f, LinearMap.restrict_apply, Matrix.toLin'_apply, hc])
+      simp [f, LinearMap.restrict_apply, Matrix.mulVecLin_apply, hc])
     rw [LinearIndependent.pair_iff] at hx
     have := hx c (-1) (by rw [hfx]; simp)
     exact absurd this.2 (by norm_num))
@@ -398,7 +398,7 @@ theorem exists_eq_smul_of_forall_mulVec {d : ℕ} {P M : Matrix (Fin d) (Fin d) 
     intro y
     have hy := congrArg Subtype.val
       (LinearMap.congr_fun ha ⟨P *ᵥ y, (memW _).2 (by rw [mulVec_mulVec, hP])⟩)
-    simp [f, LinearMap.restrict_apply, Matrix.toLin'_apply] at hy
+    simp [f, LinearMap.restrict_apply, Matrix.mulVecLin_apply] at hy
     rw [hM] at hy
     rw [hy, Matrix.smul_mulVec]
   exact Matrix.toLin'.injective (LinearMap.ext hv)

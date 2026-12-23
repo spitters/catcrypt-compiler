@@ -394,7 +394,7 @@ def qftPhaseDiag (n k : ℕ) : Fin (2 ^ (n + 1)) → ℂ := fun x =>
 
 private theorem qftRoot_pow_eq_exp (n m : ℕ) :
     qftRoot n ^ m = Complex.exp (Complex.I * (2 * Real.pi * m / 2 ^ n)) := by
-  rw [qftRoot, ← Complex.exp_nat_mul]
+  rw [qftRoot, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   ring

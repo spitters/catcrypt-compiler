@@ -163,7 +163,7 @@ theorem axisMat_of_isId {A : Axis} {a : PiLin} (h : isId A a = true) :
   · subst h
     simp [axisMat_zero]
   · have hk : a.b = (((a.b / 2).num : ℚ)) * 2 := by
-      rw [Rat.coe_int_num_of_den_eq_one hb]
+      rw [Rat.intCast_num_of_den_eq_one hb]
       ring
     obtain ⟨m, hm⟩ : ∃ m : ℤ, a.b = m * 2 := ⟨_, hk⟩
     have : a.toReal = (m : ℝ) * (2 * Real.pi) := by
@@ -853,7 +853,7 @@ noncomputable def zeta8 : ℂ := Complex.exp (Complex.I * (Real.pi / 4 : ℝ))
 /-- `ζ^k = e^{i (k/4) π}`. -/
 theorem zeta8_pow (k : ℕ) :
     zeta8 ^ k = Complex.exp (Complex.I * (((k : ℚ) / 4 : ℚ) * Real.pi : ℝ)) := by
-  rw [zeta8, ← Complex.exp_nat_mul]
+  rw [zeta8, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   ring
@@ -1043,7 +1043,7 @@ theorem toReal_of_halfPiMul? {a : PiLin} {m : ℤ} (h : halfPiMul? a = some m) :
   simp only [Option.some.injEq] at h
   subst h
   have h2 : (((2 * a.b).num : ℚ) : ℝ) = ((2 * a.b : ℚ) : ℝ) := by
-    rw [Rat.coe_int_num_of_den_eq_one hb]
+    rw [Rat.intCast_num_of_den_eq_one hb]
   push_cast at h2
   rw [PiLin.toReal, ha, h2]
   push_cast
@@ -1060,7 +1060,7 @@ theorem axisMat_nat_mul (A : Axis) (j : ℕ) :
 theorem exp_int_mul_pi_eq (t : ℤ) :
     Complex.exp (Complex.I * ((t * Real.pi : ℝ) : ℂ)) = if t % 2 = 0 then 1 else -1 := by
   rw [show Complex.I * ((t * Real.pi : ℝ) : ℂ) = t * (Real.pi * Complex.I) by push_cast; ring,
-    Complex.exp_int_mul, Complex.exp_pi_mul_I]
+    Complex.exp_intCast_mul, Complex.exp_pi_mul_I]
   split_ifs with h
   · exact Even.neg_one_zpow (Int.even_iff.mpr h)
   · exact Odd.neg_one_zpow (Int.odd_iff.mpr (by omega))

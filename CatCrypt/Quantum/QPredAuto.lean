@@ -434,7 +434,7 @@ theorem zSpiderMatrix_eq_mapF (m n : ℕ) (α : ℝ) :
 theorem exp_I_mul_nat_pi_div_fourF (k : ℕ) :
     Complex.exp (Complex.I * ((k * Real.pi / 4 : ℝ) : ℂ)) =
       PhaseRing.toComplex (F := F) (zeta8F F ^ k) := by
-  rw [map_pow, toComplex_zeta8F, zetaC_eq_exp, ← Complex.exp_nat_mul]
+  rw [map_pow, toComplex_zeta8F, zetaC_eq_exp, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   ring
@@ -772,7 +772,7 @@ theorem zSpiderMatrix_eq_map (m n : ℕ) (α : ℝ) :
 /-- `exp(i k π/4)` is the image of `ζ^k`. -/
 theorem exp_I_mul_nat_pi_div_four (k : ℕ) :
     Complex.exp (Complex.I * ((k * Real.pi / 4 : ℝ) : ℂ)) = Z8.toComplex (Z8.zeta ^ k) := by
-  rw [map_pow, toComplex_zeta, zetaC_eq_exp, ← Complex.exp_nat_mul]
+  rw [map_pow, toComplex_zeta, zetaC_eq_exp, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   ring

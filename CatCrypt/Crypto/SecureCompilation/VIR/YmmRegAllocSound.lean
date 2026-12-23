@@ -319,7 +319,7 @@ theorem scrOf_inj {d : List (String × Slot)} {scratch : List String} {i : YmmIn
   obtain ⟨k, hk, hs⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨k', hk', hs'⟩ := Option.bind_eq_some_iff.mp h'
   have hlt : k < scratch.length := (List.getElem?_eq_some_iff.mp hs).1
-  have hkk : k = k' := (List.getElem?_inj hlt hnd).mp (hs.trans hs'.symm)
+  have hkk : k = k' := (List.Nodup.getElem?_inj hlt hnd).mp (hs.trans hs'.symm)
   subst hkk
   obtain ⟨hlt₁, hp, _⟩ := List.findIdx?_eq_some_iff_getElem.mp hk
   obtain ⟨_, hp', _⟩ := List.findIdx?_eq_some_iff_getElem.mp hk'

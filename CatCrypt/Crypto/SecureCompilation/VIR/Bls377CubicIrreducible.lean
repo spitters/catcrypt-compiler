@@ -71,13 +71,13 @@ namespace CatCrypt.Crypto.SecureCompilation.RelationalFront
     `X_pow_sub_C_irreducible_of_prime` specialized to the prime `3`. -/
 theorem cube_nonRoot_irreducible {K : Type*} [Field K] {a : K}
     (h : ¬ ∃ z : K, z ^ 3 = a) : Irreducible (X ^ 3 - C a) :=
-  X_pow_sub_C_irreducible_of_prime Nat.prime_three (fun b hb => h ⟨b, hb⟩)
+  irreducible_X_pow_sub_C_of_prime Nat.prime_three (fun b hb => h ⟨b, hb⟩)
 
 /-- The two-way form: over a field, `X³ − C a` is irreducible iff `a` is not a cube.
     From `X_pow_sub_C_irreducible_iff_of_prime` at the prime `3`. -/
 theorem cube_nonRoot_irreducible_iff {K : Type*} [Field K] {a : K} :
     (¬ ∃ z : K, z ^ 3 = a) ↔ Irreducible (X ^ 3 - C a) := by
-  rw [X_pow_sub_C_irreducible_iff_of_prime Nat.prime_three]
+  rw [irreducible_X_pow_sub_C_iff_of_prime Nat.prime_three]
   constructor
   · intro h b hb; exact h ⟨b, hb⟩
   · rintro h ⟨z, hz⟩; exact h z hz

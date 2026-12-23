@@ -88,7 +88,7 @@ theorem uniformBV_apply_some (n : Nat) (h : Heap) (b : BitVec n) :
 theorem uniformBV_apply_some_ne (n : Nat) (h h' : Heap) (b : BitVec n)
     (hne : h' ≠ h) : uniformBV n h (some (b, h')) = 0 := by
   rw [uniformBV, PMF.map_apply]
-  apply ENNReal.tsum_eq_zero.mpr
+  apply tsum_eq_zero_iff.mpr
   intro b'
   rw [ite_eq_right (fun hc => hne (by simp only [Option.some.injEq, Prod.mk.injEq] at hc; exact hc.2))]
 
@@ -96,7 +96,7 @@ theorem uniformBV_apply_some_ne (n : Nat) (h h' : Heap) (b : BitVec n)
 theorem uniformBV_apply_none (n : Nat) (h : Heap) :
     uniformBV n h none = 0 := by
   rw [uniformBV, PMF.map_apply]
-  apply ENNReal.tsum_eq_zero.mpr
+  apply tsum_eq_zero_iff.mpr
   intro b
   rw [ite_eq_right (by simp)]
 
@@ -121,7 +121,7 @@ theorem sample_eq_uniformBV (n : Nat) (h : Heap) :
     classical
     unfold SPComp.sample SDistr.bind
     rw [PMF.bind_apply]
-    apply ENNReal.tsum_eq_zero.mpr
+    apply tsum_eq_zero_iff.mpr
     intro ob
     cases ob with
     | none => simp [SDistr.uniform_apply_none]
@@ -134,7 +134,7 @@ theorem sample_eq_uniformBV (n : Nat) (h : Heap) :
       classical
       unfold SPComp.sample SDistr.bind
       rw [PMF.bind_apply]
-      apply ENNReal.tsum_eq_zero.mpr
+      apply tsum_eq_zero_iff.mpr
       intro ob
       cases ob with
       | none => simp [SDistr.uniform_apply_none]

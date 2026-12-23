@@ -77,7 +77,7 @@ def term (M : QComp d Bool) (C : QComp d Unit) (k : ℕ) :
 theorem term_succ_apply (M : QComp d Bool) (C : QComp d Unit) (k : ℕ)
     (ρ : Matrix (Fin d) (Fin d) ℂ) :
     term M C (k + 1) ρ = term M C k (contMap M C ρ) := by
-  simp only [term, LinearMap.comp_apply, pow_succ, Module.End.mul_apply]
+  simp only [term, LinearMap.comp_apply, pow_succ, mul_apply_eq_comp]
 
 theorem term_zero_apply (M : QComp d Bool) (C : QComp d Unit)
     (ρ : Matrix (Fin d) (Fin d) ℂ) :
@@ -112,13 +112,13 @@ theorem contMap_pow_psd (M : QComp d Bool) (C : QComp d Unit) (k : ℕ)
   induction k generalizing ρ with
   | zero => simpa using hρ
   | succ k ih =>
-    rw [pow_succ, Module.End.mul_apply]
+    rw [pow_succ, mul_apply_eq_comp]
     exact ih (contMap_psd M C hρ)
 
 theorem contMap_pow_succ_apply (M : QComp d Bool) (C : QComp d Unit) (n : ℕ)
     (ρ : Matrix (Fin d) (Fin d) ℂ) :
     (contMap M C ^ (n + 1)) ρ = contMap M C ((contMap M C ^ n) ρ) := by
-  rw [pow_succ', Module.End.mul_apply]
+  rw [pow_succ', mul_apply_eq_comp]
 
 theorem term_psd (M : QComp d Bool) (C : QComp d Unit) (k : ℕ)
     {ρ : Matrix (Fin d) (Fin d) ℂ} (hρ : ρ.PosSemidef) :

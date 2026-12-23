@@ -84,13 +84,13 @@ theorem conj_qftNorm (n : ℕ) : (starRingEnd ℂ) (qftNorm n) = qftNorm n :=
 
 /-- `qftRoot n` is a `2 ^ n`-th root of unity. -/
 theorem qftRoot_pow_two_pow (n : ℕ) : qftRoot n ^ (2 ^ n) = 1 := by
-  rw [qftRoot, ← Complex.exp_nat_mul,
+  rw [qftRoot, ← Complex.exp_natCast_mul,
     mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (pow_ne_zero n two_ne_zero))]
   exact Complex.exp_two_pi_mul_I
 
 /-- The square of the root at width `n + 1` is the root at width `n`. -/
 theorem qftRoot_succ_sq (n : ℕ) : qftRoot (n + 1) ^ 2 = qftRoot n := by
-  rw [qftRoot, qftRoot, ← Complex.exp_nat_mul]
+  rw [qftRoot, qftRoot, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   field_simp
@@ -98,7 +98,7 @@ theorem qftRoot_succ_sq (n : ℕ) : qftRoot (n + 1) ^ 2 = qftRoot n := by
 
 /-- The root at width `n + 1` raised to `2 ^ n` is `-1`. -/
 theorem qftRoot_succ_pow_two_pow (n : ℕ) : qftRoot (n + 1) ^ (2 ^ n) = -1 := by
-  rw [qftRoot, ← Complex.exp_nat_mul, ← Complex.exp_pi_mul_I]
+  rw [qftRoot, ← Complex.exp_natCast_mul, ← Complex.exp_pi_mul_I]
   congr 1
   push_cast
   field_simp
@@ -147,7 +147,7 @@ theorem qftRoot_pow_eq_stdAddChar (n : ℕ) (j k : Fin (2 ^ n)) :
   rw [basisEquiv_apply, basisEquiv_apply, ← Nat.cast_mul]
   have h := ZMod.stdAddChar_coe (N := 2 ^ n) ((j.val * k.val : ℕ) : ℤ)
   rw [Int.cast_natCast] at h
-  rw [h, qftRoot, ← Complex.exp_nat_mul]
+  rw [h, qftRoot, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   ring

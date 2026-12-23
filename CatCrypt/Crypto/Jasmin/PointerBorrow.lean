@@ -193,7 +193,7 @@ theorem mem_disjointObligations (fd : FunDecl) (pq : String × String)
       refine ⟨hp, Or.inl hq, ?_⟩
       intro (heq : p = q)
       subst heq
-      exact String.lt_irrefl p ‹p < p›
+      exact Std.lt_irrefl ‹p < p›
     · cases hpq
   · obtain ⟨w, hw, hwl⟩ := List.mem_flatMap.1 h
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hwl

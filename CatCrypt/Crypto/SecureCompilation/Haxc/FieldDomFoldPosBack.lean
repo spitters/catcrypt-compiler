@@ -802,13 +802,13 @@ theorem fieldDom_renOf_ps (h : fieldDomB e σ = true) (hB : FieldBody e σ fname
     rw [← hj] at hx
     simp [argName, String.toList_append] at hx
   have hxc : CodeName x := (codeName_iff x).mpr (.inl hx)
-  rw [if_neg hxa] at hy
+  rw [ite_eq_right hxa] at hy
   by_cases hyc : y ∈ allocCertNames B ∧ (isArgNameB σ y || faB y) = true
-  · rw [if_pos hyc] at hy
+  · rw [ite_eq_left hyc] at hy
     have hp := physName_allocName (tbl := tbl) hc y
     rw [hy] at hp
     exact absurd hxc hp.not_codeName
-  · rw [if_neg hyc] at hy
+  · rw [ite_eq_right hyc] at hy
     exact hy
 
 /-- The pairs of the field domain fix a name that begins with `r`. -/
@@ -828,7 +828,7 @@ theorem fieldDom_renOf_ps_fix (h : fieldDomB e σ = true) (hB : FieldBody e σ f
     unfold HeadR at hx
     rw [← hj] at hx
     simp [argName, String.toList_append] at hx
-  rw [if_neg hxa]
+  rw [ite_eq_right hxa]
 
 /-- The access indices along a renaming of names that fixes them. -/
 theorem accIn_map_renRM {P : String → Prop} {C : List LinstrRM} (f : String → String)

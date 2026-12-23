@@ -136,12 +136,12 @@ theorem qwhile_total_unfold (M : QComp d Bool) (C : QComp d Unit) {P Q R : Effec
   induction n generalizing ρ with
   | zero =>
     rw [unfold_branch, Finset.sum_range_zero, mul_zero, trace_zero, Complex.zero_re,
-      zero_add, pow_zero, Module.End.one_apply]
+      zero_add, pow_zero, one_apply_eq_self]
   | succ n ih =>
     have h1 := trace_re_step_total M C hguard hbody hρ
     have h2 := ih (contMap_psd M C hρ)
     rw [unfold_succ, loopStep_branch, mul_add, trace_add, Complex.add_re, pow_succ,
-      Module.End.mul_apply]
+      mul_apply_eq_comp]
     linarith
 
 /-- **Total-correctness rule for the while loop** (Ying, *Foundations of

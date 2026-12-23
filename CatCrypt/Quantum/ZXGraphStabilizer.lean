@@ -179,7 +179,7 @@ lemma expPhase_int_mul (k : ℤ) :
   have h : (Complex.I * (((k : ℝ) * (Real.pi / 2) : ℝ) : ℂ))
       = (k : ℂ) * (Complex.I * ((Real.pi / 2 : ℝ) : ℂ)) := by
     push_cast; ring
-  rw [h, Complex.exp_int_mul, exp_pi_div_two_eq_I]
+  rw [h, Complex.exp_intCast_mul, exp_pi_div_two_eq_I]
 
 
 /-- `Complex.I` has order four, so an integer power of `I` is one of four values. -/

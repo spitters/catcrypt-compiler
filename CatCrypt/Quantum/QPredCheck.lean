@@ -561,7 +561,7 @@ theorem phaseOf_sound [PhaseRing F] (b : ℚ) (z : F) (h : phaseOf F b = some z)
     rw [hbC]
     field_simp
     ring
-  rw [map_pow, PhaseRing.toComplex_zeta, hL', rootC, ← Complex.exp_nat_mul, key, Complex.exp_add,
+  rw [map_pow, PhaseRing.toComplex_zeta, hL', rootC, ← Complex.exp_natCast_mul, key, Complex.exp_add,
     Complex.exp_int_mul_two_pi_mul_I, mul_one]
 
 /-- The matrix of a gate over `F`: `RzQ i ⟨0, b⟩` is `diag(1, e^{iπb})` when `phaseOf`

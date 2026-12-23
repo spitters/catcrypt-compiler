@@ -55,7 +55,7 @@ theorem rootC_prim (l : ℕ) : IsPrimitiveRoot (rootC l) (2 ^ l) :=
 
 /-- The square of `rootC (l + 1)` is `rootC l`. -/
 theorem rootC_succ_sq (l : ℕ) : rootC (l + 1) ^ 2 = rootC l := by
-  rw [rootC, rootC, ← Complex.exp_nat_mul]
+  rw [rootC, rootC, ← Complex.exp_natCast_mul]
   congr 1
   push_cast
   rw [pow_succ]

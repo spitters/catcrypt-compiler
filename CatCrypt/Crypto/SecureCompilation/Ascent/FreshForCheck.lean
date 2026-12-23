@@ -90,7 +90,7 @@ theorem dst_ne_of_nodup {ops : List RawArith}
     (hi : ops[i]? = some oi) (hj : ops[j]? = some oj) (hij : i ≠ j) :
     oi.dst ≠ oj.dst := by
   intro hdst
-  refine hij ((List.getElem?_inj (l := ops.map RawArith.dst) ?_ hnd).mp ?_)
+  refine hij ((List.Nodup.getElem?_inj (xs := ops.map RawArith.dst) ?_ hnd).mp ?_)
   · simpa using (List.getElem?_eq_some_iff.mp hi).1
   · simp only [List.getElem?_map, hi, hj, Option.map_some, hdst]
 

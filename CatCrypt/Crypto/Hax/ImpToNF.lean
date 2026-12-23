@@ -447,11 +447,11 @@ theorem dedupNames_aux (l : List String) :
     intro S acc
     simp only [List.foldl_cons]
     by_cases h : S.contains x = true
-    · simp only [h, if_true, List.filter_cons, Bool.not_true, Bool.false_eq_true, if_false]
+    · simp only [h, ite_true, List.filter_cons, Bool.not_true, Bool.false_eq_true, ite_false]
       exact ih S acc
     · have h' : S.contains x = false := by simpa using h
-      simp only [h', Bool.false_eq_true, if_false, ih, Array.toList_push, List.filter_cons,
-        Bool.not_false, if_true, List.eraseDups_cons, List.append_assoc, List.singleton_append]
+      simp only [h', Bool.false_eq_true, ite_false, ih, Array.toList_push, List.filter_cons,
+        Bool.not_false, ite_true, List.eraseDups_cons, List.append_assoc, List.singleton_append]
       congr 1
       rw [List.filter_filter]
       congr 1
@@ -491,7 +491,7 @@ theorem filter_eraseDups_comm (P : String → Bool) :
         intro x _
         simp [Bool.and_comm]
       by_cases hP : P a = true
-      · simp only [List.eraseDups_cons, List.filter_cons, hP, if_true, ih, hc]
+      · simp only [List.eraseDups_cons, List.filter_cons, hP, ite_true, ih, hc]
       · have hP' : P a = false := by simpa using hP
         have hd : (l.filter (fun b => !(b == a))).filter P = l.filter P := by
           simp only [List.filter_filter]
@@ -500,7 +500,7 @@ theorem filter_eraseDups_comm (P : String → Bool) :
           by_cases hx : x = a
           · subst hx; simp [hP']
           · simp [hx]
-        simp only [List.eraseDups_cons, List.filter_cons, hP', Bool.false_eq_true, if_false, ih, hd]
+        simp only [List.eraseDups_cons, List.filter_cons, hP', Bool.false_eq_true, ite_false, ih, hd]
 
 theorem fm_congr {α β : Type} (f g : α → Option β) :
     ∀ l : List α, (∀ x ∈ l, f x = g x) → l.filterMap f = l.filterMap g
@@ -533,7 +533,7 @@ theorem scanC_eq {α : Type} (P : String → Bool) :
     intro em
     by_cases hq : (P y && !em.contains y) = true
     · have hy : (y == y) = true := by simp
-      simp only [scanC, hq, if_true, ih, List.map_cons, List.filter_cons, List.eraseDups_cons,
+      simp only [scanC, hq, ite_true, ih, List.map_cons, List.filter_cons, List.eraseDups_cons,
         List.filterMap_cons, List.find?_cons, hy]
       congr 1
       rw [List.filter_filter]
@@ -554,7 +554,7 @@ theorem scanC_eq {α : Type} (P : String → Bool) :
         rw [bcomm]; exact this.1
       simp [hxy]
     · have hq' : (P y && !em.contains y) = false := by simpa using hq
-      simp only [scanC, hq', Bool.false_eq_true, if_false, ih, List.map_cons, List.filter_cons]
+      simp only [scanC, hq', Bool.false_eq_true, ite_false, ih, List.map_cons, List.filter_cons]
       apply fm_congr
       intro x hx
       have hx' := (List.mem_filter.mp (List.mem_eraseDups.mp hx)).2
@@ -598,7 +598,7 @@ theorem carryScan_eq {α : Type} (σ : List (String × α)) (bs : List String)
     simp [List.filter_eq_nil_iff]
   · by_cases hl : bs.length ≤ 8
     · simp [he, hl, key]
-    · simp only [he, hl, Bool.false_eq_true, if_false, key, Std.HashSet.contains_ofList]
+    · simp only [he, hl, Bool.false_eq_true, ite_false, key, Std.HashSet.contains_ofList]
 
 
 /-- The first entry of the environment `σ` of a name is the entry that `lookup` gives. -/
@@ -630,12 +630,12 @@ theorem carriedFast_eq {Γ : Ctxt nfDialect} (σ : NfEnv Γ) (i : String) (b : I
   unfold carriedFast carried
   simp only [frameOk_bind_split, dedupNames_eq]
   by_cases hF : frameOk (fun _ => true) (fun _ => true) (fun _ => true) b = true
-  · simp only [hF, if_true, carryScan_eq, Bool.true_and, Bool.not_not]
+  · simp only [hF, ite_true, carryScan_eq, Bool.true_and, Bool.not_not]
     apply fm_congr
     intro x _
     rw [lookup_pair]
   · have hF' : frameOk (fun _ => true) (fun _ => true) (fun _ => true) b = false := by simpa using hF
-    simp only [hF', Bool.false_eq_true, if_false, Bool.false_and, Bool.not_false, Bool.and_true]
+    simp only [hF', Bool.false_eq_true, ite_false, Bool.false_and, Bool.not_false, Bool.and_true]
 
 /-- The compiled front runs `carriedFast`; the proofs read `carried`. -/
 @[csimp] theorem carried_eq_fast : @carried = @carriedFast := by
@@ -773,7 +773,7 @@ theorem condCarriedFast_eq {Γ : Ctxt nfDialect} (σ : NfEnv Γ) (a b : ImpExpr)
       simpa using (Bool.and_eq_true_iff.mp hF).1
     have hb : frameOk (fun _ => true) (fun _ => true) (fun _ => true) b = true := by
       simpa using (Bool.and_eq_true_iff.mp hF).2
-    simp only [hF, if_true, carryScan_eq, ha, hb, Bool.true_and, List.contains_append]
+    simp only [hF, ite_true, carryScan_eq, ha, hb, Bool.true_and, List.contains_append]
     have hp : ∀ x : String, (!(!(_root_.Hax.InlineLocalClosures.bindVars a).contains x && !(_root_.Hax.InlineLocalClosures.bindVars b).contains x)) =
         (!false && ((_root_.Hax.InlineLocalClosures.bindVars a).contains x || (_root_.Hax.InlineLocalClosures.bindVars b).contains x)) := by
       intro x; cases (_root_.Hax.InlineLocalClosures.bindVars a).contains x <;> cases (_root_.Hax.InlineLocalClosures.bindVars b).contains x <;> rfl
@@ -792,7 +792,7 @@ theorem condCarriedFast_eq {Γ : Ctxt nfDialect} (σ : NfEnv Γ) (a b : ImpExpr)
       revert hF'
       cases frameOk (fun _ => true) (fun _ => true) (fun _ => true) a <;>
         cases frameOk (fun _ => true) (fun _ => true) (fun _ => true) b <;> simp
-    simp only [hF', Bool.false_eq_true, if_false, hq, Bool.not_false]
+    simp only [hF', Bool.false_eq_true, ite_false, hq, Bool.not_false]
     rw [List.filter_eq_self.mpr (fun x _ => rfl)]
 
 /-- The compiled front runs `condCarriedFast`; the proofs read `condCarried`. -/

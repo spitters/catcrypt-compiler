@@ -70,7 +70,7 @@ theorem rzGate_add_int_mul_two_pi (θ : ℝ) (k : ℤ) :
     rw [mul_add, Complex.exp_add]
     rw [show Complex.I * ((k : ℂ) * (2 * (Real.pi : ℂ)))
         = (k : ℂ) * (2 * (Real.pi : ℂ) * Complex.I) by ring]
-    rw [Complex.exp_int_mul, Complex.exp_two_pi_mul_I, one_zpow, mul_one]
+    rw [Complex.exp_intCast_mul, Complex.exp_two_pi_mul_I, one_zpow, mul_one]
   simp only [rzGate]
   push_cast
   rw [h]
