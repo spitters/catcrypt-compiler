@@ -14,7 +14,7 @@ from collections import defaultdict
 import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.circuit import Clbit, ClassicalRegister, IfElseOp
-from qiskit.circuit.library import get_standard_gate_name_mapping
+from qiskit.circuit.library import PermutationGate, get_standard_gate_name_mapping
 from qiskit.quantum_info import Operator, Statevector
 
 BRIDGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -100,19 +100,32 @@ def _segment_circuit(n: int, seg) -> QuantumCircuit:
     return qc
 
 
-def segments_equiv(a: QuantumCircuit, b: QuantumCircuit) -> int:
+def segments_equiv(a: QuantumCircuit, b: QuantumCircuit, layouts=None) -> int:
     """Asserts that `a` and `b` have the same boundary instructions, on the same qubits and
     clbits, and unitary segments equal up to global phase (`Operator.equiv`); returns the
-    number of segments."""
+    number of segments. `layouts[i][q]` is the wire of `b` that carries qubit `q` of `a` at
+    the start of segment `i`, and `layouts[-1]` the same at the end (`CompileReport.layouts`);
+    without it every qubit stays on its wire."""
     sa, na, _ = split_segments(a)
     sb, nb, _ = split_segments(b)
+    n = a.num_qubits
     assert len(sa) == len(sb)
-    for x, y in zip(na, nb):
+    if layouts is None:
+        layouts = [list(range(n))] * (len(sa) + 1)
+    assert len(layouts) == len(sa) + 1 and all(sorted(l) == list(range(n)) for l in layouts)
+    for at, x, y in zip(layouts[1:], na, nb):
         assert x.operation.name == y.operation.name
-        assert [a.find_bit(q).index for q in x.qubits] == [b.find_bit(q).index for q in y.qubits]
+        assert [at[a.find_bit(q).index] for q in x.qubits] == [b.find_bit(q).index for q in y.qubits]
         assert [a.find_bit(c).index for c in x.clbits] == [b.find_bit(c).index for c in y.clbits]
     for i, (x, y) in enumerate(zip(sa, sb)):
-        ox = Operator(_segment_circuit(a.num_qubits, x))
+        # the segment of `a` on its wires at the start, then the move to the wires at the end
+        cx = QuantumCircuit(n)
+        cx.compose(_segment_circuit(n, x), qubits=layouts[i], inplace=True)
+        source = [0] * n
+        for before, after in zip(layouts[i], layouts[i + 1]):
+            source[after] = before
+        cx.append(PermutationGate(source), range(n))
+        ox = Operator(cx)
         oy = Operator(_segment_circuit(b.num_qubits, y))
         assert ox.equiv(oy), f"segment {i}"
     return len(sa)

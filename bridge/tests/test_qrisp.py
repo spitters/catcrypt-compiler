@@ -104,7 +104,7 @@ def test_mid_circuit_measurements():
     rep = res.report
     assert rep.optimized and not rep.unitary, rep.reason
     assert rep.phase == 0.0
-    segments_equiv(res.qiskit_in, res.qiskit_out)
+    segments_equiv(res.qiskit_in, res.qiskit_out, rep.layouts)
     assert same_distribution(res.qiskit_in, res.qiskit_out)
     back = res.circuit.to_qiskit()
     assert back.count_ops().get("measure", 0) == res.qiskit_out.count_ops()["measure"]
