@@ -145,4 +145,24 @@ theorem keccakFData_abiKernel_eq_lit {F : Nat} (e : F = keccakFFrameLit)
 theorem keccakFKernelAbi_eq_lit : keccakFKernelAbi = keccakFKernelAbiLit :=
   keccakFData_abiKernel_eq_lit keccakFFrame_eq _ _
 
+/-- **The linked function of the Keccak-f[1600] permutation at its literal code**: the record of
+    `keccakFKernel` with the frame size `keccakFFrameLit` and the bytes `keccakFBytes`. -/
+def keccakFKernelLit : LinkedFn :=
+  let d := (keccakFData keccakFFrameLit keccakFFrameLit_fit).toProgKernelData
+  LinkedFn.ofRegion d.name d.params (.arr d.nOut (.word 64)) d.sem d.sem_res d.layout d.prog
+    d.clob d.frame keccakFBytes d.post_sem d.pubWords d.pol
+
+/-- The linked function at a frame size equal to the literal is the one at the literal code. -/
+theorem keccakFData_kernel_eq_lit {F : Nat} (e : F = keccakFFrameLit)
+    (hF : F + redZone + 8 ≤ 2 ^ 64) (hck : (keccakFData F hF).check = true) :
+    (keccakFData F hF).kernel hck = keccakFKernelLit := by
+  subst e
+  unfold TemplateKernelData.kernel ProgKernelData.kernel keccakFKernelLit
+  rw [keccakFLit_bytes]
+
+/-- **The linked function of the Keccak-f[1600] permutation is the one at its literal code.** An
+    evaluation of the compiler that rewrites with this equation does not compile the template. -/
+theorem keccakFKernel_eq_lit : keccakFKernel = keccakFKernelLit :=
+  keccakFData_kernel_eq_lit keccakFFrame_eq _ _
+
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.KeccakLinked
