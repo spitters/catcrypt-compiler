@@ -18,6 +18,8 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.SipHashRound
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha1Round
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake3Round
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.AsconRound
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.Salsa20Round
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.Poly1305Linked
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldInstances
 import CatCrypt.Crypto.SecureCompilation.Haxc.FieldTemplateBytes
 import CatCrypt.Crypto.SecureCompilation.Haxc.EcRoute
@@ -54,6 +56,7 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `x25519` | `X25519Linked.x25519KProg` | `X25519Linked.x25519KAbi` | `bench/hash_linked_compare/gen/x25519.o` | `catcrypt_x25519` |
 | `blake2s_compress` | `blake2CompressBodyP blake2sP` | `Blake2sLinked.blake2sKAbi` | `bench/hash_linked_compare/gen/blake2s_compress.o` | `catcrypt_blake2s_compress` |
 | `gf128_mul` | `gf128MulBody` | `Gf128Linked.gf128KAbi` | `bench/hash_linked_compare/gen/gf128_mul.o` | `catcrypt_gf128_mul` |
+| `poly1305_block` | `polyBlockBody` | `Poly1305Linked.polyKAbi` | `bench/hash_linked_compare/gen/poly1305_block.o` | `catcrypt_poly1305_block` |
 | `<prime>_<op>` | `kernOpt` of `fieldCom P (mulProg/addProg/subProg)` | `fieldAbi2 n` | `bench/field_bytes/gen/<prime>_<op>.o` | `catcrypt_<prime>_<op>` |
 | `<field>_<op>` | `kernOpt` of the routed program of `Op2.prog` | `fieldAbi2 n` | `bench/field_family_compare/gen/<field>_<op>.o` | `catcrypt_<field>_<op>` |
 | `p256_jacAdd_<c>` | `NFProg.ofCom` of the straight-line program of `jacAddRoute p256 c` | `EcRoute.addAbi 4` | `bench/p256_group_compare/gen/p256_jacAdd_<c>.o` | `catcrypt_p256_jacAdd_<c>` |
@@ -111,7 +114,8 @@ The command line and the printed line of a row are those of `LinkedKernelEmit.ru
   program, layout, output path and symbol.
 * `familyRows`: the product, square, sum and difference at the ten fields of `familyFields`,
   through the field template of each form.
-* `roundHashRows`: SHA-1, BLAKE3, Ascon and SipHash as round-hash records.
+* `roundHashRows`: SHA-1, BLAKE3, Ascon, SipHash, Salsa20, HSalsa20 and ChaCha12 as round-hash
+  records.
 * `sqrRows`: the squares at the five primes of `fieldRows`.
 * `fieldRows`, `tailRows`: the fifteen field rows and the BLAKE2s and GF(2^128) rows.
 * `ecRows`, `towerRows`: the six rows of the P-256 Jacobian addition and doubling (one per
@@ -273,8 +277,8 @@ def nttRows : List Row :=
     nttRow "mldsa_ntt" fun _ => NttRoute.nttRoute mldsaNtt mldsaLazy 32,
     nttRow "mldsa_intt" fun _ => NttRoute.inttRoute mldsaNtt mldsaLazy 32 8347681 ]
 
-/-- The rows of the BLAKE2s compression, the GF(2^128) multiplication and the P-256 point addition
-    over two arrays, with the checks of their linked modules. -/
+/-- The rows of the BLAKE2s compression, the GF(2^128) multiplication, the Poly1305 block step and
+    the P-256 point addition over two arrays, with the checks of their linked modules. -/
 def tailRows : List Row :=
   [ { name := "blake2s_compress", sym := "catcrypt_blake2s_compress"
       path := "bench/hash_linked_compare/gen/blake2s_compress.o"
@@ -285,6 +289,11 @@ def tailRows : List Row :=
       path := "bench/hash_linked_compare/gen/gf128_mul.o"
       call := fun _ => rowFrameCompile gf128KAbi "gf128_mul" (NFProg.ofCom gf128MulBody)
       check := some fun _ => gf128KCICheck },
+    { name := "poly1305_block", sym := "catcrypt_poly1305_block"
+      path := "bench/hash_linked_compare/gen/poly1305_block.o"
+      call := fun _ => rowFrameCompile Poly1305Linked.polyKAbi "poly1305_block"
+        (NFProg.ofCom polyBlockBody)
+      check := some fun _ => Poly1305Linked.polyKCICheck },
     { name := "p256_jacAddAcc", sym := "catcrypt_p256_jacAddAcc"
       path := "bench/p256_group_compare/gen/p256_jacAddAcc.o"
       call := fun _ => rowFrameCompile (PointAdd.pointAccAbi 4) "p256_jacAddAcc"
@@ -375,7 +384,12 @@ def roundHashRows : List Row :=
     roundHashRow "ascon_p12" (asconRoundHash 12),
     roundHashRow "ascon_p8" (asconRoundHash 8),
     roundHashRow "siphash_c2" (sipRoundHash 2),
-    roundHashRow "siphash_c4" (sipRoundHash 4) ]
+    roundHashRow "siphash_c4" (sipRoundHash 4),
+    roundHashRow "salsa20_core" (salsaRoundHash 10),
+    roundHashRow "salsa20_12_core" (salsaRoundHash 6),
+    roundHashRow "salsa20_8_core" (salsaRoundHash 4),
+    roundHashRow "hsalsa20" (hsalsaRoundHash 10),
+    roundHashRow "chacha12_block" (chachaNRoundHash 6) ]
 
 /-- The rows of the executable. Each frame row carries the check its `*Linked` module proves
     by `native_decide`: `frameCheck`, and for `sha256_compress` and `chacha20_block`

@@ -434,7 +434,6 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinkedLit
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Poly1305Checked
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
-CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashChaCha
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashKeccak
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha256VarlenSlots
 CatCrypt.Crypto.SecureCompilation.HaxExtractionSurfaceDemo
