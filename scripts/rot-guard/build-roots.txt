@@ -209,8 +209,8 @@ CatCrypt.Crypto.Primitives.SP800185
 CatCrypt.Crypto.Primitives.SpecKat
 CatCrypt.Crypto.SDist
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmAllocValid
-CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmAsmSim
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmBignumKernel
+CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmCarry
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmElfObject
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmRegAllocGeneric
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmSha256Kernel
@@ -959,6 +959,7 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.Sm2MontMulProvenEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.SpeculativeCTIndirect
 CatCrypt.Crypto.SecureCompilation.X86Backend.SpeculativeCTPreservation
 CatCrypt.Crypto.SecureCompilation.X86Backend.StackArrDecode
+CatCrypt.Crypto.SecureCompilation.X86Backend.TieAdds
 CatCrypt.Crypto.SecureCompilation.X86Backend.ToLprogFaithfulCurve25519Fragment
 CatCrypt.Crypto.SecureCompilation.X86Backend.ToLprogFaithfulShift
 CatCrypt.Crypto.SecureCompilation.X86Backend.TreehashChainEmit
