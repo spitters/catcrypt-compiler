@@ -431,6 +431,7 @@ CatCrypt.Crypto.SecureCompilation.FieldWidenMulEmitCurve
 CatCrypt.Crypto.SecureCompilation.FrontJasminCT
 CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
+CatCrypt.Crypto.SecureCompilation.HashTemplate.PointArrays
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashChaCha
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashKeccak

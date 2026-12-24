@@ -589,10 +589,13 @@ def constCell (σ : AbiLayout) (m : MA) (b : String) (off : Int) : Bool :=
     q.1 == p.2 && decide (0 ≤ off) && off % 8 == 0 && decide (off / 8 < q.2)
 
 /-- An indexed store through `b` with index `x` and scale `8` writes a word of a pointer
-    region. -/
+    region: a sum of `x` with a register, or a bound of `idxBounds`, which also reads the sums
+    of `x` with a stack word, is within the length of the region. -/
 def idxCell (σ : AbiLayout) (m : MA) (b x : String) : Bool :=
-  m.ent.any fun p => p.1 == b && σ.regions.any fun q => q.1 == p.2 && m.le.any fun f =>
-    f.1 == x && ((m.nz.contains f.2.1 && decide (f.2.2 ≤ q.2)) || decide (f.2.2 < q.2))
+  m.ent.any fun p => p.1 == b && σ.regions.any fun q => q.1 == p.2 &&
+    ((m.le.any fun f =>
+      f.1 == x && ((m.nz.contains f.2.1 && decide (f.2.2 ≤ q.2)) || decide (f.2.2 < q.2)))
+    || (idxBounds m x).any fun n => decide (n ≤ q.2))
 
 /-- A store through `b` at displacement `0` writes a word of a pointer region: `b` holds a
     pointer into the region, with an index below its length. -/
@@ -911,6 +914,21 @@ theorem toNat_pos_of_ne {x : BitVec 64} (h : x ≠ 0) : 0 < x.toNat := by
   · exact absurd (BitVec.eq_of_toNat_eq (by simpa using h0)) h
   · exact h0
 
+/-- The bounds of `idxBounds` are exclusive upper bounds on the register. -/
+theorem idxBounds_sound {m : MA} {s : AState} (hI : Inv σ s0 m s) {x : String} {n : Nat}
+    (hn : n ∈ idxBounds m x) : (s.regs x).toNat < n := by
+  simp only [idxBounds, List.mem_append, List.mem_map, List.mem_filter, Bool.and_eq_true,
+    decide_eq_true_eq, List.contains_iff_mem] at hn
+  rcases hn with (⟨f, ⟨hf, rfl, hnz⟩, rfl⟩ | ⟨f, ⟨hf, rfl, hnz⟩, rfl⟩) | ⟨p, ⟨hp, rfl⟩, rfl⟩
+  · have hv := (hI.w.rle f hf).2
+    have := toNat_pos_of_ne (hI.w.nz _ hnz).2
+    omega
+  · have hv := hI.le f hf
+    have := toNat_pos_of_ne (hI.nz _ hnz)
+    omega
+  · rw [hI.cst p hp, BitVec.toNat_ofNat]
+    exact Nat.lt_succ_of_le (Nat.mod_le _ _)
+
 /-- A store that `cellAddrOK` accepts, through a base other than `%rsp`, writes a word of a
     pointer region of `σ`. -/
 theorem cell_of_cellAddrOK {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
@@ -961,13 +979,15 @@ theorem cell_of_cellAddrOK {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0
     subst ha
     simp only [idxCell, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true,
       List.contains_iff_mem, decide_eq_true_eq] at hc
-    obtain ⟨p, hp, rfl, q, hq, hq1, f, hf, rfl, hb⟩ := hc
-    have hle := hI.le f hf
-    refine ⟨q, hq, (s.regs f.1).toNat, ?_, ?_⟩
-    · rcases hb with ⟨hnz, hB⟩ | hB
-      · have := toNat_pos_of_ne (hI.nz _ hnz)
-        omega
-      · omega
+    obtain ⟨p, hp, rfl, q, hq, hq1, hb⟩ := hc
+    refine ⟨q, hq, (s.regs x).toNat, ?_, ?_⟩
+    · rcases hb with ⟨f, hf, rfl, hb⟩ | ⟨n, hn, hB⟩
+      · have hle := hI.le f hf
+        rcases hb with ⟨hnz, hB⟩ | hB
+        · have := toNat_pos_of_ne (hI.nz _ hnz)
+          omega
+        · omega
+      · exact Nat.lt_of_lt_of_le (idxBounds_sound hI hn) hB
     · rw [hI.ent p hp, ← hq1, BitVec.ofInt_natCast]
   | _ => simp [writeAddr] at ha
 
@@ -1810,21 +1830,6 @@ theorem wdAt_store_far {m : MA} {s : AState} (hI : Inv σ s0 m s) (off : Int) (s
 theorem wdAt_of_none {s : AState} {i : JInstr 64} (h : writeAddr s i = none) (e : Int) :
     wdAt s0 (evalInstrA s i) e = wdAt s0 s e := by
   simp only [wdAt, mem_of_writeAddr_none h]
-
-/-- The bounds of `idxBounds` are exclusive upper bounds on the register. -/
-theorem idxBounds_sound {m : MA} {s : AState} (hI : Inv σ s0 m s) {x : String} {n : Nat}
-    (hn : n ∈ idxBounds m x) : (s.regs x).toNat < n := by
-  simp only [idxBounds, List.mem_append, List.mem_map, List.mem_filter, Bool.and_eq_true,
-    decide_eq_true_eq, List.contains_iff_mem] at hn
-  rcases hn with (⟨f, ⟨hf, rfl, hnz⟩, rfl⟩ | ⟨f, ⟨hf, rfl, hnz⟩, rfl⟩) | ⟨p, ⟨hp, rfl⟩, rfl⟩
-  · have hv := (hI.w.rle f hf).2
-    have := toNat_pos_of_ne (hI.w.nz _ hnz).2
-    omega
-  · have hv := hI.le f hf
-    have := toNat_pos_of_ne (hI.nz _ hnz)
-    omega
-  · rw [hI.cst p hp, BitVec.toNat_ofNat]
-    exact Nat.lt_succ_of_le (Nat.mod_le _ _)
 
 /-- **Soundness of the facts of `i` on stack words.** -/
 theorem genW_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)

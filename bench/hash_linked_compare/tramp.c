@@ -58,7 +58,7 @@ void ours_sha256_block(uint32_t h[8], const uint8_t blk[64]) {
 void ours_chacha20_block(uint32_t out[16], const uint32_t st[16]) {
   static uint64_t s[16], o[16];
   for (int i = 0; i < 16; i++) s[i] = st[i];
-  catcrypt_chacha20_block(s, o);
+  catcrypt_chacha20_block(o, s);
   for (int i = 0; i < 16; i++) out[i] = (uint32_t)o[i];
 }
 

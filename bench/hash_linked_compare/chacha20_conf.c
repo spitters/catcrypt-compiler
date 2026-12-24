@@ -1,6 +1,6 @@
 /* chacha20_conf.c -- conformance of catcrypt_chacha20_block (gen/chacha20_block.o, the emit
  * row chacha20_block of linked-kernel-emit) at the u64-slot layout chachaKAbi: %rdi the 16
- * state slots, %rsi the 16 output slots, each slot a 64-bit word holding a 32-bit word with
+ * output slots, %rsi the 16 state slots, each slot a 64-bit word holding a 32-bit word with
  * zero high bits (also the entry values of the output slots).
  *
  * Checks:
@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void catcrypt_chacha20_block(const uint64_t s[16], uint64_t o[16]);
+void catcrypt_chacha20_block(uint64_t o[16], const uint64_t s[16]);
 void peer_hacl_chacha20_block(uint32_t out[16], const uint32_t st[16]);
 
 static int bad = 0;
@@ -28,7 +28,7 @@ static void ours_block(uint32_t out[16], const uint32_t st[16]) {
   for (int i = 0; i < 16; i++) s[i] = st[i];
   memcpy(keep, s, sizeof s);
   for (int i = 0; i < 16; i++) o[i] = 0xdeadbeefULL;
-  catcrypt_chacha20_block(s, o);
+  catcrypt_chacha20_block(o, s);
   if (memcmp(keep, s, sizeof s)) { printf("INPUT-CHANGED\n"); bad = 1; }
   for (int i = 0; i < 16; i++) {
     if (o[i] >> 32) {

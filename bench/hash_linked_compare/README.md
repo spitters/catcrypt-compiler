@@ -80,8 +80,8 @@ Calling conventions (from the layouts `sha512Abi`, `sha256Abi`, `blake2bKAbi`, `
 * SHA-512: `h[8]` out at `%rdi`, `hm[24]` in at `%rsi` (chaining words, then the 16 message
   words as big-endian loads of the block).
 * SHA-256: as SHA-512, each 32-bit word in a 64-bit slot with zero high bits.
-* ChaCha20 block: the state `s[16]` in at `%rdi`, the output `o[16]` out at `%rsi` (the
-  reverse of the SHA-2 order), 64-bit slots with zero high bits.
+* ChaCha20 block: the output `o[16]` out at `%rdi`, the state `s[16]` in at `%rsi`, 64-bit
+  slots with zero high bits.
 * BLAKE2b: `h[8]` out at `%rdi`, `f0` at `%rsi`, `t1` at `%rdx`, `t0` at `%rcx`, `hm[24]` at
   `%r8` (message words little-endian); the second flag word is 0.
 * Keccak-f[1600]: `dst[25]` out at `%rdi`, `src[25]` in at `%rsi`, lane `(x, y)` at `5y + x`.
