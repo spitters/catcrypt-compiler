@@ -11,9 +11,9 @@ import CatCrypt.Crypto.Primitives.HMACMulti
 /-!
 # Stage reports of `compileA` at SHA-256 block loops of a run-time length
 
-A probe: each entry calls the linked SHA-256 compression `Sha256Linked.sha256KernelLit` inside a
-counted loop whose upper bound is a scalar parameter `n`, bounded by the layout. For each entry the
-probe evaluates `LinkedStages.stagesReport`, which prints one line per stage, and `Census.pipeRun`,
+Each entry calls the linked SHA-256 compression `Sha256Linked.sha256KernelLit` inside a
+counted loop whose upper bound is a scalar parameter `n`, bounded by the layout. For each entry
+`reports` runs `LinkedStages.stagesReport`, which prints one line per stage, and `Census.pipeRun`,
 which names the refusing stage and construct. Nothing is asserted.
 
 ## Main definitions
@@ -28,6 +28,7 @@ which names the refusing stage and construct. Nothing is asserted.
 * `modC2`: as `modC` with the byte index written directly; refused at `instrOKWB` of the calling
   class, since the unsigned comparison `p < L` lowers to an `ADCXHI` into a frame slot.
 * `modC3`: as `modC2` with a carried flag `past` and equality tests only; accepted.
+* `reports`: the reports of all entries.
 -/
 
 set_option autoImplicit false
@@ -483,25 +484,21 @@ def report (m : HaxModule) (fname : String) (σ : AbiLayout) : IO Unit := do
   IO.println s!"stagesReport {fname}: {ok}"
   IO.println (runLine m fname σ)
 
-#eval report modA "sha256_varlen_a" abiA
-
-#eval report modB "sha256_varlen_b" abiB
-
-#eval report modC "sha256_varlen_c" abiC
-
-#eval report modC2 "sha256_varlen_c2" abiC
-
-#eval renImageReport modC2 abiC "sha256_varlen_c2"
-
-#eval report modC3 "sha256_varlen_c3" abiC
-
-#eval renImageReport modC3 abiC "sha256_varlen_c3"
-
-#eval roReport modB abiB "sha256_varlen_b"
-
-#eval roReport modC3 abiC "sha256_varlen_c3"
-
-#eval [0, 3, 55, 56, 63, 64, 119].map fun L =>
-  (L, runC3 (msgOf L) == some (CatCrypt.Crypto.Primitives.HMACMulti.sha256Multi (msgOf L)))
+/-- All reports of the entries, and the comparison of the source runs of entry C3 with
+    `sha256Multi` at seven message lengths. It compiles the entries, so it is run from compiled
+    code and is not evaluated here: the interpreter needs hours for it. -/
+def reports : IO Unit := do
+  report modA "sha256_varlen_a" abiA
+  report modB "sha256_varlen_b" abiB
+  report modC "sha256_varlen_c" abiC
+  report modC2 "sha256_varlen_c2" abiC
+  renImageReport modC2 abiC "sha256_varlen_c2"
+  report modC3 "sha256_varlen_c3" abiC
+  renImageReport modC3 abiC "sha256_varlen_c3"
+  roReport modB abiB "sha256_varlen_b"
+  roReport modC3 abiC "sha256_varlen_c3"
+  for L in [0, 3, 55, 56, 63, 64, 119] do
+    IO.println s!"{L}: {runC3 (msgOf L) ==
+      some (CatCrypt.Crypto.Primitives.HMACMulti.sha256Multi (msgOf L))}"
 
 end CatCrypt.Crypto.SecureCompilation.Probes.Sha256VarlenProbe

@@ -1617,13 +1617,15 @@ def idxPin (x : String) : LinstrRM :=
   (.Lopn [.reg "%livepin"] "LIVEPIN" [.reg x], .reg none)
 
 /-- The first instruction of `rpre` (the instructions before a position, nearest first) that
-    writes the register `x`, searched as far as the first instruction that is no `Lopn`. -/
+    writes the register `x`, searched as far as the first instruction that is a call or no
+    `Lopn`. The segment check cuts the code at a call and knows no constants after it. -/
 def reachBack (x : String) : List LinstrRM → Option LinstrRM
   | [] => none
   | i :: rest =>
       match i.1 with
-      | .Lopn ds _ _ =>
-          if ds.any (fun | .reg d => d == x | _ => false) then some i else reachBack x rest
+      | .Lopn ds o _ =>
+          if "CALL:".isPrefixOf o then none
+          else if ds.any (fun | .reg d => d == x | _ => false) then some i else reachBack x rest
       | _ => none
 
 /-- The index register `x` of the access `i` with the immediate move that reaches it, when

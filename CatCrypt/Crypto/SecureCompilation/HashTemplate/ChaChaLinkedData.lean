@@ -34,11 +34,11 @@ open CatCrypt.Crypto.SecureCompilation.Haxc
 open CatCrypt.Crypto.SecureCompilation.X86Backend.Callee (StorePol)
 
 /-- **The u64-slot layout of the ChaCha20 block** at which the frame size of the code is read:
-    the input state `s` (16 slots) at `%rdi`, the output array `o` (16 slots) at `%rsi`, the
-    result the 16 slots at `%rsi`, and the stack words at the displacements from `-4096` to
+    the input state `s` (16 slots) at `%rsi`, the output array `o` (16 slots) at `%rdi`, the
+    result the 16 slots at `%rdi`, and the stack words at the displacements from `-4096` to
     `-8`. -/
 def chachaKAbi : AbiLayout :=
-  AbiLayout.mk [⟨"o", "%rsi", .words 16⟩, ⟨"s", "%rdi", .words 16⟩] [] (.words "%rsi" 16) []
+  AbiLayout.mk [⟨"o", "%rdi", .words 16⟩, ⟨"s", "%rsi", .words 16⟩] [] (.words "%rdi" 16) []
     (-4096) (-8) [] []
 
 /-- The registers the code of the ChaCha20 block may change: every general-purpose register
@@ -48,7 +48,7 @@ def chachaKClob : List String :=
     "%r12", "%r13", "%r14", "%r15"]
 
 /-- **The store policy of the ChaCha20 block**: the red zone of `redZone` bytes, and the out
-    window of the 16 slots of the output array at the entry value of `%rsi`. -/
-def chachaKPol : StorePol := ⟨redZone, [("%rsi", 0, 128)]⟩
+    window of the 16 slots of the output array at the entry value of `%rdi`. -/
+def chachaKPol : StorePol := ⟨redZone, [("%rdi", 0, 128)]⟩
 
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinked

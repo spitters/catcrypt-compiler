@@ -175,7 +175,7 @@ static void ours_chacha20(uint32_t out[16], const uint32_t st[16]) {
   uint32_t direct[16];
   for (int i = 0; i < 16; i++) s[i] = st[i];
   memcpy(keep, s, sizeof s);
-  catcrypt_chacha20_block(s, o);
+  catcrypt_chacha20_block(o, s);
   if (memcmp(keep, s, sizeof s)) {
     printf("MISMATCH chacha20 ours changed its state slots\n");
     failures++;
@@ -445,9 +445,9 @@ static void abi_regs(void) {
 
   uint64_t cs[16], co[16] = {0}, cr[16] = {0};
   for (int i = 0; i < 16; i++) cs[i] = rnd64() >> 32;
-  catcrypt_chacha20_block(cs, cr);
-  d = abi_check_call((void *)catcrypt_chacha20_block, (uint64_t)(uintptr_t)cs,
-                     (uint64_t)(uintptr_t)co, 0, 0, 0);
+  catcrypt_chacha20_block(cr, cs);
+  d = abi_check_call((void *)catcrypt_chacha20_block, (uint64_t)(uintptr_t)co,
+                     (uint64_t)(uintptr_t)cs, 0, 0, 0);
   printf("%s callee-saved registers kept: catcrypt_chacha20_block (%ld changed)\n",
          d ? "MISMATCH" : "ok      ", d);
   if (d) failures++;

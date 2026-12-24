@@ -19,8 +19,8 @@ public import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 
 The ChaCha20 block program `chachaBlockBody`, over 32-bit words, compiled by the region back
 half `compileRegion` under the u64-slot layout `redLayout chachaKAbi chachaKFrame`: the input
-state `S` of 16 slots at `%rdi`, the output array `O` of 16 slots at `%rsi`, each slot a 64-bit
-word holding a 32-bit word with zero high bits, and the result the 16 slots at `%rsi`. It is
+state `S` of 16 slots at `%rsi`, the output array `O` of 16 slots at `%rdi`, each slot a 64-bit
+word holding a 32-bit word with zero high bits, and the result the 16 slots at `%rdi`. It is
 the narrow-width template kernel `chachaKData`, whose linked function `chachaKernel` has the
 meaning the reference block function `chachaBlock` on arguments whose words lie below
 `2 ^ 32`, with the result words zero extended.
@@ -104,11 +104,11 @@ theorem chachaK_ref_kinds : ∀ vals r, chachaKRef vals = some r →
 
 /-! ## 3. The valuation of the layout -/
 
-/-- The narrow valuation of the entry state `sa`: the low halves of the 16 slots at `%rdi` and
-    of the 16 slots at `%rsi`. -/
+/-- The narrow valuation of the entry state `sa`: the low halves of the 16 slots at `%rsi` and
+    of the 16 slots at `%rdi`. -/
 def chachaKNVal (sa : AState) : Ctxt.Valuation chachaInCtxt :=
-  .cons (fun i => lo32 (wordsFn sa (sa.regs "%rdi") 16 i))
-    (.cons (fun i => lo32 (wordsFn sa (sa.regs "%rsi") 16 i)) .nil)
+  .cons (fun i => lo32 (wordsFn sa (sa.regs "%rsi") 16 i))
+    (.cons (fun i => lo32 (wordsFn sa (sa.regs "%rdi") 16 i)) .nil)
 
 /-- **The reference block function at the layout reading**: where the reference function
     returns `r` at the source values the layout reads off the entry state `sa`, the layout
@@ -118,8 +118,8 @@ theorem chachaK_ref_read (sa : AState) (r : Fin 16 → BitVec 32)
     (h : chachaKRef (chachaKAbi.args.map (·.read sa)) = some r) :
     ∃ V : Ctxt.Valuation chachaInCtxt, AbiValOf chachaKAbi sa (mapVal V) ∧
       chachaBlockBody.denote V = r := by
-  have hvals : chachaKAbi.args.map (·.read sa) = [.array (wordsAt sa.mem (sa.regs "%rsi") 16),
-      .array (wordsAt sa.mem (sa.regs "%rdi") 16)] :=
+  have hvals : chachaKAbi.args.map (·.read sa) = [.array (wordsAt sa.mem (sa.regs "%rdi") 16),
+      .array (wordsAt sa.mem (sa.regs "%rsi") 16)] :=
     rfl
   rw [hvals] at h
   dsimp only [chachaKRef] at h
@@ -158,7 +158,7 @@ def chachaKData (F : Nat) (hF : F + redZone + 8 ≤ 2 ^ 64) : NarrowTemplateKern
   clob := chachaKClob
   frame := F
   pol := chachaKPol
-  outReg := "%rsi"
+  outReg := "%rdi"
   ref := chachaKRef
   regArr := by decide
   ref_read sa r h := by
@@ -175,7 +175,7 @@ def chachaKData (F : Nat) (hF : F + redZone + 8 ≤ 2 ^ 64) : NarrowTemplateKern
   regions_ro :=
     (by decide : (chachaKAbi.regions.filter fun p => !isResRegion chachaKAbi p).length ≤ 1)
   frameHi := (by decide : chachaKAbi.frameHi ≤ -8)
-  out_region := (by decide : ("%rsi", 16) ∈ chachaKAbi.regions)
+  out_region := (by decide : ("%rdi", 16) ∈ chachaKAbi.regions)
   out_fit := by norm_num
   wins := by decide
   result_regs := (by decide : ∀ r ∈ resultRegs chachaKAbi.result, r ∈ abiRegs chachaKAbi)
@@ -216,12 +216,12 @@ theorem chachaK_check : (chachaKData chachaKFrame chachaKFrame_fit).check = true
 
 set_option linter.style.native false in
 /-- The parameters of the data of the ChaCha20 block kernel. -/
-theorem chachaK_ins : layoutIns chachaKAbi = [("RSI", .words 16), ("RDI", .words 16)] := by
+theorem chachaK_ins : layoutIns chachaKAbi = [("RDI", .words 16), ("RSI", .words 16)] := by
   native_decide
 
 /-- The argument registers of the layout are the physical registers of its parameters. -/
 theorem chachaK_args : chachaKAbi.args.map (fun a => (a.reg, a.kind)) =
-    [("RSI", ArgKind.words 16), ("RDI", ArgKind.words 16)].map
+    [("RDI", ArgKind.words 16), ("RSI", ArgKind.words 16)].map
       fun q => (X86Backend.DecodePrinted.phys q.1, q.2) := by
   decide
 
@@ -237,9 +237,9 @@ theorem chachaKernel_meets : chachaKernel.Meets :=
   NarrowTemplateKernelData.meets chachaK_check
 
 /-- **The ChaCha20 block is a linked kernel** of the out shape, with the destination at
-    `%rsi`. -/
+    `%rdi`. -/
 theorem chachaKernel_linked : LinkedKernel chachaKernel :=
-  NarrowTemplateKernelData.linked (po := "RSI") chachaK_check
+  NarrowTemplateKernelData.linked (po := "RDI") chachaK_check
     ((layoutIns_redLayout _ _).trans chachaK_ins)
     ((congrArg (List.map _) (redLayout_args _ _)).trans chachaK_args)
     (by simp [chachaKData]) (by decide) rfl
@@ -254,9 +254,9 @@ theorem chachaKernelAbi_meets : chachaKernelAbi.Meets :=
   NarrowTemplateKernelData.meets_abi chachaK_check
 
 /-- **The ChaCha20 block at the System V convention is a linked kernel** of the out shape,
-    with the destination at `%rsi`. -/
+    with the destination at `%rdi`. -/
 theorem chachaKernelAbi_linked : LinkedKernel chachaKernelAbi :=
-  NarrowTemplateKernelData.linked_abi (po := "RSI") chachaK_check
+  NarrowTemplateKernelData.linked_abi (po := "RDI") chachaK_check
     ((layoutIns_redLayout _ _).trans chachaK_ins)
     ((congrArg (List.map _) (redLayout_args _ _)).trans chachaK_args)
     (by simp [chachaKData]) (by decide) rfl

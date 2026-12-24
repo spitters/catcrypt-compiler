@@ -13,6 +13,7 @@ import CatCrypt.Crypto.SecureCompilation.HashTemplate.NarrowKernel
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmit
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinked
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Gf128Linked
+import CatCrypt.Crypto.SecureCompilation.HashTemplate.PointAdd
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.SipHashRound
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Sha1Round
 import CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake3Round
@@ -57,6 +58,7 @@ layout of the kernel's linked function at the frame `F` of its code.
 | `<field>_<op>` | `kernOpt` of the routed program of `Op2.prog` | `fieldAbi2 n` | `bench/field_family_compare/gen/<field>_<op>.o` | `catcrypt_<field>_<op>` |
 | `p256_jacAdd_<c>` | `NFProg.ofCom` of the straight-line program of `jacAddRoute p256 c` | `EcRoute.addAbi 4` | `bench/p256_group_compare/gen/p256_jacAdd_<c>.o` | `catcrypt_p256_jacAdd_<c>` |
 | `p256_jacDbl_<c>` | `NFProg.ofCom` of the straight-line program of `jacDblRoute p256 a c` | `EcRoute.dblAbi 4` | `bench/p256_group_compare/gen/p256_jacDbl_<c>.o` | `catcrypt_p256_jacDbl_<c>` |
+| `p256_jacAddAcc` | `NFProg.ofCom (PointAdd.pointAddAcc p256)` | `PointAdd.pointAccAbi 4` | `bench/p256_group_compare/gen/p256_jacAddAcc.o` | `catcrypt_p256_jacAddAcc` |
 | `bn254_fp2_mul` | `NFProg.ofCom (towerCom bn254 8 (fp2MulProg ..))` | `fieldAbi2 8` | `bench/bn254_compare/gen/bn254_fp2_mul.o` | `catcrypt_bn254_fp2_mul` |
 | `bn254_fp2_sqr` | `NFProg.ofCom (towerCom bn254 8 (fp2SqrProg ..))` | `fieldAbi 1 8` | `bench/bn254_compare/gen/bn254_fp2_sqr.o` | `catcrypt_bn254_fp2_sqr` |
 | `mlkem_ntt`, `mldsa_ntt` | `NFProg.ofCom` of the straight-line program of `nttRoute` | `NttRoute.lanesAbi 256` | `bench/ntt_compare/gen/<row>.o` | `catcrypt_<row>` |
@@ -271,8 +273,8 @@ def nttRows : List Row :=
     nttRow "mldsa_ntt" fun _ => NttRoute.nttRoute mldsaNtt mldsaLazy 32,
     nttRow "mldsa_intt" fun _ => NttRoute.inttRoute mldsaNtt mldsaLazy 32 8347681 ]
 
-/-- The rows of the BLAKE2s compression and the GF(2^128) multiplication, with the checks of
-    their linked modules. -/
+/-- The rows of the BLAKE2s compression, the GF(2^128) multiplication and the P-256 point addition
+    over two arrays, with the checks of their linked modules. -/
 def tailRows : List Row :=
   [ { name := "blake2s_compress", sym := "catcrypt_blake2s_compress"
       path := "bench/hash_linked_compare/gen/blake2s_compress.o"
@@ -282,7 +284,12 @@ def tailRows : List Row :=
     { name := "gf128_mul", sym := "catcrypt_gf128_mul"
       path := "bench/hash_linked_compare/gen/gf128_mul.o"
       call := fun _ => rowFrameCompile gf128KAbi "gf128_mul" (NFProg.ofCom gf128MulBody)
-      check := some fun _ => gf128KCICheck } ]
+      check := some fun _ => gf128KCICheck },
+    { name := "p256_jacAddAcc", sym := "catcrypt_p256_jacAddAcc"
+      path := "bench/p256_group_compare/gen/p256_jacAddAcc.o"
+      call := fun _ => rowFrameCompile (PointAdd.pointAccAbi 4) "p256_jacAddAcc"
+        (NFProg.ofCom (PointAdd.pointAddAcc Mont4Instances.p256))
+      check := some fun _ => PointAdd.p256AccCheck } ]
 
 /-- The form of a field object: `plain` holds `x` itself, `mont` holds `x * 2^(64 n)`. -/
 inductive Form

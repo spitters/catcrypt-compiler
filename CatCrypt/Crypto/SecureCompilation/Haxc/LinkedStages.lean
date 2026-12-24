@@ -38,6 +38,7 @@ checks of `calleeChecksB` in the place of `calleeBodyBT`, and `calleeCtB`. When 
 * `calleeChecksReport`: the checks of `calleeChecksB` at the arguments of `calleeBodyBT`.
 * `regionCoReport`: the conjuncts of `regionCoB` at a callee table.
 * `imageReport`: the conjuncts of the image check `renImageB`.
+* `ctReport`: the conjuncts of the constant-time check at a callee table.
 * `backReport`: the stages of `regionBack`.
 * `stagesReport`: the stages of `compileA` on a module at a layout.
 -/
@@ -56,6 +57,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLprogExport.ExportRegions
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionFrameCode (regionGateExp regionGateOkB)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionSep
 open CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCT (succOk)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.DecodedCTCall (checkCertX checkAtX)
 open CatCrypt.Crypto.SecureCompilation.Haxc.LinkKeepRO (roKeepCB)
 open CatCrypt.Crypto.SecureCompilation.Haxc.RegionArrKeep (regionROB)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemRenameLoop (renOf)
@@ -273,6 +276,38 @@ def regionCoReport (pre : String) (σ : AbiLayout) (nm : String → String) (bod
   unless ← c "regionFoldB" (fun _ => regionFoldB d) do return false
   imageReport s!"{pre}regionCoB " σ nm d.ps d.cells (d.outs ++ d.cellOuts) body d.ref callee
 
+/-- A decoded instruction as text. -/
+def rinstrStr : X86Backend.LprogBytesDecode.RInstr → String
+  | .op i => reprStr i
+  | .jcc c t => s!"jcc {c} {t}"
+  | .ret => "ret"
+  | .push r => s!"push {r}"
+  | .pop r => s!"pop {r}"
+  | .call t => s!"call {t}"
+
+/-- **The conjuncts of the constant-time check `calleeCtB` at a callee table `T`**: the program
+    `calleeProg T b`, the entry condition `succOk` of the trimmed certificate, `checkCertX` and
+    `memCheckXT`; at a refused instruction of the last two, its position, the instruction and the
+    certificate there. It prints lines only. -/
+def ctReport (pre : String) (σ : AbiLayout) (T : CalleeTab) (b : Lcmd) : IO Unit := do
+  let some p ← opt pre "calleeCtB program" (fun _ => calleeProg T b) | return
+  let n := p.length
+  let C := σ.ctCertRXT T.clobB T.frame (T.ctDst n) p
+  let F := σ.ctFrameRXT T.clobB T.frame (T.ctDst n) p
+  let M := inferMX σ T.clobB T.frame (T.ctDst n) p
+  let at' (k : Nat) : String := s!"instruction {k} of {n}: {((p[k]?).map rinstrStr).getD ""}"
+  unless ← check pre "calleeCtB succOk at the entry" (fun _ => succOk C 0 σ.pubAS) do
+    why pre s!"certificate {reprStr (C.getD 0 none)}; public set {reprStr σ.pubAS}"
+  unless ← check pre "calleeCtB checkCertX" (fun _ => checkCertX ctRegime F (T.ctIfc n)
+      (keptRegsX T.clobB C) (keptCellsX T.frame C) p C) do
+    if let some k := (List.range n).find? fun k => !checkAtX ctRegime F (T.ctIfc n)
+        (keptRegsX T.clobB C) (keptCellsX T.frame C) p C k then
+      why pre s!"{at' k}; certificate {reprStr (C.getD k none)}; next {reprStr (C.getD (k + 1) none)}"
+  unless ← check pre "calleeCtB memCheckXT" (fun _ => memCheckXT σ T.clobB T.frame (T.ctDst n) F p M) do
+    if let some k := (List.range n).find? fun k => !checkAtMXT σ T.clobB T.frame (T.ctDst n) F p M k then
+      why pre s!"{at' k}; facts {reprStr (M.getD k none)}"
+      for j in List.range (min 14 (n - (k - 9))) do why pre s!"  {k - 9 + j}: {((p[k - 9 + j]?).map rinstrStr).getD ""}"
+
 /-- **The stages of `regionBack`** on the widened program `q` at the linked data `linked`:
     `regionExportableB` of the legalized program, `exportR`, `regionCallee`, `regionLprogC`,
     the first body of `regionPrinted`, the bytes `calleeBytes` (`calleeLinkB` at a table),
@@ -324,6 +359,8 @@ def backReport (pre : String) (σ : AbiLayout) (a : AbiNames) {Γ : Ctxt jasminD
   | some T =>
       unless ← regionCoReport pre σ exportReg b t g.code g.res cert T a.fname do return false
   let ok ← check pre "calleeCtB" (fun _ => calleeCtB σ exportReg callee b t g.code g.res cert)
+  unless ok do
+    if let some T := callee then ctReport pre σ T b
   if ok && !q.callFree then
     let _ ← check pre "callee-saved restore check (not a conjunct)" (fun _ =>
       LinkRestoreRegs.restoreCallB P)

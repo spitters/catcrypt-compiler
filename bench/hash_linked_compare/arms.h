@@ -34,7 +34,7 @@ void catcrypt_sha256_compress(uint64_t h[8], const uint64_t hm[24]);
 /* ChaCha20 block (RFC 8439 2.3): o := block(s), 16 state words in and out, in u64
  * slots with zero high bits (also the entry values of o).  The state comes first
  * (%rdi), the output second (%rsi).  s and o are disjoint. */
-void catcrypt_chacha20_block(const uint64_t s[16], uint64_t o[16]);
+void catcrypt_chacha20_block(uint64_t o[16], const uint64_t s[16]);
 
 /* Conformance only (tramp.c): call fn(a0, a1, a2, a3, a4) with sentinels in the six
  * callee-saved registers; the number of them that differ after the return. */
