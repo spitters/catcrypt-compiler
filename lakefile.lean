@@ -4270,29 +4270,29 @@ lean_lib HaxAscent where
 -- `CatCryptCore.Crypto.RCGate`, which `Haxc.RCInstance` imports, and with the
 -- `CATCRYPT_KAT_MS_SCALE` factor of `#kat` that CI sets).
 require catcryptCore from git
-  "https://github.com/spitters/CatCrypt-core.git" @ "effc6929a012113a07eb3164f03e4fcebbcc60fc"
+  "https://github.com/spitters/CatCrypt-core.git" @ "00ed57ecff28af906e9fe3e3ee160aa2aa3fbcd3"
 
 -- refinement-wp, pinned here at the revision of the core pin, so that the compiler builds against it
 -- also with an older core pin: `RelationalWRP` uses `RefinementWP.Refines.of_wp_le`.
 require «refinement-wp» from git
-  "https://github.com/spitters/refinement-wp" @ "fc1da52b5aaf36cf61cd778e5e798ea46fe6f41c"
+  "https://github.com/spitters/refinement-wp" @ "d296f2395d3f1b547816bb5a8aac77acc0ea6c5e"
 
 -- IR lowering target (`Com` → Veir / MLIR). Pinned to the public fork
 -- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `ae4fa0a1` plus the five
 -- CatCrypt dialect folders `Veir/Dialects/{Catcrypt,Memref,Polynomial,Vector,X86vector}`.
 require Veir from git
-  "https://github.com/spitters/veir-catcrypt" @ "v4.36.0-catcrypt.1"
+  "https://github.com/spitters/veir-catcrypt" @ "6604b63557d3665e466e569ed8ae2ff0840a840e"
 
 -- ParamTransfer (proof-transfer bridge), pinned by commit on its `main` branch,
 -- + CompPoly (NTT algebraic theory).
 require paramTransfer from git
-  "https://github.com/spitters/ParamTransfer.git" @ "fd3eacb116c82bd18d0083cd1dbe422bc9108206"
+  "https://github.com/spitters/ParamTransfer.git" @ "596be8acf74447ca460ba61ff39e9eabb905500e"
 require CompPoly from git
   "https://github.com/Verified-zkEVM/CompPoly" @ "565d0759ea4a8e6541f833fa170937f22390bf00"
 
 -- hax-lean: the typed haxpipeT front (`Hax.TExpr`).
 require «hax-lean» from git
-  "https://github.com/spitters/hax-lean.git" @ "338550113b1cf801eb42b2ba323d5bf8ae26a1ac"
+  "https://github.com/spitters/hax-lean.git" @ "efbab6089852c9d44a6e79f8f1e16afa95cad7b8"
 
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.37.0"
