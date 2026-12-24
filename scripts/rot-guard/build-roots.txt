@@ -979,9 +979,13 @@ CatCrypt.Crypto.SecureCompilation.X86Backend.X25519SpilledLadderKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.XorCombineRolledEmit
 CatCrypt.Crypto.SecureCompilation.X86Backend.XtsTweakKernel
 CatCrypt.Crypto.SecureCompilation.X86Backend.Ymm256RodataConst
+CatCrypt.Crypto.Symbolic.Attacker
+CatCrypt.Crypto.Symbolic.Bytes
 CatCrypt.Crypto.Symbolic.EDHOC.InitiatorAuth
 CatCrypt.Crypto.Symbolic.EDHOC.ProtocolVerification
 CatCrypt.Crypto.Symbolic.EDHOC.ResponderAuth
+CatCrypt.Crypto.Symbolic.Invariant
+CatCrypt.Crypto.Symbolic.Label
 CatCrypt.Crypto.Symbolic.MLS.GroupAuth
 CatCrypt.Crypto.Symbolic.MLS.ProtocolVerification
 CatCrypt.Crypto.Symbolic.Signal.Linking
@@ -993,6 +997,7 @@ CatCrypt.Crypto.Symbolic.Soundness.Signature
 CatCrypt.Crypto.Symbolic.TLS.ProtocolVerification
 CatCrypt.Crypto.Symbolic.TLS.ServerAuth
 CatCrypt.Crypto.Symbolic.Tactic
+CatCrypt.Crypto.Symbolic.Trace
 CatCrypt.Crypto.Symbolic.TracefulEmbed
 CatCrypt.Crypto.UC
 CatCrypt.Crypto.UCDSL
