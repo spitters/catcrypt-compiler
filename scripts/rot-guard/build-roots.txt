@@ -433,7 +433,6 @@ CatCrypt.Crypto.SecureCompilation.HashTemplate.AesInvCipher
 CatCrypt.Crypto.SecureCompilation.HashTemplate.Blake2sLinkedLit
 CatCrypt.Crypto.SecureCompilation.HashTemplate.ChaChaLinkedLit
 CatCrypt.Crypto.SecureCompilation.HashTemplate.LinkedKernelEmitMain
-CatCrypt.Crypto.SecureCompilation.HashTemplate.PointAdd
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashBlake2
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashChaCha
 CatCrypt.Crypto.SecureCompilation.HashTemplate.RoundHashKeccak
