@@ -4274,7 +4274,7 @@ lean_lib HaxAscent where
 -- `CatCryptCore.Crypto.RCGate`, which `Haxc.RCInstance` imports, and with the
 -- `CATCRYPT_KAT_MS_SCALE` factor of `#kat` that CI sets).
 require catcryptCore from git
-  "https://github.com/spitters/CatCrypt-core.git" @ "171bdf8af30d31cfb0039ae6e1f8169c758e40be"
+  "https://github.com/spitters/CatCrypt-core.git" @ "520d2ce109549a51059ea935f8d72f469ccec5b0"
 
 -- refinement-wp, pinned here at the revision of the core pin, so that the compiler builds against it
 -- also with an older core pin: `RelationalWRP` uses `RefinementWP.Refines.of_wp_le`.
@@ -4282,10 +4282,10 @@ require «refinement-wp» from git
   "https://github.com/spitters/refinement-wp" @ "d296f2395d3f1b547816bb5a8aac77acc0ea6c5e"
 
 -- IR lowering target (`Com` → Veir / MLIR). Pinned to the public fork
--- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `ae4fa0a1` plus the five
--- CatCrypt dialect folders `Veir/Dialects/{Catcrypt,Memref,Polynomial,Vector,X86vector}`.
+-- `spitters/veir-catcrypt` (Apache-2.0): upstream VeIR `a714c9ef` plus the
+-- CatCrypt and prime-ir dialects that its README names.
 require Veir from git
-  "https://github.com/spitters/veir-catcrypt" @ "6604b63557d3665e466e569ed8ae2ff0840a840e"
+  "https://github.com/spitters/veir-catcrypt" @ "bd71e6281ddba7cb18ebb8f96f32ae65de0dfdff"
 
 -- ParamTransfer (proof-transfer bridge), pinned by commit on its `main` branch,
 -- + CompPoly (NTT algebraic theory).
@@ -4296,7 +4296,7 @@ require CompPoly from git
 
 -- hax-lean: the typed haxpipeT front (`Hax.TExpr`).
 require «hax-lean» from git
-  "https://github.com/spitters/hax-lean.git" @ "66b96d332addab18d5ccabe121cca2f54892e0fb"
+  "https://github.com/spitters/hax-lean.git" @ "3f778b5d66877c70f577e38bb3bbc4937746380b"
 
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.37.0"
