@@ -4,7 +4,7 @@ GMP-style multi-precision natural-number (`mpn`) limb operations whose
 kernels are emitted by the CatCrypt compiler: the equal-length limb loops
 `mpn_{add,sub,and,ior,xor}_n`, the shift funnel `mpn_shift_rt`, the
 constant-time comparison `mpn_cmp_ct`, and the schoolbook product
-`mpn_mul_basecase_rt`, with safe Rust wrappers and a C ABI over 32-bit or
+`mpn_mul_basecase_am`, with safe Rust wrappers and a C ABI over 32-bit or
 64-bit digit arrays. The branch `catcrypt-mpn-4.36.0` of the CatCrypt fork of Lean 4 links the static library
 of this crate into its runtime and calls the kernels on its own 64-bit digit arrays.
 
@@ -14,7 +14,7 @@ of this crate into its runtime and calls the kernels on its own 64-bit digit arr
 |------|--------|
 | `asm/mpn_*_n_loop_owned.s` | **Generated** — rendered by `MpnCrateEmit.emitMain` (`CatCrypt/Crypto/SecureCompilation/X86Backend/MpnCrateEmit.lean`) from the front-compiled `Lprog`s of `MpnLoopFrontEmit.lean` |
 | `obj/mpn_*_n_loop_owned.o` | **Generated** — the byte encoder's objects for the same `Lprog`s, written by `MpnLoopBytesEmit.emitMain` |
-| `obj/mpn_{shift_rt,cmp_ct,mul_basecase_rt}_owned.o` | **Generated** — the byte encoder's objects for the front-compiled `Lprog`s of `MpnShiftFrontEmit`, `MpnCmpFrontEmit` and `MpnMulBasecaseFrontEmit`, written by `MpnRuntimeBytesEmit` through `emit_rt_objs.lean` |
+| `obj/mpn_{shift_rt,cmp_ct,mul_basecase_am}_owned.o` | **Generated** — the byte encoder's objects for the front-compiled `Lprog`s of `MpnShiftFrontEmit`, `MpnCmpFrontEmit` and `MpnMulAmFront`, written by `emit_rt_objs.lean` |
 | `src/mpn_ffi.rs` | **Generated** — same `#eval`, same `Lprog` values (extern signatures cannot drift from the assembly); printer: `RustAbiPrinter.lean` |
 | `src/lib.rs` | Hand-written — crate docs, the extern declarations of the three runtime-trip kernels (`rt_ffi`), the safe seam (`seam`), the C-ABI exports (`cabi`) |
 | `build.rs`, `Cargo.toml`, `tests/`, this file | Hand-written |
@@ -36,7 +36,7 @@ from the dev root.
    `value(rp[0..=n]) = value(up) * 2^sh + rp[0]` (left shift: `sh = cnt`;
    right shift: `sh = 64 - cnt`, result in `rp[1..=n]`);
    `mpn_cmp_ct(rp, ap, bp, n)` writes `1`, `-1` or `0` to `rp[0]` after a
-   full scan; `mpn_mul_basecase_rt(rp, up, vp, un, vn)` writes the product to a
+   full scan; `mpn_mul_basecase_am(rp, up, vp, un, vn)` writes the product to a
    zeroed `rp` of `un + vn + 1` limbs. The three runtime-trip kernels need
    BMI2 and leave the loop index, not a result, in `RAX`.
 2. **Safe kernel API** (`src/mpn_ffi.rs`, generated; `rt_ffi` in `lib.rs`):
@@ -73,7 +73,7 @@ non-overlap as a caller obligation.
   front-compiled and encoded to object bytes; extern signatures derived from
   the same `Lprog` values. The three runtime-trip kernels are front-compiled
   in `MpnShiftFrontEmit.lean`, `MpnCmpFrontEmit.lean` and
-  `MpnMulBasecaseFrontEmit.lean` (see their module docstrings for what is
+  `MpnMulAmFront.lean` (see their module docstrings for what is
   proved) and encoded to object bytes by `MpnRuntimeBytesEmit.lean`, which
   `emit_rt_objs.lean` runs as above.
 - **Trusted (TCB):** the linker, `rustc` and the glue in this crate (`rt_ffi`, seam,

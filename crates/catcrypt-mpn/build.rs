@@ -9,7 +9,7 @@
 //! `make -C bench/integration_owned diff-bytes` in the dev repository), and the
 //! three runtime-trip
 //! kernels `mpn_shift_rt_owned.o`, `mpn_cmp_ct_owned.o` and
-//! `mpn_mul_basecase_rt_owned.o` by `MpnRuntimeBytesEmit.lean`, written by
+//! `mpn_mul_basecase_am_owned.o`, written by
 //! `lake env lean --run ../catcrypt-compiler/crates/catcrypt-mpn/emit_rt_objs.lean`
 //! from the dev root.
 //!
@@ -30,7 +30,7 @@ const KERNELS: [&str; 8] = [
     "mpn_xor_n_loop_owned",
     "mpn_shift_rt_owned",
     "mpn_cmp_ct_owned",
-    "mpn_mul_basecase_rt_owned",
+    "mpn_mul_basecase_am_owned",
 ];
 
 fn main() {

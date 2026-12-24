@@ -5,7 +5,7 @@
 //! `mpn_{add,sub,and,ior,xor}_n` (`MpnLoopFrontEmit.lean`), the shift funnel
 //! `mpn_shift_rt` (`MpnShiftFrontEmit.lean`), the constant-time comparison
 //! `mpn_cmp_ct` (`MpnCmpFrontEmit.lean`) and the schoolbook product
-//! `mpn_mul_basecase_rt` (`MpnMulBasecaseFrontEmit.lean`), all front-compiled
+//! `mpn_mul_basecase_am` (`MpnMulAmFront.lean`), all front-compiled
 //! `LowCT` loop bodies with no hand-authored IR.
 //!
 //! ## Layers
@@ -87,8 +87,8 @@ pub use rt_ffi::{mpn_cmp_n, mpn_mul_basecase, mpn_shift_n};
 mod rt_ffi {
     //! Extern declarations and safe wrappers for the runtime-trip kernels
     //! `mpn_shift_rt` (`MpnShiftFrontEmit.lean`), `mpn_cmp_ct`
-    //! (`MpnCmpFrontEmit.lean`) and `mpn_mul_basecase_rt`
-    //! (`MpnMulBasecaseFrontEmit.lean`) of the CatCrypt compiler. Hand-written:
+    //! (`MpnCmpFrontEmit.lean`) and `mpn_mul_basecase_am`
+    //! (`MpnMulAmFront.lean`) of the CatCrypt compiler. Hand-written:
     //! `MpnCrateEmit.lean` generates `mpn_ffi` for the five equal-length loops
     //! only.
     //!
@@ -105,7 +105,7 @@ mod rt_ffi {
         fn mpn_cmp_ct(rp: *mut u64, ap: *const u64, bp: *const u64, n: u64);
         /// SysV: rp=RDI, up=RSI, vp=RDX, un=RCX, vn=R8. `rp` holds
         /// `un + vn + 1` words.
-        fn mpn_mul_basecase_rt(rp: *mut u64, up: *const u64, vp: *const u64, un: u64, vn: u64);
+        fn mpn_mul_basecase_am(rp: *mut u64, up: *const u64, vp: *const u64, un: u64, vn: u64);
     }
 
     /// The shift funnel: with `n = up.len()` and `rp.len() == n + 1`, sets
@@ -167,7 +167,7 @@ mod rt_ffi {
         // reads up[0..un), vp[0..vn), reads and writes rp[0..=un+vn], and
         // retains no pointer. `up`/`vp` are only read, so they may alias.
         unsafe {
-            mpn_mul_basecase_rt(
+            mpn_mul_basecase_am(
                 rp.as_mut_ptr(),
                 up.as_ptr(),
                 vp.as_ptr(),
