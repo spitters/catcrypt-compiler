@@ -679,9 +679,25 @@ def leSpill (m : MA) : JInstr 64 → List (String × String × Int)
     | none => []
   | _ => []
 
+/-- The `rle` facts after `d := d * src`, when one factor is a constant `v ≥ 1` and the other has
+    a sum `x + c ≤ B` with a stack word `c`: `d + c ≤ v * B - (v - 1)` for a nonzero `c`, and
+    `d + c ≤ v * B` otherwise. -/
+def mulRle (m : MA) (d : String) (src : JOperand) : List (String × Int × Int) :=
+  let go (x : String) (v : Nat) : List (String × Int × Int) :=
+    if 1 ≤ v then
+      (m.w.rle.filter fun f => f.1 = x && decide ((v : Int) * f.2.2 < 2 ^ 64)).map fun f =>
+        (d, f.2.1, if m.w.nz.contains f.2.1 then (v : Int) * f.2.2 - ((v : Int) - 1)
+          else (v : Int) * f.2.2)
+    else []
+  (match cstOf m src with | some v => go d v | none => [])
+  ++ match src with
+    | .reg z => match m.cst.lookup d with | some a => go z a | none => []
+    | .imm _ => []
+
 /-- The sums of a register and a stack word that a move of a positive constant starts with each
-    stack word holding `0`, a store of `0` with each register holding a positive constant, and
-    a store of a register `y` with the partner of each `le` fact on `y`. -/
+    stack word holding `0`, a store of `0` with each register holding a positive constant, a
+    store of a register `y` with the partner of each `le` fact on `y`, and a multiplication by a
+    constant scales (`mulRle`). -/
 def genSpill (σ : AbiLayout) (m : MA) : JInstr 64 → MW
   | .mov d (.imm n) =>
     { rle := if 0 < n then (m.w.cst.filter fun p => p.2 = 0).map fun p => (d, p.1, (n : Int))
@@ -695,6 +711,7 @@ def genSpill (σ : AbiLayout) (m : MA) : JInstr 64 → MW
             else []
           | .reg y => (m.le.filterMap (partOf y)).map fun p => (p.1, m.sp + off, p.2) }
     else {}
+  | .imul d src => { rle := mulRle m d src }
   | _ => {}
 
 /-- The abstract state `step1` with the facts of `leSpill` and `genSpill`. -/
@@ -2512,6 +2529,78 @@ theorem leSpill_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s)
     · simp at hf
   · simp at hf
 
+/-- **Soundness of the sums of `mulRle`.** -/
+theorem mulRle_sound {m : MA} {s : AState} (hI : Inv σ s0 m s) (d : String) (src : JOperand) :
+    ∀ f ∈ mulRle m d src, inW σ f.2.1 = true ∧
+      (((evalInstrA s (.imul d src)).regs f.1).toNat : Int)
+        + (wdAt s0 (evalInstrA s (.imul d src)) f.2.1).toNat ≤ f.2.2 := by
+  have hw := fun e => wdAt_of_none (s0 := s0) (s := s) (i := .imul d src) rfl e
+  have hev : (evalInstrA s (.imul d src)).regs d = s.regs d * src.eval s.view := by
+    simp [evalInstrA, evalInstr, JState.writeB5W, x86_IMULt, rflags_of_mul, AState.view, JState.get]
+  have key : ∀ (x : String) (v : Nat), 1 ≤ v →
+      s.regs d * src.eval s.view = s.regs x * BitVec.ofNat 64 v →
+      ∀ g ∈ m.w.rle, g.1 = x → (v : Int) * g.2.2 < 2 ^ 64 →
+      inW σ g.2.1 = true ∧ (((evalInstrA s (.imul d src)).regs d).toNat : Int)
+        + (wdAt s0 (evalInstrA s (.imul d src)) g.2.1).toNat
+          ≤ if m.w.nz.contains g.2.1 then (v : Int) * g.2.2 - ((v : Int) - 1)
+            else (v : Int) * g.2.2 := by
+    intro x v hv he g hg hx hB
+    obtain ⟨h1, h2⟩ := hI.w.rle g hg
+    refine ⟨h1, ?_⟩
+    rw [hev, he, hw, ← hx]
+    have hv1 : (1 : Int) ≤ v := by exact_mod_cast hv
+    have hc0 : (0 : Int) ≤ (wdAt s0 s g.2.1).toNat := Int.natCast_nonneg _
+    have hx0 : (0 : Int) ≤ (s.regs g.1).toNat := Int.natCast_nonneg _
+    have hpr : ((s.regs g.1).toNat : Int) * v ≤ g.2.2 * v :=
+      Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+    have hlt : (s.regs g.1).toNat * v < 2 ^ 64 := by
+      have : (((s.regs g.1).toNat * v : Nat) : Int) < 2 ^ 64 := by
+        push_cast; rw [Int.mul_comm (v : Int)] at hB; omega
+      exact_mod_cast this
+    have hB1 : (1 : Int) ≤ g.2.2 ∨ g.2.2 ≤ 0 := by omega
+    by_cases hz : (s.regs g.1).toNat = 0
+    · rw [BitVec.toNat_mul, hz]
+      split
+      · rename_i hnz
+        have := toNat_pos_of_ne (hI.w.nz _ (List.contains_iff_mem.mp hnz)).2
+        simp only [Nat.zero_mul, Nat.zero_mod]; push_cast; nlinarith
+      · simp only [Nat.zero_mul, Nat.zero_mod]; push_cast; nlinarith
+    · have hv64 : v < 2 ^ 64 :=
+        lt_of_le_of_lt (Nat.le_mul_of_pos_left v (Nat.pos_of_ne_zero hz)) hlt
+      rw [BitVec.toNat_mul, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hv64, Nat.mod_eq_of_lt hlt]
+      push_cast
+      split
+      · rename_i hnz
+        have := toNat_pos_of_ne (hI.w.nz _ (List.contains_iff_mem.mp hnz)).2
+        nlinarith
+      · nlinarith
+  intro f hf
+  simp only [mulRle, List.mem_append] at hf
+  rcases hf with hf | hf
+  · split at hf
+    · rename_i v hk
+      split at hf
+      · rename_i hv
+        simp only [List.mem_map, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] at hf
+        obtain ⟨g, ⟨hg, hx, hB⟩, rfl⟩ := hf
+        exact key d v hv (by rw [cstOf_sound hI hk]) g hg hx hB
+      · simp at hf
+    · simp at hf
+  · cases src with
+    | imm n => simp at hf
+    | reg z =>
+      simp only at hf
+      split at hf
+      · rename_i a ha
+        split at hf
+        · rename_i hv
+          simp only [List.mem_map, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] at hf
+          obtain ⟨g, ⟨hg, hx, hB⟩, rfl⟩ := hf
+          refine key z a hv ?_ g hg hx hB
+          rw [hI.cst (d, a) (mem_of_lookup_cst ha), BitVec.mul_comm]; rfl
+        · simp at hf
+      · simp at hf
+
 /-- **Soundness of the sums of `genSpill`.** -/
 theorem genSpill_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s) :
     InvW σ s0 (genSpill σ m i) (evalInstrA s i) := by
@@ -2561,6 +2650,7 @@ theorem genSpill_sound {m : MA} {s : AState} {i : JInstr 64} (hI : Inv σ s0 m s
         simp only [writeVal, JOperand.eval, AState.view, JState.get]
         omega
     · exact hempty _
+  · exact InvW.of_rle (mulRle_sound hI _ _)
   · exact hempty _
 
 /-- **Soundness of `stepS`.** -/
