@@ -1001,7 +1001,10 @@ def coCfgWhy (σ : String → String) (body : List LinstrRM) (L : Nat → List S
     match bad with
     | some k =>
         match body[k]? with
-        | some i => s!"at {k}: {taggedStr i}: {coInstrWhy σ body L k i aa ao}"
+        | some i =>
+            let near := ((body.take (k + 60)).drop (k - 30)).map fun i => instrStr i.1
+            s!"at {k}: {taggedStr i}: {coInstrWhy σ body L k i aa ao}; code from {k - 30}: \
+              {" | ".intercalate near}"
         | none => ""
     | none => ""
 

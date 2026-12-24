@@ -6,6 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.SlotCarry
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameLeaWiden
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgPrint
 public import CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap
 
@@ -49,6 +50,9 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgEmit
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgPass
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgFold
 open CatCrypt.Crypto.SecureCompilation.X86Backend.PhysImgPrint
+open CatCrypt.Crypto.SecureCompilation.X86Backend.FrameLeaWiden (widenLeas widenAt widenLea
+  zeroOp faLeaDst? faLeaDst?_eq_some mem_names_widenLeas sublist_widenLeas forall_widenLeas
+  widenAt_cons widenLeas_cases mem_widenAt)
 
 /-! ## 1. The new slot -/
 
@@ -89,30 +93,37 @@ theorem namesI_slotCarryBody {G : String → Prop} (h15 : G "R15") (hbx : G "RBX
   have := mem_names_slotCarryBody hj hn
   grind
 
-/-- An instruction that is no carry add with a slot is an instruction of the output. -/
+/-- An instruction of the body that the pass keeps is in the output. -/
 theorem mem_slotCarryBody_of_none {b : Lcmd} {i : Linstr} (hi : i ∈ b)
-    (h : tiedCarry? i.li_i = none) : i ∈ slotCarryBody b :=
+    (h : Kept i.li_i) : i ∈ slotCarryBody b :=
   List.mem_flatMap.mpr ⟨i, hi, by simp [slotCarryInstr_of_none h]⟩
 
-/-- **A reader of the save slot of `R`** in the body (`FieldDomComplete.SlotReader`) is one in
-    the output. -/
+/-- **A reader of the save slot of `R`** in the body is one in the output. -/
 theorem slotReader_slotCarryBody {b : Lcmd} {R : String}
     (h : ∃ i ∈ b, ∃ d o, i.li_i = .Lopn [.reg d] o [.reg (slotOfReg R)] ∧
       (o = "MOVQ" ∨ o = "MOV:64") ∧ d ≠ slotOfReg R) :
     ∃ i ∈ slotCarryBody b, ∃ d o, i.li_i = .Lopn [.reg d] o [.reg (slotOfReg R)] ∧
       (o = "MOVQ" ∨ o = "MOV:64") ∧ d ≠ slotOfReg R := by
   obtain ⟨i, hi, d, o, he, hr⟩ := h
-  exact ⟨i, mem_slotCarryBody_of_none hi (by rw [he]; rfl), d, o, he, hr⟩
+  exact ⟨i, mem_slotCarryBody_of_none hi (by rw [he]; grind [tiedCarry?, carryOut?]),
+    d, o, he, hr⟩
 
 /-- **No access of the output has a cell name as its base** when none of the body has. -/
 theorem cellBaseFreeB_slotCarryBody {b : Lcmd} (h : cellBaseFreeB b = true) :
     cellBaseFreeB (slotCarryBody b) = true := by
   unfold cellBaseFreeB at h ⊢
   rw [List.all_eq_true] at h ⊢
-  refine forall_slotCarryBody h fun i _ j hop _ => ?_
+  refine forall_slotCarryBody h fun i _ j hop hP => ?_
   cases hop with
   | mov d s x y hi hx hy hs hj => subst hj; simp [movOp, isArrImmB]
   | adc d s x y hi hx hy hsx hsy hj => subst hj; simp [adcOp, isArrImmB]
+  | out d ss hi hj =>
+    subst hj
+    rw [(carryOut?_eq_some.mp hi).1] at hP
+    cases ss with
+    | nil => rfl
+    | cons a ss => cases a <;> first | rfl | exact hP
+  | outMov d ss hi hj => subst hj; simp [movOp, isArrImmB]
 
 /-! ## 3. The frame arrays -/
 
@@ -123,8 +134,7 @@ open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRoute (slotArrOf)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrRouteW (baseR)
 open CatCrypt.Crypto.SecureCompilation.Haxc.FrameSlotMap (faSlotsOf slotArrR baseRF)
 
-/-- **The output has no frame-array name** when the body has none
-    (`FrameNoFaPrinted.NoFaI`). -/
+/-- **The output has no frame-array name** when the body has none. -/
 theorem noFa_slotCarryBody {b : Lcmd} (h : ∀ j ∈ b, ∀ n ∈ instrNames j.li_i, faB n = false) :
     ∀ j ∈ slotCarryBody b, ∀ n ∈ instrNames j.li_i, faB n = false :=
   namesI_slotCarryBody (by decide +kernel) (by decide +kernel) (faB_parkSlot b) h
@@ -187,57 +197,61 @@ theorem baseAvoidsB_base {y : String} {c : Lcmd} {m : Nat} {r : LinstrR} {x : St
   · simpa [baseAvoidsB, ha] using h
   · simpa [baseAvoidsB, ha, hai] using h
 
-/-- At every carry add `ADCX:64 d, [d, s]` with a slot, the reload scan of the base of no later
-    array access carries `R15` to the position after the add, nor `RBX` when both operands are
-    slots: the instructions in place of the add write `R15`, and those at two slots save `RBX`
-    in a slot `k.N` and restore it, which ends the scan of `RBX`. -/
+/-- The registers that the segment of an instruction writes besides its destination: `R15` at a
+    carry add with a slot and at a carry-out into a slot, and also `RBX` at a carry add of two
+    slots. -/
+def scratchesOf (i : LinstrR) : List String :=
+  match tiedCarry? i with
+  | some (d, s) => if (isSlot d && isSlot s) = true then ["R15", "RBX"] else ["R15"]
+  | none => if (carryOut? i).isSome then ["R15"] else []
+
+/-- At every carry add with a slot and every carry-out into a slot, the reload scan of the base
+    of no later array access carries a register of `scratchesOf` to the position after the
+    instruction: the segment of the instruction writes these registers. -/
 def carryScratchFreeB (slotArr : String → Option (String × Nat)) (body : Lcmd) : Bool :=
   (List.range body.length).all fun k =>
     match body[k]? with
     | some i =>
-        match tiedCarry? i.li_i with
-        | some (d, s) =>
-            (List.range (body.drop (k + 1)).length).all fun m =>
-              match (body.drop (k + 1))[m]? with
-              | some j => baseAvoidsB slotArr "R15" (body.drop (k + 1)) m j.li_i &&
-                  (!(isSlot d && isSlot s) ||
-                    baseAvoidsB slotArr "RBX" (body.drop (k + 1)) m j.li_i)
-              | none => true
-        | none => true
+        (scratchesOf i.li_i).all fun y =>
+          (List.range (body.drop (k + 1)).length).all fun m =>
+            match (body.drop (k + 1))[m]? with
+            | some j => baseAvoidsB slotArr y (body.drop (k + 1)) m j.li_i
+            | none => true
     | none => true
 
-/-- A body without a carry add with a slot satisfies `carryScratchFreeB`. -/
-theorem carryScratchFreeB_of_none {b : Lcmd} (h : ∀ i ∈ b, tiedCarry? i.li_i = none) :
+/-- The scratch registers are `R15` and `RBX`. -/
+theorem scratchesOf_mem {i : LinstrR} {y : String} (h : y ∈ scratchesOf i) :
+    y = "R15" ∨ y = "RBX" := by
+  unfold scratchesOf at h
+  grind
+
+/-- A body that the pass keeps satisfies `carryScratchFreeB`. -/
+theorem carryScratchFreeB_of_none {b : Lcmd} (h : ∀ i ∈ b, Kept i.li_i) :
     carryScratchFreeB slotArr b = true := by
   unfold carryScratchFreeB
   rw [List.all_eq_true]
   intro k _
   cases hk : b[k]? with
-  | none => rfl
-  | some i => simp [h i (List.mem_of_getElem? hk)]
+  | none => simp
+  | some i =>
+    have hi := h i (List.mem_of_getElem? hk)
+    simp [scratchesOf, hi.1, hi.2]
 
-/-- `carryScratchFreeB` at a carry add `i` and a later array access `j` with the base `x`. -/
-theorem carryScratchFreeB_split {A₁ A₂ C : Lcmd} {i j : Linstr} {d s x : String}
+/-- `carryScratchFreeB` at an instruction `i` and a later array access `j` with the base
+    `x`. -/
+theorem carryScratchFreeB_split {A₁ A₂ C : Lcmd} {i j : Linstr} {x : String}
     (h : carryScratchFreeB slotArr (A₁ ++ i :: (A₂ ++ j :: C)) = true)
-    (hi : tiedCarry? i.li_i = some (d, s)) (ha : (isAccB j.li_i || isArrImmB j.li_i) = true)
-    (hx : AccBase x j.li_i) :
-    scanExit slotArr A₂ A₂.length x ≠ some "R15" ∧
-      ((isSlot d && isSlot s) = true → scanExit slotArr A₂ A₂.length x ≠ some "RBX") := by
+    (ha : (isAccB j.li_i || isArrImmB j.li_i) = true) (hx : AccBase x j.li_i) :
+    ∀ y ∈ scratchesOf i.li_i, scanExit slotArr A₂ A₂.length x ≠ some y := by
+  intro y hy
   have h1 := List.all_eq_true.mp h A₁.length (List.mem_range.mpr (by simp))
   have hd : (A₁ ++ i :: (A₂ ++ j :: C)).drop (A₁.length + 1) = A₂ ++ j :: C := by simp
-  simp only [List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero, hi, hd,
+  simp only [List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero, hd,
     List.all_eq_true, List.mem_range] at h1
-  have h2 := h1 A₂.length (by simp)
-  simp only [List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero,
-    Bool.and_eq_true] at h2
-  have hs := fun y => scanExit_append_left slotArr A₂ (j :: C) A₂.length y le_rfl
-  have h3 := baseAvoidsB_base h2.1 ha hx
-  rw [hs] at h3
-  refine ⟨h3, fun hb => ?_⟩
-  have h4 := h2.2
-  simp only [hb, Bool.not_true, Bool.false_or] at h4
-  have h5 := baseAvoidsB_base h4 ha hx
-  rwa [hs] at h5
+  have h2 := h1 y hy A₂.length (by simp)
+  simp only [List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero] at h2
+  have h3 := baseAvoidsB_base h2 ha hx
+  rwa [scanExit_append_left slotArr A₂ (j :: C) A₂.length x le_rfl] at h3
 
 /-- A segment of operations, each with a single destination that is neither `x` nor an array
     slot, passes the reload scan of `x`. -/
@@ -269,19 +283,72 @@ theorem carrySeg_dst {park d s : String} {ii : Nat} {r : Linstr}
   split_ifs at h with h1 h2 <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at h <;>
     (repeat' rcases h with h | h) <;> exact ⟨_, _, _, rfl, by simp [*]⟩
 
-/-- The scan of a carry add with a slot passes every name other than its destination, and has no
-    result at its destination. -/
-theorem scan_tiedCarry {j : Linstr} {d s : String} (hs : tiedCarry? j.li_i = some (d, s))
-    (hd : slotArr d = none) (x : String) :
+/-- An instruction that the pass does not keep is an operation `ADCX:64` or `ADCXHI:64` with
+    one destination. -/
+theorem shape_of_not_kept {i : LinstrR} (h : ¬ Kept i) : ∃ d o ss, i = .Lopn [.reg d] o ss ∧
+    (o = "ADCX:64" ∨ o = "ADCXHI:64") ∧ slotMov? i = none := by
+  cases hs : tiedCarry? i with
+  | some p =>
+    have he := (tiedCarry?_eq_some.mp hs).1
+    exact ⟨_, _, _, he, Or.inl rfl, by rw [he]; simp [slotMov?]⟩
+  | none =>
+    cases ho : carryOut? i with
+    | some p =>
+      have he := (carryOut?_eq_some.mp ho).1
+      have hm (h : i = .Lopn [.reg p.1] "ADCXHI:64" p.2) : slotMov? i = none := by
+        cases hs : slotMov? i with
+        | none => rfl
+        | some q => rcases slotMov?_shape hs with h' | h' <;> grind
+      exact ⟨_, _, _, he, Or.inr rfl, hm he⟩
+    | none => exact absurd ⟨hs, ho⟩ h
+
+/-- The new instructions of an instruction with the destination `d` are operations with one
+    destination: `d`, a register of `scratchesOf` or the new slot. -/
+theorem slotCarryInstr_dst {park d o : String} {ss : List LOperand} {i r : Linstr}
+    (hk : ¬ Kept i.li_i) (hi : i.li_i = .Lopn [.reg d] o ss) (h : r ∈ slotCarryInstr park i) :
+    ∃ e o' ss', r.li_i = .Lopn [.reg e] o' ss' ∧
+      (e = d ∨ e ∈ scratchesOf i.li_i ∨ e = park) := by
+  unfold slotCarryInstr at h
+  split at h
+  next d' s hs =>
+    obtain ⟨e, o', ss', hr, hc⟩ := carrySeg_dst h
+    have hd : d' = d := by
+      have he := (tiedCarry?_eq_some.mp hs).1
+      grind
+    refine ⟨e, o', ss', hr, ?_⟩
+    simp only [scratchesOf, hs]
+    grind
+  next hs =>
+    split at h
+    next d' ss' ho =>
+      have he := (carryOut?_eq_some.mp ho).1
+      have hd : d' = d := by grind
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with rfl | rfl
+      · exact ⟨_, _, _, rfl, Or.inr (Or.inl (by simp [scratchesOf, hs, ho]))⟩
+      · exact ⟨_, _, _, rfl, Or.inl hd⟩
+    next ho => exact absurd ⟨hs, ho⟩ hk
+
+/-- The scan of an instruction that the pass does not keep passes every name other than its
+    destination, and has no result at its destination. -/
+theorem scan_not_kept {j : Linstr} {d o : String} {ss : List LOperand} (hk : ¬ Kept j.li_i)
+    (hj : j.li_i = .Lopn [.reg d] o ss) (hd : slotArr d = none) (x : String) :
     (x = d ∧ scanExit slotArr [j] 1 x = none ∧ reloadOf slotArr [j] 1 x = none) ∨
       (x ≠ d ∧ scanExit slotArr [j] 1 x = some x) := by
-  have hj := (tiedCarry?_eq_some.mp hs).1
+  obtain ⟨d', o', ss', he, ho, hm⟩ := shape_of_not_kept hk
+  have hl : faLoad? slotArr j.li_i = none := by
+    by_contra hne
+    obtain ⟨p, hp⟩ := Option.ne_none_iff_exists'.mp hne
+    have h' := (faLoad?_eq_some.1 hp).1
+    grind
   rcases eq_or_ne x d with hx | hx
   · left
     subst hx
-    simp [scanExit, reloadOf, hj, slotMov?, dstHitB, faLoadInto?, faLoad?]
+    simp [scanExit, reloadOf, hm, dstHitB, faLoadInto?, hl]
+    simp [hj]
   · right
-    simp [scanExit, hj, slotMov?, dstHitB, hd, hx, Ne.symm hx]
+    rw [hj] at hm
+    simp [scanExit, hm, hj, dstHitB, hd, hx, Ne.symm hx]
 
 /-- One step of the reload scan carries the same name, or the source of a move. -/
 theorem scanExit_one {j : Linstr} {x y : String} (h : scanExit slotArr [j] 1 x = some y) :
@@ -290,17 +357,16 @@ theorem scanExit_one {j : Linstr} {x y : String} (h : scanExit slotArr [j] 1 x =
   grind
 
 /-- **The reload scan through the pass.** Let the reload scan of `x` from the end of `A` carry
-    no `R15` to the position after a carry add with a slot, and no `RBX` when both operands of
-    the add are slots. Then the scan of `x` from the end of the output on `A` finds the slot
-    that the scan from the end of `A` finds. -/
+    no register of `scratchesOf` to the position after an instruction that the pass does not
+    keep. Then the scan of `x` from the end of the output on `A` finds the slot that the scan
+    from the end of `A` finds. -/
 theorem reloadOf_slotCarry {park : String} (h15 : slotArr "R15" = none)
     (hbx : slotArr "RBX" = none) (hpark : slotArr park = none) (A : Lcmd) :
     ∀ (x : String) {q : String}, x ≠ park →
       (∀ i ∈ A, ∀ d s, slotMov? i.li_i = some (d, s) → s ≠ park) →
-      (∀ i ∈ A, ∀ d s, tiedCarry? i.li_i = some (d, s) → slotArr d = none) →
-      (∀ A₁ i A₂ d s, A = A₁ ++ i :: A₂ → tiedCarry? i.li_i = some (d, s) →
-        scanExit slotArr A₂ A₂.length x ≠ some "R15" ∧
-          ((isSlot d && isSlot s) = true → scanExit slotArr A₂ A₂.length x ≠ some "RBX")) →
+      (∀ i ∈ A, ¬ Kept i.li_i → ∀ d o ss, i.li_i = .Lopn [.reg d] o ss → slotArr d = none) →
+      (∀ A₁ i A₂, A = A₁ ++ i :: A₂ → ∀ y ∈ scratchesOf i.li_i,
+        scanExit slotArr A₂ A₂.length x ≠ some y) →
       reloadOf slotArr A A.length x = some q →
       reloadOf slotArr (A.flatMap (slotCarryInstr park))
         (A.flatMap (slotCarryInstr park)).length x = some q := by
@@ -318,40 +384,44 @@ theorem reloadOf_slotCarry {park : String} (h15 : slotArr "R15" = none)
         · exact hx
         · exact hmov j (by simp) d y hm
       refine ih y hyp (fun i hi => hmov i (by simp [hi])) (fun i hi => hdst i (by simp [hi]))
-        (fun A₁ i A₂ d s hA hs => ?_) hy'
-      have h1 := hno A₁ i (A₂ ++ [j]) d s (by rw [hA]; simp) hs
+        (fun A₁ i A₂ hA z hz => ?_) hy'
+      have h1 := hno A₁ i (A₂ ++ [j]) (by rw [hA]; simp) z hz
       rw [List.length_append, List.length_singleton, scanExit_snoc, hy] at h1
       exact h1
     have hfl : (A ++ [j]).flatMap (slotCarryInstr park) =
         A.flatMap (slotCarryInstr park) ++ slotCarryInstr park j := by simp
     rw [List.length_append, List.length_singleton, reloadOf_snoc] at h
-    cases hs : tiedCarry? j.li_i with
-    | none =>
-      rw [hfl, slotCarryInstr_of_none hs, List.length_append, List.length_singleton,
+    by_cases hk : Kept j.li_i
+    · rw [hfl, slotCarryInstr_of_none hk, List.length_append, List.length_singleton,
         reloadOf_snoc]
       cases he : scanExit slotArr [j] 1 x with
       | none => rw [he] at h; exact h
       | some y => rw [he] at h; exact hmv y he h
-    | some p =>
-      obtain ⟨d, s⟩ := p
-      have hd := hdst j (by simp) d s hs
-      obtain ⟨hn1, hn2⟩ := hno A j [] d s rfl hs
-      simp only [List.length_nil, scanExit, ne_eq, Option.some.injEq] at hn1 hn2
-      have hsc := scan_tiedCarry hs hd x
+    · obtain ⟨d, o, ss, hj, -, -⟩ := shape_of_not_kept hk
+      have hd := hdst j (by simp) hk d o ss hj
+      have hn : ∀ y ∈ scratchesOf j.li_i, x ≠ y := by
+        intro y hy hxy
+        exact hno A j [] rfl y hy (by simp [scanExit, hxy])
+      have hsc := scan_not_kept hk hj hd x
       have hpass : scanExit slotArr (slotCarryInstr park j) (slotCarryInstr park j).length x =
           some x := by
         refine scanExit_pass _ fun r hr => ?_
-        simp only [slotCarryInstr, hs] at hr
-        obtain ⟨e, o, ss, he, hc⟩ := carrySeg_dst hr
-        refine ⟨e, o, ss, he, ?_, ?_⟩ <;> grind
-      have hj : scanExit slotArr [j] 1 x = some x := by
-        grind
-      rw [hj] at h
+        obtain ⟨e, o', ss', he, hc⟩ := slotCarryInstr_dst hk hj hr
+        refine ⟨e, o', ss', he, ?_, ?_⟩
+        · grind
+        · rcases hc with rfl | hc | rfl
+          · exact hd
+          · rcases scratchesOf_mem hc with rfl | rfl
+            · exact h15
+            · exact hbx
+          · exact hpark
+      have hj' : scanExit slotArr [j] 1 x = some x := by grind
+      rw [hj'] at h
       have h2 := reloadOf_append_scanExit slotArr (A.flatMap (slotCarryInstr park))
         (slotCarryInstr park j) (slotCarryInstr park j).length x
       rw [hpass] at h2
       rw [hfl, List.length_append, h2]
-      exact hmv x hj h
+      exact hmv x hj' h
 
 /-- The reload scan of the new slot over instructions of the body has no result. -/
 theorem reloadOf_parkSlot {b A : Lcmd} (h : ∀ i ∈ A, i ∈ b) :
@@ -369,9 +439,9 @@ theorem reloadOf_parkSlot {b A : Lcmd} (h : ∀ i ∈ A, i ∈ b) :
   grind [provF_none_of_not_movInto]
 
 /-- **The pass keeps the image class.** Let every array slot be a `qsave.` slot or a frame
-    array, and let the reload scan of the base of no array access carry `R15`, or `RBX` at two
-    slots, to the position after an earlier carry add with a slot (`carryScratchFreeB`). Then
-    the output on a body in the class is in the class. -/
+    array, and let the reload scan of the base of no array access carry a register of
+    `scratchesOf` to the position after an earlier carry add with a slot or carry-out into a
+    slot (`carryScratchFreeB`). Then the output on a body in the class is in the class. -/
 theorem physImgB_slotCarryBody
     (hq : ∀ q, (slotArr q).isSome = true → hasPrefix q "qsave." = true ∨ faB q = true)
     {b : Lcmd} (hfree : carryScratchFreeB slotArr b = true) (h : physImgB slotArr b = true) :
@@ -379,12 +449,14 @@ theorem physImgB_slotCarryBody
   have h15 : slotArr "R15" = none := slotArr_none_of_prefix hq (by decide)
   have hbx : slotArr "RBX" = none := slotArr_none_of_prefix hq (by decide)
   have hpark := slotArr_parkSlot hq b
-  have hdst : ∀ i ∈ b, ∀ d s, tiedCarry? i.li_i = some (d, s) → slotArr d = none := by
-    intro i hi d s hs
-    obtain ⟨k, hk⟩ := List.getElem?_of_mem hi
-    have hw := (physImgB_getElem h hk).2
-    rw [(tiedCarry?_eq_some.mp hs).1] at hw
-    exact slotArr_of_slotWriteB (by simp [slotMov?]) hw
+  have hdst : ∀ i ∈ b, ¬ Kept i.li_i → ∀ d o ss, i.li_i = .Lopn [.reg d] o ss →
+      slotArr d = none := by
+    intro i hi hk d o ss he
+    obtain ⟨k, hk'⟩ := List.getElem?_of_mem hi
+    have hw := (physImgB_getElem h hk').2
+    obtain ⟨-, -, -, -, -, hm⟩ := shape_of_not_kept hk
+    rw [he] at hw hm
+    exact slotArr_of_slotWriteB hm hw
   have hmov : ∀ i ∈ b, ∀ d s, slotMov? i.li_i = some (d, s) → s ≠ parkSlot b := by
     intro i hi d s hs
     rintro rfl
@@ -392,37 +464,14 @@ theorem physImgB_slotCarryBody
   refine physImgB_of_embed h fun k r hk => ?_
   obtain ⟨A, i, C, o, hb, rfl, hr⟩ := flatMap_getElem?_split b k r hk
   have hpos : b[A.length]? = some i := by rw [hb]; simp
-  cases hs : tiedCarry? i.li_i with
-  | some p =>
-    obtain ⟨d, s⟩ := p
-    left
-    have hd := hdst i (by rw [hb]; simp) d s hs
-    rcases mem_slotCarryInstr (isSlot_parkSlot b) (List.mem_of_getElem? hr) with ⟨-, h0⟩ | hop
-    · rw [hs] at h0; cases h0
-    · cases hop with
-      | mov d' s' x y hi hx hy hsl hj =>
-        have hxn : slotArr x = none := by
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-          grind
-        subst hj
-        exact ⟨isAccB_mov (Or.inr (Or.inl rfl)), isArrImmB_mov (Or.inr (Or.inl rfl)),
-          slotWriteB_of_dstOk (dstOk_single hxn) _ _⟩
-      | adc d' s' x y hi hx hy hsx hsy hj =>
-        have hxn : slotArr x = none := by
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-          grind
-        subst hj
-        exact ⟨isAccB_lopn (by decide +kernel) (by decide +kernel),
-          isArrImmB_of_untagCaret_ne ⟨by decide +kernel, by decide +kernel⟩ _ _,
-          slotWriteB_of_dstOk (dstOk_single hxn) _ _⟩
-  | none =>
-    have hfl : slotCarryBody b = A.flatMap (slotCarryInstr (parkSlot b)) ++
+  by_cases hkp : Kept i.li_i
+  · have hfl : slotCarryBody b = A.flatMap (slotCarryInstr (parkSlot b)) ++
         (i :: C.flatMap (slotCarryInstr (parkSlot b))) := by
       unfold slotCarryBody
       generalize parkSlot b = park
-      rw [hb, List.flatMap_append, List.flatMap_cons, slotCarryInstr_of_none hs]
+      rw [hb, List.flatMap_append, List.flatMap_cons, slotCarryInstr_of_none hkp]
       rfl
-    rw [slotCarryInstr_of_none hs] at hr
+    rw [slotCarryInstr_of_none hkp] at hr
     cases o with
     | succ o => simp at hr
     | zero =>
@@ -439,10 +488,10 @@ theorem physImgB_slotCarryBody
           intro j hj
           refine slotCarryInstr_of_none ?_
           by_contra hne
-          obtain ⟨⟨d, s⟩, hjs⟩ := Option.ne_none_iff_exists'.mp hne
+          obtain ⟨-, -, -, -, -, hm⟩ := shape_of_not_kept hne
           have h1 := hR j hj
-          rw [(tiedCarry?_eq_some.mp hjs).1] at h1
-          simp [slotMov?] at h1
+          rw [hm] at h1
+          simp at h1
         rw [List.flatMap_congr e]
         simp
       unfold entryRegB
@@ -466,12 +515,208 @@ theorem physImgB_slotCarryBody
         cases hq1
       rw [hq1] at ha
       rw [reloadOf_slotCarry h15 hbx hpark A x hxp (fun j hj => hmov j (hAb j hj))
-        (fun j hj => hdst j (hAb j hj)) (fun A₁ j A₂ d s hA hj => ?_) hq1]
+        (fun j hj => hdst j (hAb j hj)) (fun A₁ j A₂ hA => ?_) hq1]
       · exact ha
       · have hb' : b = A₁ ++ j :: (A₂ ++ i :: C) := by rw [hb, hA]; simp
         rw [hb'] at hfree
-        exact carryScratchFreeB_split hfree hj hacc hx
+        exact carryScratchFreeB_split hfree hacc hx
+  · left
+    obtain ⟨d, o', ss, he, -, -⟩ := shape_of_not_kept hkp
+    have hd := hdst i (by rw [hb]; simp) hkp d o' ss he
+    have hrm := List.mem_of_getElem? hr
+    obtain ⟨e, o₂, ss₂, hre, hc⟩ := slotCarryInstr_dst hkp he hrm
+    have hen : slotArr e = none := by
+      rcases hc with rfl | hc | rfl
+      · exact hd
+      · rcases scratchesOf_mem hc with rfl | rfl
+        · exact h15
+        · exact hbx
+      · exact hpark
+    rcases mem_slotCarryInstr (isSlot_parkSlot b) hrm with ⟨-, h0⟩ | hop
+    · exact absurd h0 hkp
+    · have hopn : (∃ x y, r = movOp i.li_ii x y) ∨ (∃ x y, r = adcOp i.li_ii x y) ∨
+          ∃ zs, r = outOp i.li_ii zs := by
+        cases hop <;> grind
+      rcases hopn with ⟨x, y, rfl⟩ | ⟨x, y, rfl⟩ | ⟨zs, rfl⟩
+      · obtain rfl : x = e := by grind [movOp]
+        exact ⟨isAccB_mov (Or.inr (Or.inl rfl)), isArrImmB_mov (Or.inr (Or.inl rfl)),
+          slotWriteB_of_dstOk (dstOk_single hen) _ _⟩
+      · obtain rfl : x = e := by grind [adcOp]
+        exact ⟨isAccB_lopn (by decide +kernel) (by decide +kernel),
+          isArrImmB_of_untagCaret_ne ⟨by decide +kernel, by decide +kernel⟩ _ _,
+          slotWriteB_of_dstOk (dstOk_single hen) _ _⟩
+      · exact ⟨isAccB_lopn (by decide +kernel) (by decide +kernel),
+          isArrImmB_of_untagCaret_ne ⟨by decide +kernel, by decide +kernel⟩ _ _,
+          slotWriteB_of_dstOk (dstOk_single h15) _ _⟩
 
 end PhysImg
+
+/-! ## The address loads of frame arrays into registers of full width
+
+The pass `FrameLeaWiden.widenLeas` puts a move of `0` into a register before an address load of a
+frame array into it. Neither instruction is an access, and a reload scan ends at the load. -/
+
+section Widen
+
+variable {slotArr : String → Option (String × Nat)}
+
+/-- **A predicate of the names** that holds on the names of the body holds on the names of the
+    output of `widenLeas`. -/
+theorem namesI_widenLeas {G : String → Prop} {b : Lcmd}
+    (h : ∀ j ∈ b, ∀ n ∈ instrNames j.li_i, G n) :
+    ∀ j ∈ widenLeas b, ∀ n ∈ instrNames j.li_i, G n := by
+  intro j hj n hn
+  have hm := mem_names_widenLeas hj hn
+  grind
+
+/-- An instruction of the body with the property `P` is one of the output of `widenLeas`. -/
+theorem exists_mem_widenLeas {b : Lcmd} {P : Linstr → Prop} (h : ∃ i ∈ b, P i) :
+    ∃ i ∈ widenLeas b, P i := by
+  obtain ⟨i, hi, hp⟩ := h
+  exact ⟨i, (sublist_widenLeas b).subset hi, hp⟩
+
+/-- **No access of the output of `widenLeas` has a cell name as its base** when none of the body
+    has. -/
+theorem cellBaseFreeB_widenLeas {b : Lcmd} (h : cellBaseFreeB b = true) :
+    cellBaseFreeB (widenLeas b) = true := by
+  unfold cellBaseFreeB at h ⊢
+  rw [List.all_eq_true] at h ⊢
+  refine forall_widenLeas h fun i _ d _ _ => ?_
+  simp [zeroOp]
+
+/-- The scan of a concatenation. -/
+theorem widenAt_append (tab : Array (List String)) (A C : Lcmd) (k : Nat) :
+    widenAt tab (A ++ C) k = widenAt tab A k ++ widenAt tab C (k + A.length) := by
+  simp [widenAt, List.zipIdx_append]
+
+/-- An instruction of the scan lies in the segment of an instruction of the body. -/
+theorem widenAt_getElem?_split {tab : Array (List String)} {b : Lcmd} {k m : Nat} {r : Linstr}
+    (h : (widenAt tab b k)[m]? = some r) : ∃ A i C o, b = A ++ i :: C ∧
+      m = (widenAt tab A k).length + o ∧
+      (widenLea (tab.getD (k + A.length) []) i)[o]? = some r := by
+  induction b generalizing k m with
+  | nil => simp [widenAt] at h
+  | cons i b ih =>
+    have h1 : (widenLea (tab.getD k []) i ++ widenAt tab b (k + 1))[m]? = some r := by
+      simpa [widenAt_cons] using h
+    by_cases hm : m < (widenLea (tab.getD k []) i).length
+    · refine ⟨[], i, b, m, ?_, ?_, ?_⟩
+      · simp
+      · simp [widenAt]
+      · grind
+    · have h2 : (widenAt tab b (k + 1))[m - (widenLea (tab.getD k []) i).length]? = some r := by
+        grind
+      obtain ⟨A, i', C, o, hb, hm', hr⟩ := ih h2
+      refine ⟨i :: A, i', C, o, ?_, ?_, ?_⟩
+      · simp [hb]
+      · grind [widenAt_cons]
+      · grind
+
+/-- The reload scan at the end of a segment of the scan. -/
+theorem reloadOf_append_widenLea {A B : Lcmd} {j : Linstr} (W : List String)
+    (h : ∀ y, reloadOf slotArr B B.length y = reloadOf slotArr A A.length y)
+    (hd : ∀ d, faLeaDst? j.li_i = some d → slotArr d = none) (x : String) :
+    reloadOf slotArr (B ++ widenLea W j) (B ++ widenLea W j).length x =
+      reloadOf slotArr (A ++ [j]) (A ++ [j]).length x := by
+  have e1 := reloadOf_append_scanExit slotArr A [j] 1 x
+  have e2 := reloadOf_append_scanExit slotArr B (widenLea W j) (widenLea W j).length x
+  simp only [List.length_append, List.length_singleton]
+  rw [e1, e2]
+  cases hds : faLeaDst? j.li_i with
+  | none => simp [widenLea, hds, h]
+  | some d =>
+    obtain ⟨q, he, -⟩ := faLeaDst?_eq_some.mp hds
+    have hn := hd d hds
+    by_cases hw : W.contains d = true
+    · have hz : widenLea W j = [zeroOp j.li_ii d, j] := by simp only [widenLea, hds, hw, ite_true]
+      rw [hz]
+      by_cases hx : d = x
+      · simp [scanExit, reloadOf, slotMov?, zeroOp, dstHitB, he, hx]
+      · simp [scanExit, slotMov?, zeroOp, dstHitB, he, hn, hx, h]
+    · have hz : widenLea W j = [j] := by simp only [widenLea, hds, hw]; rfl
+      simp [hz, h]
+
+/-- **The reload scan through the scan of the pass** finds the slot that it finds in the body,
+    when no address load of a frame array writes an array slot. -/
+theorem reloadOf_widenAt (tab : Array (List String)) (k : Nat) {A : Lcmd}
+    (hd : ∀ i ∈ A, ∀ d, faLeaDst? i.li_i = some d → slotArr d = none) (x : String) :
+    reloadOf slotArr (widenAt tab A k) (widenAt tab A k).length x =
+      reloadOf slotArr A A.length x := by
+  induction A using List.reverseRecOn generalizing x with
+  | nil => simp [widenAt]
+  | append_singleton A j ih =>
+    have ih' := ih fun i hi => hd i (by simp [hi])
+    have hs : widenAt tab (A ++ [j]) k =
+        widenAt tab A k ++ widenLea (tab.getD (k + A.length) []) j := by
+      rw [widenAt_append, widenAt_cons]
+      simp [widenAt]
+    rw [hs]
+    exact reloadOf_append_widenLea _ ih' (hd j (by simp)) x
+
+/-- An address load of a frame array in a body of the image class writes no array slot. -/
+theorem slotArr_of_faLeaDst {b : Lcmd} (h : physImgB slotArr b = true) {i : Linstr}
+    (hi : i ∈ b) {d : String} (hd : faLeaDst? i.li_i = some d) : slotArr d = none := by
+  obtain ⟨q, he, -⟩ := faLeaDst?_eq_some.mp hd
+  obtain ⟨k, hk⟩ := List.getElem?_of_mem hi
+  have hw := (physImgB_getElem h hk).2
+  rw [he] at hw
+  exact slotArr_of_slotWriteB (by simp [slotMov?]) hw
+
+/-- An instruction with a destination that is no array slot and a mnemonic of no access meets
+    the first case of `physImgB_of_embed`. -/
+theorem noAcc_widen {d : String} (hd : slotArr d = none) (c : Lcmd) (k : Nat) {o : String}
+    (ho : o = "MOV:64" ∨ o = "LEA:64") (ss : List LOperand) :
+    isAccB (.Lopn [.reg d] o ss) = false ∧ isArrImmB (.Lopn [.reg d] o ss) = false ∧
+      slotWriteB slotArr c k (.Lopn [.reg d] o ss) = true := by
+  refine ⟨?_, ?_, slotWriteB_of_dstOk (dstOk_single hd) _ _⟩
+  · rcases ho with rfl | rfl <;> exact isAccB_lopn (by decide +kernel) (by decide +kernel)
+  · rcases ho with rfl | rfl <;>
+      exact isArrImmB_of_untagCaret_ne ⟨by decide +kernel, by decide +kernel⟩ _ _
+
+/-- **The pass `widenLeas` keeps the image class.** -/
+theorem physImgB_widenLeas {b : Lcmd} (h : physImgB slotArr b = true) :
+    physImgB slotArr (widenLeas b) = true := by
+  refine widenLeas_cases (P := fun c => physImgB slotArr c = true) h fun tab => ?_
+  refine physImgB_of_embed h fun k r hk => ?_
+  obtain ⟨A, i, C, o, hb, rfl, hr⟩ := widenAt_getElem?_split hk
+  have hib : i ∈ b := by simp [hb]
+  cases hds : faLeaDst? i.li_i with
+  | some d =>
+    have hd := slotArr_of_faLeaDst h hib hds
+    obtain ⟨q, he, -⟩ := faLeaDst?_eq_some.mp hds
+    have hrm : r = zeroOp i.li_ii d ∨ r = i := by
+      have hm := List.mem_of_getElem? hr
+      grind [widenLea]
+    left
+    rcases hrm with rfl | rfl
+    · exact noAcc_widen hd _ _ (.inl rfl) _
+    · rw [he]
+      exact noAcc_widen hd _ _ (.inr rfl) _
+  | none =>
+    have hw : widenLea (tab.getD (0 + A.length) []) i = [i] := by simp [widenLea, hds]
+    have hor : o = 0 ∧ r = i := by
+      cases o <;> simp_all
+    have hs : widenAt tab b 0 = widenAt tab A 0 ++ (i :: widenAt tab C (0 + A.length + 1)) := by
+      simp [hb, widenAt_append, widenAt_cons, widenLea, hds]
+    obtain ⟨rfl, rfl⟩ := hor
+    refine .inr ⟨A.length, by simp [hb], fun x _ hx => ?_, .inl fun R hR => ?_⟩
+    · rw [hb, accArr_append_left _ _ _ _ _ le_rfl] at hx
+      rw [hs, show (widenAt tab A 0).length + 0 = (widenAt tab A 0).length from rfl,
+        accArr_append_left _ _ _ _ _ le_rfl]
+      have hre := reloadOf_widenAt (slotArr := slotArr) tab 0 (A := A)
+        (fun j hj d hd => slotArr_of_faLeaDst h (by simp [hb, hj]) hd) x
+      simpa [accArr, hre] using hx
+    · unfold entryRegB at hR ⊢
+      rw [hb, List.take_left' rfl, List.all_eq_true] at hR
+      rw [hs, show (widenAt tab A 0).length + 0 = (widenAt tab A 0).length from rfl,
+        List.take_left' rfl, List.all_eq_true]
+      intro j hj
+      rcases mem_widenAt hj with hj | ⟨i', hi', d, hd', -⟩
+      · exact hR j hj
+      · obtain ⟨q, he, -⟩ := faLeaDst?_eq_some.mp hd'
+        have h1 := hR i' hi'
+        simp [he, slotMov?] at h1
+
+end Widen
 
 end CatCrypt.Crypto.SecureCompilation.Haxc.SlotCarryFacts

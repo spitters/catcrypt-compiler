@@ -963,6 +963,7 @@ open CatCrypt.Crypto.SecureCompilation.Haxc.RegionPhysImgGate (postBody printedB
 open CatCrypt.Crypto.SecureCompilation.X86Backend.TwoAddrLegalize (x86Data)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.FuseMulHi (fuseMulHiBody)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.SlotCarry (slotCarryBody)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.FrameLeaWiden (widenLeas)
 
 /-- **The fusion post-pass keeps `FoldOK`.** -/
 theorem foldOK_postBody {b0 : Lcmd} (h : ∀ j ∈ b0, FoldOK j) : ∀ j ∈ postBody b0, FoldOK j :=
@@ -970,15 +971,16 @@ theorem foldOK_postBody {b0 : Lcmd} (h : ∀ j ∈ b0, FoldOK j) : ∀ j ∈ pos
     (foldOK_fuseMulHiAux b0 [] [] (by simp [EnvGood]) (by simp) h)
 
 /-- **Every instruction of the trimmed printed body of an allocated body of `FoldOK`
-    instructions is good**, after the pass `slotCarryBody` of the carry adds. -/
+    instructions is good**, after the passes `slotCarryBody` of the carry adds and `widenLeas`
+    of the address loads of frame arrays. -/
 theorem namesOK_printed (res : List String) {b0 : Lcmd} (h : ∀ j ∈ b0, FoldOK j) :
-    ∀ j ∈ frameTrim (slotCarryBody (printedBody res b0)), NamesOK j :=
-  forall_sublist (frameTrim_sublist _)
+    ∀ j ∈ frameTrim (widenLeas (slotCarryBody (printedBody res b0))), NamesOK j :=
+  forall_sublist (frameTrim_sublist _) (SlotCarryFacts.namesI_widenLeas
     (SlotCarryFacts.namesI_slotCarryBody (goodName_of_head (by decide) (by decide))
       (goodName_of_head (by decide) (by decide)) (SlotCarryFacts.goodName_parkSlot _)
       (namesOK_cmpReload (goodName_of_head (by decide) (by decide))
         (namesOK_twoAddrBody (namesOK_reallocBody res (namesOK_foldIndexedBody
-          (foldOK_optimizeBasicBlocks (foldOK_postBody h)))))))
+          (foldOK_optimizeBasicBlocks (foldOK_postBody h))))))))
 
 end Chain
 
@@ -1025,7 +1027,8 @@ theorem fieldBody_printedBody (hB : FieldBody e σ fname b t r cert) :
       regionAllocC (nfAbiNames fname σ) (legalizeRegion q') none (regionWebsEx σ exportReg)
         = some (P0, cert) ∧
       P0.lp_funcs = [(fname, f)] ∧
-      b = frameTrim (X86Backend.SlotCarry.slotCarryBody (printedBody f.lfd_res f.lfd_body)) := by
+      b = frameTrim (X86Backend.FrameLeaWiden.widenLeas
+        (X86Backend.SlotCarry.slotCarryBody (printedBody f.lfd_res f.lfd_body))) := by
   obtain ⟨t0, q, q', r0, P, hq, hq', -, -, hP, hb, -⟩ := hB
   unfold regionLprogC at hP
   obtain ⟨x, hx, hxe⟩ := Option.map_eq_some_iff.mp hP

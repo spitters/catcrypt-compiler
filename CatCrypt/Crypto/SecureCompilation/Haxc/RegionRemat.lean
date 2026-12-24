@@ -37,6 +37,7 @@ theorem: the validator of the allocated body checks the result.
   array base of the code.
 * `localOk`, `localOkK` — the names `localNames` renames; `localOkK keep` leaves out the names
   of `keep`, the names read after the code.
+* `localNamesOnce` — `localNames` with its name sets computed once, the compiled form.
 * `localNames` — each definition of a block-local body register gets a fresh name, except a
   destination equal to the first source (`tiedDst?`), which keeps the name that source reads,
   and the names of `keep`; positions are kept.
@@ -889,6 +890,21 @@ def localOkK (keep : List String) (code : List LinstrRM) (n : String) : Bool :=
 def localNames (keep : List String) (code : List LinstrRM) : List LinstrRM :=
   localGo (localOkK keep code) (freshBase code)
     (code.filter fun i => (immMovDst? i.1).isSome).length ({}, 0, 0) code
+
+/-- `localNames` with the three name sets of `localOkK` computed once for the code, and not again
+    at each register destination: the compiled form (`localNames_eq_localNamesOnce`). -/
+def localNamesOnce (keep : List String) (code : List LinstrRM) : List LinstrRM :=
+  let fx := fixedNames code
+  let ex := exposedNames code
+  let cx := callExposedNames code
+  localGo (fun n => ((regIdx? n).isSome && !fx.contains n && !ex.contains n) &&
+      !(keep.contains n || cx.contains n)) (freshBase code)
+    (code.filter fun i => (immMovDst? i.1).isSome).length ({}, 0, 0) code
+
+/-- The compiler uses `localNamesOnce` for `localNames`. -/
+@[csimp] theorem localNames_eq_localNamesOnce : @localNames = @localNamesOnce := by
+  funext keep code
+  rfl
 
 /-- A renaming of one name: the name itself, or a fresh body register name in place of a
     body register name. -/

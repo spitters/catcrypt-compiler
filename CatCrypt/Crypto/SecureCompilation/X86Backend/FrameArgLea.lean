@@ -44,6 +44,10 @@ so the store into a frame array, whose destination operand is the key, is no wri
   key before its epilogue.
 * `faArgLea_mem_image`: on an accepted marshalled body, the pass emits the address load for
   each argument of a call that is a frame root.
+* `callArgLeas`, `callArgLeas_length`: the address loads at the operand lists of the calls,
+  which do not depend on the location of a root; the pass keeps the length of the body.
+* `accArr_of_faLoad`: an argument register loaded with the address of a frame array holds the
+  pointer of the array after the moves and address loads of the other arguments.
 -/
 
 @[expose] public section
@@ -58,7 +62,8 @@ open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemWidthN
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrMem
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrRun
-open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (gpNameB faLoad? faLoad?_eq_some)
+open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemAddrImage (gpNameB faLoad? faLoad?_eq_some
+  accArr accArr_faLoad reloadOf reloadOf_succ_some reloadOf_succ_lopn slotMov?_faLoad dstHitB)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemCast (movImmStruct? movImmStruct?_spec)
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemStepFrame (dstNames)
 open CatCrypt.Crypto.SecureCompilation.Ascent.AddrMem
@@ -941,6 +946,88 @@ theorem faArgLea_mem_image {fa : List (String × String)} {others outs : List St
   rw [faArgLeas_of_accepted hok]
   refine List.mem_map.mpr ⟨mv, hmv', ?_⟩
   simp [faArgArm, argMove?, mv, (List.of_mem_zip hop).2, lookup_of_mem (faArgB_iff.mp hok).1 he]
+
+/-! ## The argument moves at the operand lists of the calls -/
+
+/-- The frame-array operands of a call with the operands `ops`: the pairs of an argument register
+    and the frame-array name that is the operand at its position. -/
+def faOperands (ops : List LOperand) : List (String × String) :=
+  (sysvArgRegs.zip ops).filterMap fun e =>
+    match e.2 with
+    | .reg q => if faB q then some (e.1, q) else none
+    | _ => none
+
+/-- The scan of `callArgLeas` over a reversed body: `calls` holds the operand lists of the calls
+    before the scanned position, nearest first, and `pend` the frame-array operands of the call
+    after it whose argument move is not met yet. -/
+def callArgLeasRev : List (List LOperand) → List (String × String) → Lcmd → Lcmd
+  | _, _, [] => []
+  | calls, pend, i :: rest =>
+      match i.li_i with
+      | .Lcall _ _ =>
+          i :: callArgLeasRev calls.tail (faOperands (calls.headD [])) rest
+      | .Lopn _ _ _ =>
+          match argMove? i.li_i with
+          | some (a, _) =>
+              (match pend.lookup a with
+                | some q => ⟨i.li_ii, .Lopn [.reg a] "LEA:64" [.reg q]⟩
+                | none => i) :: callArgLeasRev calls (pend.filter fun e => e.1 != a) rest
+          | none =>
+              i :: callArgLeasRev calls
+                (pend.filter fun e => !writesB e.1 i.li_i) rest
+      | _ => i :: callArgLeasRev calls [] rest
+
+/-- **The frame-array operands of the calls are address loads**: at the operand lists `calls` of
+    the calls in the order of the body, the last move into an argument register before a call,
+    in the block of the call, is the address load of the frame-array name that is the operand of
+    the call at that register. Every other instruction is kept. -/
+def callArgLeas (calls : List (List LOperand)) (body : Lcmd) : Lcmd :=
+  (callArgLeasRev calls.reverse [] body.reverse).reverse
+
+/-- The operand lists of the calls of a body before the expansion of the calls, in the order of
+    the body: the operands of its shadow instructions `CALL:f`. -/
+def callOperands (body : Lcmd) : List (List LOperand) :=
+  body.filterMap fun i => (LprogIsa.shadowCall? i.li_i).map fun c => c.2.2
+
+/-- The scan keeps the length of the body. -/
+theorem callArgLeasRev_length (calls : List (List LOperand)) (pend : List (String × String))
+    (body : Lcmd) : (callArgLeasRev calls pend body).length = body.length := by
+  induction body generalizing calls pend with
+  | nil => simp [callArgLeasRev]
+  | cons i rest ih => grind [callArgLeasRev]
+
+/-- **The pass keeps the length of a body**, so the positions of the calls are kept. -/
+@[simp] theorem callArgLeas_length (calls : List (List LOperand)) (body : Lcmd) :
+    (callArgLeas calls body).length = body.length := by
+  simp [callArgLeas, callArgLeasRev_length]
+
+/-- The instruction at the position `k` is a move or a frame-array address load into a register
+    `d` other than `a` that is no array slot. -/
+def OtherArg (sl : String → Option (String × Nat)) (body : Lcmd) (a : String) (k : Nat) : Prop :=
+  ∃ i d x, body[k]? = some i ∧ d ≠ a ∧ sl d = none
+    ∧ (slotMov? i.li_i = some (d, x) ∨ faLoad? sl i.li_i = some (d, x))
+
+/-- An argument instruction of another register keeps the reload of `a`. -/
+theorem reloadOf_otherArg {sl : String → Option (String × Nat)} {body : Lcmd} {a : String}
+    {k : Nat} (h : OtherArg sl body a k) :
+    reloadOf sl body (k + 1) a = reloadOf sl body k a := by
+  obtain ⟨i, d, x, hb, hd, hs, hm | hl⟩ := h
+  · rw [reloadOf_succ_some hb hm]
+    simp [hd, hs]
+  · rw [reloadOf_succ_lopn hb (slotMov?_faLoad hl) (faLoad?_eq_some.1 hl).1]
+    simp [dstHitB, hd, hs]
+
+/-- **The operand of a call is the frame array whose address is loaded.** After the address load of
+    the frame array `q` into `a` at the position `k` and `n` argument instructions of other
+    registers, the register `a` holds the pointer of the array of `q`. -/
+theorem accArr_of_faLoad {sl : String → Option (String × Nat)} {body : Lcmd} {k : Nat}
+    {j : Linstr} {a q : String} (hb : body[k]? = some j)
+    (hl : faLoad? sl j.li_i = some (a, q)) (n : Nat)
+    (h : ∀ m < n, OtherArg sl body a (k + 1 + m)) :
+    accArr sl body (k + 1 + n) a = sl q := by
+  induction n with
+  | zero => grind [accArr_faLoad]
+  | succ n ih => grind [accArr, reloadOf_otherArg]
 
 /-! ## Instances -/
 

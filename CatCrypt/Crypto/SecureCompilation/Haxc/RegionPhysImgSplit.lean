@@ -1049,8 +1049,8 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
   have hX : RegionExp fname p ex (regionWebsAt ex none r0) := by
     rw [regionWebsAt_none]; exact regionExp_webs ex hr0
   have h0 := physImgB_regionExport_split fname σ p hp hc hX hts fd0 hnd hacc harr hne R ps
-  have h6 := SlotCarryFacts.physImgB_slotCarryBody hq hcarry
-    (physImgB_printedBody_pre hq (RegionPhysImgGate.regionSl_scratchSave hσ R ps) h0 hside)
+  have h6 := SlotCarryFacts.physImgB_widenLeas (SlotCarryFacts.physImgB_slotCarryBody hq hcarry
+    (physImgB_printedBody_pre hq (RegionPhysImgGate.regionSl_scratchSave hσ R ps) h0 hside))
   have hcell : X86Backend.PhysImgFold.cellBaseFreeB (printedBody
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_res
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body)
@@ -1058,11 +1058,12 @@ theorem physImgB_printed_split (fname : String) (σ : AbiLayout) {Γ : Ctxt jasm
     simp only [physImgSideB, Bool.and_eq_true] at hside
     exact hside.2
   have hcell' : X86Backend.PhysImgFold.cellBaseFreeB (frameTrim
-      (X86Backend.SlotCarry.slotCarryBody (printedBody
+      (X86Backend.FrameLeaWiden.widenLeas (X86Backend.SlotCarry.slotCarryBody (printedBody
       (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_res
-      (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body)))
+      (regionAllocFnSplit (nfAbiNames fname σ) ts (regionWebsAt ex none r0) fd0).lfd_body))))
       = true := by
-    replace hcell := SlotCarryFacts.cellBaseFreeB_slotCarryBody hcell
+    replace hcell := SlotCarryFacts.cellBaseFreeB_widenLeas
+      (SlotCarryFacts.cellBaseFreeB_slotCarryBody hcell)
     unfold X86Backend.PhysImgFold.cellBaseFreeB at hcell ⊢
     rw [List.all_eq_true] at hcell ⊢
     exact fun j hj => hcell j ((FieldDomComplete.frameTrim_sublist _).subset hj)

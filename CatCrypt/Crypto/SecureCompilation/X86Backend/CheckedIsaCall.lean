@@ -8,6 +8,7 @@ module
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCall
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.ImageAddrCallW
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheck
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheckComplete
 
 @[expose] public section
 
@@ -36,6 +37,8 @@ other register and the flags, as `LprogIsa.retRes` does.
 
 * `x86IsaK`: the x86 instruction set with the bounds-checked step.
 * `segWalk`, `blockInvOkP`, `idxInvCheckPB`: the bounds check with calls.
+* `callFactsQ`, `annPassQ`, `idxInvCheckPQ`, `idxAnnotQ`: the compiled forms, which build the
+  index of a fact list once and decide every candidate from it.
 * `idxAnnotP`: an annotation for `idxInvCheckPB`, by restriction of masks over the
   candidates to a fixed point (`annPassP`, `annFixP`).
 
@@ -377,8 +380,9 @@ theorem withProcs_ret (T : ProcTable) (P : LprogM) (tag : MemTag) (s : LstateMF)
 
 open CatCrypt.Crypto.SecureCompilation.X86Backend.IdxInvCheck (IdxFact SFact entails startF
   annAt oblsOk guardW64 termInvOk startF_holds succOk_sound oblsOk_sound entails_sound
-  edgeFacts edgeFacts_sound guardW64_holds)
-open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked (oblOf oblOf_iff RunLOk
+  edgeFacts edgeFacts_sound guardW64_holds filterEnt filterEnt_eq allEnt allEnt_eq ThrCtx thrMapQK
+  entailsMI entailsMI_ofF entailsM_eq thrMapQ_getElem?)
+open CatCrypt.Crypto.SecureCompilation.X86Backend.OwnedLprogTVChecked (SObl oblOf oblOf_iff RunLOk
   runIdxOk_of_runL_at runIdxOk_halt_at runIdxOk_step_at idxOkB_goto idxOkB_cond)
 open CatCrypt.Crypto.SecureCompilation.X86Backend.AllocCheck.LcmdCFG
 open CatCrypt.Crypto.SecureCompilation.VIR.JasminLsemLabeled (findLabel)
@@ -419,6 +423,17 @@ def callFacts (cs : List IdxFact) (F : List SFact) (ss : SSt) (dst : String) :
     List IdxFact :=
   cs.filter fun f =>
     regFact f && !(factRegs f).contains dst && entails F (f.toS ss.regs ss.arrs)
+
+/-- `callFacts` with the conditions on the registers decided first and the entailments of the
+    remaining candidates decided together (`filterEnt`). -/
+def callFactsQ (cs : List IdxFact) (F : List SFact) (ss : SSt) (dst : String) :
+    List IdxFact :=
+  filterEnt F ss.regs ss.arrs (cs.filter fun f => regFact f && !(factRegs f).contains dst)
+
+/-- The compiled code of `callFacts` is `callFactsQ`. -/
+@[csimp] theorem callFacts_eq_callFactsQ : @callFacts = @callFactsQ := by
+  funext cs F ss dst
+  simp [callFacts, callFactsQ, filterEnt_eq, List.filter_filter, Bool.and_comm]
 
 /-- The facts after a call hold at every state that keeps the registers other than the
     destination of a state described by `ss`. -/
@@ -585,6 +600,118 @@ def idxInvCheckPB (T : ProcTable) (entry : List IdxFact) (ann : List (List IdxFa
       (List.range G.blocks.size).all (blockInvOkP T ann B G) &&
         (annAt ann 0).all fun f => entails (startF entry) (f.toS STerm.reg SArr.cell)
   | none => false
+
+/-- `blockInvOkP` with the candidates `cs` after a call given. -/
+def blockInvOkC (T : ProcTable) (cs : List IdxFact) (ann : List (List IdxFact))
+    (B : List LinstrRM) (G : CFG) (k : Nat) : Bool :=
+  match (G.blk k).term with
+  | .ret => true
+  | Tm =>
+      match segWalk T cs (startF (annAt ann k)) SSt.start (bodyAt B (G.blk k) Tm) with
+      | .fail => true
+      | .bad => false
+      | .ok F ss => termInvOk ann F ss Tm B[(G.blk k).stop - 1]?
+
+/-- `blockInvOkP` is `blockInvOkC` at the facts of the annotation. -/
+theorem blockInvOkP_eq_C (T : ProcTable) (ann : List (List IdxFact)) (B : List LinstrRM)
+    (G : CFG) : blockInvOkP T ann B G = blockInvOkC T ann.flatten ann B G := by
+  funext k
+  simp only [blockInvOkP, blockInvOkC]
+
+deriving instance Hashable for IdxFact
+
+/-- Two fact lists with the same members entail the same facts. -/
+theorem entails_congr {F F' : List SFact} (h : ∀ f, f ∈ F ↔ f ∈ F') :
+    entails F = entails F' := by
+  funext g
+  exact Bool.eq_iff_iff.mpr ⟨IdxInvCheck.entails_mono (fun f hf => (h f).mp hf) g,
+    IdxInvCheck.entails_mono (fun f hf => (h f).mpr hf) g⟩
+
+/-- Two fact lists with the same members pass the same index obligations. -/
+theorem oblsOk_congr {F F' : List SFact} (h : ∀ f, f ∈ F ↔ f ∈ F') (os : List SObl) :
+    IdxInvCheck.oblsOk F os = IdxInvCheck.oblsOk F' os :=
+  Bool.eq_iff_iff.mpr ⟨IdxInvCheck.oblsOk_mono fun f hf => (h f).mp hf,
+    IdxInvCheck.oblsOk_mono fun f hf => (h f).mpr hf⟩
+
+/-- Two results of a segmented walk that agree up to the order and the repetition of facts. -/
+def SegOut.Same : SegOut → SegOut → Prop
+  | .ok F ss, .ok F' ss' => (∀ f, f ∈ F ↔ f ∈ F') ∧ ss = ss'
+  | .fail, .fail => True
+  | .bad, .bad => True
+  | _, _ => False
+
+/-- The facts after a call have the same members at candidates and facts with the same
+    members. -/
+theorem mem_callFacts_congr {cs cs' : List IdxFact} {F F' : List SFact}
+    (hc : ∀ f, f ∈ cs ↔ f ∈ cs') (hF : ∀ f, f ∈ F ↔ f ∈ F') (ss : SSt) (dst : String) :
+    ∀ f, f ∈ startF (callFacts cs F ss dst) ↔ f ∈ startF (callFacts cs' F' ss dst) := by
+  intro f
+  simp only [startF, callFacts, entails_congr hF, List.mem_map, List.mem_filter, hc]
+
+/-- The segmented walk from facts and candidates with the same members gives the same result,
+    up to the order and the repetition of facts. -/
+theorem segWalk_same (T : ProcTable) {cs cs' : List IdxFact} (hc : ∀ f, f ∈ cs ↔ f ∈ cs') :
+    ∀ (is : List LinstrRM) (F F' : List SFact) (ss : SSt), (∀ f, f ∈ F ↔ f ∈ F') →
+      (segWalk T cs F ss is).Same (segWalk T cs' F' ss is) := by
+  intro is
+  induction is with
+  | nil =>
+      intro F F' ss hF
+      simp only [segWalk, SegOut.Same]
+      grind
+  | cons i is ih =>
+      intro F F' ss hF
+      simp only [segWalk]
+      split
+      · grind [mem_callFacts_congr]
+      · split
+        · rename_i ss1 g1 _
+          have h2 : ∀ f, f ∈ F ++ g1.flatMap IdxInvCheck.guardW64 ↔
+              f ∈ F' ++ g1.flatMap IdxInvCheck.guardW64 := by grind
+          simp only [oblsOk_congr h2]
+          split
+          · grind
+          · simp only [SegOut.Same]
+        · simp only [SegOut.Same]
+        · simp only [SegOut.Same]
+
+/-- The successor facts of a block follow from two fact lists with the same members alike. -/
+theorem termInvOk_congr (ann : List (List IdxFact)) {F F' : List SFact}
+    (h : ∀ f, f ∈ F ↔ f ∈ F') (ss : SSt) (Tm : Term) (z : Option LinstrRM) :
+    termInvOk ann F ss Tm z = termInvOk ann F' ss Tm z := by
+  have h2 : ∀ E, entails (F ++ E) = entails (F' ++ E) :=
+    fun E => entails_congr (by grind)
+  simp only [termInvOk, IdxInvCheck.succOk, entails_congr h, h2]
+
+/-- The check of a block reads only the members of the candidates after a call. -/
+theorem blockInvOkC_congr (T : ProcTable) {cs cs' : List IdxFact} (hc : ∀ f, f ∈ cs ↔ f ∈ cs')
+    (ann : List (List IdxFact)) (B : List LinstrRM) (G : CFG) :
+    blockInvOkC T cs ann B G = blockInvOkC T cs' ann B G := by
+  funext k
+  have h := segWalk_same T hc (bodyAt B (G.blk k) (G.blk k).term) (startF (annAt ann k)) _
+    SSt.start (fun _ => Iff.rfl)
+  unfold blockInvOkC
+  split
+  · rfl
+  · grind [SegOut.Same, termInvOk_congr]
+
+/-- `idxInvCheckPB` with the candidates after a call computed once for all blocks, each
+    once (`eraseDupsHash`), and the facts of block `0` decided together (`allEnt`). -/
+def idxInvCheckPQ (T : ProcTable) (entry : List IdxFact) (ann : List (List IdxFact))
+    (B : List LinstrRM) : Bool :=
+  match cfgOf (B.map Prod.fst) with
+  | some G =>
+      let cs := IdxInvCheck.eraseDupsHash ann.flatten
+      (List.range G.blocks.size).all (blockInvOkC T cs ann B G) &&
+        allEnt (startF entry) STerm.reg SArr.cell (annAt ann 0)
+  | none => false
+
+/-- The compiled code of `idxInvCheckPB` is `idxInvCheckPQ`. -/
+@[csimp] theorem idxInvCheckPB_eq_idxInvCheckPQ : @idxInvCheckPB = @idxInvCheckPQ := by
+  funext T entry ann B
+  have hc : ∀ f, f ∈ IdxInvCheck.eraseDupsHash ann.flatten ↔ f ∈ ann.flatten := by
+    simp [IdxInvCheck.eraseDupsHash_eq]
+  simp only [idxInvCheckPB, idxInvCheckPQ, blockInvOkP_eq_C, allEnt_eq, blockInvOkC_congr T hc]
 
 section Sound
 
@@ -901,6 +1028,59 @@ def annPassP (T : ProcTable) (B : List LinstrRM) (G : CFG) (cs : Array IdxFact)
         | _ => ms
     | _ => ms) ms
 
+/-- The entailment of a fact over the index `ThrCtx.ofF F` and the thresholds of any fact list
+    `fs` is the entailment from `F`. -/
+theorem entailsMI_thrMapQK (F : List SFact) (R : String → STerm) (Ar : String → SArr)
+    (fs : List IdxFact) :
+    entailsMI (ThrCtx.ofF F) R Ar (thrMapQK (ThrCtx.ofF F) R fs)
+      = fun f => entails F (f.toS R Ar) := by
+  funext f
+  rw [entailsMI_ofF]
+  exact entailsM_eq F R Ar _ (fun _ _ h => thrMapQ_getElem? h) f
+
+/-- The restriction of the mask `m` over the candidates `cs` to the candidates that follow
+    from `F` read through `ss`, over one index of `F` and one table of thresholds. -/
+def keepMaskQ (cs : Array IdxFact) (F : List SFact) (ss : SSt) (m : Array Bool) :
+    Array Bool :=
+  let K := ThrCtx.ofF F
+  let h := thrMapQK K ss.regs (maskFacts cs m)
+  (Array.range m.size).map fun i =>
+    m.getD i false && entailsMI K ss.regs ss.arrs h (cs.getD i default)
+
+/-- `keepMaskQ` decides the entailment of each candidate of the mask. -/
+theorem keepMaskQ_eq (cs : Array IdxFact) (F : List SFact) (ss : SSt) :
+    keepMaskQ cs F ss = fun m => (Array.range m.size).map fun i =>
+      m.getD i false && entails F ((cs.getD i default).toS ss.regs ss.arrs) := by
+  funext m
+  simp only [keepMaskQ, entailsMI_thrMapQK]
+
+/-- `annPassP` with each mask restricted by `keepMaskQ`. -/
+def annPassQ (T : ProcTable) (B : List LinstrRM) (G : CFG) (cs : Array IdxFact)
+    (ms : Array (Array Bool)) : Array (Array Bool) :=
+  (List.range G.blocks.size).foldl (fun ms k =>
+    match segWalk T (maskUnion cs ms) (startF (maskFacts cs (ms.getD k #[]))) SSt.start
+        (bodyAt B (G.blk k) (G.blk k).term) with
+    | .ok F ss =>
+        match (G.blk k).term with
+        | .fall (some j) => ms.modify j (keepMaskQ cs F ss)
+        | .goto tg => ms.modify tg (keepMaskQ cs F ss)
+        | .cond tg nx =>
+            match B[(G.blk k).stop - 1]? with
+            | some (.Lcond c _, _) =>
+                let ms := ms.modify tg (keepMaskQ cs (F ++ edgeFacts (symDec ss c) true) ss)
+                match nx with
+                | some j =>
+                    ms.modify j (keepMaskQ cs (F ++ edgeFacts (symDec ss c) false) ss)
+                | none => ms
+            | _ => ms
+        | _ => ms
+    | _ => ms) ms
+
+/-- The compiled code of `annPassP` is `annPassQ`. -/
+@[csimp] theorem annPassP_eq_annPassQ : @annPassP = @annPassQ := by
+  funext T B G cs ms
+  simp only [annPassP, annPassQ, keepMaskQ_eq]
+
 /-- Restriction passes `annPassP` until a pass changes no mask, at most `fuel` of them. A pass
     only drops candidates, so the masks reach a fixed point within one pass per candidate
     and block. -/
@@ -928,6 +1108,29 @@ def idxAnnotP (T : ProcTable) (entry : List IdxFact) (B : List LinstrRM) :
         else Array.replicate cs.size true
       ((annFixP T B G cs (G.blocks.size * cs.size + 1) m0).map (maskFacts cs)).toList
   | none => []
+
+/-- `idxAnnotP` with the candidates at block `0` decided over one index of the
+    entry facts. -/
+def idxAnnotQ (T : ProcTable) (entry : List IdxFact) (B : List LinstrRM) :
+    List (List IdxFact) :=
+  match cfgOf (B.map Prod.fst) with
+  | some G =>
+      let rs := annRegsP T entry B G
+      let bs := ((entry.filterMap fun | .le _ b => some b | _ => none)
+        ++ oblLensP T B G ++ seedImmsP T B G rs).eraseDups
+      let cs := (IdxInvCheck.annCands rs bs).toArray
+      let K := ThrCtx.ofF (startF entry)
+      let h := thrMapQK K STerm.reg cs.toList
+      let m0 := (Array.range G.blocks.size).map fun k =>
+        if k = 0 then cs.map (entailsMI K STerm.reg SArr.cell h)
+        else Array.replicate cs.size true
+      ((annFixP T B G cs (G.blocks.size * cs.size + 1) m0).map (maskFacts cs)).toList
+  | none => []
+
+/-- The compiled code of `idxAnnotP` is `idxAnnotQ`. -/
+@[csimp] theorem idxAnnotP_eq_idxAnnotQ : @idxAnnotP = @idxAnnotQ := by
+  funext T entry B
+  simp only [idxAnnotP, idxAnnotQ, entailsMI_thrMapQK]
 
 /-! ## 6. The linked image theorem at the bounds-checked instruction set -/
 

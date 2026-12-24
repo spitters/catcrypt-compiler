@@ -122,6 +122,31 @@ def keepPoolWhy (T : CalleeTab) : String :=
           of the System V registers"
         | none => ""
 
+/-- The reason the check `calleeChecksB 08` is `false` at the dead names `E`: at each refused call
+    of `body`, the arguments that are dead before it, the names the call may change that are live
+    after it, or the operands that `callParamsAtB` refuses. -/
+def deadWhy (T : CalleeTab) (sl : String → Option (String × Nat)) (E : Nat → List String)
+    (body : Lcmd) : String :=
+  let site := siteFn T.lookup sl body
+  "; ".intercalate <| (List.range body.length).filterMap fun p =>
+    (body[p]?).bind fun bi => match bi.li_i with
+    | .Lcall _ (f, _) =>
+        let a := (site p).2.filter fun a => (E p).contains a
+        let r := (X86Backend.ImageAddrCall.deadOut T.outOf f (site p).1 (E p) ++
+          X86Backend.ImageAddrCall.exemptC (T.sigOf f)).filter fun r => !(E (p + 1)).contains r
+        let o := match T.lookup f with
+          | some c =>
+              let ops := c.siteArgs sl body p
+              if callParamsAtB c sl body p then "" else
+                s!" operands {ops} refused, destination {outDestB c ops}"
+          | none => " unknown symbol"
+        if a.isEmpty && r.isEmpty && o.isEmpty then none
+        else
+          let code := ((body.take p).drop (p - 24)).map fun i => RegionDiag.instrStr i.li_i
+          some s!"call at {p}: dead arguments {a}, live after the call {r}{o}, after the code \
+            {" | ".intercalate code}"
+    | _ => none
+
 /-- **The checks of `calleeBodyBT` one by one**: the seventeen conjuncts of `calleeChecksB` at
     the arguments `calleeBodyBT σ nm T sl outs body ref fn` passes, numbered as in its
     definition, stopping at the first `false` one. At a `false` check `calleeSegB` (14), its
@@ -150,7 +175,9 @@ def calleeChecksReport (pre : String) (σ : AbiLayout) (nm : String → String) 
   unless ← c "06 cutImg" (fun _ => calleeCutB P fin img) do return false
   unless ← c "07 callSites" (fun _ => X86Backend.ImageAddrCall.callSitesB sl body) do
     return false
-  unless ← c "08 dead" (fun _ => calleeDeadBT T sl D.dead body) do return false
+  unless ← c "08 dead" (fun _ => calleeDeadBT T sl D.dead body) do
+    why pre (deadWhy T sl D.dead body)
+    return false
   unless ← c "09 callFlags" (fun _ => X86Backend.ImageAddrCall.callFlagsB D body) do
     return false
   unless ← c "10 condLive" (fun _ => X86Backend.ImageAddrCall.condLiveB D body) do

@@ -28,6 +28,7 @@ public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameArgLea
 public import CatCrypt.Crypto.SecureCompilation.Haxc.RegionRemat
 public import CatCrypt.Crypto.SecureCompilation.Haxc.FlagChainKeep
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.SlotCarry
+public import CatCrypt.Crypto.SecureCompilation.X86Backend.FrameLeaWiden
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeLeafKeep
 public import CatCrypt.Crypto.SecureCompilation.X86Backend.CalleeSegCheck
 import Mathlib.Tactic.Linter.Style
@@ -324,8 +325,9 @@ array self-moves, the multiplication fusion, and the cell fold. `regionCoB` and
   register liveness table at its target.
 * `regionPostFuse`: the fusion post-pass on an allocated program.
 * `regionLprog`: the allocated one-function program of a region export.
-* `regionPrinted`: the printed program with its carry adds on registers (`slotCarryBody`) and
-  its frames trimmed by `frameTrim`.
+* `regionPrinted`: the printed program with its carry adds on registers (`slotCarryBody`), its
+  address loads of frame arrays into registers of full width (`widenLeas`) and its frames
+  trimmed by `frameTrim`.
 * `regionEncode`: the stages after the allocation.
 * `regionCtB`, `calleeCtB`: the constant-time check of a printed body, and the check at an
   optional callee.
@@ -7366,29 +7368,33 @@ def zeroRoot? (i : LinstrRM) : Option (String × Nat) :=
 def firstByName (ps : List (String × Nat)) : List (String × Nat) :=
   ps.foldl (fun acc p => if acc.any (·.1 == p.1) then acc else acc ++ [p]) []
 
+/-- The instruction is no liveness instruction `LIVEPIN`. -/
+def noPinB (i : LinstrRM) : Bool :=
+  match i.1 with
+  | .Lopn _ o _ => o != "LIVEPIN"
+  | _ => true
+
 /-- **The frame roots of a code**: the destinations `r` of the zeroings of the code, with
-    their lengths, that are none of the names `ex` and whose first mention in the code is
-    their zeroing (`ImageStraightRoute.zeroFirstB`), one entry per name. A frame root holds
-    no word of the entry state that the code reads. -/
+    their lengths, that are none of the names `ex` and whose first mention in the code without
+    its `LIVEPIN` instructions is their zeroing (`ImageStraightRoute.zeroFirstB`), one entry per
+    name. The allocation removes the `LIVEPIN` instructions, so a frame root holds no word of the
+    entry state that the code reads. -/
 def frameRootsOf (ex : List String) (code : List LinstrRM) : List (String × Nat) :=
+  let c := code.filter noPinB
   firstByName (code.filterMap fun i => (zeroRoot? i).bind fun p =>
-    if !ex.contains p.1 && X86Backend.ImageStraightRoute.zeroFirstB p.1 code then some p
+    if !ex.contains p.1 && X86Backend.ImageStraightRoute.zeroFirstB p.1 c then some p
     else none)
 
 /-- **A code whose zeroings zero the names `ex` has no frame root.** -/
 theorem frameRootsOf_eq_nil {ex : List String} {code : List LinstrRM}
     (h : ∀ i ∈ code, ∀ p, zeroRoot? i = some p → p.1 ∈ ex) : frameRootsOf ex code = [] := by
-  have hnil : (code.filterMap fun i => (zeroRoot? i).bind fun p =>
-      if !ex.contains p.1 && X86Backend.ImageStraightRoute.zeroFirstB p.1 code then some p
-      else none) = [] := by
-    rw [List.filterMap_eq_nil_iff]
-    intro i hi
+  simp only [frameRootsOf]
+  rw [List.filterMap_eq_nil_iff.mpr]
+  · rfl
+  · intro i hi
     cases hz : zeroRoot? i with
     | none => rfl
     | some p => simp [h i hi p hz]
-  unfold frameRootsOf
-  rw [hnil]
-  rfl
 
 /-- The renaming of each frame root `A` at offset `o` of the layout `faLayout` to its
     frame-array name `fa.<o>.<n>`. -/
@@ -7437,9 +7443,9 @@ def argLocs (cert : List (String × String)) (k : Nat) : List String :=
     `bodySplitOpt`: the split of `bodySplitCfg` on a body without a call).
 
     The allocation takes the frame arrays `fas`. At a table with frame arrays, the argument
-    moves of a frame root in the allocated body are replaced by the address loads of its
-    frame-array name (`FrameArgLea.faArgLeas` at `faArgPairs`, with the locations of the
-    argument names as the other names). -/
+    moves of the frame-array operands of each call in the allocated body are replaced by the
+    address loads of the frame-array names (`FrameArgLea.callArgLeas` at the operand lists
+    `FrameArgLea.callOperands` of the calls of the virtual body). -/
 def calleeAllocCert (callee : Option CalleeTab) (fd : Lfundef) (outArg : String)
     (inArgs abiArgs : List String) (splitCfg : Lcmd → Option SplitCfg := bodySplitOpt)
     (fas : List (String × Nat × Nat) := []) : Lfundef × List (String × String) :=
@@ -7454,8 +7460,8 @@ def calleeAllocCert (callee : Option CalleeTab) (fd : Lfundef) (outArg : String)
       if fas.isEmpty then fc
       else
         ({ fc.1 with
-            lfd_body := X86Backend.FrameArgLea.faArgLeas (faArgPairs fc.2 fas)
-              (argLocs fc.2 abiArgs.length) fc.1.lfd_body }, fc.2)
+            lfd_body := X86Backend.FrameArgLea.callArgLeas
+              (X86Backend.FrameArgLea.callOperands fd.lfd_body) fc.1.lfd_body }, fc.2)
 
 /-- **The physical-ABI allocation of the array-result path at an optional table**: the
     function of `calleeAllocCert`, `lfundefPhysAbiOfVirt` without a table and
@@ -8067,17 +8073,20 @@ def calleeBytes (callee : Option CalleeTab) (b : Lcmd) : Option (List (BitVec 8)
     calleeBytes none b = X86Backend.LprogBytes.encodeLfundefBytesChecked b := rfl
 
 /-- **The printed program of the region back half**: the printed program `printedLprog` with
-    the two-source carry adds of each body on registers (`SlotCarry.slotCarryBody`) and its
-    frame trimmed to the registers it then writes (`frameTrim`). -/
+    the two-source carry adds of each body on registers (`SlotCarry.slotCarryBody`), its address
+    loads of frame arrays into registers of full width (`FrameLeaWiden.widenLeas`) and its frame
+    trimmed to the registers it then writes (`frameTrim`). -/
 def regionPrinted (P : Lprog) : Lprog :=
   X86Backend.LprogOptPipeline.mapBodies
-    (fun b => frameTrim (X86Backend.SlotCarry.slotCarryBody b)) (printedLprog P)
+    (fun b => frameTrim (X86Backend.FrameLeaWiden.widenLeas
+      (X86Backend.SlotCarry.slotCarryBody b))) (printedLprog P)
 
 /-- The first body of the printed program of the region back half is the first body of
-    `printedLprog` after `slotCarryBody` and `frameTrim`. -/
+    `printedLprog` after `slotCarryBody`, `widenLeas` and `frameTrim`. -/
 theorem firstBody_regionPrinted (P : Lprog) :
     firstBody (regionPrinted P) = (firstBody (printedLprog P)).map
-      fun b => frameTrim (X86Backend.SlotCarry.slotCarryBody b) :=
+      fun b => frameTrim (X86Backend.FrameLeaWiden.widenLeas
+        (X86Backend.SlotCarry.slotCarryBody b)) :=
   firstBody_mapBodies _ _
 
 /-- **The stages after the allocation** on an allocated program `P` with the gate `gate` on
