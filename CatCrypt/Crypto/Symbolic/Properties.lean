@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.Symbolic.Attacker
+public import CatCryptCore.Crypto.Symbolic.Attacker
 
 /-!
 # Security Property Types

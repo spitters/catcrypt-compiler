@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.Symbolic.Invariant
+public import CatCryptCore.Crypto.Symbolic.Invariant
 
 /-!
 # Traceful Hoare Logic
@@ -42,8 +42,7 @@ namespace CatCrypt.Crypto.Symbolic
 
 /-! ## Trace Extension Lemmas
 
-These lemmas were previously duplicated (as `private`) in each protocol's
-`Invariants.lean`. We make them public here for reuse. -/
+The trace-extension lemmas shared by the protocols' `Invariants.lean` files. -/
 
 /-- Entries at or beyond the trace length are `none`. -/
 theorem Trace.entryAt_ge_none (tr : Trace) (i : Nat) (h : tr.length ≤ i) :

@@ -5,7 +5,7 @@ Authors: CatCrypt Contributors
 -/
 module
 
-public import CatCrypt.Crypto.Symbolic.Attacker
+public import CatCryptCore.Crypto.Symbolic.Attacker
 
 /-!
 # Time-Indexed Corruption Labels
@@ -45,9 +45,8 @@ help the attacker derive them. The timed label captures this directly:
 
 ## Correctness
 
-The timed-label bridge axioms that previously connected `labelOf` to
-`timedLabelOf` have been replaced by explicit hypotheses in the main
-theorem. This makes the trust boundary explicit: the caller must show
+The relation between `labelOf` and `timedLabelOf` enters the main theorem as
+explicit hypotheses, so the trust boundary is explicit: the caller must show
 that (1) sent messages are timed-publishable, and (2) corrupted state
 is timed-publishable for the specific trace under consideration.
 
@@ -161,7 +160,7 @@ The key difference from `labelOf`:
   of `p` at or before `time`.
 - For all other constructors, the structure mirrors `labelOf`.
 
-Note: Unlike the previous version, this correctly handles all label
+It handles all label
 types (including `.bot` and compound labels) through `Label.toTimedLabel`. -/
 def timedLabelOf (tr : Trace) : Bytes → TimedLabel
   | .literal _ => .top
