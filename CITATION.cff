@@ -16,7 +16,7 @@ authors:
     given-names: Bas
 license: MIT
 repository-code: "https://github.com/spitters/catcrypt-compiler"
-version: 0.1.0-alpha.6
+version: 0.1.0-alpha.7
 date-released: "2026-12-24"
 preferred-citation:
   type: article
