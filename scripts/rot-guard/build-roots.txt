@@ -210,7 +210,7 @@ CatCrypt.Crypto.Primitives.SpecKat
 CatCrypt.Crypto.SDist
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmAllocValid
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmBignumKernel
-CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmCarry
+CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmCarrySim
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmElfObject
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmRegAllocGeneric
 CatCrypt.Crypto.SecureCompilation.ARMBackend.ArmSha256Kernel
