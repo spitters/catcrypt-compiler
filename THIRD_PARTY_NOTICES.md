@@ -347,9 +347,12 @@ repository states it. Paths are relative to the root of this package.
 - Licence: MPL-2.0.
 - Derived material: the symbolic `bytes` term algebra, attacker knowledge
   predicate, labels, trace and trace invariants.
-- Files: `CatCryptCore/Crypto/Symbolic/{Bytes,Attacker,Invariant,Label,Trace}.lean` of
-  CatCrypt-core; the modules `CatCrypt.Crypto.Symbolic.{Bytes,Attacker,Invariant,Label,Trace}`
-  of this package re-export them.
+- Files:
+  - `CatCrypt/Crypto/Symbolic/Bytes.lean`
+  - `CatCrypt/Crypto/Symbolic/Attacker.lean`
+  - `CatCrypt/Crypto/Symbolic/Invariant.lean`
+  - `CatCrypt/Crypto/Symbolic/Label.lean`
+  - `CatCrypt/Crypto/Symbolic/Trace.lean`
 
 ### CoqEAL
 

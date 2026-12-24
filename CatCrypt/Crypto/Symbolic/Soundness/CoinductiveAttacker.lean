@@ -6,7 +6,7 @@ Authors: CatCrypt Contributors
 module
 
 import all Init.Data.Repr
-public import CatCryptCore.Crypto.Symbolic.Attacker
+public import CatCrypt.Crypto.Symbolic.Attacker
 
 /-!
 # Coinductive Attacker Knowledge
