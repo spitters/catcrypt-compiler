@@ -28,6 +28,7 @@ limb lowering of the field operations, and stores its results into one output ar
 * `jacAddProg3_denote`, `jacDblProg3_denote`: the two programs compute the Jacobian sum and double.
 * `pointCom_denote`: when the input arrays hold the encodings of field values, the output array
   holds the encodings of the results of the field program.
+* `pointCom_events`: the events of the program do not depend on the contents of the arrays.
 -/
 
 set_option autoImplicit false
@@ -224,5 +225,160 @@ theorem pointCom_denote (hN : N < 2 ^ 64) (Gs : List (Ctxt fieldDialect)) {Os : 
   exact arrCoords_storeCoordsVal n _ _ 0 _ (by omega)
 
 end Arrays
+
+section Two
+variable {n N : Nat} (P : LimbParams n)
+
+/-- **The value of `pointCom` at one array**: when the array holds the encodings of `A`, the
+    output holds the encodings of `m.denote A`. -/
+theorem pointCom1_denote (hN : N < 2 ^ 64) (G : Ctxt fieldDialect) {Os : Ctxt fieldDialect}
+    (m : MultiReturnCom fieldDialect (grpFlat [G]) Os) {Δ : Ctxt jasminDialect}
+    (src : Ctxt.Hom (grpArrs N [G]) Δ) (o : Var Δ (arrTy N))
+    (hG : G.length * n ≤ N) (hout : Os.length * n ≤ N) (hm : CoveredM (GoodV P) m)
+    (A : Valuation G) (W : Valuation Δ)
+    (hA : arrCoords n ((src .here).lookup W) G 0
+      = flatVal (fun {t} x => encL P (t := t) x) A) :
+    arrCoords n ((pointCom P N [G] m src o).denote W) Os 0
+      = flatVal (fun {t} x => encL P (t := t) x) (m.denote (hvAppend A .nil)) := by
+  refine pointCom_denote P hN [G] m src o (by simp [hG]) hout hm (hvAppend A .nil) W ?_
+  have h3 := pullV_splitHom_flatVal (m := mapTysL n) (fun {t} x => encL P (t := t) x) A .nil
+  refine Eq.trans ?_ h3
+  rw [← hA]
+  rfl
+
+/-- **The value of `pointCom` at two arrays**, with one hypothesis per array: when the arrays
+    hold the encodings of `A` and `B`, the output holds the encodings of the value of `m`. -/
+theorem pointCom2_denote (hN : N < 2 ^ 64) (G H : Ctxt fieldDialect) {Os : Ctxt fieldDialect}
+    (m : MultiReturnCom fieldDialect (grpFlat [G, H]) Os) {Δ : Ctxt jasminDialect}
+    (src : Ctxt.Hom (grpArrs N [G, H]) Δ) (o : Var Δ (arrTy N))
+    (hG : G.length * n ≤ N) (hH : H.length * n ≤ N) (hout : Os.length * n ≤ N)
+    (hm : CoveredM (GoodV P) m) (A : Valuation G) (B : Valuation H) (W : Valuation Δ)
+    (hA : arrCoords n ((src .here).lookup W) G 0 = flatVal (fun {t} x => encL P (t := t) x) A)
+    (hB : arrCoords n ((src (.there .here)).lookup W) H 0
+      = flatVal (fun {t} x => encL P (t := t) x) B) :
+    arrCoords n ((pointCom P N [G, H] m src o).denote W) Os 0
+      = flatVal (fun {t} x => encL P (t := t) x) (m.denote (hvAppend A (hvAppend B .nil))) := by
+  refine pointCom_denote P hN [G, H] m src o (by simp [hG, hH]) hout hm
+    (hvAppend A (hvAppend B .nil)) W ?_
+  have h3 := pullV_splitHom_flatVal (m := mapTysL n) (fun {t} x => encL P (t := t) x)
+    A (hvAppend B .nil)
+  have h4 := pullV_splitHom_flatVal (m := mapTysL n) (fun {t} x => encL P (t := t) x) B .nil
+  refine Eq.trans ?_ h3
+  rw [← h4, ← hA, ← hB]
+  rfl
+
+end Two
+
+/-! ## The events of the programs over arrays -/
+
+section Events
+variable {n N : Nat} (P : LimbParams n) {Pj : JLeakParams}
+
+/-- The operations of the point programs: those of `ArithAt`, and the doubling. -/
+def ArithD (p : Nat) {Γ : Ctxt fieldDialect} {t : FieldTy} (e : Expr fieldDialect Γ t) : Prop :=
+  ArithAt p e ∨ e.op = .fieldDouble p
+
+/-- The limb block of an operation of `ArithD` contains no memory access. -/
+theorem exprBlock_memFreeD {Γ : Ctxt fieldDialect} {t : FieldTy} (e : Expr fieldDialect Γ t)
+    (he : ArithD P.p e) : MemFree ((loweringL P).exprBlock e) := by
+  rcases he with h | h
+  · exact exprBlock_memFree P e h
+  · obtain ⟨op, rfl, args⟩ := e
+    simp only at h
+    subst h
+    change MemFree (lowerOpL P (.fieldDouble P.p))
+    rw [lowerOpL]
+    simp only [ite_true]
+    exact addBlk_memFree P _ _
+
+/-- **The lowering of a program with several results preserves a prefix-closed predicate**: when
+    the block of every operation is free of memory accesses and `Q` holds of every continuation,
+    `Q` holds of the lowered program. -/
+theorem lowerRM_q {Q : ∀ {Γ : Ctxt jasminDialect} {ts : List JasminTy}, MC Γ ts → Prop}
+    (hQ : PrefixClosed @Q) {d : Dialect} [DialectSignature d]
+    (L : MultiBlockLoweringData d jasminDialect)
+    {Good : ∀ {Γ : Ctxt d} {t : d.Ty}, Expr d Γ t → Prop}
+    (hB : ∀ {Γ : Ctxt d} {t : d.Ty} (e : Expr d Γ t), Good e → MemFree (L.exprBlock e)) :
+    ∀ {Γ : Ctxt d} {ts : List d.Ty} {Δ : Ctxt jasminDialect} {bs : List JasminTy}
+      (ren : Ctxt.Hom (L.mapCtx Γ) Δ) (c : MultiReturnCom d Γ ts)
+      {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' →
+        HVector (fun u => Var Δ' u) (L.mapCtx ts) → MC Δ' bs},
+      CoveredM Good c →
+      (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') vs, Q (k r vs)) → Q (L.lowerRM ren c k)
+  | _, _, _, _, _, .ret _, _, _, hk => by rw [MultiBlockLoweringData.lowerRM]; exact hk _ _
+  | _, _, _, _, ren, .var e body, _, hc, hk => by
+      rw [MultiBlockLoweringData.lowerRM, MultiBlockLoweringData.lowerBind]
+      exact spliceMultiK_q hQ _ (rename_memFree _ _ (hB e hc.1)) fun _ _ =>
+        lowerRM_q hQ L hB _ body hc.2 fun _ _ => hk _ _
+
+/-- The loads of the coordinates of one array have fixed events when the continuation has. -/
+theorem loadCoords_evFix (hV : ∀ op, Pj.opVT op = none) {bs : List JasminTy} :
+    ∀ {Δ : Ctxt jasminDialect} (G : Ctxt fieldDialect) (j : Nat) (a : Var Δ (arrTy N))
+      {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' →
+        Ctxt.Hom (ctxFlat (mapTysL n) G) Δ' → MC Δ' bs},
+      (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') h, EvFix (jLeakModel Pj) (k r h)) →
+      EvFix (jLeakModel Pj) (loadCoords n G j a k)
+  | _, [], _, _, _, hk => by rw [loadCoords]; exact hk _ _
+  | _, _ :: G, _, _, _, hk => by
+      rw [loadCoords]
+      exact loadLimbs_evFix hV _ _ _ fun _ _ => loadCoords_evFix hV G _ _ fun _ _ => hk _ _
+
+/-- The loads of the coordinates of every array have fixed events when the continuation has. -/
+theorem loadG_evFix (hV : ∀ op, Pj.opVT op = none) {bs : List JasminTy} :
+    ∀ (Gs : List (Ctxt fieldDialect)) {Δ : Ctxt jasminDialect} (src : Ctxt.Hom (grpArrs N Gs) Δ)
+      {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' →
+        Ctxt.Hom (ctxFlat (mapTysL n) (grpFlat Gs)) Δ' → MC Δ' bs},
+      (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') h, EvFix (jLeakModel Pj) (k r h)) →
+      EvFix (jLeakModel Pj) (loadG n Gs src k)
+  | [], _, _, _, hk => by rw [loadG]; exact hk _ _
+  | _ :: Gs, _, _, _, hk => by
+      rw [loadG]
+      exact loadCoords_evFix hV _ _ _ fun _ _ => loadG_evFix hV Gs _ fun _ _ => hk _ _
+
+/-- The stores of the limbs of one element have fixed events when the continuation has. -/
+theorem storeLimbsK_evFix (hV : ∀ op, Pj.opVT op = none) {bs : List JasminTy} :
+    ∀ {Δ : Ctxt jasminDialect} (m j : Nat) (o : Var Δ (arrTy N))
+      (h : Ctxt.Hom (Mont.Rn m) Δ)
+      {k : ∀ {Δ' : Ctxt jasminDialect}, Ctxt.Hom Δ Δ' → Var Δ' (arrTy N) → MC Δ' bs},
+      (∀ {Δ' : Ctxt jasminDialect} (r : Ctxt.Hom Δ Δ') o', EvFix (jLeakModel Pj) (k r o')) →
+      EvFix (jLeakModel Pj) (storeLimbsK m j o h k)
+  | _, 0, _, _, _, _, hk => by rw [storeLimbsK]; exact hk _ _
+  | _, m + 1, j, o, h, k, hk => by
+      rw [storeLimbsK]
+      intro V₁ V₂
+      rw [Curve25519.bindK, Curve25519.bindK]
+      simp only [MultiReturnCom.ctLeak, ComLevelCheck.Expr.ctLeak, ComLevelCheck.opLeak]
+      rw [kind_quiet_of_memFree hV _ rfl,
+        show (jLeakModel Pj).kind (eStore (n := N) o.there Var.here (h Var.here).there).op =
+          .addrAt 1 from rfl]
+      simp only [List.nil_append]
+      congr 1
+      exact storeLimbsK_evFix hV m (j + 1) _ _
+        (k := fun r₃ o'' => k (fun v => r₃ v.there.there) o'') (fun _ _ => hk _ _) _ _
+
+/-- The stores of several coordinates into one array have fixed events. -/
+theorem storeCoords_evFix (hV : ∀ op, Pj.opVT op = none) :
+    ∀ {Δ : Ctxt jasminDialect} (Os : Ctxt fieldDialect) (j : Nat) (o : Var Δ (arrTy N))
+      (h : Ctxt.Hom (ctxFlat (mapTysL n) Os) Δ),
+      EvFix (jLeakModel Pj) (storeCoords n Os j o h)
+  | _, [], _, _, _ => by rw [storeCoords]; intro _ _; rfl
+  | _, _ :: Os, _, _, _ => by
+      rw [storeCoords]
+      exact storeLimbsK_evFix hV _ _ _ _ fun _ _ => storeCoords_evFix hV Os _ _ _
+
+/-- **The program over arrays has fixed events**: at leakage parameters without a variable-time
+    operation, the events of `pointCom` do not depend on the contents of the arrays, for every
+    field program of additions, subtractions, products, squares, doublings and constants. -/
+theorem pointCom_events (hV : ∀ op, Pj.opVT op = none) (Gs : List (Ctxt fieldDialect))
+    {Os : Ctxt fieldDialect} (m : MultiReturnCom fieldDialect (grpFlat Gs) Os)
+    (hm : CoveredM (ArithD P.p) m) {Δ : Ctxt jasminDialect}
+    (src : Ctxt.Hom (grpArrs N Gs) Δ) (o : Var Δ (arrTy N)) :
+    LeakFixed (jLeakModel Pj) (pointCom P N Gs m src o) := by
+  intro V₁ V₂
+  rw [pointCom, ctLeak_toComHead, ctLeak_toComHead]
+  exact loadG_evFix hV Gs _ (fun _ _ => lowerRM_q (evFix_prefixClosed hV) _
+    (exprBlock_memFreeD P) _ m hm fun _ _ => storeCoords_evFix hV _ _ _ _) V₁ V₂
+
+end Events
 
 end CatCrypt.Crypto.SecureCompilation.HashTemplate.PointArrays
