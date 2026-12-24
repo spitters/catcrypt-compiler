@@ -4274,7 +4274,7 @@ lean_lib HaxAscent where
 -- `CatCryptCore.Crypto.RCGate`, which `Haxc.RCInstance` imports, and with the
 -- `CATCRYPT_KAT_MS_SCALE` factor of `#kat` that CI sets).
 require catcryptCore from git
-  "https://github.com/spitters/CatCrypt-core.git" @ "520d2ce109549a51059ea935f8d72f469ccec5b0"
+  "https://github.com/spitters/CatCrypt-core.git" @ "b03f515f1b810998387f400c5be12092def9ed43"
 
 -- refinement-wp, pinned here at the revision of the core pin, so that the compiler builds against it
 -- also with an older core pin: `RelationalWRP` uses `RefinementWP.Refines.of_wp_le`.
