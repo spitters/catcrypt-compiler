@@ -1385,13 +1385,28 @@ def fe25519MulWritebackCom :
     ret S4
   }
 
-set_option maxHeartbeats 1000000 in
-/-- **Denote — `funext` + per-slot `rfl`.** The fully-overwritten array equals the `![…]` vector
+/-- Slots 0 to 2 of the writeback array. -/
+private theorem fe25519MulWritebackCom_denote_low (A B : Fin 5 → BitVec 64) (i : Fin 3) :
+    Com.denote fe25519MulWritebackCom (.cons A (.cons B .nil)) (i.castLE (by decide)) =
+      ![A 0 * B 0, A 1 * B 0, A 2 * B 0] i := by
+  fin_cases i <;> rfl
+
+/-- Slots 3 and 4 of the writeback array. -/
+private theorem fe25519MulWritebackCom_denote_high (A B : Fin 5 → BitVec 64) (i : Fin 2) :
+    Com.denote fe25519MulWritebackCom (.cons A (.cons B .nil)) (i.natAdd 3) =
+      ![A 3 * B 0, A 4 * B 0] i := by
+  fin_cases i <;> rfl
+
+/-- **Denote — slot by slot.** The fully-overwritten array equals the `![…]` vector
     of the per-slot products — the `feMulModel`-shaped `Matrix.of` / `vecCons` writeback target. -/
 theorem fe25519MulWritebackCom_denote (A B : Fin 5 → BitVec 64) :
     Com.denote fe25519MulWritebackCom (.cons A (.cons B .nil))
       = ![A 0 * B 0, A 1 * B 0, A 2 * B 0, A 3 * B 0, A 4 * B 0] := by
-  funext i; fin_cases i <;> rfl
+  funext i
+  fin_cases i
+  exacts [fe25519MulWritebackCom_denote_low A B 0, fe25519MulWritebackCom_denote_low A B 1,
+    fe25519MulWritebackCom_denote_low A B 2, fe25519MulWritebackCom_denote_high A B 0,
+    fe25519MulWritebackCom_denote_high A B 1]
 
 end CatCrypt.Crypto.SecureCompilation.Fe25519MulLeaf
 
