@@ -4274,7 +4274,7 @@ lean_lib HaxAscent where
 -- `CatCryptCore.Crypto.RCGate`, which `Haxc.RCInstance` imports, and with the
 -- `CATCRYPT_KAT_MS_SCALE` factor of `#kat` that CI sets).
 require catcryptCore from git
-  "https://github.com/spitters/CatCrypt-core.git" @ "00ed57ecff28af906e9fe3e3ee160aa2aa3fbcd3"
+  "https://github.com/spitters/CatCrypt-core.git" @ "171bdf8af30d31cfb0039ae6e1f8169c758e40be"
 
 -- refinement-wp, pinned here at the revision of the core pin, so that the compiler builds against it
 -- also with an older core pin: `RelationalWRP` uses `RefinementWP.Refines.of_wp_le`.
@@ -4290,13 +4290,13 @@ require Veir from git
 -- ParamTransfer (proof-transfer bridge), pinned by commit on its `main` branch,
 -- + CompPoly (NTT algebraic theory).
 require paramTransfer from git
-  "https://github.com/spitters/ParamTransfer.git" @ "596be8acf74447ca460ba61ff39e9eabb905500e"
+  "https://github.com/spitters/ParamTransfer.git" @ "3819349e8f10e03641718a9cbddfbd9c15df2b22"
 require CompPoly from git
   "https://github.com/Verified-zkEVM/CompPoly" @ "565d0759ea4a8e6541f833fa170937f22390bf00"
 
 -- hax-lean: the typed haxpipeT front (`Hax.TExpr`).
 require «hax-lean» from git
-  "https://github.com/spitters/hax-lean.git" @ "efbab6089852c9d44a6e79f8f1e16afa95cad7b8"
+  "https://github.com/spitters/hax-lean.git" @ "66b96d332addab18d5ccabe121cca2f54892e0fb"
 
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.37.0"
