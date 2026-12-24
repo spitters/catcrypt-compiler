@@ -245,6 +245,23 @@ jobs:
         # the run ends before the build reaches the modules holding the checks.
         run: bash scripts/ed25519-part-check-gate.sh
 
+      - name: Build the circuit compiler and the example exporter
+        run: lake build catq-compile qrisp-export
+
+      - name: The exported example circuits are current
+        run: |
+          lake exe qrisp-export bench/qasm/qrisp-programs
+          git diff --exit-code -- bench/qasm/qrisp-programs
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Tests of the Python bridge, Qrisp adapter included
+        working-directory: bridge
+        run: |
+          uv sync --locked --extra qrisp
+          uv run --no-sync pytest -q
+
       - name: Build the compiler
         # Every module in scripts/rot-guard/build-roots.txt, 64 per lake invocation.
         # The import closure of that manifest is the whole library, so this builds
@@ -296,22 +313,21 @@ jobs:
         # build covered.
         run: lake build CatCryptCompiler CatCryptCompilerExamples
 
-      - name: Build the circuit compiler and the example exporter
-        run: lake build catq-compile qrisp-export
-
-      - name: The exported example circuits are current
-        run: |
-          lake exe qrisp-export bench/qasm/qrisp-programs
-          git diff --exit-code -- bench/qasm/qrisp-programs
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v6
-
-      - name: Tests of the Python bridge, Qrisp adapter included
-        working-directory: bridge
-        run: |
-          uv sync --locked --extra qrisp
-          uv run --no-sync pytest -q
+      - name: Save the completed build cache
+        if: always() && env.CLOUD_CACHE_TOKEN == ''
+        # The step before this one builds what the time bound left over; the save above does not
+        # hold it, so without this one the next run repeats it.
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .lake/build
+            .lake/packages/catcryptCore/.lake/build
+            .lake/packages/hax-lean/.lake/build
+            .lake/packages/paramTransfer/.lake/build
+            .lake/packages/Veir/.lake/build
+            .lake/packages/CompPoly/.lake/build
+            .lake/packages/nominalLean/.lake/build
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lakefile.lean') }}-${{ github.run_id }}-complete
 
       - name: Reproduce the axiom ledger
         run: lake env lean AxiomAudit.lean
